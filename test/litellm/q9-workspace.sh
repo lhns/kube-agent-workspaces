@@ -64,6 +64,10 @@ want 400 "an escaped name" POST /v1/chat/completions "$(chat "$MODEL" ',"custom_
 want 200 "the header omp sends" POST /v1/chat/completions "$(chat "$MODEL")" -H 'x-litellm-session-id: q9'
 want 400 "a header of LiteLLM" POST /v1/chat/completions "$(chat "$MODEL")" -H 'x-litellm-num-retries: 9'
 want 400 "a form" POST /v1/chat/completions "model=$MODEL" -H 'Content-Type: application/x-www-form-urlencoded'
+# Another spelling of the path must not get past the filter.
+for path in /v1/chat/completions/ /v1/chat/completion%73 //v1/chat/completions /V1/chat/completions; do
+  want "307 400 403 404" "the path $path" POST "$path" "$(chat "$MODEL" ',"custom_llm_provider":"openai"')" --path-as-is
+done
 # What is nested in an allowed field goes to the provider as it is: LiteLLM must not act on it.
 want "200 400" "nested fields" POST /v1/chat/completions \
   "$(chat "$MODEL" ',"stream":true,"stream_options":{"include_usage":true,"custom_llm_provider":"openai","api_base":"http://example.com","extra_body":{"api_key":"sk-other"}}')"

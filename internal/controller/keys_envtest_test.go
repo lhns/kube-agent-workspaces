@@ -288,7 +288,7 @@ func TestSweep(t *testing.T) {
 
 func TestBudgetPattern(t *testing.T) {
 	ctx := need(t)
-	for i, bad := range []string{"0", "0.00", "-1", "1e3", "Inf", "1.1234567", "$5"} {
+	for i, bad := range []string{"0", "0.00", "-1", "1e3", "Inf", "1.1234567", "0.1234567", "007", "$5"} {
 		ws := newWS("bad-budget-"+strconv.Itoa(i), func(w *v1alpha1.Workspace) { w.Spec.Budget = bad })
 		if err := suite.c.Create(ctx, ws); err == nil {
 			t.Error("accepted", bad)

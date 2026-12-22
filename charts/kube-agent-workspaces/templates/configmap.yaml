@@ -18,7 +18,7 @@
 {{- $budgets := dict }}
 {{- range $key := list "workspaceBudget" "userBudget" }}
 {{- $v := toString (required (print "litellm.enabled needs litellm." $key) (index $.Values.litellm $key)) }}
-{{- if not (and (regexMatch "^[0-9]+(\\.[0-9]{1,6})?$" $v) (gt (float64 $v) 0.0)) }}
+{{- if not (and (regexMatch "^(0|[1-9][0-9]{0,8})(\\.[0-9]{1,6})?$" $v) (gt (float64 $v) 0.0)) }}
 {{- fail (printf "litellm.%s must be a positive amount of dollars, not %q" $key $v) }}
 {{- end }}
 {{- $_ := set $budgets $key $v }}

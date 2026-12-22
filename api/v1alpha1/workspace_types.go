@@ -77,7 +77,9 @@ type WorkspaceSpec struct {
 	Grants []string `json:"grants,omitempty"`
 	// Budget is the most the workspace's models may cost over its life, in dollars. Empty means
 	// the installation's default.
-	// +kubebuilder:validation:Pattern=`^([1-9][0-9]{0,8}(\.[0-9]{1,6})?|0\.[0-9]{0,5}[1-9][0-9]{0,5})$`
+	// +kubebuilder:validation:MaxLength=16
+	// +kubebuilder:validation:Pattern=`^(0|[1-9][0-9]{0,8})(\.[0-9]{1,6})?$`
+	// +kubebuilder:validation:XValidation:rule="self.matches('[1-9]')",message="budget must be positive"
 	// +optional
 	Budget string `json:"budget,omitempty"`
 	// +kubebuilder:default=On
