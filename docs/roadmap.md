@@ -252,7 +252,7 @@ flowchart TB
 ## Built, waiting
 
 <!-- BEGIN GENERATED: built-waiting -->
-**the build in lhns/gvisor-windows, branch cluster-20261207.4**
+**the rollout to the workers by the k0s-flux agent, after the proxy and plugin tests**
 
 - `sandbox-gvisor-build`: Build and roll out patched gVisor
 <!-- END GENERATED: built-waiting -->

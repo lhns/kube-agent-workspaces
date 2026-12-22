@@ -745,6 +745,7 @@
   overview: false
   plain: The cluster's own gVisor release plus this one fix, built as the same kind of archive that the workers
     already download.
-  notes: 'Done when: the parallel test in docs/test-plan.md passes on a patched worker. The fix applies cleanly
-    to release-20261207.4.'
-  waiting_on: the build in lhns/gvisor-windows, branch cluster-20261207.4
+  notes: 'Published as cluster-20261207.4-p1 in lhns/gvisor-windows, sha256 ee65b713ae05719bf14162f67b6a312b8c3b35667a57210e3dc649907d088c50.
+    In its build test the official release failed 26 of 160 parallel sandboxes, the patched one 0. Done when: the
+    parallel test in docs/test-plan.md passes on a patched worker.'
+  waiting_on: the rollout to the workers by the k0s-flux agent, after the proxy and plugin tests
