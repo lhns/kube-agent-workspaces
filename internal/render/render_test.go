@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package render
+
+import (
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	corev1 "k8s.io/api/core/v1"
+
+	"github.com/lhns/kube-agent-workspaces/internal/config"
+	"github.com/lhns/kube-agent-workspaces/internal/names"
+)
+
+func testWorkspace() Workspace {
+	return Workspace{
+		Name: "demo", Namespace: "ns", UID: "uid-1",
+		Profile: config.Profile{Image: "img:1", VendorHosts: []string{"api.anthropic.com"}, AllowedHosts: []string{"github.com"}},
+		Grants: []config.Grant{{
+			Name: "open-model", Hosts: []string{"api.deepseek.com"}, Header: "Authorization", Env: "DEEPSEEK_API_KEY",
+			Secret: &config.SecretRef{Name: "model-key", Key: "key"},
+		}},
+		ProxyImage: "proxy:1", SessionsNetwork: "sessions",
+		RepoURL: "https://github.com/a/b.git", RepoRef: "v$(HOME)", RepoDir: "b",
+	}
+}
+
+func envOf(c corev1.Container) map[string]string {
+	out := map[string]string{}
+	for _, e := range c.Env {
+		out[e.Name] = e.Value
+	}
+	return out
+}
+
+func TestSandboxPod(t *testing.T) {
+	p := testWorkspace().PodTemplate("10.0.0.9")
+	s := p.Spec
+	if s.SecurityContext.SeccompProfile != nil || s.RuntimeClassName != nil || *s.AutomountServiceAccountToken || *s.EnableServiceLinks {
+		t.Error("security settings")
+	}
+	if *s.SecurityContext.RunAsUser != 1000 || *s.SecurityContext.FSGroup != 1000 {
+		t.Error("user")
+	}
+	env := envOf(s.Containers[0])
+	for k, v := range map[string]string{
+		"HTTPS_PROXY": "http://demo-proxy:8080", "NO_PROXY": "localhost,127.0.0.1,api.anthropic.com",
+		"DEEPSEEK_API_KEY": "placeholder-open-model", "PASEO_RELAY_ENABLED": "false", "PASEO_HOSTNAMES": "true",
+		"PASEO_SERVER_ID": names.ServerID("uid-1"), "NODE_EXTRA_CA_CERTS": "/ca/ca.crt",
+		"SSL_CERT_FILE": "/bundle/ca.pem", "GIT_SSL_CAINFO": "/bundle/ca.pem",
+	} {
+		if env[k] != v {
+			t.Errorf("%s = %q, want %q", k, env[k], v)
+		}
+	}
+	if s.HostAliases[0].IP != "10.0.0.9" || s.HostAliases[0].Hostnames[0] != "api.anthropic.com" {
+		t.Error("hostAliases")
+	}
+	if p.Labels["kube-vnet/net.demo-proxy"] != "egress" || p.Labels["kube-vnet/net.sessions"] != "ingress" {
+		t.Error(p.Labels)
+	}
+	// Neither the secret nor the CA key may be anywhere in the pod.
+	b, _ := json.Marshal(p)
+	for _, forbidden := range []string{"model-key", CAKeyKey} {
+		if strings.Contains(string(b), forbidden) {
+			t.Errorf("sandbox pod mentions %s", forbidden)
+		}
+	}
+	clone := s.InitContainers[1]
+	if got := envOf(clone)["REPO_REF"]; got != "v$$(HOME)" {
+		t.Errorf("ref not escaped: %q", got)
+	}
+	if strings.Contains(clone.Command[2], "github.com") {
+		t.Error("URL interpolated into the script")
+	}
+
+	w := testWorkspace()
+	w.Profile.VendorHosts, w.RepoURL = nil, ""
+	s = w.PodTemplate("10.0.0.9").Spec
+	if s.HostAliases != nil || len(s.InitContainers) != 1 {
+		t.Error("no vendor hosts and no repository")
+	}
+}
+
+func TestProxy(t *testing.T) {
+	w := testWorkspace()
+	files := ProxyConfigs(w.Profile, w.Grants)
+	for _, want := range []string{"api.deepseek.com", "github.com", "GRANT_OPEN_MODEL", "placeholder-open-model", "192.168.0.0/16"} {
+		if !strings.Contains(files[configFileTLS], want) {
+			t.Errorf("tls config misses %s", want)
+		}
+	}
+	sni := files[configFileSNI]
+	if !strings.Contains(sni, "192.168.0.0/16") || strings.Contains(sni, "GRANT_") || strings.Contains(sni, "ca_key") || strings.Contains(sni, "github.com") {
+		t.Error(sni)
+	}
+
+	d := w.Deployment(1, "h")
+	tlsC, sniC := d.Spec.Template.Spec.Containers[0], d.Spec.Template.Spec.Containers[1]
+	if tlsC.Env[0].ValueFrom.SecretKeyRef.Name != "model-key" || len(sniC.Env) != 0 {
+		t.Error("secrets belong to the TLS proxy only")
+	}
+	if slices.ContainsFunc(sniC.VolumeMounts, func(m corev1.VolumeMount) bool { return m.Name == "ca" }) {
+		t.Error("the SNI proxy must not see the CA")
+	}
+
+	if ConfigHash(files, []byte("a")) == ConfigHash(files, []byte("b")) {
+		t.Error("hash ignores the CA")
+	}
+	w.Grants = nil
+	if ConfigHash(files, nil) == ConfigHash(ProxyConfigs(w.Profile, w.Grants), nil) {
+		t.Error("hash ignores grants")
+	}
+}
+
+func TestCA(t *testing.T) {
+	s, err := testWorkspace().CASecret(time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pair, err := tls.X509KeyPair(s.Data[CACertKey], s.Data[CAKeyKey])
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := x509.ParseCertificate(pair.Certificate[0])
+	if err != nil || !cert.IsCA || time.Until(cert.NotAfter) < 9*365*24*time.Hour {
+		t.Fatal(err, cert.IsCA, cert.NotAfter)
+	}
+}
+
+// TestCloneScript runs the init script against a local repository. It needs sh and git.
+func TestCloneScript(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no sh")
+	}
+	origin := t.TempDir()
+	git := func(args ...string) string {
+		c := exec.Command("git", append([]string{"-C", origin, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
+		out, err := c.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	commit := func(content string) {
+		if err := os.WriteFile(filepath.Join(origin, "f"), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		git("add", "f")
+		git("commit", "-m", content)
+	}
+	git("init", "-b", "main")
+	commit("one")
+	git("tag", "v1")
+	first := git("rev-parse", "HEAD")
+	git("checkout", "-b", "side")
+	commit("side")
+	git("checkout", "main")
+	commit("two")
+
+	work := t.TempDir()
+	run := func(ref, dir string) error {
+		c := exec.Command(sh, "-c", cloneScript)
+		c.Dir = work
+		c.Env = append(os.Environ(), "REPO_URL="+filepath.ToSlash(origin), "REPO_REF="+ref, "REPO_DIR="+dir)
+		out, err := c.CombinedOutput()
+		t.Logf("%q: %s", ref, out)
+		return err
+	}
+	for ref, want := range map[string]string{"": "two", "side": "side", "v1": "one", first: "one"} {
+		if err := run(ref, "r"+want+ref); err != nil {
+			t.Fatal(ref, err)
+		}
+		if b, err := os.ReadFile(filepath.Join(work, "r"+want+ref, "f")); err != nil || string(b) != want {
+			t.Errorf("%q: %s %v", ref, b, err)
+		}
+	}
+	for _, ref := range []string{"--orphan=x", "missing"} {
+		if run(ref, "bad") == nil {
+			t.Errorf("%q accepted", ref)
+		}
+		if _, err := os.Stat(filepath.Join(work, "bad")); err == nil {
+			t.Errorf("%q left a finished-looking clone", ref)
+		}
+	}
+	// A retry after the failure clones over the leftovers; an existing directory is left alone.
+	if err := run("", "bad"); err != nil {
+		t.Fatal(err)
+	}
+	if err := run("v1", "bad"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(work, "bad", "f")); string(b) != "two" {
+		t.Errorf("existing clone changed: %s", b)
+	}
+}
