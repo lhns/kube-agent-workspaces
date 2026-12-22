@@ -354,11 +354,13 @@ func (h *Handler) patch(r *http.Request, ws *v1alpha1.Workspace) (int, any, erro
 	if err != nil {
 		return 0, nil, err
 	}
-	err = h.o.Client.Patch(r.Context(), ws, client.RawPatch(types.MergePatchType, b))
-	if apierrors.IsNotFound(err) || apierrors.IsConflict(err) {
-		return 0, nil, errNotFound
-	}
-	if err != nil {
+	uid, key := ws.UID, client.ObjectKeyFromObject(ws)
+	if err := h.o.Client.Patch(r.Context(), ws, client.RawPatch(types.MergePatchType, b)); err != nil {
+		// Another UID is refused as an invalid change of an immutable field.
+		cur := &v1alpha1.Workspace{}
+		if got := h.o.Client.Get(r.Context(), key, cur); apierrors.IsNotFound(got) || got == nil && cur.UID != uid {
+			return 0, nil, errNotFound
+		}
 		return 0, nil, err
 	}
 	return http.StatusOK, h.view(ws), nil

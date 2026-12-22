@@ -108,7 +108,7 @@ func TestAgainstAPIServer(t *testing.T) {
 	must(t, admin.Create(ctx, workspace("demo", "bob")))
 	for _, method := range []string{"PATCH", "DELETE"} {
 		behind := h.o.Client
-		h.o.Client = staleGet{behind, stale}
+		h.o.Client = &staleGet{Client: behind, ws: stale}
 		rec := e.change(method, "workspaces/demo", `{"powerState":"Off"}`)
 		h.o.Client = behind
 		expect(t, rec, 404, codeNotFound)
@@ -132,18 +132,20 @@ func TestAgainstAPIServer(t *testing.T) {
 	}
 }
 
-// staleGet answers reads with what was there before.
+// staleGet answers the first read with what was there before.
 type staleGet struct {
 	client.Client
-	ws *v1alpha1.Workspace
+	ws   *v1alpha1.Workspace
+	read bool
 }
 
-func (s staleGet) Get(_ context.Context, _ client.ObjectKey, obj client.Object, _ ...client.GetOption) error {
-	if ws, ok := obj.(*v1alpha1.Workspace); ok {
+func (s *staleGet) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	if ws, ok := obj.(*v1alpha1.Workspace); ok && !s.read {
+		s.read = true
 		s.ws.DeepCopyInto(ws)
 		return nil
 	}
-	return apierrors.NewBadRequest("unexpected read")
+	return s.Client.Get(ctx, key, obj, opts...)
 }
 
 func must(t *testing.T, err error) {
