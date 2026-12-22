@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package controller
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
+	"github.com/lhns/kube-agent-workspaces/internal/names"
+	"github.com/lhns/kube-agent-workspaces/internal/render"
+)
+
+// phaseInput is everything the phase depends on.
+type phaseInput struct {
+	off     bool
+	problem string // blocks the workspace
+	sandbox *corev1.Pod
+	proxies []corev1.Pod
+	proxy   *appsv1.Deployment
+	// sandboxMessage explains a missing pod.
+	sandboxMessage string
+}
+
+func phase(in phaseInput) (v1alpha1.Phase, string) {
+	switch {
+	case in.problem != "":
+		return v1alpha1.PhaseError, in.problem
+	case in.off:
+		if in.sandbox != nil || len(in.proxies) > 0 {
+			return v1alpha1.PhaseStopping, ""
+		}
+		return v1alpha1.PhaseOff, ""
+	}
+	proxyReady := in.proxy != nil && in.proxy.Status.ObservedGeneration >= in.proxy.Generation &&
+		in.proxy.Status.UpdatedReplicas == 1 && in.proxy.Status.AvailableReplicas >= 1 && in.proxy.Status.Replicas == 1
+	if proxyReady && in.sandbox != nil && podReady(in.sandbox) {
+		return v1alpha1.PhaseRunning, ""
+	}
+	// The proxy comes first: a sandbox that cannot clone is usually its consequence.
+	var msgs []string
+	for _, p := range in.proxies {
+		msgs = append(msgs, waiting(p))
+	}
+	if in.sandbox != nil {
+		msgs = append(msgs, waiting(*in.sandbox))
+	} else {
+		msgs = append(msgs, in.sandboxMessage)
+	}
+	msgs = slices.DeleteFunc(msgs, func(m string) bool { return m == "" })
+	return v1alpha1.PhaseStarting, strings.Join(msgs, "; ")
+}
+
+func podReady(p *corev1.Pod) bool {
+	return p.DeletionTimestamp.IsZero() && slices.ContainsFunc(p.Status.Conditions, func(c corev1.PodCondition) bool {
+		return c.Type == corev1.PodReady && c.Status == corev1.ConditionTrue
+	})
+}
+
+// waiting says why a pod is not running, for the errors a person can act on.
+func waiting(p corev1.Pod) string {
+	for _, s := range slices.Concat(p.Status.InitContainerStatuses, p.Status.ContainerStatuses) {
+		w := s.State.Waiting
+		if w == nil || w.Reason == "PodInitializing" || w.Reason == "ContainerCreating" {
+			continue
+		}
+		msg := fmt.Sprintf("%s: %s", s.Name, w.Reason)
+		if t := s.LastTerminationState.Terminated; t != nil {
+			msg += fmt.Sprintf(" (exit code %d, see the log of pod %s)", t.ExitCode, p.Name)
+		} else if w.Message != "" {
+			msg += ": " + w.Message
+		}
+		return msg
+	}
+	for _, c := range p.Status.Conditions {
+		if c.Type == corev1.PodScheduled && c.Status == corev1.ConditionFalse {
+			return c.Message
+		}
+	}
+	return ""
+}
+
+// missingVariables lists the variables of the desired session container that the running pod
+// does not have: a pod's environment is fixed until it is started again.
+func missingVariables(desired *unstructured.Unstructured, pod *corev1.Pod) []string {
+	containers, _, _ := unstructured.NestedSlice(desired.Object, "spec", "podTemplate", "spec", "containers")
+	if len(containers) == 0 || len(pod.Spec.Containers) == 0 {
+		return nil
+	}
+	env, _, _ := unstructured.NestedSlice(containers[0].(map[string]any), "env")
+	var missing []string
+	for _, e := range env {
+		name, _ := e.(map[string]any)["name"].(string)
+		if !slices.ContainsFunc(pod.Spec.Containers[0].Env, func(v corev1.EnvVar) bool { return v.Name == name }) {
+			missing = append(missing, name)
+		}
+	}
+	return missing
+}
+
+func readyMessage(sandbox *unstructured.Unstructured) string {
+	if sandbox == nil {
+		return ""
+	}
+	conditions, _, _ := unstructured.NestedSlice(sandbox.Object, "status", "conditions")
+	for _, c := range conditions {
+		if m, ok := c.(map[string]any); ok && m["type"] == "Ready" && m["status"] == "False" {
+			s, _ := m["message"].(string)
+			return s
+		}
+	}
+	return ""
+}
+
+func (r *Reconciler) updateStatus(ctx context.Context, ws *v1alpha1.Workspace, obs observed, problem string) error {
+	var pods corev1.PodList
+	if err := r.List(ctx, &pods, client.InNamespace(ws.Namespace), client.MatchingLabels{names.LabelName: ws.Name}); err != nil {
+		return err
+	}
+	in := phaseInput{
+		off:            ws.Spec.PowerState == v1alpha1.PowerOff,
+		problem:        problem,
+		proxy:          obs.deployment,
+		sandboxMessage: readyMessage(obs.sandbox),
+	}
+	for _, p := range pods.Items {
+		switch {
+		case p.Labels[names.LabelRole] == names.RoleProxy:
+			in.proxies = append(in.proxies, p)
+		case p.Name == ws.Name:
+			in.sandbox = &p
+		}
+	}
+
+	base := ws.DeepCopy()
+	st := &ws.Status
+	st.Phase, st.Message = phase(in)
+	if st.Message == "" {
+		st.Message = obs.warning
+	}
+	if in.problem == "" && !in.off && in.sandbox != nil && obs.sandbox != nil {
+		if m := missingVariables(obs.sandbox, in.sandbox); len(m) > 0 {
+			st.Message = fmt.Sprintf("stop and start the workspace to set %s", strings.Join(m, ", "))
+		}
+	}
+	st.ServerID = names.ServerID(string(ws.UID))
+	st.URL = fmt.Sprintf("http://%s.%s.svc:%d", ws.Name, ws.Namespace, render.SessionPort)
+	st.PodName = ""
+	if in.sandbox != nil {
+		st.PodName = in.sandbox.Name
+	}
+	st.ObservedGeneration = ws.Generation
+	ready := metav1.ConditionFalse
+	if st.Phase == v1alpha1.PhaseRunning {
+		ready = metav1.ConditionTrue
+	}
+	meta.SetStatusCondition(&st.Conditions, metav1.Condition{
+		Type: v1alpha1.ConditionReady, Status: ready, Reason: string(st.Phase),
+		Message: st.Message, ObservedGeneration: ws.Generation,
+	})
+	if equality.Semantic.DeepEqual(st, &base.Status) {
+		return nil
+	}
+	return client.IgnoreNotFound(r.Status().Patch(ctx, ws, client.MergeFrom(base)))
+}

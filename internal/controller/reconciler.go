@@ -1,0 +1,342 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Package controller turns Workspaces into a Sandbox, its volume and its proxy.
+package controller
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/apiutil"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+
+	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
+	"github.com/lhns/kube-agent-workspaces/internal/config"
+	"github.com/lhns/kube-agent-workspaces/internal/names"
+	"github.com/lhns/kube-agent-workspaces/internal/render"
+)
+
+// Nothing here may delete: children go with the Workspace's owner references and volumes stay.
+// Secrets are only the CA's, so they are neither listed nor watched.
+//
+// +kubebuilder:rbac:groups=workspaces.lhns.github.io,resources=workspaces,verbs=get;list;watch
+// +kubebuilder:rbac:groups=workspaces.lhns.github.io,resources=workspaces/status,verbs=get;patch
+// +kubebuilder:rbac:groups=agents.x-k8s.io,resources=sandboxes,verbs=get;list;watch;create;patch
+// +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;list;watch;create;patch
+// +kubebuilder:rbac:groups="",resources=services;configmaps;serviceaccounts,verbs=get;list;watch;create;patch
+// +kubebuilder:rbac:groups="",resources=secrets,verbs=get;create
+// +kubebuilder:rbac:groups="",resources=persistentvolumeclaims,verbs=get;create;patch
+// +kubebuilder:rbac:groups="",resources=pods,verbs=get;list;watch
+// +kubebuilder:rbac:groups=kube-vnet.lhns.de,resources=virtualnetworks,verbs=get;create;patch
+// +kubebuilder:rbac:groups=coordination.k8s.io,resources=leases,verbs=get;list;watch;create;update;patch
+
+const (
+	fieldOwner = "kube-agent-workspaces"
+	// retry is for what no watch reports: volumes, secrets and leftovers.
+	retry = 30 * time.Second
+)
+
+var sandboxGVK = schema.GroupVersionKind{Group: "agents.x-k8s.io", Version: "v1beta1", Kind: "Sandbox"}
+
+type Reconciler struct {
+	client.Client
+	// APIReader reads children uncached: whether something is ours must not rest on a stale entry.
+	APIReader client.Reader
+	Config    *config.Config
+}
+
+// blocked is a problem that only a person can solve. It becomes phase Error.
+type blocked struct{ msg string }
+
+func (b blocked) Error() string { return b.msg }
+
+func blockedf(format string, args ...any) error { return blocked{fmt.Sprintf(format, args...)} }
+
+func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
+	sandbox := &unstructured.Unstructured{}
+	sandbox.SetGroupVersionKind(sandboxGVK)
+	byLabel := handler.EnqueueRequestsFromMapFunc(func(_ context.Context, o client.Object) []reconcile.Request {
+		name := o.GetLabels()[names.LabelName]
+		if name == "" {
+			return nil
+		}
+		return []reconcile.Request{{NamespacedName: types.NamespacedName{Namespace: o.GetNamespace(), Name: name}}}
+	})
+	return ctrl.NewControllerManagedBy(mgr).
+		Named("workspace").
+		For(&v1alpha1.Workspace{}).
+		Owns(sandbox).
+		Owns(&appsv1.Deployment{}).
+		Owns(&corev1.Service{}).
+		Owns(&corev1.ConfigMap{}).
+		Owns(&corev1.ServiceAccount{}).
+		Watches(&corev1.Pod{}, byLabel).
+		Complete(r)
+}
+
+// observed is what a sync saw, as far as it got.
+type observed struct {
+	deployment *appsv1.Deployment
+	sandbox    *unstructured.Unstructured
+	// warning is a problem that does not keep the workspace from running.
+	warning string
+}
+
+func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (reconcile.Result, error) {
+	ws := &v1alpha1.Workspace{}
+	if err := r.Get(ctx, req.NamespacedName, ws); err != nil {
+		return reconcile.Result{}, client.IgnoreNotFound(err)
+	}
+	if !ws.DeletionTimestamp.IsZero() {
+		return reconcile.Result{}, nil
+	}
+
+	obs, err := r.sync(ctx, ws)
+	var b blocked
+	if err != nil && !errors.As(err, &b) {
+		return reconcile.Result{}, err
+	}
+	var result reconcile.Result
+	if b.msg != "" || obs.warning != "" {
+		result.RequeueAfter = retry
+	}
+	return result, r.updateStatus(ctx, ws, obs, b.msg)
+}
+
+// workspace resolves the spec against the configuration.
+func (r *Reconciler) workspace(ws *v1alpha1.Workspace) (render.Workspace, error) {
+	w := render.Workspace{
+		Name: ws.Name, Namespace: ws.Namespace, UID: string(ws.UID),
+		ProxyImage: r.Config.ProxyImage, SessionsNetwork: r.Config.SessionsNetwork,
+	}
+	if err := names.Check(ws.Namespace, ws.Name); err != nil {
+		return w, blocked{err.Error()}
+	}
+	var err error
+	if w.Profile, w.Grants, err = r.Config.Resolve(ws.Spec.Profile, ws.Spec.Grants); err != nil {
+		return w, blocked{err.Error()}
+	}
+	if repo := ws.Spec.Repository; repo != nil {
+		host, dir, err := names.Repository(repo.URL)
+		if err != nil {
+			return w, blocked{err.Error()}
+		}
+		if !config.MatchHost(config.TLSHosts(w.Profile, w.Grants), host) && !config.MatchHost(w.Profile.VendorHosts, host) {
+			return w, blockedf("repository host %s is not allowed by profile %q or a grant", host, ws.Spec.Profile)
+		}
+		w.RepoURL, w.RepoRef, w.RepoDir = repo.URL, repo.Ref, dir
+	}
+	return w, nil
+}
+
+func (r *Reconciler) sync(ctx context.Context, ws *v1alpha1.Workspace) (observed, error) {
+	var obs observed
+	running := ws.Spec.PowerState != v1alpha1.PowerOff
+
+	w, err := r.workspace(ws)
+	if err != nil {
+		// A removed grant must not stay in use, and Off must still stop.
+		if herr := r.halt(ctx, ws, running, &obs); herr != nil {
+			return obs, herr
+		}
+		return obs, err
+	}
+
+	if obs.warning, err = r.ensureVolume(ctx, ws, w); err != nil {
+		return obs, err
+	}
+
+	if _, err := r.apply(ctx, ws, w.ServiceAccount()); err != nil {
+		return obs, err
+	}
+	svc, err := r.apply(ctx, ws, w.Service())
+	if err != nil {
+		return obs, err
+	}
+	// The sandbox's hostAliases need the address.
+	ip, _, _ := unstructured.NestedString(svc.Object, "spec", "clusterIP")
+	if ip == "" {
+		return obs, errors.New("proxy service has no address yet")
+	}
+
+	ca, err := r.ensureCA(ctx, ws, w)
+	if err != nil {
+		return obs, err
+	}
+	cm := w.ConfigMap()
+	if _, err := r.apply(ctx, ws, cm); err != nil {
+		return obs, err
+	}
+	if _, err := r.apply(ctx, ws, w.VirtualNetwork()); err != nil {
+		return obs, err
+	}
+
+	var replicas int32
+	if running {
+		replicas = 1
+	}
+	dep, err := r.apply(ctx, ws, w.Deployment(replicas, render.ConfigHash(cm.Data, ca)))
+	if err != nil {
+		return obs, err
+	}
+	obs.deployment = &appsv1.Deployment{}
+	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(dep.Object, obs.deployment); err != nil {
+		return obs, err
+	}
+
+	sandbox, err := w.Sandbox(running, ip)
+	if err != nil {
+		return obs, err
+	}
+	obs.sandbox, err = r.apply(ctx, ws, sandbox)
+	return obs, err
+}
+
+// existing returns the object in obj's place, or nil. One that is not ws's blocks the workspace.
+func (r *Reconciler) existing(ctx context.Context, ws *v1alpha1.Workspace, gvk schema.GroupVersionKind, name string) (*unstructured.Unstructured, error) {
+	cur := &unstructured.Unstructured{}
+	cur.SetGroupVersionKind(gvk)
+	err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: ws.Namespace, Name: name}, cur)
+	if apierrors.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !metav1.IsControlledBy(cur, ws) {
+		return nil, blockedf("%s %s exists and does not belong to this workspace", gvk.Kind, name)
+	}
+	return cur, nil
+}
+
+// own makes ws the controller of obj. Blocking the owner's deletion would need a finalizers permission.
+func (r *Reconciler) own(ws *v1alpha1.Workspace, obj client.Object) {
+	obj.SetOwnerReferences([]metav1.OwnerReference{{
+		APIVersion: v1alpha1.GroupVersion.String(), Kind: "Workspace", Name: ws.Name, UID: ws.UID, Controller: new(true),
+	}})
+}
+
+// apply creates or updates a child with server-side apply, so dropped fields are removed too.
+func (r *Reconciler) apply(ctx context.Context, ws *v1alpha1.Workspace, obj client.Object) (*unstructured.Unstructured, error) {
+	gvk, err := apiutil.GVKForObject(obj, r.Scheme())
+	if err != nil {
+		return nil, err
+	}
+	if _, err := r.existing(ctx, ws, gvk, obj.GetName()); err != nil {
+		return nil, err
+	}
+	r.own(ws, obj)
+	content, err := runtime.DefaultUnstructuredConverter.ToUnstructured(obj)
+	if err != nil {
+		return nil, err
+	}
+	delete(content, "status")
+	u := &unstructured.Unstructured{Object: content}
+	u.SetGroupVersionKind(gvk)
+	err = r.Apply(ctx, client.ApplyConfigurationFromUnstructured(u), client.FieldOwner(fieldOwner), client.ForceOwnership)
+	if err != nil {
+		return nil, fmt.Errorf("apply %s %s: %w", gvk.Kind, obj.GetName(), err)
+	}
+	return u, nil
+}
+
+// ensureVolume creates the volume or grows it. It never deletes one, never takes over another's
+// and sets no owner reference. A refused growth is returned as a warning.
+func (r *Reconciler) ensureVolume(ctx context.Context, ws *v1alpha1.Workspace, w render.Workspace) (string, error) {
+	want := w.Profile.Storage
+	if ws.Spec.Storage != "" {
+		want = ws.Spec.Storage
+	}
+	size, err := resource.ParseQuantity(want)
+	if err != nil || size.Sign() <= 0 {
+		return "", blockedf("storage %q is not a size", want)
+	}
+
+	pvc := &corev1.PersistentVolumeClaim{}
+	err = r.APIReader.Get(ctx, client.ObjectKey{Namespace: ws.Namespace, Name: names.Volume(ws.Name)}, pvc)
+	if apierrors.IsNotFound(err) {
+		return "", r.Create(ctx, w.PVC(size))
+	}
+	if err != nil {
+		return "", err
+	}
+	if pvc.Labels[names.LabelUID] != string(ws.UID) {
+		return "", blockedf("volume %s belongs to another workspace; names of kept volumes are not reused", pvc.Name)
+	}
+	// A changed profile default leaves existing volumes alone.
+	if ws.Spec.Storage == "" || size.Cmp(pvc.Spec.Resources.Requests[corev1.ResourceStorage]) <= 0 {
+		return "", nil
+	}
+	orig := pvc.DeepCopy()
+	pvc.Spec.Resources.Requests = corev1.ResourceList{corev1.ResourceStorage: size}
+	err = r.Patch(ctx, pvc, client.MergeFrom(orig))
+	if apierrors.IsForbidden(err) || apierrors.IsInvalid(err) {
+		return fmt.Sprintf("volume %s cannot grow: %v", pvc.Name, err), nil
+	}
+	return "", err
+}
+
+// ensureCA returns the workspace's CA certificate. An existing CA is never replaced.
+func (r *Reconciler) ensureCA(ctx context.Context, ws *v1alpha1.Workspace, w render.Workspace) ([]byte, error) {
+	secret := &corev1.Secret{}
+	err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: ws.Namespace, Name: names.CASecret(ws.Name)}, secret)
+	if apierrors.IsNotFound(err) {
+		if secret, err = w.CASecret(time.Now()); err != nil {
+			return nil, err
+		}
+		r.own(ws, secret)
+		if err := r.Create(ctx, secret); err != nil {
+			return nil, err
+		}
+		return secret.Data[render.CACertKey], nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !metav1.IsControlledBy(secret, ws) {
+		return nil, blockedf("Secret %s exists and does not belong to this workspace", secret.Name)
+	}
+	if len(secret.Data[render.CACertKey]) == 0 || len(secret.Data[render.CAKeyKey]) == 0 {
+		return nil, blockedf("Secret %s has no CA; delete it to make a new one", secret.Name)
+	}
+	return secret.Data[render.CACertKey], nil
+}
+
+// halt stops the proxy of a workspace whose spec no longer resolves and, if it is to be off,
+// suspends the sandbox.
+func (r *Reconciler) halt(ctx context.Context, ws *v1alpha1.Workspace, running bool, obs *observed) error {
+	patch := func(gvk schema.GroupVersionKind, name, body string) (*unstructured.Unstructured, error) {
+		cur, err := r.existing(ctx, ws, gvk, name)
+		var b blocked
+		if errors.As(err, &b) {
+			return nil, nil // not ours to stop
+		}
+		if err != nil || cur == nil {
+			return nil, err
+		}
+		return cur, r.Patch(ctx, cur, client.RawPatch(types.MergePatchType, []byte(body)))
+	}
+	if _, err := patch(appsv1.SchemeGroupVersion.WithKind("Deployment"), names.Proxy(ws.Name), `{"spec":{"replicas":0}}`); err != nil {
+		return err
+	}
+	if running {
+		return nil
+	}
+	var err error
+	obs.sandbox, err = patch(sandboxGVK, ws.Name, `{"spec":{"operatingMode":"Suspended"}}`)
+	return err
+}
