@@ -89,7 +89,10 @@ k create secret generic dummy-grant --from-literal=key="$SECRET"
 dns=$(kc -n kube-system get service kube-dns -o jsonpath='{.spec.clusterIP}')
 node rm -rf /root/chart # not /tmp, which is a tmpfs that docker cp cannot reach
 docker cp charts/kube-agent-workspaces "$NODE:/root/chart"
-k apply -f /root/chart/crds # helm installs them once and never upgrades them
+# Helm installs crds/ once and never upgrades them: a kept cluster needs them applied.
+if [ -n "$(kc get crd workspaces.workspaces.lhns.github.io --ignore-not-found -o name)" ]; then
+  kc apply -f /root/chart/crds
+fi
 node helm upgrade --install kaw /root/chart --kubeconfig /etc/kubernetes/admin.conf -n "$NS" \
   --wait --timeout 10m -f - <<EOF
 image: {repository: kaw-e2e, tag: dev, pullPolicy: Never}

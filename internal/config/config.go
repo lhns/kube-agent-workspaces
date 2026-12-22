@@ -198,10 +198,12 @@ func isHostPattern(h string) bool {
 	return len(validation.IsDNS1123Subdomain(strings.TrimPrefix(h, "*."))) == 0
 }
 
-// MatchHost reports whether host is covered by a list of host names and *.domain patterns.
+// MatchHost reports whether host is covered by a list of host names and *.domain patterns,
+// read as iron-proxy reads them: *.domain is the domain and everything below it.
 func MatchHost(patterns []string, host string) bool {
 	for _, p := range patterns {
-		if suffix, ok := strings.CutPrefix(p, "*"); ok && strings.HasSuffix(host, suffix) || p == host {
+		domain, wildcard := strings.CutPrefix(p, "*.")
+		if host == domain || wildcard && strings.HasSuffix(host, "."+domain) {
 			return true
 		}
 	}

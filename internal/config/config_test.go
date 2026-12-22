@@ -87,7 +87,7 @@ func TestResolve(t *testing.T) {
 func TestMatchHost(t *testing.T) {
 	p := []string{"github.com", "*.example.com"}
 	for host, want := range map[string]bool{
-		"github.com": true, "a.example.com": true, "example.com": false, "evilgithub.com": false, "a.example.com.evil": false,
+		"github.com": true, "a.example.com": true, "a.b.example.com": true, "example.com": true, "evilgithub.com": false, "a.example.com.evil": false,
 	} {
 		if MatchHost(p, host) != want {
 			t.Errorf("%s: want %v", host, want)

@@ -27,6 +27,6 @@ chart-crd:
 chart-check:
 	helm lint charts/kube-agent-workspaces --strict
 
-# Needs docker, kind, kubectl, helm and curl.
+# Needs docker, kind and go.
 e2e:
 	bash hack/e2e.sh
