@@ -28,7 +28,7 @@ func testWorkspace() Workspace {
 			Name: "open-model", Hosts: []string{"api.deepseek.com"}, Header: "Authorization", Env: "DEEPSEEK_API_KEY",
 			Secret: &config.SecretRef{Name: "model-key", Key: "key"},
 		}},
-		ProxyImage: "proxy:1", SessionsNetwork: "sessions",
+		ProxyImage: "proxy:1", HomeNetwork: "home-alice-12345678",
 		RepoURL: "https://github.com/a/b.git", RepoRef: "v$(HOME)", RepoDir: "b",
 	}
 }
@@ -64,7 +64,7 @@ func TestSandboxPod(t *testing.T) {
 	if s.HostAliases[0].IP != "10.0.0.9" || s.HostAliases[0].Hostnames[0] != "api.anthropic.com" {
 		t.Error("hostAliases")
 	}
-	if p.Labels["kube-vnet/net.demo-proxy"] != "egress" || p.Labels["kube-vnet/net.sessions"] != "ingress" {
+	if p.Labels["kube-vnet/net.demo-proxy"] != "egress" || p.Labels["kube-vnet/net.home-alice-12345678"] != "ingress" {
 		t.Error(p.Labels)
 	}
 	// Neither the secret nor the CA key may be anywhere in the pod.

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package render builds the objects of one workspace.
+// Package render builds the objects of a workspace and of a user's home server.
 package render
 
 import (
@@ -30,10 +30,11 @@ const (
 type Workspace struct {
 	Name, Namespace, UID string
 
-	Profile         config.Profile
-	Grants          []config.Grant
-	ProxyImage      string
-	SessionsNetwork string
+	Profile    config.Profile
+	Grants     []config.Grant
+	ProxyImage string
+	// HomeNetwork is the kube-vnet network of the owner's home server.
+	HomeNetwork string
 
 	// RepoURL, RepoRef and RepoDir are empty without a repository.
 	RepoURL, RepoRef, RepoDir string
@@ -184,7 +185,7 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 
 	labels := w.labels(names.RoleSandbox)
 	labels[names.NetworkLabel(names.Proxy(w.Name))] = "egress"
-	labels[names.NetworkLabel(w.SessionsNetwork)] = "ingress"
+	labels[names.NetworkLabel(w.HomeNetwork)] = "ingress"
 
 	spec := corev1.PodSpec{
 		AutomountServiceAccountToken: new(false),

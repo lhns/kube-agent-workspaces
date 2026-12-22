@@ -28,7 +28,7 @@ func TestParseDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.ProxyImage != DefaultProxyImage || c.SessionsNetwork != "sessions" || c.Profiles["default"].Storage != "5Gi" {
+	if c.ProxyImage != DefaultProxyImage || c.Home.GatewayNetwork != "gateway" || c.Home.Image != DefaultHomeImage || c.Home.Storage != "1Gi" || c.Profiles["default"].Storage != "5Gi" {
 		t.Fatalf("defaults not set: %+v", c)
 	}
 	if c.Grants[0].Header != "Authorization" || c.Grants[0].Placeholder() != "placeholder-deepseek" {
@@ -39,19 +39,22 @@ func TestParseDefaults(t *testing.T) {
 func TestParseErrors(t *testing.T) {
 	const prof = "profiles: {default: {image: i}}\n"
 	for name, tc := range map[string]struct{ yaml, want string }{
-		"empty":          {"", "no profiles"},
-		"unknown field":  {prof + "nope: 1", "nope"},
-		"no image":       {"profiles: {default: {}}", "image is required"},
-		"bad storage":    {"profiles: {default: {image: i, storage: lots}}", "not a size"},
-		"vendor pattern": {`profiles: {default: {image: i, vendorHosts: ["*.a.com"]}}`, "vendor host"},
-		"bad host":       {prof + "grants: [{name: a, hosts: ['https://x']}]", "not a host name"},
-		"no hosts":       {prof + "grants: [{name: a}]", "hosts are required"},
-		"twice":          {prof + "grants: [{name: a, hosts: [x.com]}, {name: a, hosts: [x.com]}]", "defined twice"},
-		"env no secret":  {prof + "grants: [{name: a, hosts: [x.com], env: A}]", "need a secret"},
-		"no env":         {prof + "grants: [{name: a, hosts: [x.com], secret: {name: s, key: k}}]", "env"},
-		"reserved env":   {prof + "grants: [{name: a, hosts: [x.com], secret: {name: s, key: k}, env: https_proxy}]", "reserved"},
-		"secret key":     {prof + "grants: [{name: a, hosts: [x.com], secret: {name: s}, env: A}]", "name and key"},
-		"prefix":         {prof + "grants: [{name: a, hosts: [x.com], secret: {name: s, key: k}, env: A}, {name: a-b, hosts: [x.com], secret: {name: s, key: k}, env: B}]", "prefix"},
+		"empty":           {"", "no profiles"},
+		"unknown field":   {prof + "nope: 1", "nope"},
+		"no image":        {"profiles: {default: {}}", "image is required"},
+		"bad storage":     {"profiles: {default: {image: i, storage: lots}}", "not a size"},
+		"vendor pattern":  {`profiles: {default: {image: i, vendorHosts: ["*.a.com"]}}`, "vendor host"},
+		"bad host":        {prof + "grants: [{name: a, hosts: ['https://x']}]", "not a host name"},
+		"no hosts":        {prof + "grants: [{name: a}]", "hosts are required"},
+		"twice":           {prof + "grants: [{name: a, hosts: [x.com]}, {name: a, hosts: [x.com]}]", "defined twice"},
+		"env no secret":   {prof + "grants: [{name: a, hosts: [x.com], env: A}]", "need a secret"},
+		"no env":          {prof + "grants: [{name: a, hosts: [x.com], secret: {name: s, key: k}}]", "env"},
+		"reserved env":    {prof + "grants: [{name: a, hosts: [x.com], secret: {name: s, key: k}, env: https_proxy}]", "reserved"},
+		"secret key":      {prof + "grants: [{name: a, hosts: [x.com], secret: {name: s}, env: A}]", "name and key"},
+		"prefix":          {prof + "grants: [{name: a, hosts: [x.com], secret: {name: s, key: k}, env: A}, {name: a-b, hosts: [x.com], secret: {name: s, key: k}, env: B}]", "prefix"},
+		"gateway network": {prof + "home: {gatewayNetwork: A_B}", "gatewayNetwork"},
+		"home storage":    {prof + "home: {storage: lots}", "not a size"},
+		"public URL":      {prof + "home: {publicHost: 'https://x.com'}", "publicHost"},
 		"secret on vendor host": {
 			"profiles: {default: {image: i, vendorHosts: [api.x.com]}}\ngrants: [{name: a, hosts: ['*.x.com'], secret: {name: s, key: k}, env: A}]",
 			"vendor host",

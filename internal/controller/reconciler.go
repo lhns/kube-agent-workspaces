@@ -125,9 +125,9 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (reco
 func (r *Reconciler) workspace(ws *v1alpha1.Workspace) (render.Workspace, error) {
 	w := render.Workspace{
 		Name: ws.Name, Namespace: ws.Namespace, UID: string(ws.UID),
-		ProxyImage: r.Config.ProxyImage, SessionsNetwork: r.Config.SessionsNetwork,
+		ProxyImage: r.Config.ProxyImage, HomeNetwork: names.Home(names.User(ws.Spec.Owner)),
 	}
-	if err := names.Check(ws.Namespace, ws.Name); err != nil {
+	if err := errors.Join(names.Check(ws.Namespace, ws.Name), names.CheckHome(ws.Namespace, names.User(ws.Spec.Owner))); err != nil {
 		return w, blocked{err.Error()}
 	}
 	var err error

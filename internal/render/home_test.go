@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package render
+
+import (
+	"encoding/json"
+	"os/exec"
+	"slices"
+	"strings"
+	"testing"
+
+	corev1 "k8s.io/api/core/v1"
+
+	"github.com/lhns/kube-agent-workspaces/internal/config"
+	"github.com/lhns/kube-agent-workspaces/internal/names"
+)
+
+func testHome() Home {
+	return Home{
+		User: "alice-12345678", Namespace: "ns", UID: "uid-u",
+		Config:     config.Home{Image: "home:1", Storage: "1Gi", GatewayNetwork: "gateway", PublicHost: "kaw.example.com", RuntimeClassName: "gvisor"},
+		Workspaces: []HomeWorkspace{{"b", "uid-b"}, {"a", "uid-a"}},
+	}
+}
+
+func TestHome(t *testing.T) {
+	d := testHome().Deployment()
+	p := d.Spec.Template
+	s := p.Spec
+	if *s.AutomountServiceAccountToken || *s.EnableServiceLinks || *s.RuntimeClassName != "gvisor" || !*s.SecurityContext.RunAsNonRoot || *s.SecurityContext.RunAsUser != 1000 {
+		t.Error("security settings")
+	}
+	for _, c := range s.Containers {
+		if *c.SecurityContext.AllowPrivilegeEscalation || !slices.Equal([]string{string(c.SecurityContext.Capabilities.Drop[0])}, []string{"ALL"}) {
+			t.Error("container hardening", c.Name)
+		}
+		if len(c.EnvFrom) != 0 || slices.ContainsFunc(c.VolumeMounts, func(m2 corev1.VolumeMount) bool { return m2.SubPath != "" }) {
+			t.Error("subPath or envFrom", c.Name)
+		}
+	}
+	for _, v := range s.Volumes {
+		if v.Secret != nil || v.Projected != nil {
+			t.Error("a home server has no secret")
+		}
+	}
+	env := envOf(s.Containers[0])
+	if env["PASEO_HOSTNAMES"] != "kaw.example.com" || env["PASEO_TRUSTED_PROXIES"] != "true" || env["PASEO_RELAY_ENABLED"] != "false" || env["PASEO_SERVER_ID"] != names.ServerID("uid-u") {
+		t.Error(env)
+	}
+	if p.Labels["kube-vnet/net.home-alice-12345678"] != "egress" || p.Labels["kube-vnet/net.gateway"] != "ingress" || p.Labels[names.LabelName] != "" {
+		t.Error(p.Labels)
+	}
+
+	data := testHome().ConfigMap().Data
+	want := `{"workspaces":[{"name":"a","serverID":"` + names.ServerID("uid-a") + `","address":"a.ns.svc:6767"},{"name":"b",`
+	if !strings.HasPrefix(data[workspacesKey], want) || data[hostSyncKey] == "" {
+		t.Error(data[workspacesKey])
+	}
+	empty := testHome()
+	empty.Workspaces = nil
+	if empty.ConfigMap().Data[workspacesKey] != `{"workspaces":[]}` {
+		t.Error("empty list")
+	}
+}
+
+// TestHostSyncPlan runs the script's comparison. It needs node.
+func TestHostSyncPlan(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("no node")
+	}
+	type ws struct {
+		Name     string `json:"name"`
+		ServerID string `json:"serverID"`
+		Address  string `json:"address"`
+	}
+	a := ws{"a", "srv_a", "a.ns.svc:6767"}
+	ours := func(id, pinned, status string, w ws, errorCode string) map[string]any {
+		h := map[string]any{"registrationId": id, "serverId": nil, "status": status, "error": nil, "metadata": map[string]string{
+			"workspaces.lhns.github.io/managed": "true", "workspaces.lhns.github.io/workspace": w.Name,
+			"workspaces.lhns.github.io/server-id": w.ServerID, "workspaces.lhns.github.io/address": w.Address,
+		}}
+		if pinned != "" {
+			h["serverId"] = pinned
+		}
+		if errorCode != "" {
+			h["error"] = map[string]string{"code": errorCode}
+		}
+		return h
+	}
+	theirs := func(id, pinned string) map[string]any {
+		return map[string]any{"registrationId": id, "serverId": pinned, "status": "online", "metadata": map[string]string{"note": "mine"}}
+	}
+	for name, tc := range map[string]struct {
+		want   []ws
+		hosts  []map[string]any
+		remove []string
+		add    []string
+	}{
+		"new":                      {want: []ws{a}, add: []string{"a"}},
+		"present":                  {want: []ws{a}, hosts: []map[string]any{ours("1", "srv_a", "online", a, "")}},
+		"not yet connected":        {want: []ws{a}, hosts: []map[string]any{ours("1", "", "connecting", a, "")}},
+		"stopped workspace":        {want: []ws{a}, hosts: []map[string]any{ours("1", "srv_a", "offline", a, "host_offline")}},
+		"gone":                     {hosts: []map[string]any{ours("1", "srv_a", "online", a, "")}, remove: []string{"1"}},
+		"added twice":              {want: []ws{a}, hosts: []map[string]any{ours("1", "srv_a", "error", a, "duplicate_host"), ours("2", "srv_a", "online", a, "")}, remove: []string{"1"}},
+		"duplicate left behind":    {want: []ws{a}, hosts: []map[string]any{ours("1", "srv_a", "error", a, "duplicate_host")}, remove: []string{"1"}, add: []string{"a"}},
+		"recreated workspace":      {want: []ws{{"a", "srv_new", a.Address}}, hosts: []map[string]any{ours("1", "srv_a", "offline", a, "")}, remove: []string{"1"}, add: []string{"a"}},
+		"identity mismatch":        {want: []ws{a}, hosts: []map[string]any{ours("1", "srv_other", "error", a, "server_id_mismatch")}, remove: []string{"1"}, add: []string{"a"}},
+		"others are left alone":    {hosts: []map[string]any{theirs("9", "srv_x")}},
+		"added by hand":            {want: []ws{a}, hosts: []map[string]any{theirs("9", "srv_a")}},
+		"added by hand after ours": {want: []ws{a}, hosts: []map[string]any{ours("1", "srv_a", "error", a, "duplicate_host"), theirs("9", "srv_a")}},
+	} {
+		in, err := json.Marshal(map[string]any{"w": append([]ws{}, tc.want...), "h": append([]map[string]any{}, tc.hosts...)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(node, "-e", `const {w,h}=JSON.parse(require("fs").readFileSync(0));`+
+			`const p=require("./hostsync.js").plan(w,h);console.log(JSON.stringify({remove:p.remove,add:p.add.map(x=>x.name)}))`)
+		cmd.Stdin = strings.NewReader(string(in))
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: %v %s", name, err, out)
+		}
+		var got struct{ Remove, Add []string }
+		if err := json.Unmarshal(out, &got); err != nil {
+			t.Fatalf("%s: %s", name, out)
+		}
+		if !slices.Equal(got.Remove, tc.remove) || !slices.Equal(got.Add, tc.add) {
+			t.Errorf("%s: remove %v add %v, want %v %v", name, got.Remove, got.Add, tc.remove, tc.add)
+		}
+	}
+}

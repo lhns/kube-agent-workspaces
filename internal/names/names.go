@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package names derives object names and labels from a workspace.
+// Package names derives object names and labels from workspaces and users.
 package names
 
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"net/url"
 	"path"
@@ -26,6 +27,13 @@ const (
 
 	RoleSandbox = "sandbox"
 	RoleProxy   = "proxy"
+	RoleHome    = "home"
+
+	// LabelUser is on a home server's objects, with the User object's name. They have no
+	// LabelName: that one belongs to workspaces.
+	LabelUser = prefix + "user"
+
+	homePrefix = "home-"
 )
 
 func Proxy(ws string) string    { return ws + "-proxy" }
@@ -42,6 +50,47 @@ func Check(namespace, ws string) error {
 		return fmt.Errorf("name is %d characters too long for namespace %s", n-63, namespace)
 	}
 	return nil
+}
+
+// User is the name of a user's User object: readable, and distinct by hash.
+func User(name string) string {
+	readable := strings.Trim(notLabel.ReplaceAllString(strings.ToLower(name), "-"), "-")
+	if len(readable) > 20 {
+		readable = strings.TrimRight(readable[:20], "-")
+	}
+	if readable == "" {
+		readable = "user"
+	}
+	sum := sha256.Sum256([]byte(name))
+	return readable + "-" + hex.EncodeToString(sum[:4])
+}
+
+var notLabel = regexp.MustCompile(`[^a-z0-9]+`)
+
+// Home names a user's home server, its volume, its ConfigMap and its network.
+func Home(user string) string { return homePrefix + user }
+
+// CheckHome is Check for the network of a user's home server.
+func CheckHome(namespace, user string) error {
+	if n := len("net." + namespace + "." + Home(user)); n > 63 {
+		return fmt.Errorf("network label is %d characters too long for namespace %s", n-63, namespace)
+	}
+	return nil
+}
+
+var workspaceName = regexp.MustCompile(`^[a-z]([-a-z0-9]*[a-z0-9])?$`)
+
+// CheckWorkspace is what the CRD and Check demand of a new workspace's name.
+func CheckWorkspace(namespace, ws string) error {
+	switch {
+	case !workspaceName.MatchString(ws) || len(ws) > 32:
+		return fmt.Errorf("name must be a DNS label starting with a letter, at most 32 characters")
+	case strings.HasSuffix(ws, "-proxy"):
+		return fmt.Errorf("name must not end in -proxy")
+	case strings.HasPrefix(ws, homePrefix):
+		return fmt.Errorf("name must not start with %s", homePrefix)
+	}
+	return Check(namespace, ws)
 }
 
 // ServerID is the session server's identity, in the format Paseo generates itself.

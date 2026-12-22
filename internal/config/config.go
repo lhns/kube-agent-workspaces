@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package config is the controller's configuration file: profiles and grants.
+// Package config is the configuration file of the controller and the gateway: profiles,
+// grants and home servers.
 package config
 
 import (
@@ -18,18 +19,35 @@ import (
 )
 
 const (
-	DefaultProxyImage      = "ironsh/iron-proxy:0.65.0"
-	DefaultSessionsNetwork = "sessions"
-	defaultStorage         = "5Gi"
-	defaultHeader          = "Authorization"
+	DefaultProxyImage     = "ironsh/iron-proxy:0.65.0"
+	DefaultHomeImage      = "ghcr.io/getpaseo/paseo:0.22.2"
+	DefaultGatewayNetwork = "gateway"
+	defaultStorage        = "5Gi"
+	defaultHomeStorage    = "1Gi"
+	defaultHeader         = "Authorization"
 )
 
 type Config struct {
-	ProxyImage string `json:"proxyImage"`
-	// SessionsNetwork is the kube-vnet network through which session servers are reached.
-	SessionsNetwork string             `json:"sessionsNetwork"`
-	Profiles        map[string]Profile `json:"profiles"`
-	Grants          []Grant            `json:"grants"`
+	ProxyImage string             `json:"proxyImage"`
+	Profiles   map[string]Profile `json:"profiles"`
+	Grants     []Grant            `json:"grants"`
+	Home       Home               `json:"home"`
+}
+
+// Home is what every user's home server looks like.
+type Home struct {
+	Image            string                      `json:"image"`
+	RuntimeClassName string                      `json:"runtimeClassName"`
+	Resources        corev1.ResourceRequirements `json:"resources"`
+	StorageClassName string                      `json:"storageClassName"`
+	Storage          string                      `json:"storage"`
+	NodeSelector     map[string]string           `json:"nodeSelector"`
+	Tolerations      []corev1.Toleration         `json:"tolerations"`
+	Affinity         *corev1.Affinity            `json:"affinity"`
+	// PublicHost is the host name browsers use. The session server refuses unknown ones.
+	PublicHost string `json:"publicHost"`
+	// GatewayNetwork is the kube-vnet network through which the gateway reaches home servers.
+	GatewayNetwork string `json:"gatewayNetwork"`
 }
 
 type Profile struct {
@@ -101,8 +119,14 @@ func (c *Config) setDefaults() {
 	if c.ProxyImage == "" {
 		c.ProxyImage = DefaultProxyImage
 	}
-	if c.SessionsNetwork == "" {
-		c.SessionsNetwork = DefaultSessionsNetwork
+	if c.Home.Image == "" {
+		c.Home.Image = DefaultHomeImage
+	}
+	if c.Home.Storage == "" {
+		c.Home.Storage = defaultHomeStorage
+	}
+	if c.Home.GatewayNetwork == "" {
+		c.Home.GatewayNetwork = DefaultGatewayNetwork
 	}
 	for name, p := range c.Profiles {
 		if p.Storage == "" {
@@ -121,8 +145,14 @@ func (c *Config) validate() error {
 	var errs []error
 	fail := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
 
-	if len(validation.IsDNS1123Label(c.SessionsNetwork)) > 0 {
-		fail("sessionsNetwork %q is not a DNS label", c.SessionsNetwork)
+	if len(validation.IsDNS1123Label(c.Home.GatewayNetwork)) > 0 {
+		fail("home: gatewayNetwork %q is not a DNS label", c.Home.GatewayNetwork)
+	}
+	if q, err := resource.ParseQuantity(c.Home.Storage); err != nil || q.Sign() <= 0 {
+		fail("home: storage %q is not a size", c.Home.Storage)
+	}
+	if h := c.Home.PublicHost; h != "" && len(validation.IsDNS1123Subdomain(h)) > 0 {
+		fail("home: publicHost %q is not a host name (no scheme, no port)", h)
 	}
 	if len(c.Profiles) == 0 {
 		fail("no profiles")
