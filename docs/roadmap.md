@@ -112,11 +112,11 @@ flowchart TB
         sandbox_harness_test[/"sandbox · ✔ Test the<br/>harnesses in gVisor"/]
     end
     subgraph bd_3["Now (in progress)"]
-        sandbox_image["sandbox · ▶ Workspace<br/>container image"]
+        sandbox_image["sandbox · ⏳ Workspace<br/>container image"]
         frontend_paseo_test[/"frontend · ▶ Test one<br/>Paseo sandbox"/]
         frontend_home_test[/"frontend · ▶ Test one<br/>UI for two sandboxes"/]
         secrets_proxy_test[/"secrets · ▶ Test<br/>credentials through<br/>iron-proxy"/]
-        spawn_controller["spawn · ▶ Controller<br/>that creates sandboxes"]
+        spawn_controller["spawn · ⏳ Controller<br/>that creates sandboxes"]
     end
     subgraph bd_4["Next"]
         guard_codex_adapter["guard · ○ callguard<br/>support for Codex"]
@@ -125,8 +125,8 @@ flowchart TB
         sandbox_openshell[/"sandbox · ⏸ OpenShell<br/>as the sandbox layer"/]
         secrets_proxy["secrets · ⛔ One proxy<br/>for each sandbox"]
         spawn_switchboard["spawn · ⏸ switchboard<br/>on top"]
-        secrets_ssh["secrets · ⛔ SSH login<br/>for sandboxes"]
         frontend_gateway["frontend · ⛔ Sign in<br/>and reach the UI"]
+        secrets_ssh["secrets · ⛔ SSH login<br/>for sandboxes"]
     end
     sandbox_loopback_bug ~~~ sandbox_parallel_bug
     sandbox_parallel_bug ~~~ ops_survey
@@ -145,9 +145,9 @@ flowchart TB
     guard_codex_adapter ~~~ sandbox_openshell
     guard_codex_adapter ~~~ secrets_proxy
     guard_codex_adapter ~~~ spawn_switchboard
-    sandbox_openshell ~~~ secrets_ssh
-    secrets_proxy ~~~ frontend_gateway
-    spawn_switchboard ~~~ frontend_gateway
+    sandbox_openshell ~~~ frontend_gateway
+    secrets_proxy ~~~ secrets_ssh
+    spawn_switchboard ~~~ secrets_ssh
     ops_survey --> secrets_proxy_choice
     ops_survey --> ops_cluster_access
     ops_cluster_access --> sandbox_harness_test
@@ -161,9 +161,9 @@ flowchart TB
     secrets_proxy_test --> secrets_proxy
     spawn_controller --> secrets_proxy
     spawn_controller --> spawn_switchboard
-    secrets_proxy --> secrets_ssh
     frontend_home_test --> frontend_gateway
     spawn_controller --> frontend_gateway
+    secrets_proxy --> secrets_ssh
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -182,7 +182,8 @@ flowchart TB
     class sandbox_loopback_bug,sandbox_harness_test succ
     class sandbox_parallel_bug finding
     class sandbox_openshell,spawn_switchboard parked
-    class sandbox_image,frontend_paseo_test,frontend_home_test,secrets_proxy_test,spawn_controller inprog
+    class sandbox_image,spawn_controller waiting
+    class frontend_paseo_test,frontend_home_test,secrets_proxy_test inprog
     class guard_codex_adapter next
     class secrets_proxy_choice,ops_cluster_access decided
     class secrets_proxy,frontend_gateway,secrets_ssh blocked
@@ -199,7 +200,7 @@ flowchart TB
 | Test the harnesses in gVisor | ✔ done · successful | Every harness runs, once a seccomp profile is left out of the pod. Codex commands started in parallel still fail in about one of ten cases. |
 | OpenShell as the sandbox layer | ⏸ parked | NVIDIA's project brings secret injection and a spawn API, but needs Landlock, a Linux security feature that gVisor only has for testing so far. |
 | Namespace for long-lived workspaces | ⛔ blocked | A place in the cluster where agent pods may keep a volume, with its own outbound network rules. |
-| Workspace container image | ▶ in progress | One image with the harnesses, the frontend's server and the ACP adapters at fixed versions. |
+| Workspace container image | ⏳ waiting | One image with the harnesses, the frontend's server and the ACP adapters at fixed versions. |
 | Codex outside, its commands inside | ⏸ parked | Keep Codex and its login on a trusted machine and run only its commands in a pod. |
 | Build and roll out patched gVisor | ⏳ waiting | The cluster's own gVisor release plus this one fix, built as the same kind of archive that the workers already download. |
 | Test one Paseo sandbox | ▶ in progress | Paseo is an app that controls several coding agents. Check that it works in a pod and that sessions survive a restart. |
@@ -210,7 +211,7 @@ flowchart TB
 | Sign in and reach the UI | ⛔ blocked | A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes. |
 | Manage workspaces and costs in the UI | ⛔ blocked | One Paseo plugin with pages for workspaces, usage and API keys. |
 | API keys for IDEs | ⛔ blocked | Users create a key for a tool outside the platform, with an expiry, a budget and chosen models. Paid models only, never a subscription. |
-| Block plugins that come from sandboxes | ○ next | An agent can change a plugin after the user approved it once, and the new code then runs in the user's browser. A small change to Paseo's web app would accept plugins only from the user's own home server. |
+| Block plugins that come from sandboxes | ▶ in progress | An agent can change a plugin after the user approved it once, and the new code then runs in the user's browser. A small change to Paseo's web app would accept plugins only from the user's own home server. |
 | Sign in to Claude and Codex in the UI | ⛔ blocked | Users connect their own accounts from the UI instead of a terminal. The login is the vendor's own, and stays in the workspace. |
 | Compare OpenCode and omp | ▶ in progress | Give both harnesses the same task on the same open model, including the /goal command. |
 | Choose the open-model harness | ⛔ blocked | OpenCode or omp. Pi was left out because it has no permissions or subagents. |
@@ -225,8 +226,8 @@ flowchart TB
 | OpenBao for SSH certificates | ○ next | OpenBao is a secrets server that could issue SSH certificates valid for minutes. It would be one more sensitive service to run. |
 | SSH login for sandboxes | ⛔ blocked | A sandbox logs in to other machines with a certificate that names it and its owner. |
 | switchboard on top | ⏸ parked | switchboard, the control plane for many agent sessions, creates sandboxes for its own tasks. |
-| Controller that creates sandboxes | ▶ in progress | Turns a short description with an owner into a sandbox, its identity, its proxy and its network rules. |
-| Command line tool for sandboxes | ▶ in progress | Creates, pauses, resumes, opens and deletes sandboxes from a terminal. |
+| Controller that creates sandboxes | ⏳ waiting | Turns a short description with an owner into a sandbox, its identity, its proxy and its network rules. |
+| Command line tool for sandboxes | ⏳ waiting | Creates, pauses, resumes, opens and deletes sandboxes from a terminal. |
 | Helm chart | ⛔ blocked | Installs the gateway and the controller. |
 | Track cost per workspace | ⛔ blocked | Every workspace gets its own LiteLLM key, so LiteLLM counts what it spends on paid models and can stop it at a limit. |
 | Test LiteLLM behind a sandbox proxy | ○ next | LiteLLM is the server that would hold the paid model keys and count costs. The test shows whether it counts every agent's calls and stops at a limit. |
@@ -245,7 +246,6 @@ flowchart TB
 **local**
 
 - `guard-codex-adapter`: callguard support for Codex
-- `frontend-plugin-patch`: Block plugins that come from sandboxes
 <!-- END GENERATED: ready-now -->
 
 ## Running
@@ -260,14 +260,24 @@ flowchart TB
 
 **local**
 
-- `sandbox-image`: Workspace container image
-- `spawn-controller`: Controller that creates sandboxes
-- `spawn-cli`: Command line tool for sandboxes
+- `frontend-plugin-patch`: Block plugins that come from sandboxes
 <!-- END GENERATED: running -->
 
 ## Built, waiting
 
 <!-- BEGIN GENERATED: built-waiting -->
+**the owner's OK to shrink and publish it**
+
+- `sandbox-image`: Workspace container image
+
+**an image on GitHub and an installation on the cluster**
+
+- `spawn-controller`: Controller that creates sandboxes
+
+**the controller on the cluster**
+
+- `spawn-cli`: Command line tool for sandboxes
+
 **the rollout to the workers by the k0s-flux agent, after the proxy and plugin tests**
 
 - `sandbox-gvisor-build`: Build and roll out patched gVisor
@@ -320,7 +330,7 @@ Generated on 2026-12-22.
 Each track has its own page with its tree, node table and per-node details.
 
 - [sandbox - sandbox](roadmap/tracks/sandbox.md): 9 nodes (3 done, 3 in progress, 1 blocked, 2 parked)
-- [frontend - frontend](roadmap/tracks/frontend.md): 11 nodes (2 in progress, 2 next, 5 blocked, 1 parked, 1 abandoned)
+- [frontend - frontend](roadmap/tracks/frontend.md): 11 nodes (3 in progress, 1 next, 5 blocked, 1 parked, 1 abandoned)
 - [harness - harnesses](roadmap/tracks/harness.md): 2 nodes (1 in progress, 1 blocked)
 - [guard - guard](roadmap/tracks/guard.md): 2 nodes (1 next, 1 blocked)
 - [secrets - secrets](roadmap/tracks/secrets.md): 8 nodes (1 done, 1 in progress, 2 next, 4 blocked)

@@ -12,18 +12,18 @@ flowchart TB
     frontend_openagents["✖ OpenAgents as the<br/>frontend"]
     frontend_paseo_test[/"▶ Test one Paseo<br/>sandbox"/]
     frontend_home_test[/"▶ Test one UI for two<br/>sandboxes"/]
+    frontend_plugin_patch["▶ Block plugins that<br/>come from sandboxes"]
     frontend_t3_test[/"⏸ Test T3 Code in a<br/>pod"/]
-    frontend_plugin_patch["○ Block plugins that<br/>come from sandboxes"]
     frontend_gateway["⛔ Sign in and reach<br/>the UI"]
     frontend_plugin["⛔ Manage workspaces<br/>and costs in the UI"]
     frontend_api_keys["⛔ API keys for IDEs"]
     frontend_account_login["⛔ Sign in to Claude<br/>and Codex in the UI"]
     frontend_openagents ~~~ frontend_home_test
-    frontend_paseo_test ~~~ frontend_t3_test
     frontend_paseo_test ~~~ frontend_plugin_patch
+    frontend_paseo_test ~~~ frontend_t3_test
     frontend_home_test ~~~ frontend_gateway
-    frontend_t3_test ~~~ frontend_gateway
     frontend_plugin_patch ~~~ frontend_gateway
+    frontend_t3_test ~~~ frontend_gateway
     frontend_gateway ~~~ frontend_plugin
     frontend_plugin ~~~ frontend_api_keys
     frontend_plugin ~~~ frontend_account_login
@@ -47,9 +47,8 @@ flowchart TB
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class frontend_openagents dead
-    class frontend_paseo_test,frontend_home_test inprog
+    class frontend_paseo_test,frontend_home_test,frontend_plugin_patch inprog
     class frontend_t3_test parked
-    class frontend_plugin_patch next
     class frontend_gateway,frontend_plugin,frontend_api_keys,frontend_account_login blocked
 ```
 <!-- END GENERATED: track-frontend -->
@@ -68,7 +67,7 @@ flowchart TB
 | `frontend-gateway` | Sign in and reach the UI | feature | local | blocked | unrated |  |  | frontend-choice, ops-accept-design, spawn-controller, frontend-plugin-patch |  |  |  |  |
 | `frontend-plugin` | Manage workspaces and costs in the UI | feature | local | blocked | unrated |  |  | frontend-gateway |  |  |  |  |
 | `frontend-api-keys` | API keys for IDEs | feature | local | blocked | unrated |  |  | spawn-cost, frontend-gateway, frontend-plugin |  |  |  |  |
-| `frontend-plugin-patch` | Block plugins that come from sandboxes | feature | local | next | unrated |  |  |  |  |  |  |  |
+| `frontend-plugin-patch` | Block plugins that come from sandboxes | feature | local | in-progress | unrated | 2026-12-22 |  |  |  |  |  |  |
 | `frontend-account-login` | Sign in to Claude and Codex in the UI | feature | local | blocked | unrated |  |  | sandbox-image |  |  |  |  |
 
 ### Details per node

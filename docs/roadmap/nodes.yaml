@@ -187,6 +187,7 @@
   plain: One image with the harnesses, the frontend's server and the ACP adapters at fixed versions.
   notes: 'Done when: built in CI and meeting the image contract in docs/design.md. First version: pinned harnesses
     only, callguard later. It carries both OpenCode and omp until one is chosen.'
+  waiting_on: the owner's OK to shrink and publish it
 - id: sandbox-remote-codex
   title: Codex outside, its commands inside
   track: sandbox
@@ -652,7 +653,8 @@
   kind: feature
   state: in-progress
   outcome: unrated
-  evidence: []
+  evidence:
+  - hack/e2e.sh
   verdict_quote: ''
   headline: ''
   depends_on:
@@ -665,7 +667,8 @@
   overview: true
   plain: Turns a short description with an owner into a sandbox, its identity, its proxy and its network rules.
   notes: 'Done when: one Workspace object starts a working sandbox, and deleting it removes everything but the volume.
-    The owner asked to start before the design was fully accepted; developed against a local cluster first.'
+    Passed on a local cluster without gVisor and without kube-vnet, so isolation between sandboxes is still unproven.'
+  waiting_on: an image on GitHub and an installation on the cluster
 - id: spawn-cli
   title: Command line tool for sandboxes
   track: spawn
@@ -685,6 +688,7 @@
   overview: false
   plain: Creates, pauses, resumes, opens and deletes sandboxes from a terminal.
   notes: 'Done when: every operation of the spawn contract in docs/design.md passes a test against a cluster.'
+  waiting_on: the controller on the cluster
 - id: spawn-chart
   title: Helm chart
   track: spawn
@@ -818,7 +822,7 @@
   verdict_quote: ''
   headline: ''
   replaced_by: &id005 []
-  start: ''
+  start: '2026-12-22'
   end: ''
   folded: &id006 []
   overview: false
@@ -826,7 +830,7 @@
   title: Block plugins that come from sandboxes
   track: frontend
   kind: feature
-  state: next
+  state: in-progress
   depends_on: []
   lane: local
   plain: An agent can change a plugin after the user approved it once, and the new code then runs in the user's
