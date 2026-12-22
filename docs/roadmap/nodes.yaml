@@ -828,7 +828,7 @@
   title: Track cost per workspace
   track: spawn
   kind: feature
-  state: next
+  state: in-progress
   outcome: unrated
   evidence: []
   verdict_quote: ''
@@ -838,7 +838,7 @@
   - spawn-cost-test
   replaced_by: []
   lane: local
-  start: ''
+  start: '2026-12-22'
   end: ''
   folded: []
   overview: false

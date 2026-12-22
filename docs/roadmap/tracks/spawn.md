@@ -12,19 +12,18 @@ flowchart TB
     spawn_controller["✔ Controller that<br/>creates sandboxes"]
     spawn_cli["⏳ Command line tool<br/>for sandboxes"]
     spawn_cost_test[/"✔ Test LiteLLM keys<br/>and budgets"/]
+    spawn_cost["▶ Track cost per<br/>workspace"]
     spawn_switchboard["⏸ switchboard on top"]
     spawn_chart["⛔ Helm chart"]
-    spawn_cost["○ Track cost per<br/>workspace"]
     spawn_controller ~~~ spawn_cli
     spawn_controller ~~~ spawn_cost_test
-    spawn_controller ~~~ spawn_switchboard
-    spawn_cli ~~~ spawn_chart
-    spawn_cost_test ~~~ spawn_cost
-    spawn_switchboard ~~~ spawn_cost
+    spawn_cli ~~~ spawn_cost
+    spawn_cost_test ~~~ spawn_switchboard
+    spawn_cost_test ~~~ spawn_chart
     spawn_controller --> spawn_cli
-    spawn_controller --> spawn_switchboard
     spawn_controller --> spawn_cost
     spawn_cost_test --> spawn_cost
+    spawn_controller --> spawn_switchboard
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -41,9 +40,9 @@ flowchart TB
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class spawn_controller,spawn_cost_test unrated
     class spawn_cli waiting
+    class spawn_cost inprog
     class spawn_switchboard parked
     class spawn_chart blocked
-    class spawn_cost next
 ```
 <!-- END GENERATED: track-spawn -->
 
@@ -56,7 +55,7 @@ flowchart TB
 | `spawn-controller` | Controller that creates sandboxes | feature | local | done | unrated | 2026-12-22 | 2026-12-22 | secrets-proxy-choice |  |  |  | hack/e2e.sh; docs/test-results.md |
 | `spawn-cli` | Command line tool for sandboxes | feature | local | in-progress | unrated | 2026-12-22 |  | spawn-controller |  |  |  |  |
 | `spawn-chart` | Helm chart | feature | local | blocked | unrated |  |  | frontend-gateway, spawn-controller |  |  |  |  |
-| `spawn-cost` | Track cost per workspace | feature | local | next | unrated |  |  | spawn-controller, spawn-cost-test |  |  |  |  |
+| `spawn-cost` | Track cost per workspace | feature | local | in-progress | unrated | 2026-12-22 |  | spawn-controller, spawn-cost-test |  |  |  |  |
 | `spawn-cost-test` | Test LiteLLM keys and budgets | experiment | local | done | unrated | 2026-12-22 | 2026-12-22 | secrets-proxy-choice |  |  |  | docs/test-results-litellm.md |
 
 ### Details per node

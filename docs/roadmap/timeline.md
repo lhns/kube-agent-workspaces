@@ -34,6 +34,7 @@ gantt
     section spawn - spawning
     Controller that creates sandboxes :spawn_controller, 2026-12-22, 2026-12-22
     Command line tool for sandboxes :active, spawn_cli, 2026-12-22, 2026-12-22
+    Track cost per workspace :active, spawn_cost, 2026-12-22, 2026-12-22
     Test LiteLLM keys and budgets :spawn_cost_test, 2026-12-22, 2026-12-22
     section ops - project
     Survey of existing projects :ops_survey, 2026-12-22, 2026-12-22
@@ -41,5 +42,5 @@ gantt
     Give access to a test namespace :ops_cluster_access, 2026-12-22, 2026-12-22
 ```
 
-Not shown (no `start`): `sandbox-openshell`, `sandbox-namespace`, `sandbox-remote-codex`, `frontend-t3-test`, `frontend-maka-test`, `frontend-choice`, `frontend-browser-first`, `frontend-gateway`, `frontend-plugin`, `frontend-api-keys`, `frontend-account-login`, `harness-open-model-choice`, `harness-acp-layer`, `guard-locked-config`, `secrets-proxy`, `secrets-github`, `secrets-vendor-traffic`, `secrets-services`, `secrets-ssh-issuer`, `secrets-ssh`, `spawn-switchboard`, `spawn-chart`, `spawn-cost`, `ops-accept-design`
+Not shown (no `start`): `sandbox-openshell`, `sandbox-namespace`, `sandbox-remote-codex`, `frontend-t3-test`, `frontend-maka-test`, `frontend-choice`, `frontend-browser-first`, `frontend-gateway`, `frontend-plugin`, `frontend-api-keys`, `frontend-account-login`, `harness-open-model-choice`, `harness-acp-layer`, `guard-locked-config`, `secrets-proxy`, `secrets-github`, `secrets-vendor-traffic`, `secrets-services`, `secrets-ssh-issuer`, `secrets-ssh`, `spawn-switchboard`, `spawn-chart`, `ops-accept-design`
 <!-- END GENERATED: timeline -->
