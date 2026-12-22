@@ -187,6 +187,7 @@
   plain: One image with the harnesses, the frontend's server and the ACP adapters at fixed versions.
   notes: 'Done when: built in CI and meeting the image contract in docs/design.md. First version: pinned harnesses
     only, callguard later. It carries both OpenCode and omp until one is chosen.'
+  waiting_on: a first start on the cluster, in gVisor
 - id: sandbox-remote-codex
   title: Codex outside, its commands inside
   track: sandbox
@@ -687,8 +688,9 @@
   overview: true
   plain: Turns a short description with an owner into a sandbox, its identity, its proxy and its network rules.
   notes: 'Done when: one Workspace object starts a working sandbox, and deleting it removes everything but the volume.
-    Passed on a local cluster without gVisor and without kube-vnet, so isolation between sandboxes is still unproven.'
-  waiting_on: an image on GitHub and an installation on the cluster
+    Passed on a local cluster, also with our own image, but without gVisor and kube-vnet, so isolation between sandboxes
+    is still unproven.'
+  waiting_on: the installation on the cluster (docs/install-k0s-flux.md)
 - id: spawn-cli
   title: Command line tool for sandboxes
   track: spawn
@@ -838,13 +840,15 @@
     only, never a subscription.
   notes: 'Done when: an IDE works with a key, and stops when it expires or its budget is used up.'
 - outcome: unrated
-  evidence: &id007 []
+  evidence:
+  - docs/test-results.md
+  - patches/paseo
   verdict_quote: ''
   headline: ''
-  replaced_by: &id008 []
+  replaced_by: &id007 []
   start: '2026-12-22'
   end: ''
-  folded: &id009 []
+  folded: &id008 []
   overview: false
   id: frontend-plugin-patch
   title: Block plugins that come from sandboxes
@@ -857,14 +861,15 @@
     browser. A small change to Paseo's web app would accept plugins only from the user's own home server.
   notes: 'Found in test C5. Offer the change to Paseo as well. Done when: the C5 test plugin is neither offered
     nor run, and a plugin on the home server still works.'
+  waiting_on: the owner's OK to publish our Paseo build; then the home servers use it
 - outcome: unrated
-  evidence: *id007
+  evidence: []
   verdict_quote: ''
   headline: ''
-  replaced_by: *id008
+  replaced_by: *id007
   start: ''
   end: ''
-  folded: *id009
+  folded: *id008
   overview: false
   id: frontend-account-login
   title: Sign in to Claude and Codex in the UI

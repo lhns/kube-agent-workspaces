@@ -83,7 +83,7 @@ On three patched workers, 0 of 2256 parallel sandboxes failed. The fourth worker
 | C2 | partly: a chat works through the home server; terminal and file download open |
 | C3 | pass: a suspended sandbox shows as offline. After resuming, one with a volume comes back by itself; one without gets a new server ID and is refused with `server_id_mismatch` |
 | C4 | partly: removed on the home server with `paseo host rm`; whether the entry stays in the UI is open |
-| C5 | **fail without a patch**: a plugin from a sandbox runs in the UI once approved, and changed code runs without asking again |
+| C5 | **fail without a patch**: a plugin from a sandbox runs in the UI once approved, and changed code runs without asking again. **Pass with our patch** |
 | C7 | open |
 
 **Plugins from sandboxes (C5).** Tested with a harmless plugin in `ws-a` and an empty browser profile:
@@ -92,7 +92,9 @@ On three patched workers, 0 of 2256 parallel sandboxes failed. The fourth worker
 2. The UI then asks, and nothing runs before the answer.
 3. After one approval the plugin's code was changed in the sandbox. On the next page load the new code ran without a question. The approval is stored by server and plugin ID only.
 
-Code in the UI can act as the user in every workspace. The fix is a small patch to Paseo's web app: ignore plugins from hosts reached through the home server. Its code already marks those connections as `routed`. Until then, always answer "Don't allow" for a sandbox's plugin.
+Code in the UI can act as the user in every workspace. The fix is a small patch to Paseo's web app: ignore plugins from hosts reached through the home server. Its code already marks those connections as `routed`. Until it is in use, always answer "Don't allow" for a sandbox's plugin.
+
+**With the patch** (`patches/paseo`, `test/c5-plugins.sh`, a real browser on GitHub): With the patch, the sandbox's plugin neither asks nor runs, even with an earlier approval, and the home server's own plugin still runs. The same test with the stock Paseo runs both plugins.
 
 `kubectl port-forward` can't reach into a gVisor pod, because gVisor has its own network stack. The tests use a small relay pod without gVisor. The CLI will need another way to connect than port-forwarding.
 
