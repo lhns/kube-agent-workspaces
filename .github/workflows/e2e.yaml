@@ -22,5 +22,9 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go.mod
+      - name: make room for the images
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
       - run: docker build -t kaw-workspace:dev image
-      - run: kind version && PASEO=kaw-workspace:dev bash hack/e2e.sh
+      - run: PASEO=kaw-workspace:dev bash hack/e2e.sh
+      - if: always()
+        run: df -h / && free -m

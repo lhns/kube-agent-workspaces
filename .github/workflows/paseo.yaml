@@ -30,5 +30,7 @@ jobs:
           path: paseo-src
           persist-credentials: false
       - run: git -C paseo-src apply "$GITHUB_WORKSPACE"/patches/paseo/*.patch
+      # The type check needs more heap than Node takes on a small runner.
+      - run: sed -i '0,/^ENV ONNX/s//ENV NODE_OPTIONS=--max-old-space-size=6144\nENV ONNX/' paseo-src/docker/base/Dockerfile
       - run: docker build -t "kaw-paseo:$VERSION" -f paseo-src/docker/base/Dockerfile --build-arg "PASEO_VERSION=$VERSION" paseo-src
       - run: bash test/c5-plugins.sh "kaw-paseo:$VERSION"
