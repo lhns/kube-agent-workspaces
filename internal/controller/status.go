@@ -168,8 +168,16 @@ func (r *Reconciler) updateStatus(ctx context.Context, ws *v1alpha1.Workspace, o
 		Type: v1alpha1.ConditionReady, Status: ready, Reason: string(st.Phase),
 		Message: st.Message, ObservedGeneration: ws.Generation,
 	})
+	// The keys' controller writes cost and its condition, into the same list of conditions.
+	patch := client.MergeFrom(base)
+	if r.Config.LiteLLM != nil {
+		patch = client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})
+	} else {
+		st.Cost = nil
+		meta.RemoveStatusCondition(&st.Conditions, v1alpha1.ConditionModelsReady)
+	}
 	if equality.Semantic.DeepEqual(st, &base.Status) {
 		return nil
 	}
-	return client.IgnoreNotFound(r.Status().Patch(ctx, ws, client.MergeFrom(base)))
+	return client.IgnoreNotFound(r.Status().Patch(ctx, ws, patch))
 }

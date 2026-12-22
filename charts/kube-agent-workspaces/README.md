@@ -54,6 +54,57 @@ sandboxes or home servers.
 Not there yet: any signed-in user can ask for any grant and profile, and for any number and size
 of workspaces. Limit the total with a `ResourceQuota`.
 
+## Model costs
+
+Optional: LiteLLM counts what each workspace and user spend on paid models and stops at a limit
+([ADR 0018](../../docs/adr/0018-litellm-for-paid-models.md)). The chart brings LiteLLM and a
+Postgres. Claude and ChatGPT subscriptions never go through them.
+
+First make a Secret in the namespace (the chart never makes one):
+
+```sh
+kubectl -n agent-workspaces create secret generic litellm \
+  --from-literal=masterKey="sk-$(openssl rand -hex 24)" \
+  --from-literal=saltKey="sk-$(openssl rand -hex 24)" \
+  --from-literal=postgresPassword="$(openssl rand -hex 24)"
+```
+
+`saltKey` must never change. `postgresPassword` takes letters and digits only, and changing it
+later needs the change in the database too.
+
+```yaml
+litellm:
+  enabled: true
+  existingSecret: litellm
+  workspaceBudget: "20"   # dollars over a workspace's life
+  userBudget: "100"       # dollars a month, across the user's workspaces
+  models:
+    - name: deepseek
+      model: deepseek/deepseek-v4-pro
+      apiBase: https://api.deepseek.com/v1
+      apiKey: {name: deepseek, key: api-key}
+```
+
+- `spec.budget` of a `Workspace` (`kaw create --budget`) and of a `User` replace the defaults.
+  Only who may write these objects can set them; the user API can't.
+- Every workspace gets a key. A workspace that already runs gets the variables at its next
+  start. In it, OpenCode and omp have a provider "LiteLLM" with these models.
+- `kaw list` and `status.cost` show spend and limit, about a minute late. The condition
+  `ModelsReady` says why a key isn't there.
+- A limit is soft: a running call holds the price of `maxOutputTokens`, so calls are refused
+  shortly before it, and a crash of LiteLLM or its database loses some counts. Use limits of
+  several dollars. A user's month is LiteLLM's: it starts over on the 1st.
+- LiteLLM reaches Postgres and the public internet only. A model server inside the cluster or a
+  private network needs a `NetworkPolicy` of your own that lets LiteLLM's pods out to it.
+- LiteLLM takes a few minutes to start. Workspaces don't wait for it.
+- The Postgres volume `<release>-litellm-db` is kept on uninstall.
+- Its `/public/*` routes, which name the configured upstream models, answer without a key.
+
+For a `ResourceQuota`, on top of the workspaces: two pods (three while LiteLLM is updated),
+memory requests of 1.15 GiB and limits of 2.5 GiB (2 GiB more during an update), CPU requests
+of 150m, one volume of `litellm.postgres.storage` (2 GiB), two Services and one Secret per
+workspace.
+
 ## Behaviour worth knowing
 
 - The volume `<name>-home` is never deleted, also not by uninstalling. A new workspace of the same

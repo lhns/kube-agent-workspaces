@@ -10,6 +10,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
@@ -19,7 +20,7 @@ import (
 )
 
 const (
-	DefaultProxyImage     = "ironsh/iron-proxy:0.65.0"
+	DefaultProxyImage     = "ironsh/iron-proxy:0.65.0@sha256:f27364d022e255a3454f997679f1d8a0eb103eeac56bd58735e20a46ac9488fe"
 	DefaultHomeImage      = "ghcr.io/getpaseo/paseo:0.22.2"
 	DefaultGatewayNetwork = "gateway"
 	defaultStorage        = "5Gi"
@@ -34,7 +35,40 @@ type Config struct {
 	Home       Home               `json:"home"`
 	// ImagePullSecrets go to the sandbox, proxy and home pods.
 	ImagePullSecrets []corev1.LocalObjectReference `json:"imagePullSecrets,omitempty"`
+	// LiteLLM, if set, gives every workspace a model key with a budget.
+	LiteLLM *LiteLLM `json:"litellm,omitempty"`
 }
+
+// LiteLLM is the proxy that holds the provider keys and counts the costs.
+type LiteLLM struct {
+	// Service is its Service in the controller's namespace.
+	Service string  `json:"service"`
+	Models  []Model `json:"models"`
+	// WorkspaceBudget and UserBudget are the budgets of those without their own, in dollars.
+	// A user's is per month.
+	WorkspaceBudget string `json:"workspaceBudget"`
+	UserBudget      string `json:"userBudget"`
+}
+
+// Model is what a harness needs to know about a model LiteLLM offers.
+type Model struct {
+	Name string `json:"name"`
+	// MaxOutputTokens limits one answer. Until it is done, a call holds the price of that
+	// many tokens of the budget.
+	MaxOutputTokens int `json:"maxOutputTokens"`
+}
+
+const (
+	// LiteLLMPort is the port of LiteLLM's Service.
+	LiteLLMPort            = 4000
+	defaultMaxOutputTokens = 32000
+	// LiteLLMGrant is the name whose placeholder stands for the model key in the sandbox.
+	LiteLLMGrant = "litellm"
+
+	EnvLLMBaseURL = "LITELLM_BASE_URL"
+	EnvLLMKey     = "LITELLM_API_KEY"
+	EnvLLMModels  = "KAW_LLM_MODELS"
+)
 
 // Home is what every user's home server looks like.
 type Home struct {
@@ -94,6 +128,8 @@ var reservedEnv = []string{
 var (
 	envName    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	headerName = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
+	// Model names end up in variables and YAML.
+	modelName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]*$`)
 )
 
 func Load(path string) (*Config, error) {
@@ -134,6 +170,13 @@ func (c *Config) setDefaults() {
 		if p.Storage == "" {
 			p.Storage = defaultStorage
 			c.Profiles[name] = p
+		}
+	}
+	if l := c.LiteLLM; l != nil {
+		for i := range l.Models {
+			if l.Models[i].MaxOutputTokens == 0 {
+				l.Models[i].MaxOutputTokens = defaultMaxOutputTokens
+			}
 		}
 	}
 	for i := range c.Grants {
@@ -223,7 +266,64 @@ func (c *Config) validate() error {
 			}
 		}
 	}
+	if l := c.LiteLLM; l != nil {
+		errs = append(errs, l.validate(c.Grants)...)
+	}
 	return errors.Join(errs...)
+}
+
+func (l *LiteLLM) validate(grants []Grant) []error {
+	var errs []error
+	fail := func(format string, args ...any) { errs = append(errs, fmt.Errorf("litellm: "+format, args...)) }
+	if len(validation.IsDNS1035Label(l.Service)) > 0 {
+		fail("service %q is not a Service name", l.Service)
+	}
+	// An empty list would give a key every model.
+	if len(l.Models) == 0 {
+		fail("models are required")
+	}
+	seen := map[string]bool{}
+	for _, m := range l.Models {
+		if !modelName.MatchString(m.Name) || seen[m.Name] {
+			fail("model name %q is invalid or used twice", m.Name)
+		}
+		seen[m.Name] = true
+		if m.MaxOutputTokens < 1 {
+			fail("model %q: maxOutputTokens must be positive", m.Name)
+		}
+	}
+	for name, v := range map[string]string{"workspaceBudget": l.WorkspaceBudget, "userBudget": l.UserBudget} {
+		if _, err := ParseDollars(v); err != nil {
+			fail("%s: %v", name, err)
+		}
+	}
+	for _, g := range grants {
+		if g.Name == LiteLLMGrant {
+			fail("the grant name %q is reserved", g.Name)
+		}
+		if g.Secret == nil {
+			continue
+		}
+		// The proxy replaces substrings, so one placeholder must not contain another.
+		if strings.HasPrefix(g.Name, LiteLLMGrant) || strings.HasPrefix(LiteLLMGrant, g.Name) {
+			fail("grant %q: the name of a secret grant and %q must not be a prefix of each other", g.Name, LiteLLMGrant)
+		}
+		if slices.Contains([]string{EnvLLMBaseURL, EnvLLMKey, EnvLLMModels}, strings.ToUpper(g.Env)) {
+			fail("grant %q: env %q is reserved", g.Name, g.Env)
+		}
+	}
+	return errs
+}
+
+var dollars = regexp.MustCompile(`^(0|[1-9][0-9]{0,8})(\.[0-9]{1,6})?$`)
+
+// ParseDollars reads a budget: a positive decimal amount, as the CRDs accept it.
+func ParseDollars(s string) (float64, error) {
+	v, err := strconv.ParseFloat(s, 64)
+	if err != nil || !dollars.MatchString(s) || v <= 0 {
+		return 0, fmt.Errorf("%q is not a positive amount of dollars", s)
+	}
+	return v, nil
 }
 
 func isHostPattern(h string) bool {

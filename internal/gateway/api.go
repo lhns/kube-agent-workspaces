@@ -80,6 +80,8 @@ type Workspace struct {
 	Message    string              `json:"message"`
 	ServerID   string              `json:"serverID"`
 	CreatedAt  time.Time           `json:"createdAt"`
+	// Cost is shown, never taken: budgets are the administrator's, so requests have no field for one.
+	Cost *v1alpha1.Cost `json:"cost,omitempty"`
 }
 
 type createRequest struct {
@@ -100,7 +102,7 @@ func (h *Handler) view(ws *v1alpha1.Workspace) Workspace {
 	v := Workspace{
 		Name: ws.Name, Profile: ws.Spec.Profile, Storage: ws.Spec.Storage, Grants: ws.Spec.Grants,
 		PowerState: ws.Spec.PowerState, Phase: ws.Status.Phase, Message: ws.Status.Message,
-		ServerID: ws.Status.ServerID, CreatedAt: ws.CreationTimestamp.UTC(),
+		ServerID: ws.Status.ServerID, CreatedAt: ws.CreationTimestamp.UTC(), Cost: ws.Status.Cost,
 	}
 	if r := ws.Spec.Repository; r != nil {
 		v.Repository = &Repository{URL: r.URL, Ref: r.Ref}

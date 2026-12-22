@@ -67,4 +67,92 @@ spec:
               {{- include "kaw.gateway.selector" . | nindent 14 }}
       ports:
         - {protocol: TCP, port: 6767}
+{{- if .Values.litellm.enabled }}
+---
+# Proxies may reach LiteLLM, by its pods: its address is private like the rest.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "kaw.name" . }}-proxy-litellm
+  labels:
+    {{- include "kaw.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      workspaces.lhns.github.io/role: proxy
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "kaw.litellm.selector" . | nindent 14 }}
+      ports:
+        - {protocol: TCP, port: 4000}
+---
+# Proxies and the controller in; DNS, Postgres and the public internet out.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "kaw.litellm.name" . }}
+  labels:
+    {{- include "kaw.litellm.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "kaw.litellm.selector" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              workspaces.lhns.github.io/role: proxy
+        - podSelector:
+            matchLabels:
+              {{- include "kaw.selector" . | nindent 14 }}
+      ports:
+        - {protocol: TCP, port: 4000}
+  egress:
+    - to:
+        - namespaceSelector:
+            {{- toYaml $dns.namespaceSelector | nindent 12 }}
+          podSelector:
+            {{- toYaml $dns.podSelector | nindent 12 }}
+        {{- range $dns.cidrs }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "kaw.litellm.db.selector" . | nindent 14 }}
+      ports:
+        - {protocol: TCP, port: 5432}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16]
+---
+# Only LiteLLM reaches Postgres, which reaches nothing.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "kaw.litellm.db.name" . }}
+  labels:
+    {{- include "kaw.litellm.db.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "kaw.litellm.db.selector" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "kaw.litellm.selector" . | nindent 14 }}
+      ports:
+        - {protocol: TCP, port: 5432}
+{{- end }}
 {{- end }}

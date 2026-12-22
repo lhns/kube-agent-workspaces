@@ -31,7 +31,7 @@ import (
 )
 
 // Nothing here may delete: children go with the Workspace's owner references and volumes stay.
-// Secrets are only the CA's, so they are neither listed nor watched.
+// Secrets are only the CA's and the model key's, so they are neither listed nor watched.
 //
 // +kubebuilder:rbac:groups=workspaces.lhns.github.io,resources=workspaces,verbs=get;list;watch
 // +kubebuilder:rbac:groups=workspaces.lhns.github.io,resources=workspaces/status,verbs=get;patch
@@ -76,9 +76,23 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 		}
 		return []reconcile.Request{{NamespacedName: types.NamespacedName{Namespace: o.GetNamespace(), Name: name}}}
 	})
-	return ctrl.NewControllerManagedBy(mgr).
-		Named("workspace").
-		For(&v1alpha1.Workspace{}).
+	b := ctrl.NewControllerManagedBy(mgr).
+		Named("workspace")
+	if l := r.Config.LiteLLM; l != nil {
+		// Every proxy's configuration names the address of LiteLLM's Service.
+		b.Watches(&corev1.Service{}, handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, o client.Object) []reconcile.Request {
+			var list v1alpha1.WorkspaceList
+			if o.GetName() != l.Service || r.List(ctx, &list, client.InNamespace(o.GetNamespace())) != nil {
+				return nil
+			}
+			var out []reconcile.Request
+			for _, ws := range list.Items {
+				out = append(out, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(&ws)})
+			}
+			return out
+		}))
+	}
+	return b.For(&v1alpha1.Workspace{}).
 		Owns(sandbox).
 		Owns(&appsv1.Deployment{}).
 		Owns(&corev1.Service{}).
@@ -106,6 +120,9 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (reco
 	}
 
 	obs, err := r.sync(ctx, ws)
+	if apierrors.IsConflict(err) {
+		return reconcile.Result{RequeueAfter: time.Second}, nil
+	}
 	var b blocked
 	if err != nil && !errors.As(err, &b) {
 		// Retried with backoff, but a full quota or a refused object should show.
@@ -116,7 +133,11 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (reco
 	if b.msg != "" || obs.warning != "" {
 		result.RequeueAfter = retry
 	}
-	return result, r.updateStatus(ctx, ws, obs, b.msg)
+	err = r.updateStatus(ctx, ws, obs, b.msg)
+	if apierrors.IsConflict(err) {
+		return reconcile.Result{RequeueAfter: time.Second}, nil
+	}
+	return result, err
 }
 
 // workspace resolves the spec against the configuration.
@@ -180,6 +201,9 @@ func (r *Reconciler) sync(ctx context.Context, ws *v1alpha1.Workspace) (observed
 	if err != nil {
 		return obs, err
 	}
+	if err := r.addLLM(ctx, ws, &w); err != nil {
+		return obs, err
+	}
 	cm := w.ConfigMap()
 	if _, err := r.apply(ctx, ws, cm); err != nil {
 		return obs, err
@@ -192,7 +216,7 @@ func (r *Reconciler) sync(ctx context.Context, ws *v1alpha1.Workspace) (observed
 	if running {
 		replicas = 1
 	}
-	dep, err := r.apply(ctx, ws, w.Deployment(replicas, render.ConfigHash(cm.Data, ca)))
+	dep, err := r.apply(ctx, ws, w.Deployment(replicas, render.ConfigHash(cm.Data, ca, w.LLM)))
 	if err != nil {
 		return obs, err
 	}
@@ -207,6 +231,25 @@ func (r *Reconciler) sync(ctx context.Context, ws *v1alpha1.Workspace) (observed
 	}
 	obs.sandbox, err = r.apply(ctx, ws, sandbox)
 	return obs, err
+}
+
+// addLLM gives the workspace its model key. It needs no answer from LiteLLM, only the
+// address of its Service.
+func (r *Reconciler) addLLM(ctx context.Context, ws *v1alpha1.Workspace, w *render.Workspace) error {
+	l := r.Config.LiteLLM
+	if l == nil {
+		return nil
+	}
+	key, err := r.ensureKeySecret(ctx, ws)
+	if err != nil {
+		return err
+	}
+	w.LLM = &render.LLM{Host: fmt.Sprintf("%s.%s.svc", l.Service, ws.Namespace), Models: l.Models, Key: key}
+	svc := &corev1.Service{}
+	err = r.Get(ctx, client.ObjectKey{Namespace: ws.Namespace, Name: l.Service}, svc)
+	// Without the Service the models are unreachable, and nothing else changes.
+	w.LLM.IPs = svc.Spec.ClusterIPs
+	return client.IgnoreNotFound(err)
 }
 
 // ensureVolume creates the volume or grows it. It never deletes one, never takes over another's

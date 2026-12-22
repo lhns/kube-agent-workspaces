@@ -31,6 +31,7 @@ fail() {
 ok() { echo "ok: $*"; }
 run() { docker exec "$name" "$@"; }
 
+# start [docker run options]
 start() {
   docker rm -f "$name" >/dev/null 2>&1 || true
   # volume-nocopy: a PVC starts empty, without the image's files.
@@ -39,7 +40,7 @@ start() {
     -e DEEPSEEK_API_KEY=placeholder \
     --mount "type=volume,src=$home_vol,dst=/home/paseo,volume-nocopy" \
     --mount "type=volume,src=$work_vol,dst=/workspace,volume-nocopy" \
-    "$image" >/dev/null
+    "$@" "$image" >/dev/null
   for _ in $(seq 60); do
     run curl -fsS http://127.0.0.1:6767/api/health >/dev/null 2>&1 && return
     sleep 2
@@ -164,6 +165,28 @@ grep -q '"omp"' <<<"$before" && ! grep -q '"enabled": true' <<<"$before" || fail
 start
 [ "$(run cat "$config")" = "$before" ] || fail "the second start changed an existing config.json"
 ok "second start keeps the existing config.json"
+
+# The LiteLLM provider from the variables the controller sets.
+ours='/home/paseo/.kaw/opencode.json /home/paseo/.omp/agent/extensions/kaw-litellm.js'
+has() { run sh -c "test -e $1"; }
+for file in $ours; do ! has "$file" || fail "$file without LiteLLM"; done
+run sh -c 'mkdir -p /home/paseo/.config/opencode && echo "{\"autoupdate\":false}" > /home/paseo/.config/opencode/opencode.json'
+llm=(-e LITELLM_BASE_URL=http://litellm.invalid:4000/v1 -e LITELLM_API_KEY=placeholder-litellm)
+start "${llm[@]}" -e 'KAW_LLM_MODELS=[{"name":"vendor/first","maxOutputTokens":1000}]'
+for file in $ours; do has "$file" || fail "no $file"; done
+models=$(run opencode models) || fail "opencode models"
+grep -q '^litellm/vendor/first' <<<"$models" || fail "OpenCode doesn't list the model: $models"
+models=$(run omp models litellm 2>&1) || fail "omp models: $models"
+grep -q 'vendor/first' <<<"$models" || fail "omp doesn't list the model: $models"
+ok "OpenCode and omp have the provider LiteLLM"
+start "${llm[@]}" -e 'KAW_LLM_MODELS=[{"name":"vendor/second","maxOutputTokens":1000}]'
+models=$(run opencode models) || fail "opencode models"
+grep -q '^litellm/vendor/second' <<<"$models" && ! grep -q 'vendor/first' <<<"$models" || fail "not refreshed: $models"
+[ "$(run cat /home/paseo/.config/opencode/opencode.json)" = '{"autoupdate":false}' ] || fail "the user's OpenCode config changed"
+ok "a later start takes the new models and leaves the user's config"
+start
+for file in $ours; do ! has "$file" || fail "$file stayed"; done
+ok "removed without LiteLLM"
 
 # Docker's default: start as root on a new volume, and Paseo drops to its user.
 cleanup

@@ -28,6 +28,16 @@ const (
 // ConditionReady is true while the session server and its proxy are ready.
 const ConditionReady = "Ready"
 
+// ConditionModelsReady is true while the workspace's model key is registered. It exists only
+// with LiteLLM, and the workspace runs without it.
+const ConditionModelsReady = "ModelsReady"
+
+// Cost is what a workspace has spent on models and may spend, in dollars.
+type Cost struct {
+	Spend  string `json:"spend"`
+	Budget string `json:"budget"`
+}
+
 // Repository is cloned once into /workspace.
 type Repository struct {
 	// URL of the repository, https only, without credentials.
@@ -65,6 +75,13 @@ type WorkspaceSpec struct {
 	// +kubebuilder:validation:MaxItems=32
 	// +optional
 	Grants []string `json:"grants,omitempty"`
+	// Budget is the most the workspace's models may cost over its life, in dollars. Empty means
+	// the installation's default.
+	// +kubebuilder:validation:MaxLength=16
+	// +kubebuilder:validation:Pattern=`^(0|[1-9][0-9]{0,8})(\.[0-9]{1,6})?$`
+	// +kubebuilder:validation:XValidation:rule="self.matches('[1-9]')",message="budget must be positive"
+	// +optional
+	Budget string `json:"budget,omitempty"`
 	// +kubebuilder:default=On
 	PowerState PowerState `json:"powerState,omitempty"`
 }
@@ -83,6 +100,8 @@ type WorkspaceStatus struct {
 	ServerID string `json:"serverID,omitempty"`
 	// +optional
 	PodName string `json:"podName,omitempty"`
+	// +optional
+	Cost *Cost `json:"cost,omitempty"`
 	// +optional
 	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
 	// +listType=map

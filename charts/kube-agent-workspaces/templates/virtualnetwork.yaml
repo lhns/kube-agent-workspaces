@@ -8,3 +8,17 @@ metadata:
 spec:
   description: "gateway -> home servers (:6767)."
 {{- end }}
+
+{{- if .Values.litellm.enabled }}
+{{- range $vnet, $description := dict "litellm" "proxies and controller -> LiteLLM (:4000)." "litellm-db" "LiteLLM -> Postgres (:5432)." }}
+---
+apiVersion: kube-vnet.lhns.de/v1alpha1
+kind: VirtualNetwork
+metadata:
+  name: {{ $vnet }}
+  labels:
+    {{- include "kaw.labels" $ | nindent 4 }}
+spec:
+  description: {{ $description | quote }}
+{{- end }}
+{{- end }}

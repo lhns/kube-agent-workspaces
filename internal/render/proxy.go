@@ -5,6 +5,7 @@ package render
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"net/netip"
 	"strings"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -35,11 +36,81 @@ var denyCIDRs = []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.6
 
 type m = map[string]any
 
+// LLM is what a workspace needs to use LiteLLM with its own key.
+type LLM struct {
+	// Host is LiteLLM's Service by its DNS name, which only the proxy that opens TLS allows.
+	Host string
+	// IPs are the addresses of that Service, the only ones in denyCIDRs it may reach. Empty
+	// while there is no Service.
+	IPs    []string
+	Models []config.Model
+	// Key is the value in the workspace's Secret, so that the proxy restarts if it changes.
+	Key []byte
+}
+
+// llmPlaceholder is what the sandbox sees instead of its model key.
+var llmPlaceholder = config.Grant{Name: config.LiteLLMGrant}.Placeholder()
+
+const llmKeyEnv = "LITELLM_KEY"
+
+// LLMSecretKey is the key in the workspace's Secret that holds its model key.
+const LLMSecretKey = "key"
+
+// without returns the ranges minus the single addresses.
+func without(cidrs, addresses []string) []string {
+	ranges := make([]netip.Prefix, len(cidrs))
+	for i, c := range cidrs {
+		ranges[i] = netip.MustParsePrefix(c)
+	}
+	for _, a := range addresses {
+		ip, err := netip.ParseAddr(a)
+		if err != nil {
+			continue // a headless Service has "None"
+		}
+		var next []netip.Prefix
+		for _, r := range ranges {
+			if !r.Contains(ip) {
+				next = append(next, r)
+				continue
+			}
+			// The half of each ever smaller range that does not hold the address.
+			for bits := r.Bits() + 1; bits <= ip.BitLen(); bits++ {
+				sibling := netip.PrefixFrom(flip(ip, bits-1), bits).Masked()
+				next = append(next, sibling)
+			}
+		}
+		ranges = next
+	}
+	out := make([]string, len(ranges))
+	for i, r := range ranges {
+		out[i] = r.String()
+	}
+	return out
+}
+
+// flip inverts bit n of the address, counted from the front.
+func flip(ip netip.Addr, n int) netip.Addr {
+	b := ip.AsSlice()
+	b[n/8] ^= 0x80 >> (n % 8)
+	out, _ := netip.AddrFromSlice(b)
+	return out
+}
+
 // ProxyConfigs are the files of the two iron-proxy instances: one opens TLS and holds the
 // secrets, the other only checks host names.
-func ProxyConfigs(p config.Profile, grants []config.Grant) map[string]string {
-	transforms := []m{{"name": "allowlist", "config": m{"domains": nonNil(config.TLSHosts(p, grants))}}}
+func ProxyConfigs(p config.Profile, grants []config.Grant, llm *LLM) map[string]string {
+	hosts, deny := config.TLSHosts(p, grants), denyCIDRs
 	var secrets []m
+	if llm != nil {
+		hosts = append(hosts, llm.Host)
+		deny = without(denyCIDRs, llm.IPs)
+		secrets = append(secrets, m{
+			"source":  m{"type": "env", "var": llmKeyEnv},
+			"replace": m{"proxy_value": llmPlaceholder, "match_headers": []string{"Authorization"}},
+			"rules":   []m{{"host": llm.Host}},
+		})
+	}
+	transforms := []m{{"name": "allowlist", "config": m{"domains": nonNil(hosts)}}}
 	for _, g := range grants {
 		if g.Secret == nil {
 			continue
@@ -62,7 +133,7 @@ func ProxyConfigs(p config.Profile, grants []config.Grant) map[string]string {
 			"dns": m{"enabled": false},
 			"proxy": m{
 				"http_listen": "127.0.0.1:8081", "https_listen": "127.0.0.1:8444", "tunnel_listen": ":8080",
-				"upstream_deny_cidrs": denyCIDRs,
+				"upstream_deny_cidrs": deny,
 			},
 			"metrics":    m{"listen": "127.0.0.1:9090"},
 			"tls":        m{"mode": "mitm", "ca_cert": "/ca/ca.crt", "ca_key": "/ca/ca.key"},
@@ -101,9 +172,14 @@ func proxyEnv(g config.Grant) string {
 }
 
 // ConfigHash changes whenever the running proxy has to reread its files.
-func ConfigHash(files map[string]string, caCert []byte) string {
+// The model key is part of it only with LiteLLM, so that nothing rolls without.
+func ConfigHash(files map[string]string, caCert []byte, llm *LLM) string {
+	parts := []string{files[configFileTLS], files[configFileSNI], string(caCert)}
+	if llm != nil {
+		parts = append(parts, string(llm.Key))
+	}
 	h := sha256.New()
-	for _, s := range []string{files[configFileTLS], files[configFileSNI], string(caCert)} {
+	for _, s := range parts {
 		h.Write([]byte(s))
 		h.Write([]byte{0})
 	}
@@ -114,7 +190,7 @@ func (w Workspace) ConfigMap() *corev1.ConfigMap {
 	return &corev1.ConfigMap{
 		TypeMeta:   metav1.TypeMeta{APIVersion: "v1", Kind: "ConfigMap"},
 		ObjectMeta: w.meta(names.Proxy(w.Name), names.RoleProxy),
-		Data:       ProxyConfigs(w.Profile, w.Grants),
+		Data:       ProxyConfigs(w.Profile, w.Grants, w.LLM),
 	}
 }
 
@@ -185,11 +261,19 @@ func (w Workspace) Deployment(replicas int32, configHash string) *appsv1.Deploym
 			VolumeMounts: append([]corev1.VolumeMount{{Name: "config", MountPath: "/config", ReadOnly: true}}, mounts...),
 		}
 	}
+	if w.LLM != nil {
+		env = append(env, corev1.EnvVar{Name: llmKeyEnv, ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
+			LocalObjectReference: corev1.LocalObjectReference{Name: names.LLMSecret(w.Name)}, Key: LLMSecretKey,
+		}}})
+	}
 	tls := container("tls", configFileTLS, tunnelPort, corev1.VolumeMount{Name: "ca", MountPath: "/ca", ReadOnly: true})
 	tls.Env = env
 
 	labels := w.labels(names.RoleProxy)
 	labels[names.NetworkLabel(names.Proxy(w.Name))] = "ingress"
+	if w.LLM != nil {
+		labels[names.NetworkLabel(names.NetworkLLM)] = "egress"
+	}
 	return &appsv1.Deployment{
 		TypeMeta:   metav1.TypeMeta{APIVersion: "apps/v1", Kind: "Deployment"},
 		ObjectMeta: w.meta(names.Proxy(w.Name), names.RoleProxy),

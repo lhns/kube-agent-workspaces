@@ -15,6 +15,8 @@ $as sh -c '
   dir=${PASEO_HOME:-/home/paseo/.paseo}
   mkdir -p "$dir"
   [ -e "$dir/config.json" ] || cp /etc/kaw/paseo-config.json "$dir/config.json"
+  # The provider files must not keep a workspace from starting.
+  node /etc/kaw/litellm-setup.js || echo "kaw: the LiteLLM provider was not set up" >&2
 '
 
 exec /usr/local/bin/paseo-docker-entrypoint "$@"

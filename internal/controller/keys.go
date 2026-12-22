@@ -1,0 +1,316 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package controller
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"log/slog"
+	"math"
+	"slices"
+	"time"
+
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/builder"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+
+	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
+	"github.com/lhns/kube-agent-workspaces/internal/config"
+	"github.com/lhns/kube-agent-workspaces/internal/llm"
+	"github.com/lhns/kube-agent-workspaces/internal/names"
+	"github.com/lhns/kube-agent-workspaces/internal/render"
+)
+
+const (
+	// LiteLLM reads this as a calendar month.
+	userBudgetDuration = "30d"
+
+	// What a key's metadata says, so that the sweep knows its own keys.
+	metaNamespace = "kaw-namespace"
+	metaWorkspace = "kaw-workspace"
+	metaUID       = "kaw-uid"
+)
+
+// keyRoutes are all a workspace's key may call.
+var keyRoutes = []string{"/chat/completions", "/v1/chat/completions", "/models", "/v1/models"}
+
+// How often LiteLLM is asked again: for the spend, after a failure and for leftovers.
+var (
+	costInterval  = time.Minute
+	keyRetry      = 15 * time.Second
+	sweepInterval = time.Minute
+)
+
+// KeyReconciler registers the workspaces' keys and copies their spend. It is its own
+// controller, so that a slow LiteLLM never delays a workspace.
+type KeyReconciler struct {
+	applier
+	Namespace string
+	Config    *config.LiteLLM
+	LLM       llm.API
+}
+
+func (r *KeyReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	// A user's budget applies through any of their workspaces.
+	byOwner := handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, o client.Object) []reconcile.Request {
+		var list v1alpha1.WorkspaceList
+		if err := r.List(ctx, &list, client.InNamespace(o.GetNamespace())); err != nil {
+			return nil
+		}
+		var out []reconcile.Request
+		for _, ws := range list.Items {
+			if names.User(ws.Spec.Owner) == o.GetName() {
+				out = append(out, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(&ws)})
+			}
+		}
+		return out
+	})
+	if err := mgr.Add(&sweeper{r}); err != nil {
+		return err
+	}
+	// Only spec changes matter; the rest comes with the requeue.
+	changed := builder.WithPredicates(predicate.GenerationChangedPredicate{})
+	return ctrl.NewControllerManagedBy(mgr).
+		Named("key").
+		For(&v1alpha1.Workspace{}, changed).
+		Watches(&v1alpha1.User{}, byOwner, changed).
+		WithOptions(controller.Options{MaxConcurrentReconciles: 4}).
+		Complete(r)
+}
+
+// ensureKeySecret makes the value of a workspace's key and stores it before anyone registers
+// it, so that there is no key nobody knows of.
+func (a applier) ensureKeySecret(ctx context.Context, ws *v1alpha1.Workspace) ([]byte, error) {
+	secret := &corev1.Secret{}
+	err := a.APIReader.Get(ctx, client.ObjectKey{Namespace: ws.Namespace, Name: names.LLMSecret(ws.Name)}, secret)
+	if apierrors.IsNotFound(err) {
+		value := []byte("sk-" + rand.Text())
+		secret = &corev1.Secret{
+			ObjectMeta: metav1.ObjectMeta{
+				Name: names.LLMSecret(ws.Name), Namespace: ws.Namespace,
+				Labels: map[string]string{names.LabelName: ws.Name, names.LabelRole: names.RoleProxy},
+			},
+			Type: corev1.SecretTypeOpaque,
+			Data: map[string][]byte{render.LLMSecretKey: value},
+		}
+		if err := a.own(ws, secret); err != nil {
+			return nil, err
+		}
+		return value, a.Create(ctx, secret)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !metav1.IsControlledBy(secret, ws) {
+		return nil, blockedf("Secret %s exists and does not belong to this workspace", secret.Name)
+	}
+	if len(secret.Data[render.LLMSecretKey]) == 0 {
+		return nil, blockedf("Secret %s has no key; delete it to make a new one", secret.Name)
+	}
+	return secret.Data[render.LLMSecretKey], nil
+}
+
+func (r *KeyReconciler) Reconcile(ctx context.Context, req reconcile.Request) (reconcile.Result, error) {
+	ws := &v1alpha1.Workspace{}
+	if err := r.Get(ctx, req.NamespacedName, ws); err != nil {
+		return reconcile.Result{}, client.IgnoreNotFound(err)
+	}
+	if !ws.DeletionTimestamp.IsZero() {
+		return reconcile.Result{}, nil
+	}
+	cost, err := r.sync(ctx, ws)
+	result := reconcile.Result{RequeueAfter: costInterval}
+	condition := metav1.Condition{
+		Type: v1alpha1.ConditionModelsReady, Status: metav1.ConditionTrue, Reason: "KeyRegistered",
+		ObservedGeneration: ws.Generation,
+	}
+	if err != nil {
+		// Debug: the condition says it, and this repeats for as long as it lasts.
+		slog.Debug("model key not ready", "workspace", ws.Name, "error", err)
+		condition.Status, condition.Reason, condition.Message = metav1.ConditionFalse, "NotRegistered", err.Error()
+		result.RequeueAfter = keyRetry
+	}
+	base := ws.DeepCopy()
+	if cost != nil {
+		ws.Status.Cost = cost
+	}
+	meta.SetStatusCondition(&ws.Status.Conditions, condition)
+	if equality.Semantic.DeepEqual(&ws.Status, &base.Status) {
+		return result, nil
+	}
+	// The lock: the workspace's controller writes the same list of conditions.
+	err = r.Status().Patch(ctx, ws, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{}))
+	if apierrors.IsConflict(err) {
+		return reconcile.Result{RequeueAfter: time.Second}, nil
+	}
+	return result, client.IgnoreNotFound(err)
+}
+
+// sync brings the user and the key in LiteLLM up to date and returns what was spent.
+func (r *KeyReconciler) sync(ctx context.Context, ws *v1alpha1.Workspace) (*v1alpha1.Cost, error) {
+	secret := &corev1.Secret{}
+	err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: ws.Namespace, Name: names.LLMSecret(ws.Name)}, secret)
+	if apierrors.IsNotFound(err) {
+		return nil, errors.New("the key has not been made yet")
+	}
+	if err != nil {
+		return nil, err
+	}
+	value := string(secret.Data[render.LLMSecretKey])
+	if !metav1.IsControlledBy(secret, ws) || value == "" {
+		return nil, blockedf("Secret %s is not this workspace's key", secret.Name)
+	}
+
+	// The user and their limit come first: a key of an unknown user has no user budget.
+	user := names.User(ws.Spec.Owner)
+	userBudget, err := r.userBudget(ctx, ws)
+	if err != nil {
+		return nil, err
+	}
+	want := llm.User{MaxBudget: userBudget, BudgetDuration: userBudgetDuration}
+	got, err := r.LLM.User(ctx, user)
+	switch {
+	case err != nil:
+		return nil, err
+	case got == nil:
+		err = r.LLM.CreateUser(ctx, user, want)
+	case !sameAmount(got.MaxBudget, want.MaxBudget) || got.BudgetDuration != want.BudgetDuration:
+		err = r.LLM.UpdateUser(ctx, user, want)
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	budget, err := budgetOr(ws.Spec.Budget, r.Config.WorkspaceBudget)
+	if err != nil {
+		return nil, err
+	}
+	key := llm.Key{
+		// Aliases are unique, and names of workspaces are used again.
+		Alias: ws.Name + "-" + string(ws.UID), UserID: user, Routes: keyRoutes, MaxBudget: budget,
+		Metadata: map[string]string{metaNamespace: ws.Namespace, metaWorkspace: ws.Name, metaUID: string(ws.UID)},
+	}
+	for _, m := range r.Config.Models {
+		key.Models = append(key.Models, m.Name)
+	}
+	// Registering a known value changes nothing and reports success, so look first.
+	cur, err := r.LLM.Key(ctx, value)
+	if err != nil {
+		return nil, err
+	}
+	var spend float64
+	switch {
+	case cur == nil:
+		if key.Spend, err = r.replaced(ctx, key.Alias); err != nil {
+			return nil, err
+		}
+		spend = key.Spend
+		err = r.LLM.CreateKey(ctx, value, key)
+	default:
+		spend = cur.Spend
+		if cur.UserID != key.UserID || !sameAmount(cur.MaxBudget, key.MaxBudget) ||
+			!sameSet(cur.Models, key.Models) || !sameSet(cur.Routes, key.Routes) {
+			err = r.LLM.UpdateKey(ctx, value, key)
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &v1alpha1.Cost{Spend: llm.Dollars(spend), Budget: llm.Dollars(budget)}, nil
+}
+
+// replaced removes the key of an earlier value, whose Secret was deleted: its alias is taken.
+// What it spent still counts against the workspace.
+func (r *KeyReconciler) replaced(ctx context.Context, alias string) (float64, error) {
+	keys, err := r.LLM.Keys(ctx)
+	if err != nil {
+		return 0, err
+	}
+	for _, k := range keys {
+		if k.Alias == alias {
+			return k.Spend, r.LLM.DeleteKey(ctx, k.ID)
+		}
+	}
+	return 0, nil
+}
+
+// userBudget is the owner's own limit, or the default while there is no User yet.
+func (r *KeyReconciler) userBudget(ctx context.Context, ws *v1alpha1.Workspace) (float64, error) {
+	user := &v1alpha1.User{}
+	err := r.Get(ctx, client.ObjectKey{Namespace: ws.Namespace, Name: names.User(ws.Spec.Owner)}, user)
+	if client.IgnoreNotFound(err) != nil {
+		return 0, err
+	}
+	return budgetOr(user.Spec.Budget, r.Config.UserBudget)
+}
+
+// budgetOr fails closed: without a budget there is no key.
+func budgetOr(own, fallback string) (float64, error) {
+	if own == "" {
+		own = fallback
+	}
+	return config.ParseDollars(own)
+}
+
+func sameAmount(a, b float64) bool { return math.Abs(a-b) < 5e-7 }
+
+func sameSet(a, b []string) bool {
+	return slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
+}
+
+// sweeper deletes the keys of workspaces that are gone, so that no finalizer is needed.
+type sweeper struct{ *KeyReconciler }
+
+func (s *sweeper) NeedLeaderElection() bool { return true }
+
+func (s *sweeper) Start(ctx context.Context) error {
+	for {
+		if err := s.sweep(ctx); err != nil && ctx.Err() == nil {
+			slog.Info("keys not swept", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(sweepInterval):
+		}
+	}
+}
+
+func (s *sweeper) sweep(ctx context.Context) error {
+	// The keys first: a workspace newer than the list of keys cannot lose one.
+	keys, err := s.LLM.Keys(ctx)
+	if err != nil {
+		return err
+	}
+	var list v1alpha1.WorkspaceList
+	if err := s.APIReader.List(ctx, &list, client.InNamespace(s.Namespace)); err != nil {
+		return err
+	}
+	live := map[types.UID]bool{}
+	for _, ws := range list.Items {
+		live[ws.UID] = true
+	}
+	for _, k := range keys {
+		ns, name, uid := k.Metadata[metaNamespace], k.Metadata[metaWorkspace], k.Metadata[metaUID]
+		// Only keys the controller made.
+		if ns != s.Namespace || name == "" || uid == "" || k.Alias != name+"-"+uid || live[types.UID(uid)] {
+			continue
+		}
+		if err := s.LLM.DeleteKey(ctx, k.ID); err != nil {
+			return err
+		}
+		slog.Info("deleted the model key of a deleted workspace", "workspace", name)
+	}
+	return nil
+}

@@ -1,0 +1,224 @@
+{{- if .Values.litellm.enabled }}
+{{- /* LiteLLM holds the provider keys and counts the costs (ADR 0018). */}}
+{{- $l := .Values.litellm }}
+{{- $name := include "kaw.litellm.name" . }}
+{{- $db := include "kaw.litellm.db.name" . }}
+{{- $secret := required "litellm.enabled needs litellm.existingSecret" $l.existingSecret }}
+{{- if not $l.models }}
+{{- fail "litellm.enabled needs litellm.models" }}
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "kaw.litellm.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "kaw.litellm.selector" . | nindent 4 }}
+  ports:
+    - {name: http, port: 4000, targetPort: http}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "kaw.litellm.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "kaw.litellm.selector" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/litellm-config.yaml") . | sha256sum }}
+      labels:
+        {{- include "kaw.litellm.labels" . | nindent 8 }}
+        kube-vnet/net.litellm: ingress
+        kube-vnet/net.litellm-db: egress
+    spec:
+      automountServiceAccountToken: false
+      # A Service named like this would otherwise set variables that LiteLLM reads.
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: litellm
+          image: {{ $l.image }}
+          args: [--config, /etc/litellm/config.yaml, --port, "4000"]
+          env:
+            - name: LITELLM_MASTER_KEY
+              valueFrom: {secretKeyRef: {name: {{ $secret }}, key: masterKey}}
+            - name: LITELLM_SALT_KEY
+              valueFrom: {secretKeyRef: {name: {{ $secret }}, key: saltKey}}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: {{ $secret }}, key: postgresPassword}}
+            - name: DATABASE_URL
+              value: postgresql://litellm:$(POSTGRES_PASSWORD)@{{ $db }}:5432/litellm
+            # Nothing is fetched from the internet: prices change only with the image.
+            {{- range list "MODEL_COST_MAP" "ANTHROPIC_BETA_HEADERS" "BLOG_POSTS" "POLICY_TEMPLATES" "AUTOROUTER_PRESETS" }}
+            - {name: LITELLM_LOCAL_{{ . }}, value: "True"}
+            {{- end }}
+            {{- range $i, $m := $l.models }}
+            {{- $at := printf "litellm.models[%d] needs apiKey.name and apiKey.key" $i }}
+            {{- $key := required $at $m.apiKey }}
+            - name: PROVIDER_KEY_{{ $i }}
+              valueFrom: {secretKeyRef: {name: {{ required $at $key.name }}, key: {{ required $at $key.key }}}}
+            {{- end }}
+          ports:
+            - {name: http, containerPort: 4000}
+          # Starting takes minutes, mostly for the database's migrations.
+          startupProbe:
+            httpGet: {path: /health/liveliness, port: http}
+            periodSeconds: 10
+            failureThreshold: 60
+          # Not /health, which calls the providers.
+          livenessProbe:
+            httpGet: {path: /health/liveliness, port: http}
+            timeoutSeconds: 10
+          readinessProbe:
+            httpGet: {path: /health/readiness, port: http}
+            timeoutSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            {{- toYaml $l.resources | nindent 12 }}
+          volumeMounts:
+            - {name: config, mountPath: /etc/litellm, readOnly: true}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $name }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $db }}
+  labels:
+    {{- include "kaw.litellm.db.labels" . | nindent 4 }}
+  annotations:
+    # The spend and the keys outlive the release.
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with $l.postgres.storageClassName }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $l.postgres.storage }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $db }}
+  labels:
+    {{- include "kaw.litellm.db.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "kaw.litellm.db.selector" . | nindent 4 }}
+  ports:
+    - {name: postgres, port: 5432, targetPort: postgres}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $db }}
+  labels:
+    {{- include "kaw.litellm.db.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  # The volume takes one pod.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "kaw.litellm.db.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "kaw.litellm.db.labels" . | nindent 8 }}
+        kube-vnet/net.litellm-db: ingress
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        # The image's postgres user.
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: {{ $l.postgres.image }}
+          env:
+            - {name: POSTGRES_USER, value: litellm}
+            - {name: POSTGRES_DB, value: litellm}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: {{ $secret }}, key: postgresPassword}}
+            # A directory of its own: a new volume may hold lost+found.
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+          ports:
+            - {name: postgres, containerPort: 5432}
+          readinessProbe:
+            exec: {command: [pg_isready, -h, 127.0.0.1, -U, litellm]}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            {{- toYaml $l.postgres.resources | nindent 12 }}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+            - {name: run, mountPath: /var/run/postgresql}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ $db }}
+        - {name: run, emptyDir: {}}
+        - {name: tmp, emptyDir: {}}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

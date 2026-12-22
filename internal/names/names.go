@@ -40,6 +40,12 @@ func Proxy(ws string) string    { return ws + "-proxy" }
 func Volume(ws string) string   { return ws + "-home" }
 func CASecret(ws string) string { return ws + "-proxy-ca" }
 
+// LLMSecret holds the value of the workspace's model key.
+func LLMSecret(ws string) string { return ws + "-llm" }
+
+// NetworkLLM is the kube-vnet network in which proxies and the controller reach LiteLLM.
+const NetworkLLM = "litellm"
+
 // NetworkLabel is the pod label that joins a kube-vnet network of the same namespace.
 func NetworkLabel(network string) string { return "kube-vnet/net." + network }
 

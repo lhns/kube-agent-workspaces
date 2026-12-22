@@ -11,6 +11,13 @@ type UserSpec struct {
 	// +kubebuilder:validation:MaxLength=253
 	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="name is immutable"
 	Name string `json:"name"`
+	// Budget is the most the user's models may cost per month, in dollars, across all their
+	// workspaces. Empty means the installation's default.
+	// +kubebuilder:validation:MaxLength=16
+	// +kubebuilder:validation:Pattern=`^(0|[1-9][0-9]{0,8})(\.[0-9]{1,6})?$`
+	// +kubebuilder:validation:XValidation:rule="self.matches('[1-9]')",message="budget must be positive"
+	// +optional
+	Budget string `json:"budget,omitempty"`
 }
 
 // UserStatus is what the controller observed about the home server.
