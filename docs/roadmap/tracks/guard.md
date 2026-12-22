@@ -9,7 +9,7 @@ Scope: callguard in every harness.
 <!-- BEGIN GENERATED: track-guard -->
 ```mermaid
 flowchart TB
-    guard_codex_adapter["▶ callguard support<br/>for Codex"]
+    guard_codex_adapter["⏳ callguard support<br/>for Codex"]
     guard_locked_config["⛔ Guard settings<br/>agents can't change"]
     guard_codex_adapter ~~~ guard_locked_config
     guard_codex_adapter --> guard_locked_config
@@ -27,7 +27,7 @@ flowchart TB
     classDef decided fill:#ece0f7,stroke:#7b3fb5,stroke-dasharray:2 2,color:#111
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
-    class guard_codex_adapter inprog
+    class guard_codex_adapter waiting
     class guard_locked_config blocked
 ```
 <!-- END GENERATED: track-guard -->
@@ -44,6 +44,6 @@ flowchart TB
 
 | id | title | verdict | headline | in plain words | notes | confirmed | waiting on | queue order | order reason |
 |---|---|---|---|---|---|---|---|---|---|
-| `guard-codex-adapter` | callguard support for Codex |  |  | callguard checks each command before an agent runs it. Codex is the one harness here it doesn't cover yet. | Done when: released in callguard and checked in a real Codex session, including a failing hook. Built in the callguard repository. |  |  |  |  |
+| `guard-codex-adapter` | callguard support for Codex |  |  | callguard checks each command before an agent runs it. Codex is the one harness here it doesn't cover yet. | Built and checked against Codex 0.179.0 with a mock model: denied calls don't run, and a missing, crashing or slow hook blocks. Codex can't ask a person at this point, so whatever callguard would ask about is denied. Done when: released in callguard. Decision record: ADR 0011 in callguard. |  | the owner's OK to push it to the callguard repository |  |  |
 | `guard-locked-config` | Guard settings agents can't change |  |  | Put callguard, its policy and the hook settings into the image, owned by root. | Done when: an agent in the pod fails to change or skip the guard in Claude Code and Codex. |  |  |  |  |
 <!-- END GENERATED: table-guard -->

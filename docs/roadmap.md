@@ -113,7 +113,7 @@ flowchart TB
         sandbox_gvisor_build["sandbox · ✔ Build and<br/>roll out patched<br/>gVisor"]
     end
     subgraph bd_3["Now (in progress)"]
-        guard_codex_adapter["guard · ▶ callguard<br/>support for Codex"]
+        guard_codex_adapter["guard · ⏳ callguard<br/>support for Codex"]
         sandbox_image["sandbox · ⏳ Workspace<br/>container image"]
         frontend_paseo_test[/"frontend · ▶ Test one<br/>Paseo sandbox"/]
         frontend_home_test[/"frontend · ▶ Test one<br/>UI for two sandboxes"/]
@@ -184,8 +184,8 @@ flowchart TB
     class sandbox_loopback_bug,sandbox_harness_test,sandbox_gvisor_build succ
     class sandbox_parallel_bug finding
     class sandbox_openshell,spawn_switchboard parked
-    class sandbox_image,frontend_home_server,spawn_controller waiting
-    class frontend_paseo_test,guard_codex_adapter,frontend_home_test,secrets_proxy_test inprog
+    class sandbox_image,guard_codex_adapter,frontend_home_server,spawn_controller waiting
+    class frontend_paseo_test,frontend_home_test,secrets_proxy_test inprog
     class secrets_proxy_choice,ops_cluster_access decided
     class secrets_proxy,frontend_gateway,secrets_ssh blocked
 ```
@@ -217,7 +217,7 @@ flowchart TB
 | Sign in to Claude and Codex in the UI | ⛔ blocked | Users connect their own accounts from the UI instead of a terminal. The login is the vendor's own, and stays in the workspace. |
 | Compare OpenCode and omp | ▶ in progress | Give both harnesses the same task on the same open model, including the /goal command. |
 | Choose the open-model harness | ⛔ blocked | OpenCode or omp. Pi was left out because it has no permissions or subagents. |
-| callguard support for Codex | ▶ in progress | callguard checks each command before an agent runs it. Codex is the one harness here it doesn't cover yet. |
+| callguard support for Codex | ⏳ waiting | callguard checks each command before an agent runs it. Codex is the one harness here it doesn't cover yet. |
 | Guard settings agents can't change | ⛔ blocked | Put callguard, its policy and the hook settings into the image, owned by root. |
 | iron-proxy handles the secrets | ✔ done · n/a | An existing proxy adds the real credentials outside the pod, instead of building one for switchboard now. |
 | One proxy for each sandbox | ⛔ blocked | Every sandbox has its own identity and its own proxy that holds its credentials. |
@@ -254,10 +254,6 @@ _None._
 - `frontend-home-test`: Test one UI for two sandboxes
 - `secrets-proxy-test`: Test credentials through iron-proxy
 - `spawn-cost-test`: Test LiteLLM behind a sandbox proxy
-
-**local**
-
-- `guard-codex-adapter`: callguard support for Codex
 <!-- END GENERATED: running -->
 
 ## Built, waiting
@@ -266,6 +262,10 @@ _None._
 **a first start on the cluster, in gVisor**
 
 - `sandbox-image`: Workspace container image
+
+**the owner's OK to push it to the callguard repository**
+
+- `guard-codex-adapter`: callguard support for Codex
 
 **its test on GitHub and the owner's decision on ADR 0019**
 

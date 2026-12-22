@@ -343,8 +343,10 @@
   folded: []
   overview: true
   plain: callguard checks each command before an agent runs it. Codex is the one harness here it doesn't cover yet.
-  notes: 'Done when: released in callguard and checked in a real Codex session, including a failing hook. Built
-    in the callguard repository.'
+  notes: 'Built and checked against Codex 0.179.0 with a mock model: denied calls don''t run, and a missing, crashing
+    or slow hook blocks. Codex can''t ask a person at this point, so whatever callguard would ask about is denied.
+    Done when: released in callguard. Decision record: ADR 0011 in callguard.'
+  waiting_on: the owner's OK to push it to the callguard repository
 - id: guard-locked-config
   title: Guard settings agents can't change
   track: guard
