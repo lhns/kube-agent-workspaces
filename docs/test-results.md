@@ -120,6 +120,8 @@ iron-proxy 0.65.0, one per client pod, in a namespace with the network rules of 
 - One proxy per sandbox costs next to nothing, so tenancy mode isn't needed.
 - The proxy's metrics port is reachable from its sandbox. It should listen on loopback only.
 
+**A service inside the cluster (22 December): works.** With one Service address cut out of `upstream_deny_cidrs`, a sandbox reached a plain-HTTP dummy through its proxy: the dummy saw the real value instead of the placeholder, and a streamed reply arrived piece by piece, both as a normal proxy request and through a tunnel. A second Service of the same dummy, on the host list but in a denied range, gave 502; the address instead of the name and the Kubernetes API gave 403. This is the way to LiteLLM ([ADR 0018](adr/0018-litellm-for-paid-models.md)).
+
 ## Test E: installed on the cluster
 
 22 December 2026: chart `0.1.0-main.10` in `agent-workspaces`, installed by Flux, with gVisor and kube-vnet.
