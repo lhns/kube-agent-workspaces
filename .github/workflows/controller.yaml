@@ -1,4 +1,4 @@
-# The controller: tests on every change, its image only from main.
+# The controller: tests on every change, its image and Helm chart only from main.
 name: controller
 
 on:
@@ -13,6 +13,7 @@ permissions:
 
 env:
   IMAGE: ghcr.io/lhns/kube-agent-workspaces
+  CHARTS: ghcr.io/lhns/kube-agent-workspaces/charts
 
 jobs:
   controller:
@@ -32,9 +33,13 @@ jobs:
       - name: generated files are up to date
         run: make generate chart-crd && git diff --exit-code
       - run: docker build -t "$IMAGE:$GITHUB_SHA" .
+      # The chart's appVersion is the image tag it installs.
+      - run: helm package charts/kube-agent-workspaces --version "0.1.0-main.$GITHUB_RUN_NUMBER" --app-version "$GITHUB_SHA" --destination dist
       - if: github.event_name == 'push'
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE:$GITHUB_SHA"
+          echo "$TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          helm push dist/*.tgz "oci://$CHARTS"

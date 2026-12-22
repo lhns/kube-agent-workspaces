@@ -91,5 +91,5 @@ networkPolicy:
     podSelector:
       matchLabels: {k8s-app: kube-dns}
     # Addresses pods send DNS to that the selectors above don't cover, such as the
-    # kube-dns Service IP or a node-local cache, for example [172.19.0.10/32].
+    # kube-dns Service IP or a node-local cache, for example [10.96.0.10/32].
     cidrs: []
