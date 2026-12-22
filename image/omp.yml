@@ -1,0 +1,3 @@
+# Overlay on every omp run (PI_CONFIG_FILES).
+startup:
+  checkUpdate: false
