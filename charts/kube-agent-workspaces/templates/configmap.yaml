@@ -5,6 +5,27 @@
 {{- end }}
 {{- $_ := set $config.home "publicHost" (required "gateway.enabled needs gateway.publicHost" .Values.gateway.publicHost) }}
 {{- end }}
+{{- /* The controller's part of the litellm values; no keys and no prices. */}}
+{{- $_ := unset $config "litellm" }}
+{{- with .Values.litellm }}
+{{- if .enabled }}
+{{- $models := list }}
+{{- range .models }}
+{{- $m := dict "name" .name }}
+{{- with .maxOutputTokens }}{{ $_ := set $m "maxOutputTokens" (int .) }}{{ end }}
+{{- $models = append $models $m }}
+{{- end }}
+{{- $budgets := dict }}
+{{- range $key := list "workspaceBudget" "userBudget" }}
+{{- $v := toString (required (print "litellm.enabled needs litellm." $key) (index $.Values.litellm $key)) }}
+{{- if not (and (regexMatch "^[0-9]+(\\.[0-9]{1,6})?$" $v) (gt (float64 $v) 0.0)) }}
+{{- fail (printf "litellm.%s must be a positive amount of dollars, not %q" $key $v) }}
+{{- end }}
+{{- $_ := set $budgets $key $v }}
+{{- end }}
+{{- $_ := set $config "litellm" (merge (dict "service" (include "kaw.litellm.name" $) "models" $models) $budgets) }}
+{{- end }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:

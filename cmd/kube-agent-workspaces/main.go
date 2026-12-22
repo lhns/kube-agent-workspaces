@@ -18,6 +18,7 @@ import (
 	"github.com/lhns/kube-agent-workspaces/internal/config"
 	"github.com/lhns/kube-agent-workspaces/internal/controller"
 	"github.com/lhns/kube-agent-workspaces/internal/gateway"
+	"github.com/lhns/kube-agent-workspaces/internal/llm"
 )
 
 func main() {
@@ -53,6 +54,13 @@ func main() {
 				return err
 			}
 			o.Namespace = namespace
+			if l := cfg.LiteLLM; l != nil {
+				master := os.Getenv("LITELLM_MASTER_KEY")
+				if master == "" {
+					return errors.New("litellm needs LITELLM_MASTER_KEY")
+				}
+				o.LLM = llm.New(fmt.Sprintf("http://%s.%s.svc:%d", l.Service, namespace, config.LiteLLMPort), master)
+			}
 			return controller.Run(ctrl.SetupSignalHandler(), restCfg, cfg, o)
 		},
 	}

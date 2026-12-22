@@ -50,6 +50,16 @@ The image has a **session server slot**, and nothing outside the image names Pas
 - Codex set to `workspace-write`; Paseo's relay, speech model and default plugins off.
 - callguard, its policy and the managed hook configuration owned by root and not writable by the agent.
 
+### Model costs
+
+Optional and off by default ([ADR 0018](adr/0018-litellm-for-paid-models.md), values in the [chart](../charts/kube-agent-workspaces/README.md#model-costs)). The chart brings LiteLLM and Postgres. Claude and ChatGPT subscriptions don't go through them.
+
+- The controller makes each workspace's key, stores it in the Secret `<workspace>-llm` and then registers it, with the owner as LiteLLM user and no team. Only the workspace's proxy that opens TLS gets it; the sandbox sees `placeholder-litellm`.
+- Budgets are `spec.budget` of the Workspace (total) and of the User (per month), or the chart's defaults. `status.cost` and the condition `ModelsReady` show the result. A LiteLLM that is down never keeps a workspace from starting.
+- The key may call chat completions and list models. A filter in LiteLLM lets only known request fields through.
+- Network: the proxy's blocked address ranges leave out LiteLLM's Service address and nothing else; NetworkPolicies and kube-vnet let only proxies and the controller reach LiteLLM, and only LiteLLM reach Postgres.
+- Keys of deleted workspaces are swept up every minute.
+
 ### Spawn contract
 
 | Operation | Meaning |
@@ -107,7 +117,7 @@ Locally on Windows, the same image can run under Docker through agent-workspace.
 See [decisions still needed](plan.md#decisions-still-needed) in the plan. Two more depend on tests:
 
 1. **Does the patched gVisor fix the parallel failures?** The owner decided to run it with PR 17815 ([results without it](test-results.md)).
-2. **Which open models, and served from where?** LiteLLM runs in the cluster with an empty model list.
+2. **Which open models, and served from where?** The list is `litellm.models` of the chart, empty by default.
 
 ## 7. Order of work
 

@@ -12,9 +12,10 @@ Served by the gateway under `/.kaw/api/v1/`, JSON only. The caller is the signed
 | `PATCH workspaces/{name}` | `{"powerState"?, "storage"?, "grants"?}` |
 | `DELETE workspaces/{name}` | 202 with `{"volume"}`, the volume that stays |
 
-`Workspace`: `{"name", "repository", "profile", "storage", "grants", "powerState", "phase", "message", "serverID", "createdAt"}`.
+`Workspace`: `{"name", "repository", "profile", "storage", "grants", "powerState", "phase", "message", "serverID", "createdAt", "cost"?: {"spend", "budget"}}`.
 
 - Changes need the header `X-Kaw-CSRF` with the value from `me`, the matching cookie, and a same-origin request.
 - Errors are `{"error": {"code", "message"}}` with codes `invalid`, `not_found`, `conflict`, `forbidden`, `unavailable`. Another user's workspace is `not_found`; a name that is taken by anyone is `conflict`.
 - Names are unique across users for now.
-- Later: usage and budgets, API keys.
+- `cost` is there with [LiteLLM](../charts/kube-agent-workspaces/README.md#model-costs): dollars as strings, the workspace's spend and limit. It can't be set here: a request with a `budget` is `invalid`.
+- Later: usage per user, API keys.

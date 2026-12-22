@@ -3,7 +3,7 @@ name: e2e
 
 on:
   pull_request:
-    paths: [api/**, charts/**, cmd/**, internal/**, image/**, hack/e2e.sh, go.mod, Dockerfile, .github/workflows/e2e.yaml]
+    paths: [api/**, charts/**, cmd/**, internal/**, image/**, hack/e2e.sh, test/litellm/mock.py, test/litellm/q9-workspace.sh, go.mod, Dockerfile, .github/workflows/e2e.yaml]
 
 permissions:
   contents: read

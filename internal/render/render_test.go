@@ -96,7 +96,7 @@ func TestSandboxPod(t *testing.T) {
 
 func TestProxy(t *testing.T) {
 	w := testWorkspace()
-	files := ProxyConfigs(w.Profile, w.Grants)
+	files := ProxyConfigs(w.Profile, w.Grants, nil)
 	for _, want := range []string{"api.deepseek.com", "github.com", "GRANT_OPEN_MODEL", "placeholder-open-model", "192.168.0.0/16"} {
 		if !strings.Contains(files[configFileTLS], want) {
 			t.Errorf("tls config misses %s", want)
@@ -116,11 +116,11 @@ func TestProxy(t *testing.T) {
 		t.Error("the SNI proxy must not see the CA")
 	}
 
-	if ConfigHash(files, []byte("a")) == ConfigHash(files, []byte("b")) {
+	if ConfigHash(files, []byte("a"), nil) == ConfigHash(files, []byte("b"), nil) {
 		t.Error("hash ignores the CA")
 	}
 	w.Grants = nil
-	if ConfigHash(files, nil) == ConfigHash(ProxyConfigs(w.Profile, w.Grants), nil) {
+	if ConfigHash(files, nil, nil) == ConfigHash(ProxyConfigs(w.Profile, w.Grants, nil), nil, nil) {
 		t.Error("hash ignores grants")
 	}
 }

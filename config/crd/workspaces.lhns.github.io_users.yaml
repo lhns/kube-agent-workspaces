@@ -53,6 +53,12 @@ spec:
           spec:
             description: UserSpec names a signed-in user.
             properties:
+              budget:
+                description: |-
+                  Budget is the most the user's models may cost in 30 days, in dollars, across all their
+                  workspaces. Empty means the installation's default.
+                pattern: ^([1-9][0-9]{0,8}(\.[0-9]{1,6})?|0\.[0-9]{0,5}[1-9][0-9]{0,5})$
+                type: string
               name:
                 description: Name is the user name from the sign-in.
                 maxLength: 253

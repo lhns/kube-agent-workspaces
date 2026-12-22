@@ -105,6 +105,7 @@ func command(connect connector) *cobra.Command {
 	cf.StringVar(&spec.Storage, "size", "", "volume size, for example 10Gi")
 	cf.StringVar(&spec.Profile, "profile", "", "profile (default \"default\")")
 	cf.StringArrayVar(&spec.Grants, "grant", nil, "grant, repeatable")
+	cf.StringVar(&spec.Budget, "budget", "", "most its models may cost, in dollars (default: the installation's)")
 	cf.BoolVar(&waitRunning, "wait", false, "wait until it runs")
 	_ = create.MarkFlagRequired("owner")
 
@@ -142,9 +143,13 @@ func command(connect connector) *cobra.Command {
 			return err
 		}
 		w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 3, ' ', 0)
-		fmt.Fprintln(w, "NAME\tOWNER\tPROFILE\tPHASE\tMESSAGE")
+		fmt.Fprintln(w, "NAME\tOWNER\tPROFILE\tPHASE\tSPEND/BUDGET\tMESSAGE")
 		for _, ws := range list.Items {
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", ws.Name, ws.Spec.Owner, ws.Spec.Profile, ws.Status.Phase, ws.Status.Message)
+			cost := "-"
+			if c := ws.Status.Cost; c != nil {
+				cost = "$" + c.Spend + "/$" + c.Budget
+			}
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", ws.Name, ws.Spec.Owner, ws.Spec.Profile, ws.Status.Phase, cost, ws.Status.Message)
 		}
 		return w.Flush()
 	}})

@@ -50,10 +50,16 @@ grants:
     env: DEEPSEEK_API_KEY
   - name: docs
     hosts: [docs.example.com]
+litellm:
+  service: llm
+  models: [{name: deepseek/deepseek-v4-pro}]
+  workspaceBudget: "5"
+  userBudget: "20"
 `
 
 var suite struct {
-	c client.Client // admin, uncached
+	c   client.Client // admin, uncached
+	llm *fakeLLM
 }
 
 // TestMain runs the manager as a user that holds exactly the generated Role, so a missing
@@ -84,7 +90,9 @@ func TestMain(m *testing.M) {
 	check(err)
 	as := rest.CopyConfig(admin)
 	as.Impersonate = rest.ImpersonationConfig{UserName: "controller"}
-	mgr, err := NewManager(as, cfg, Options{Namespace: testNS, MetricsAddr: "0", HealthAddr: "0"})
+	suite.llm = newFakeLLM()
+	costInterval, keyRetry, sweepInterval = 200*time.Millisecond, 100*time.Millisecond, 200*time.Millisecond
+	mgr, err := NewManager(as, cfg, Options{Namespace: testNS, MetricsAddr: "0", HealthAddr: "0", LLM: suite.llm})
 	check(err)
 	done := make(chan struct{})
 	go func() {
@@ -392,7 +400,8 @@ func TestGrantChangeRollsProxy(t *testing.T) {
 			}
 			hash := d.Spec.Template.Annotations[names.AnnotationConfigHash]
 			defer func() { before = hash }()
-			return hash != before && len(d.Spec.Template.Spec.Containers[0].Env) == secrets
+			// The model key is one of the variables.
+			return hash != before && len(d.Spec.Template.Spec.Containers[0].Env) == secrets+1
 		}
 	}
 

@@ -1,0 +1,47 @@
+{{- if .Values.litellm.enabled }}
+{{- /* The configuration of LiteLLM; a change restarts it. The keys are only named. */}}
+{{- $l := .Values.litellm }}
+{{- $name := include "kaw.litellm.name" . }}
+{{- if not $l.models }}
+{{- fail "litellm.enabled needs litellm.models" }}
+{{- end }}
+{{- /* Built by hand: toYaml writes small prices such as 1e-07, which LiteLLM reads as text. */}}
+{{- $models := list }}
+{{- range $i, $m := $l.models }}
+{{- $at := printf "litellm.models[%d]" $i }}
+{{- $entry := printf "- model_name: %s\n  litellm_params:\n    model: %s\n    api_base: %s\n    api_key: os.environ/PROVIDER_KEY_%d"
+  (required (print $at " needs name") $m.name | quote) (required (print $at " needs model") $m.model | quote)
+  (required (print $at " needs apiBase") $m.apiBase | quote) $i }}
+{{- if ne (hasKey $m "inputCostPerToken") (hasKey $m "outputCostPerToken") }}
+{{- fail (print $at " needs both inputCostPerToken and outputCostPerToken, or neither") }}
+{{- end }}
+{{- if hasKey $m "inputCostPerToken" }}
+{{- /* A price of 0 would let a used-up key go on calling. */}}
+{{- if or (le (float64 $m.inputCostPerToken) 0.0) (le (float64 $m.outputCostPerToken) 0.0) }}
+{{- fail (print $at " must not have a price of 0") }}
+{{- end }}
+{{- $entry = printf "%s\n    input_cost_per_token: %.12f\n    output_cost_per_token: %.12f" $entry (float64 $m.inputCostPerToken) (float64 $m.outputCostPerToken) }}
+{{- end }}
+{{- $models = append $models $entry }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "kaw.litellm.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    model_list:
+      {{- join "\n" $models | nindent 6 }}
+    litellm_settings:
+      # A model without a price would be free.
+      block_requests_for_models_without_pricing: true
+    general_settings:
+      # allow_requests_on_db_unavailable must stay unset, or any string passes as a key.
+      custom_auth: kaw_filter.auth
+      # Without it LiteLLM skips the users' budgets when there is custom_auth.
+      custom_auth_run_common_checks: true
+  kaw_filter.py: |
+    {{- .Files.Get "files/kaw_filter.py" | nindent 4 }}
+{{- end }}

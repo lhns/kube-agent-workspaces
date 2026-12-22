@@ -97,3 +97,52 @@ func TestMatchHost(t *testing.T) {
 		}
 	}
 }
+
+const litellm = `
+litellm:
+  service: llm
+  models: [{name: deepseek/deepseek-v4-pro}, {name: small, maxOutputTokens: 100}]
+  workspaceBudget: "10"
+  userBudget: "25.50"
+`
+
+func TestLiteLLM(t *testing.T) {
+	c, err := Parse([]byte(valid + litellm))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := c.LiteLLM.Models; m[0].MaxOutputTokens != 32000 || m[1].MaxOutputTokens != 100 {
+		t.Errorf("output limits: %+v", m)
+	}
+	if c, err := Parse([]byte(valid)); err != nil || c.LiteLLM != nil {
+		t.Error("on without being configured", err)
+	}
+}
+
+func TestLiteLLMErrors(t *testing.T) {
+	const base = "profiles: {default: {image: i}}\n"
+	section := func(change, to string) string { return base + strings.Replace(litellm, change, to, 1) }
+	grant := func(name, env string) string {
+		return base + litellm + "grants: [{name: " + name + ", hosts: [x.com], secret: {name: s, key: k}, env: " + env + "}]"
+	}
+	for name, tc := range map[string]struct{ yaml, want string }{
+		"no models":        {section("[{name: deepseek/deepseek-v4-pro}, {name: small, maxOutputTokens: 100}]", "[]"), "models are required"},
+		"bad model":        {section("name: small", "name: 'a $(B)'"), "model name"},
+		"model twice":      {section("name: small", "name: deepseek/deepseek-v4-pro"), "twice"},
+		"no budget":        {section(`workspaceBudget: "10"`, `workspaceBudget: ""`), "workspaceBudget"},
+		"zero budget":      {section(`"25.50"`, `"0.00"`), "userBudget"},
+		"infinite":         {section(`"25.50"`, `"Inf"`), "userBudget"},
+		"reserved name":    {base + litellm + "grants: [{name: litellm, hosts: [x.com]}]", "reserved"},
+		"extends the name": {grant("litellm-eu", "A"), "prefix"},
+		"prefix of it":     {grant("lite", "A"), "prefix"},
+		"reserved env":     {grant("a", "LITELLM_API_KEY"), "reserved"},
+	} {
+		if _, err := Parse([]byte(tc.yaml)); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: got %v, want %q", name, err, tc.want)
+		}
+	}
+	// Without LiteLLM the names are free.
+	if _, err := Parse([]byte(base + "grants: [{name: litellm, hosts: [x.com], secret: {name: s, key: k}, env: LITELLM_API_KEY}]")); err != nil {
+		t.Error(err)
+	}
+}

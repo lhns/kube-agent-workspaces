@@ -524,3 +524,18 @@ func TestRequestBodies(t *testing.T) {
 		t.Fatal(all.Items, err)
 	}
 }
+
+// Budgets are the administrator's: a user sees cost and budget and sets neither.
+func TestBudgetIsShownNotTaken(t *testing.T) {
+	ws := workspace("mine", "alice")
+	ws.Status.Cost = &v1alpha1.Cost{Spend: "0.25", Budget: "5"}
+	e := newEnv(t, nil, homeUser("alice", true), ws)
+	expect(t, e.do("GET", "/.kaw/api/v1/workspaces/mine", ""), 200, `"cost":{"spend":"0.25","budget":"5"}`)
+	expect(t, e.change("POST", "workspaces", `{"name":"a","budget":"100"}`), 400, codeInvalid, "budget")
+	expect(t, e.change("PATCH", "workspaces/mine", `{"budget":"100"}`), 400, codeInvalid, "budget")
+	expect(t, e.change("PATCH", "workspaces/mine", `{"powerState":"Off","budget":"100"}`), 400, codeInvalid)
+	got := &v1alpha1.Workspace{}
+	if err := e.c.Get(t.Context(), client.ObjectKey{Namespace: testNS, Name: "mine"}, got); err != nil || got.Spec.Budget != "" || got.Spec.PowerState != v1alpha1.PowerOn {
+		t.Error("changed", got.Spec, err)
+	}
+}

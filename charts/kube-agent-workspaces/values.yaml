@@ -93,3 +93,36 @@ networkPolicy:
     # Addresses pods send DNS to that the selectors above don't cover, such as the
     # kube-dns Service IP or a node-local cache, for example [10.96.0.10/32].
     cidrs: []
+
+# Model costs per workspace and user, with a LiteLLM of this chart's own and its Postgres
+# (ADR 0018). Off by default; with it every workspace gets a key with a budget.
+# Claude and ChatGPT subscriptions never go through it.
+litellm:
+  enabled: false
+  # A Secret of this namespace with the keys masterKey (starting with "sk-"), saltKey and
+  # postgresPassword (letters and digits: it goes into a URL). The chart makes none. Never
+  # change saltKey: the database is encrypted with it.
+  existingSecret: ""
+  models: []
+  #   - name: deepseek                        # what workspaces call it
+  #     model: deepseek/deepseek-v4-pro       # as LiteLLM knows it
+  #     apiBase: https://api.deepseek.com/v1  # always set: it fixes where the key goes
+  #     apiKey: {name: deepseek, key: api-key}
+  #     inputCostPerToken: 0.0000005          # optional, both or neither; without a known
+  #     outputCostPerToken: 0.000002          # price the model is refused
+  #     maxOutputTokens: 32000                # of one answer; a running call holds its price
+  # Budgets of those without their own, in dollars, such as "20". Both are required.
+  # A workspace's lasts its life; a user's is per month.
+  workspaceBudget: ""
+  userBudget: ""
+  image: ghcr.io/berriai/litellm:v1.114.2@sha256:bbd6a42197374609fba9da8ca2e4a48d96cae2c60662d94ecd4627fe3481bec3
+  resources:
+    requests: {cpu: 100m, memory: 1Gi}
+    limits: {memory: 2Gi}
+  postgres:
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    resources:
+      requests: {cpu: 50m, memory: 128Mi}
+      limits: {memory: 512Mi}
+    storage: 2Gi
+    storageClassName: ""

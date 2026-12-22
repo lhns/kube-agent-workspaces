@@ -4,6 +4,8 @@
 package render
 
 import (
+	"encoding/json"
+	"fmt"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
@@ -36,6 +38,8 @@ type Workspace struct {
 	// HomeNetwork is the kube-vnet network of the owner's home server.
 	HomeNetwork string
 	PullSecrets []corev1.LocalObjectReference
+	// LLM is nil without LiteLLM.
+	LLM *LLM
 
 	// RepoURL, RepoRef and RepoDir are empty without a repository.
 	RepoURL, RepoRef, RepoDir string
@@ -137,6 +141,19 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 		if g.Env != "" {
 			env = append(env, corev1.EnvVar{Name: g.Env, Value: g.Placeholder()})
 		}
+	}
+
+	// The image's entrypoint turns these into a provider of the harnesses.
+	if w.LLM != nil {
+		models, err := json.Marshal(w.LLM.Models)
+		if err != nil {
+			panic(err) // names and numbers always marshal
+		}
+		env = append(env,
+			corev1.EnvVar{Name: config.EnvLLMBaseURL, Value: fmt.Sprintf("http://%s:%d/v1", w.LLM.Host, config.LiteLLMPort)},
+			corev1.EnvVar{Name: config.EnvLLMKey, Value: llmPlaceholder},
+			corev1.EnvVar{Name: config.EnvLLMModels, Value: string(models)},
+		)
 	}
 
 	caMount := corev1.VolumeMount{Name: "ca", MountPath: "/ca", ReadOnly: true}

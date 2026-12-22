@@ -28,6 +28,8 @@ probe q9-leaks.py           # Q9: what the routes it finds show
 docker image rm kaw-llm-harness:test
 ```
 
+`q9-workspace.sh` asks the same of a workspace's own key, through its proxy; `hack/e2e.sh` runs it on every pull request, so run that before the pinned LiteLLM moves.
+
 Most runs are longer than a minute, because LiteLLM writes spend in batches and resets budgets every 10 minutes, and it is slow to start.
 
 The mock picks its behaviour from a marker in the last user message, see the top of `mock.py`. `GET http://kaw-llm-mock:8000/_log` shows what reached it.

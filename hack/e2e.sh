@@ -6,6 +6,9 @@
 # kind has no gVisor, and kube-vnet is not installed (only its VirtualNetwork definition), so this
 # proves nothing about isolation between sandboxes or between users' home servers.
 #
+# LiteLLM is on, in front of a fake provider (test/litellm/mock.py). OpenCode and omp are
+# tried only if PASEO has them, as image/ does.
+#
 # KEEP=1 keeps the cluster; CLUSTER names it, for runs side by side.
 set -euo pipefail
 
@@ -17,6 +20,7 @@ PASEO=${PASEO:-ghcr.io/getpaseo/paseo:0.22.2} # or a local build of image/
 # Of the home servers: plain Paseo, not the workspace image with its harnesses.
 HOME_IMAGE=${HOME_IMAGE:-ghcr.io/getpaseo/paseo:0.22.2}
 CLUSTER=${CLUSTER:-kaw-e2e}
+MOCK_IMAGE=python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
 PUBLIC=kaw.example.com # what browsers would call the gateway
 NODE=$CLUSTER-control-plane
 NS=agent-workspaces
@@ -68,6 +72,28 @@ no_host() { local list; list=$(hosts "$1") && ! grep -q "^$2 " <<<"$list"; }
 ws_is() { local ws; ws=$(as_user "$1" "$api/workspaces/$2") && grep -q "\"phase\":\"$3\"" <<<"$ws"; }
 # Captured first: under pipefail, grep -q leaving early fails the writer and the check.
 ui_of() { local page; page=$(as_user "$1" -H 'Accept: text/html' -H 'X-Forwarded-Proto: https' "$gw/") && grep -q __PASEO_INITIAL_DAEMON_CONNECTION__ <<<"$page"; }
+litellm=deploy/kaw-kube-agent-workspaces-litellm
+# Inside a workspace, curl reads only the lower case http_proxy.
+in_ws() {
+  local ws=$1
+  shift
+  k exec "$ws" -c session-server -- sh -c 'export http_proxy="$HTTP_PROXY"; '"$*"
+}
+# chat WORKSPACE prints the answer and the status of one call with the workspace's key.
+chat() {
+  in_ws "$1" 'curl -s --max-time 60 -w " %{http_code}" -H "Authorization: Bearer $LITELLM_API_KEY" -H "Content-Type: application/json" \
+    --data "{\"model\":\"mock\",\"max_tokens\":1000,\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}" "$LITELLM_BASE_URL/chat/completions"'
+}
+of_ws() { k get ws "$1" -o "jsonpath=$2"; }
+models_ready() { [ "$(of_ws "$1" '{.status.conditions[?(@.type=="ModelsReady")].status}')" = "$2" ]; }
+spent() { local s; s=$(of_ws "$1" '{.status.cost.spend}') && [ -n "$s" ] && [ "$s" != 0 ]; }
+# key_aliases asks LiteLLM itself, with the master key it holds.
+key_aliases() {
+  k exec "$litellm" -- python3 -c 'import json,os,urllib.request
+r = urllib.request.Request("http://127.0.0.1:4000/key/list?return_full_object=true&size=100", headers={"Authorization": "Bearer " + os.environ["LITELLM_MASTER_KEY"]})
+print(*[k.get("key_alias") for k in json.load(urllib.request.urlopen(r))["keys"]], sep="\n")'
+}
+no_key_of() { local list; list=$(key_aliases) && ! grep -q "^$1-" <<<"$list"; }
 step() { printf '\n== %s\n' "$*"; }
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 
@@ -93,6 +119,8 @@ finish() {
     k get events --sort-by=.lastTimestamp | tail -20 || true
     k logs deploy/kaw-kube-agent-workspaces --tail=50 || true
     k logs deploy/demo-proxy -c tls --tail=30 || true
+    k logs "$litellm" --tail=80 || true
+    k logs deploy/cost-a-proxy -c tls --tail=30 || true
     k get users,cm,svc || true
     k get users -o yaml || true
     k logs deploy/kaw-kube-agent-workspaces-gateway --tail=50 || true
@@ -143,6 +171,40 @@ for pod in front stranger; do
   k run "$pod" --image="$HOME_IMAGE" --image-pull-policy=IfNotPresent --restart=Never --command -- sleep infinity
 done
 k wait --for=condition=Ready pod/front pod/stranger --timeout=5m
+# The fake provider, which stands for the internet: LiteLLM's policy lets nothing private out.
+provider_key=sk-provider-$RANDOM$RANDOM
+k create secret generic provider --from-literal=key="$provider_key"
+k create secret generic llm-secrets --from-literal=masterKey="sk-$RANDOM$RANDOM$RANDOM" \
+  --from-literal=saltKey="sk-$RANDOM$RANDOM$RANDOM" --from-literal=postgresPassword="pg$RANDOM$RANDOM$RANDOM"
+docker cp test/litellm/mock.py "$NODE:/root/mock.py"
+k create configmap mock --from-file=/root/mock.py
+docker exec -i "$NODE" kubectl --kubeconfig /etc/kubernetes/admin.conf -n "$NS" apply -f - <<EOF
+apiVersion: v1
+kind: Pod
+metadata: {name: mock, labels: {app: mock}}
+spec:
+  containers:
+    - name: mock
+      image: $MOCK_IMAGE
+      command: [python, -u, /mock/mock.py]
+      volumeMounts: [{name: mock, mountPath: /mock}]
+  volumes: [{name: mock, configMap: {name: mock}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: mock}
+spec:
+  selector: {app: mock}
+  ports: [{port: 8000}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: litellm-to-mock}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: kube-agent-workspaces-litellm}}
+  policyTypes: [Egress]
+  egress: [{to: [{podSelector: {matchLabels: {app: mock}}}]}]
+EOF
 front=$(k get pod front -o jsonpath='{.status.podIP}')
 dns=$(kc -n kube-system get service kube-dns -o jsonpath='{.spec.clusterIP}')
 node rm -rf /root/chart # not /tmp, which is a tmpfs that docker cp cannot reach
@@ -152,7 +214,7 @@ if [ -n "$(kc get crd workspaces.workspaces.lhns.github.io --ignore-not-found -o
   kc apply -f /root/chart/crds
 fi
 node helm upgrade --install kaw /root/chart --kubeconfig /etc/kubernetes/admin.conf -n "$NS" \
-  --wait --timeout 10m -f - <<EOF
+  --wait --timeout 15m -f - <<EOF
 image: {repository: $CLUSTER, tag: dev, pullPolicy: Never}
 gateway:
   enabled: true
@@ -184,6 +246,20 @@ config:
       hosts: [httpbin.org]
       secret: {name: dummy-grant, key: key}
       env: DUMMY_TOKEN
+litellm:
+  enabled: true
+  existingSecret: llm-secrets
+  workspaceBudget: "5"
+  userBudget: "20"
+  models:
+    # Priced here, so that the sums don't depend on LiteLLM's list: \$0.014 a call of the mock.
+    - name: mock
+      model: openai/mock
+      apiBase: http://mock:8000/v1
+      apiKey: {name: provider, key: key}
+      inputCostPerToken: 0.000001
+      outputCostPerToken: 0.000002
+      maxOutputTokens: 1000
 EOF
 
 step "a workspace reaches Running"
@@ -247,7 +323,7 @@ wait_for 300 "phase Running" phase_is Running
 step "a removed grant restarts the proxy only"
 uid=$(k get pod demo -o jsonpath='{.metadata.uid}')
 k patch ws demo --type merge -p '{"spec":{"grants":[]}}'
-no_secret() { [ -z "$(k get deploy demo-proxy -o jsonpath='{.spec.template.spec.containers[0].env}')" ]; }
+no_secret() { ! k get deploy demo-proxy -o jsonpath='{.spec.template.spec.containers[0].env}' | grep -q GRANT_; }
 wait_for 60 "secret removed from the proxy" no_secret
 k rollout status deploy/demo-proxy --timeout=180s
 wait_for 180 "phase Running" phase_is Running
@@ -332,7 +408,7 @@ echo "errors logged: $(grep -c '"level":"ERROR"' <<<"$logs" || true)"
 step "delete removes all but the volume"
 kaw delete demo
 for object in sandbox/demo pod/demo deployment/demo-proxy service/demo-proxy configmap/demo-proxy \
-  serviceaccount/demo-proxy secret/demo-proxy-ca virtualnetwork/demo-proxy service/demo; do
+  serviceaccount/demo-proxy secret/demo-proxy-ca secret/demo-llm virtualnetwork/demo-proxy service/demo; do
   wait_for 120 "$object gone" gone "${object%/*}" "${object#*/}"
 done
 [ "$(k get pvc demo-home -o jsonpath='{.status.phase}')" = Bound ] || fail "volume gone"
@@ -340,5 +416,78 @@ kaw create demo --owner tester
 wait_for 60 "kept volume refused" phase_is Error
 k get ws demo -o jsonpath='{.status.message}'
 echo
+
+step "costs: two workspaces are counted apart"
+kaw create cost-a --owner tester --wait
+kaw create cost-b --owner tester --budget 0.02 --wait
+for ws in cost-a cost-b; do
+  wait_for 120 "$ws has its key" models_ready "$ws" True
+done
+[ "$(in_ws cost-a 'echo $LITELLM_API_KEY')" = placeholder-litellm ] || fail "placeholder"
+value=$(k get secret cost-a-llm -o jsonpath='{.data.key}' | base64 -d)
+! grep -qF -- "$value" <<<"$(in_ws cost-a env)" || fail "the key is in the sandbox"
+out=$(chat cost-a)
+grep -q ' 200$' <<<"$out" || fail "call: $out"
+# The budget holds two calls of cost-b.
+for i in 1 2 3 4 5; do
+  out=$(chat cost-b)
+  if ! grep -q ' 200$' <<<"$out"; then break; fi
+done
+echo "$out"
+grep -q 'Budget has been exceeded' <<<"$out" || fail "no budget error: $out"
+[ "$i" -gt 1 ] || fail "refused at once"
+# LiteLLM writes spend in batches and the status follows about once a minute.
+more_than_a() { spent cost-a && spent cost-b && awk -v a="$(of_ws cost-a '{.status.cost.spend}')" -v b="$(of_ws cost-b '{.status.cost.spend}')" 'BEGIN { exit !(b > 1.5 * a) }'; }
+wait_for 180 "the costs in the status" more_than_a
+kaw list
+grep -q 'cost-b .*/\$0.02 ' <<<"$(kaw list)" || fail "kaw list shows no cost"
+
+step "costs: a raised budget lets it continue"
+k patch ws cost-b --type merge -p '{"spec":{"budget":"1"}}'
+budget_is() { [ "$(of_ws cost-b '{.status.cost.budget}')" = 1 ]; }
+wait_for 60 "the raised budget" budget_is
+out=$(chat cost-b)
+grep -q ' 200$' <<<"$out" || fail "after raising: $out"
+
+step "costs: what a workspace's key can reach"
+docker exec -i "$NODE" kubectl --kubeconfig /etc/kubernetes/admin.conf -n "$NS" exec -i cost-a -c session-server -- \
+  sh -c 'export http_proxy="$HTTP_PROXY"; BASE=$LITELLM_BASE_URL KEY=$LITELLM_API_KEY MODEL=mock OTHER=other exec bash -s' \
+  <test/litellm/q9-workspace.sh
+# Whatever got through reached the provider with its own key and none of the refused fields.
+k exec mock -- python -c 'import json,urllib.request,sys
+log = json.load(urllib.request.urlopen("http://127.0.0.1:8000/_log"))
+bad = {f for e in log for f in e["fields"]} - {"model", "messages", "stream", "stream_options", "max_tokens", "max_completion_tokens", "tools", "store"}
+auth = {e["auth"] for e in log}
+sys.exit(f"fields {bad}, credentials {len(auth)}" if bad or auth != {"Bearer " + sys.argv[1]} else 0)' "$provider_key" || fail "the provider saw more"
+direct=$(in_ws cost-a 'curl -s -o /dev/null -w "%{http_code}" --noproxy "*" --max-time 10 "$LITELLM_BASE_URL/models" || true')
+if [ "$direct" = 000 ]; then echo "enforced: no direct way to LiteLLM"; else echo "NOT enforced: LiteLLM answered $direct directly"; fi
+
+step "costs: OpenCode and omp answer through the workspace proxy"
+if in_ws cost-a 'command -v opencode && command -v omp' >/dev/null; then
+  for run in 'opencode run -m litellm/mock' 'omp -p --model litellm/mock'; do
+    out=$(in_ws cost-a "cd /workspace && timeout 240 $run 'say hi' </dev/null 2>&1") || fail "$run: $out"
+    echo "$out" | tail -n 5
+    # The mock streams these words.
+    grep -q 'word0 word1' <<<"$out" || fail "$run: no reply of the model"
+  done
+else
+  echo "NOT PROVEN: $PASEO has no harnesses"
+fi
+
+step "costs: the key of a deleted workspace is swept"
+grep -q '^cost-b-' <<<"$(key_aliases)" || fail "no key of cost-b"
+kaw delete cost-b
+wait_for 180 "key of cost-b swept" no_key_of cost-b
+grep -q '^cost-a-' <<<"$(key_aliases)" || fail "swept a live workspace's key"
+
+step "costs: a workspace starts while LiteLLM is down"
+k scale "$litellm" --replicas=0
+k wait --for=delete pod -l app.kubernetes.io/name=kube-agent-workspaces-litellm --timeout=3m
+kaw create cost-c --owner tester --wait
+wait_for 60 "the condition says why" models_ready cost-c False
+of_ws cost-c '{.status.conditions[?(@.type=="ModelsReady")].message}'
+echo
+logs=$(k logs deploy/kaw-kube-agent-workspaces)
+! grep -i forbidden <<<"$logs" || fail "missing permissions"
 
 step "PASS"

@@ -15,6 +15,9 @@ spec:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
       labels:
         {{- include "kaw.labels" . | nindent 8 }}
+        {{- if .Values.litellm.enabled }}
+        kube-vnet/net.litellm: egress
+        {{- end }}
     spec:
       serviceAccountName: {{ include "kaw.name" . }}
       {{- with .Values.imagePullSecrets }}
@@ -40,6 +43,10 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
+            {{- if .Values.litellm.enabled }}
+            - name: LITELLM_MASTER_KEY
+              valueFrom: {secretKeyRef: {name: {{ .Values.litellm.existingSecret }}, key: masterKey}}
+            {{- end }}
           ports:
             - {name: metrics, containerPort: 8080}
             - {name: health, containerPort: 8081}

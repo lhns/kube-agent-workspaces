@@ -4,6 +4,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 
 	"k8s.io/apimachinery/pkg/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
 	"github.com/lhns/kube-agent-workspaces/internal/config"
+	"github.com/lhns/kube-agent-workspaces/internal/llm"
 )
 
 // Options are the process settings; everything about workspaces is in the config file.
@@ -23,6 +25,8 @@ type Options struct {
 	LeaderElect bool
 	MetricsAddr string
 	HealthAddr  string
+	// LLM is required with a litellm section in the config.
+	LLM llm.API
 }
 
 // Scheme holds the built-in types, Workspace and User.
@@ -62,6 +66,15 @@ func NewManager(restCfg *rest.Config, cfg *config.Config, o Options) (ctrl.Manag
 	a := applier{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader()}
 	if err := (&Reconciler{applier: a, Config: cfg}).SetupWithManager(mgr); err != nil {
 		return nil, err
+	}
+	if cfg.LiteLLM != nil {
+		if o.LLM == nil {
+			return nil, errors.New("litellm is configured without a client for it")
+		}
+		keys := &KeyReconciler{applier: a, Namespace: o.Namespace, Config: cfg.LiteLLM, LLM: o.LLM}
+		if err := keys.SetupWithManager(mgr); err != nil {
+			return nil, err
+		}
 	}
 	return mgr, (&UserReconciler{applier: a, Config: cfg}).SetupWithManager(mgr)
 }

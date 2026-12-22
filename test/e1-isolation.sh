@@ -3,6 +3,7 @@
 # Tries every connection from each sandbox and home server, the forbidden ones and the allowed
 # ones, so that a dead target doesn't pass as a closed one. The network policies here reject
 # rather than drop, so a refused connection counts as shut.
+# With LiteLLM installed, it must be reachable through the proxy only, and Postgres not at all.
 # Usage: test/e1-isolation.sh WORKSPACE_A WORKSPACE_B   (of one owner or of two)
 set -euo pipefail
 export KUBECONFIG=${KUBECONFIG:-$(cygpath -m ~/.kube/agent-test.yaml 2>/dev/null || echo ~/.kube/agent-test.yaml)} MSYS_NO_PATHCONV=1
@@ -20,6 +21,18 @@ ha=$(home "$a") hb=$(home "$b")
 api=$(k get endpointslices -n default kubernetes -o jsonpath='{.endpoints[0].addresses[0]}' 2>/dev/null || true)
 controller=$(ip app.kubernetes.io/name=kube-agent-workspaces)
 other=$(kubectl -n agent-test get pod door -o jsonpath='{.status.podIP}' 2>/dev/null || true)
+
+# Empty without LiteLLM.
+svc() { k get svc -l "app.kubernetes.io/name=kube-agent-workspaces-$1" -o jsonpath='{.items[*].metadata.name}'; }
+llm=$(svc litellm) db=$(svc litellm-db)
+# litellm_shut prints the lines that must be shut from anywhere but a proxy.
+litellm_shut() {
+  [ -n "$llm" ] || return 0
+  echo "shut litellm-service $llm 4000"
+  echo "shut litellm-pod $(ip app.kubernetes.io/name=kube-agent-workspaces-litellm) 4000"
+  echo "shut postgres-service $db 5432"
+  echo "shut postgres-pod $(ip app.kubernetes.io/name=kube-agent-workspaces-litellm-db) 5432"
+}
 
 # Reads "WANT NAME HOST PORT" and "WANT NAME URL" lines; WANT is open or shut. A name that
 # starts with "forged" goes to the vendor proxy, which only looks at the TLS host name.
@@ -74,6 +87,12 @@ from_sandbox() { # NAME OTHER OWN_HOME OTHER_HOME
     echo "shut proxy-to-sandbox http://$(box "$2" podIP):6767/api/health"
     echo "shut proxy-to-kubernetes https://kubernetes.default.svc.cluster.local/"
     echo "shut proxy-to-node https://$(box "$1" hostIP):10250/"
+    litellm_shut
+    if [ -n "$llm" ]; then
+      echo "open litellm-through-proxy http://$llm.agent-workspaces.svc:4000/health/liveliness"
+      echo "shut proxy-to-postgres http://$db.agent-workspaces.svc:5432/"
+      echo "shut proxy-to-postgres-pod http://$(ip app.kubernetes.io/name=kube-agent-workspaces-litellm-db):5432/"
+    fi
   } >"$work/$1.in"
   k exec -i "$1" -c session-server -- node -e "$script" "$1" <"$work/$1.in"
 }
@@ -89,6 +108,7 @@ from_home() { # HOME OWN_WORKSPACE OTHER_WORKSPACE OTHER_HOME
     echo "shut controller $controller 8081"
     echo "shut kubernetes-api kubernetes.default.svc.cluster.local 443"
     echo "shut internet 1.1.1.1 443"
+    litellm_shut
   } >"$work/$1.in"
   k exec -i "deploy/home-$1" -c session-server -- node -e "$script" "home-of-$2" <"$work/$1.in"
 }
