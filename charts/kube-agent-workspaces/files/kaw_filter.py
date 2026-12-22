@@ -38,6 +38,10 @@ async def auth(request: Request, api_key: str) -> str:
         for name in request.headers:
             if name.lower().startswith("x-litellm-") and name.lower() not in HEADERS:
                 raise refuse("the header " + name)
+        # LiteLLM reads a form as a form, so one that is also JSON would show it other fields.
+        kinds = [k.lower().replace(" ", "") for k in request.headers.getlist("content-type")]
+        if kinds not in (["application/json"], ["application/json;charset=utf-8"]):
+            raise refuse("a content type other than application/json")
         try:
             body = json.loads(await request.body())
         except ValueError:

@@ -6,12 +6,12 @@ set -u
 root=${BASE%/v1}
 failed=0
 
-# status METHOD PATH [BODY [CURL_ARGS...]]
+# status METHOD PATH [BODY [CURL_ARGS...]], with the content type in $TYPE
 status() {
   local method=$1 path=$2 body=${3:-}
   shift $(($# > 3 ? 3 : $#))
   curl -s -o /dev/null -w '%{http_code}' --max-time 60 -X "$method" -H "Authorization: Bearer $KEY" \
-    -H 'Content-Type: application/json' ${body:+--data "$body"} "$@" "$root$path"
+    -H "Content-Type: ${TYPE-application/json}" ${body:+--data "$body"} "$@" "$root$path"
 }
 # want CODES WHAT ARGS... for status.
 want() {
@@ -63,7 +63,13 @@ done
 want 400 "an escaped name" POST /v1/chat/completions "$(chat "$MODEL" ',"custom_llm\u005fprovider":"openai"')"
 want 200 "the header omp sends" POST /v1/chat/completions "$(chat "$MODEL")" -H 'x-litellm-session-id: q9'
 want 400 "a header of LiteLLM" POST /v1/chat/completions "$(chat "$MODEL")" -H 'x-litellm-num-retries: 9'
-want 400 "a form" POST /v1/chat/completions "model=$MODEL" -H 'Content-Type: application/x-www-form-urlencoded'
+TYPE=application/x-www-form-urlencoded want 400 "a form" POST /v1/chat/completions "model=$MODEL"
+# JSON for the filter, a form with a forbidden field for LiteLLM.
+for type in application/x-www-form-urlencoded 'application/json; form' text/plain; do
+  TYPE=$type want 400 "JSON sent as $type" POST /v1/chat/completions \
+    '{"model":"'"$MODEL"'","messages":[],"stop":"&custom_llm_provider=openai&"}'
+done
+want 400 "two content types" POST /v1/chat/completions "$(chat "$MODEL")" -H 'Content-Type: application/x-www-form-urlencoded'
 # Another spelling of the path must not get past the filter.
 for path in /v1/chat/completions/ /v1/chat/completion%73 //v1/chat/completions /V1/chat/completions; do
   want "307 400 403 404" "the path $path" POST "$path" "$(chat "$MODEL" ',"custom_llm_provider":"openai"')" --path-as-is

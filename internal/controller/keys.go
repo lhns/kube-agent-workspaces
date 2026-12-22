@@ -33,6 +33,7 @@ import (
 )
 
 const (
+	// LiteLLM reads this as a calendar month.
 	userBudgetDuration = "30d"
 
 	// What a key's metadata says, so that the sweep knows its own keys.

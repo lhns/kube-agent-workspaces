@@ -36,7 +36,7 @@ gateway:
 # The configuration of the controller and the gateway, checked when they start.
 # Workspaces name profiles and grants.
 config:
-  proxyImage: ironsh/iron-proxy:0.65.0
+  proxyImage: ironsh/iron-proxy:0.65.0@sha256:f27364d022e255a3454f997679f1d8a0eb103eeac56bd58735e20a46ac9488fe
   imagePullSecrets: []   # for sandbox, proxy and home pods, for example [{name: ghcr-pull}]
   # Every workspace owner gets a home server: a session server without a harness or secret
   # that lists their workspaces.

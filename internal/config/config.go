@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	DefaultProxyImage     = "ironsh/iron-proxy:0.65.0"
+	DefaultProxyImage     = "ironsh/iron-proxy:0.65.0@sha256:f27364d022e255a3454f997679f1d8a0eb103eeac56bd58735e20a46ac9488fe"
 	DefaultHomeImage      = "ghcr.io/getpaseo/paseo:0.22.2"
 	DefaultGatewayNetwork = "gateway"
 	defaultStorage        = "5Gi"
@@ -45,7 +45,7 @@ type LiteLLM struct {
 	Service string  `json:"service"`
 	Models  []Model `json:"models"`
 	// WorkspaceBudget and UserBudget are the budgets of those without their own, in dollars.
-	// A user's is per 30 days.
+	// A user's is per month.
 	WorkspaceBudget string `json:"workspaceBudget"`
 	UserBudget      string `json:"userBudget"`
 }
