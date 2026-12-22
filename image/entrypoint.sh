@@ -3,9 +3,13 @@
 # Seed them once; an existing file is never touched.
 set -eu
 
-# Started as root, Paseo drops to its user later: create the file as that user.
+# Started as root, Paseo drops to its user later: create the file as that user. A new
+# volume belongs to root; hand it over as the base entrypoint would, only later.
 as=
-if [ "$(id -u)" = 0 ]; then as="gosu paseo"; fi
+if [ "$(id -u)" = 0 ]; then
+  [ "$(stat -c %u "$HOME")" != 0 ] || chown paseo:paseo "$HOME"
+  as="gosu paseo"
+fi
 $as sh -c '
   umask 077
   dir=${PASEO_HOME:-/home/paseo/.paseo}

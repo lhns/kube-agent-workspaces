@@ -7,7 +7,7 @@ ARG CLAUDE_CODE_VERSION=2.1.354
 ARG CODEX_VERSION=0.179.0
 ARG OPENCODE_VERSION=2.6.6
 ARG OMP_VERSION=19.8.8
-# From the release's SHA256SUMS.txt; change together with OMP_VERSION.
+# The release asset's digest; change together with OMP_VERSION.
 ARG OMP_SHA256=a6a53f1c4f9df12cb8d0b26ab323add15ac4e8fb8e1f1f35edfeb81c00d5608b
 
 RUN apt-get update \

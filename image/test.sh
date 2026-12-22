@@ -165,4 +165,15 @@ start
 [ "$(run cat "$config")" = "$before" ] || fail "the second start changed an existing config.json"
 ok "second start keeps the existing config.json"
 
+# Docker's default: start as root on a new volume, and Paseo drops to its user.
+cleanup
+docker run -d --name "$name" --mount "type=volume,src=$home_vol,dst=/home/paseo,volume-nocopy" \
+  "$image" >/dev/null
+for _ in $(seq 60); do
+  run curl -fsS http://127.0.0.1:6767/api/health >/dev/null 2>&1 && break
+  sleep 2
+done
+[ "$(run stat -c '%u %a' "$config")" = "1000 600" ] || fail "root start: config isn't paseo's"
+ok "root start on an empty volume"
+
 echo PASS
