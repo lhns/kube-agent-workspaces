@@ -10,6 +10,8 @@ Paseo and T3 Code both drive the real Claude Code and Codex. Each user needs one
 
 Use Paseo unmodified. Each user gets one home server without agents, which serves the UI and lists that user's sandboxes. A plugin adds create, pause and delete. T3 Code is tested only if Paseo fails.
 
+The owner prefers Paseo after first use (2026-12-22). The plugin risk below is still open.
+
 ## Consequences
 
 - Plugins offered by a sandbox could run in the UI once approved. The UI should accept plugins from the home server only, which probably needs a patch ([results](../test-results.md)).

@@ -284,7 +284,7 @@
   folded: []
   overview: true
   plain: Paseo unmodified, patched or forked, or T3 Code, after using it.
-  notes: 'Done when: ADR 0004 is accepted or replaced.'
+  notes: 'The owner prefers Paseo so far (2026-12-22). Done when: ADR 0004 is accepted or replaced.'
 - id: harness-open-model-test
   title: Compare OpenCode and omp
   track: harness

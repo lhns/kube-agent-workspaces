@@ -47,7 +47,7 @@ Without the profile, Codex's sandbox can write in its workspace, can't write out
 - By default, Paseo downloads a speech model and loads several plugins, for example `tailscale-funnel`. Both should be off in the image.
 - omp 19.8.8 was installed with its official script after the owner approved it, and is switched on in Paseo's settings, where it's off by default.
 
-**OpenCode or omp (B10).** Two runs each, all four at the same time, in Paseo, on DeepSeek V4 Pro. The [task](../test/compare/task/SPEC.md) was a small cron function; 31 [hidden tests](../test/compare/hidden/hidden.test.js) checked it afterwards.
+**OpenCode or omp (B10).** Two runs each, all four at the same time, in Paseo, on DeepSeek V4 Pro, with OpenCode 2.6.6 and omp 19.8.8. The [task](../test/compare/task/SPEC.md) was a small cron function; 31 [hidden tests](../test/compare/hidden/hidden.test.js) checked it afterwards.
 
 | Run | Hidden tests | Time | Output tokens | Cost reported by Paseo |
 | --- | --- | --- | --- | --- |
