@@ -13,7 +13,7 @@ flowchart TB
     frontend_paseo_test[/"▶ Test one Paseo<br/>sandbox"/]
     frontend_home_test[/"▶ Test one UI for two<br/>sandboxes"/]
     frontend_home_server["⏳ A home server for<br/>each user"]
-    frontend_plugin_patch["⏳ Block plugins that<br/>come from sandboxes"]
+    frontend_plugin_patch["✔ Block plugins that<br/>come from sandboxes"]
     frontend_t3_test[/"⏸ Test T3 Code in a<br/>pod"/]
     frontend_maka_test[/"⏸ Test Apache Maka in<br/>a pod"/]
     frontend_gateway["⛔ Sign in and reach<br/>the UI"]
@@ -53,7 +53,8 @@ flowchart TB
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class frontend_openagents dead
     class frontend_paseo_test,frontend_home_test inprog
-    class frontend_home_server,frontend_plugin_patch waiting
+    class frontend_home_server waiting
+    class frontend_plugin_patch unrated
     class frontend_t3_test,frontend_maka_test parked
     class frontend_gateway,frontend_plugin,frontend_api_keys,frontend_account_login blocked
 ```
@@ -75,7 +76,7 @@ flowchart TB
 | `frontend-gateway` | Sign in and reach the UI | feature | local | blocked | unrated |  |  | frontend-choice, ops-accept-design, spawn-controller, frontend-plugin-patch, frontend-home-server |  |  |  |  |
 | `frontend-plugin` | Manage workspaces and costs in the UI | feature | local | blocked | unrated |  |  | frontend-gateway |  |  |  |  |
 | `frontend-api-keys` | API keys for IDEs | feature | local | blocked | unrated |  |  | spawn-cost, frontend-gateway, frontend-plugin |  |  |  |  |
-| `frontend-plugin-patch` | Block plugins that come from sandboxes | feature | local | in-progress | unrated | 2026-12-22 |  |  |  |  |  | docs/test-results.md; patches/paseo |
+| `frontend-plugin-patch` | Block plugins that come from sandboxes | feature | local | done | unrated | 2026-12-22 | 2026-12-22 |  |  |  |  | docs/test-results.md; patches/paseo |
 | `frontend-account-login` | Sign in to Claude and Codex in the UI | feature | local | blocked | unrated |  |  | sandbox-image |  |  |  |  |
 
 ### Details per node
@@ -93,6 +94,6 @@ flowchart TB
 | `frontend-gateway` | Sign in and reach the UI |  |  | A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes. | Built in pull request 2, off by default. Done when: two users each see only their own sandboxes, and no login cookie arrives in a sandbox. Open: the limit of grants per user, and what happens to open connections when a user loses access. |  |  |  |  |
 | `frontend-plugin` | Manage workspaces and costs in the UI |  |  | One Paseo plugin with pages for workspaces, usage and API keys. | Done when: all four work for the signed-in user. |  |  |  |  |
 | `frontend-api-keys` | API keys for IDEs |  |  | Users create a key for a tool outside the platform, with an expiry, a budget and chosen models. Paid models only, never a subscription. | Done when: an IDE works with a key, and stops when it expires or its budget is used up. |  |  |  |  |
-| `frontend-plugin-patch` | Block plugins that come from sandboxes |  |  | An agent can change a plugin after the user approved it once, and the new code then runs in the user's browser. A small change to Paseo's web app would accept plugins only from the user's own home server. | Found in test C5. Offer the change to Paseo as well. Done when: the C5 test plugin is neither offered nor run, and a plugin on the home server still works. |  | the published image |  |  |
+| `frontend-plugin-patch` | Block plugins that come from sandboxes |  |  | An agent can change a plugin after the user approved it once, and the new code then runs in the user's browser. A small change to Paseo's web app would accept plugins only from the user's own home server. | Found in test C5. Offer the change to Paseo as well. Done when: the C5 test plugin is neither offered nor run, and a plugin on the home server still works. |  |  |  |  |
 | `frontend-account-login` | Sign in to Claude and Codex in the UI |  |  | Users connect their own accounts from the UI instead of a terminal. The login is the vendor's own, and stays in the workspace. | Paseo has an interface for sign-in plugins that run on the server. Open: whether it can be linked to Paseo's built-in Claude and Codex, and whether one login can serve several workspaces. Done when: a new user signs in to both without a terminal. |  |  |  |  |
 <!-- END GENERATED: table-frontend -->

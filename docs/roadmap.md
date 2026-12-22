@@ -216,7 +216,6 @@ flowchart TB
 | Sign in and reach the UI | ⛔ blocked | A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes. |
 | Manage workspaces and costs in the UI | ⛔ blocked | One Paseo plugin with pages for workspaces, usage and API keys. |
 | API keys for IDEs | ⛔ blocked | Users create a key for a tool outside the platform, with an expiry, a budget and chosen models. Paid models only, never a subscription. |
-| Block plugins that come from sandboxes | ⏳ waiting | An agent can change a plugin after the user approved it once, and the new code then runs in the user's browser. A small change to Paseo's web app would accept plugins only from the user's own home server. |
 | Sign in to Claude and Codex in the UI | ⛔ blocked | Users connect their own accounts from the UI instead of a terminal. The login is the vendor's own, and stays in the workspace. |
 | Compare OpenCode and omp | ▶ in progress | Give both harnesses the same task on the same open model, including the /goal command. |
 | Choose the open-model harness | ⛔ blocked | OpenCode or omp. Pi was left out because it has no permissions or subagents. |
@@ -282,10 +281,6 @@ _None._
 **the controller on the cluster**
 
 - `spawn-cli`: Command line tool for sandboxes
-
-**the published image**
-
-- `frontend-plugin-patch`: Block plugins that come from sandboxes
 <!-- END GENERATED: built-waiting -->
 
 ## Waiting on the owner
@@ -310,9 +305,10 @@ Generated on 2026-12-22.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 7 done, 1 abandoned</summary>
+<details><summary><b>Dec 2026</b>: 8 done, 1 abandoned</summary>
 
 - `frontend-openagents`: OpenAgents as the frontend (✖ dead end). Its license now excludes Claude, and its main product is its own agent.
+- `frontend-plugin-patch`: Block plugins that come from sandboxes (✔ done · unrated). An agent can change a plugin after the user approved it once, and the new code then runs in the user's browser. A small change to Paseo's web app would accept plugins only from the user's own home server.
 - `ops-cluster-access`: Give access to a test namespace (✔ done · n/a). One namespace and one limited account, so that the tests can run on the cluster.
 - `ops-name`: Name the project (✔ done · n/a). kube-agent-workspaces, a plain name in line with the owner's kube-webtop-workspaces.
 - `ops-survey`: Survey of existing projects (✔ done · unrated). Looked for ready-made parts for every layer, so that little has to be built. Read from source, nothing run.
@@ -336,7 +332,7 @@ Generated on 2026-12-22.
 Each track has its own page with its tree, node table and per-node details.
 
 - [sandbox - sandbox](roadmap/tracks/sandbox.md): 9 nodes (4 done, 2 in progress, 1 blocked, 2 parked)
-- [frontend - frontend](roadmap/tracks/frontend.md): 13 nodes (4 in progress, 1 next, 5 blocked, 2 parked, 1 abandoned)
+- [frontend - frontend](roadmap/tracks/frontend.md): 13 nodes (1 done, 3 in progress, 1 next, 5 blocked, 2 parked, 1 abandoned)
 - [harness - harnesses](roadmap/tracks/harness.md): 3 nodes (1 in progress, 1 blocked, 1 parked)
 - [guard - guard](roadmap/tracks/guard.md): 2 nodes (1 in progress, 1 blocked)
 - [secrets - secrets](roadmap/tracks/secrets.md): 8 nodes (1 done, 1 in progress, 2 next, 4 blocked)

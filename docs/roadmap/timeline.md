@@ -23,7 +23,7 @@ gantt
     Test one Paseo sandbox :active, frontend_paseo_test, 2026-12-22, 2026-12-22
     Test one UI for two sandboxes :active, frontend_home_test, 2026-12-22, 2026-12-22
     A home server for each user :active, frontend_home_server, 2026-12-22, 2026-12-22
-    Block plugins that come from sandboxes :active, frontend_plugin_patch, 2026-12-22, 2026-12-22
+    Block plugins that come from sandboxes :frontend_plugin_patch, 2026-12-22, 2026-12-22
     section harness - harnesses
     Compare OpenCode and omp :active, harness_open_model_test, 2026-12-22, 2026-12-22
     section guard - guard
