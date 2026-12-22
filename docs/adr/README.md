@@ -20,3 +20,5 @@ One file per decision that is hard to reverse or shapes the rest. An accepted de
 | [0014](0014-one-identity-and-proxy-per-sandbox.md) | One identity and one proxy per sandbox | Accepted |
 | [0015](0015-ssh-with-short-lived-certificates.md) | SSH with short-lived certificates | Proposed |
 | [0016](0016-shape-of-the-workspace-resource.md) | Shape of the `Workspace` resource | Accepted |
+| [0017](0017-one-front-door-and-one-api.md) | One front door and one API | Accepted |
+| [0018](0018-litellm-for-paid-models.md) | LiteLLM for paid models, one key per workspace | Accepted |

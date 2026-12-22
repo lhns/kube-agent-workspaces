@@ -72,10 +72,16 @@ Without the profile, Codex's sandbox can write in its workspace, can't write out
 | C2 | partly: a chat works through the home server; terminal and file download open |
 | C3 | pass: a suspended sandbox shows as offline. After resuming, one with a volume comes back by itself; one without gets a new server ID and is refused with `server_id_mismatch` |
 | C4 | partly: removed on the home server with `paseo host rm`; whether the entry stays in the UI is open |
-| C5 | open, and likely to need a patch, see below |
+| C5 | **fail without a patch**: a plugin from a sandbox runs in the UI once approved, and changed code runs without asking again |
 | C7 | open |
 
-**Plugins from sandboxes (C5).** Read in Paseo's source, not tried: the UI asks before it runs a plugin offered by a host, but remembers the answer by server and plugin ID, not by the plugin's content. An agent could therefore change a plugin that was approved once. Until this is tested, decline every plugin prompt from a sandbox. The likely fix is a small patch that accepts plugins from the home server only.
+**Plugins from sandboxes (C5).** Tested with a harmless plugin in `ws-a` and an empty browser profile:
+
+1. Installed plugins are switched off by default, so nothing is asked. The switch (`pluginsEnabled`) is in the sandbox, so an agent can turn it on.
+2. The UI then asks, and nothing runs before the answer.
+3. After one approval the plugin's code was changed in the sandbox. On the next page load the new code ran without a question. The approval is stored by server and plugin ID only.
+
+Code in the UI can act as the user in every workspace. The fix is a small patch to Paseo's web app: ignore plugins from hosts reached through the home server. Its code already marks those connections as `routed`. Until then, always answer "Don't allow" for a sandbox's plugin.
 
 `kubectl port-forward` can't reach into a gVisor pod, because gVisor has its own network stack. The tests use a small relay pod without gVisor. The CLI will need another way to connect than port-forwarding.
 

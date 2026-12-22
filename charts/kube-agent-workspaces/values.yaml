@@ -1,0 +1,58 @@
+image:
+  repository: ghcr.io/lhns/kube-agent-workspaces
+  tag: ""   # defaults to the chart's appVersion
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+replicas: 1
+resources:
+  requests: {cpu: 10m, memory: 64Mi}
+  limits: {memory: 256Mi}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+logLevel: info   # debug, info, warn or error
+logFormat: json  # json or text
+
+# The controller's configuration, checked when it starts. Workspaces name profiles and grants.
+config:
+  proxyImage: ironsh/iron-proxy:0.65.0
+  # kube-vnet network through which the session servers are reached.
+  sessionsNetwork: sessions
+  profiles:
+    default:
+      image: ghcr.io/getpaseo/paseo:0.22.2
+      runtimeClassName: gvisor   # empty for the cluster's default runtime
+      storageClassName: ""       # empty for the cluster's default class
+      storage: 5Gi
+      resources:
+        requests: {cpu: 500m, memory: 2Gi}
+        limits: {memory: 6Gi}
+      # Reached through a proxy that only checks host names and never opens TLS.
+      vendorHosts: [api.anthropic.com, claude.ai, platform.claude.com, chatgpt.com, auth.openai.com, api.openai.com]
+      # Reachable through the proxy that opens TLS, in addition to the hosts of the grants.
+      allowedHosts: [github.com, registry.npmjs.org]
+  # A grant opens hosts, optionally with a secret of this namespace that only the proxy gets:
+  #   - name: deepseek
+  #     hosts: [api.deepseek.com]
+  #     secret: {name: deepseek, key: api-key}
+  #     header: Authorization          # default
+  #     env: DEEPSEEK_API_KEY          # holds "placeholder-deepseek" in the sandbox
+  grants: []
+
+# Create the VirtualNetwork named in config.sessionsNetwork.
+sessionsNetwork:
+  create: true
+
+# Sandboxes may reach DNS and this namespace, proxies DNS and the public internet.
+# Which pods accept a connection is up to kube-vnet.
+networkPolicy:
+  enabled: true
+  dns:
+    namespaceSelector:
+      matchLabels: {kubernetes.io/metadata.name: kube-system}
+    podSelector:
+      matchLabels: {k8s-app: kube-dns}
+    # Addresses pods send DNS to that the selectors above don't cover, such as the
+    # kube-dns Service IP or a node-local cache, for example [172.19.0.10/32].
+    cidrs: []

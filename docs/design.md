@@ -84,6 +84,8 @@ The reasons and alternatives are in the ADRs.
 | [0014](adr/0014-one-identity-and-proxy-per-sandbox.md) | One identity and one proxy per sandbox | Accepted |
 | [0015](adr/0015-ssh-with-short-lived-certificates.md) | SSH with short-lived certificates | Proposed |
 | [0016](adr/0016-shape-of-the-workspace-resource.md) | Shape of the `Workspace` resource | Accepted |
+| [0017](adr/0017-one-front-door-and-one-api.md) | One front door and one API | Accepted |
+| [0018](adr/0018-litellm-for-paid-models.md) | LiteLLM for paid models, one key per workspace | Accepted |
 
 Locally on Windows, the same image can run under Docker through agent-workspace. Paseo can also run natively for repositories that don't need isolation.
 

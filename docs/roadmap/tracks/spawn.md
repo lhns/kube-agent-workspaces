@@ -9,15 +9,23 @@ Scope: controller, CLI and chart, later switchboard.
 <!-- BEGIN GENERATED: track-spawn -->
 ```mermaid
 flowchart TB
-    spawn_controller["▶ Controller that<br/>creates sandboxes"]
-    spawn_cli["▶ Command line tool<br/>for sandboxes"]
+    spawn_controller["⏳ Controller that<br/>creates sandboxes"]
+    spawn_cli["⏳ Command line tool<br/>for sandboxes"]
     spawn_switchboard["⏸ switchboard on top"]
     spawn_chart["⛔ Helm chart"]
+    spawn_cost_test[/"○ Test LiteLLM behind<br/>a sandbox proxy"/]
+    spawn_cost["⛔ Track cost per<br/>workspace"]
     spawn_controller ~~~ spawn_cli
     spawn_controller ~~~ spawn_switchboard
     spawn_controller ~~~ spawn_chart
+    spawn_cli ~~~ spawn_cost_test
+    spawn_switchboard ~~~ spawn_cost_test
+    spawn_chart ~~~ spawn_cost_test
+    spawn_cost_test ~~~ spawn_cost
     spawn_controller --> spawn_cli
     spawn_controller --> spawn_switchboard
+    spawn_controller --> spawn_cost
+    spawn_cost_test --> spawn_cost
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -32,9 +40,10 @@ flowchart TB
     classDef decided fill:#ece0f7,stroke:#7b3fb5,stroke-dasharray:2 2,color:#111
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
-    class spawn_controller,spawn_cli inprog
+    class spawn_controller,spawn_cli waiting
     class spawn_switchboard parked
-    class spawn_chart blocked
+    class spawn_chart,spawn_cost blocked
+    class spawn_cost_test next
 ```
 <!-- END GENERATED: track-spawn -->
 
@@ -44,16 +53,20 @@ flowchart TB
 | id | title | kind | lane | state | outcome | start | end | depends_on | replaced_by | qualified_by | headline | evidence |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `spawn-switchboard` | switchboard on top | feature | local | parked | unrated |  |  | spawn-controller |  |  |  | docs/design.md |
-| `spawn-controller` | Controller that creates sandboxes | feature | local | in-progress | unrated | 2026-12-22 |  | secrets-proxy-choice |  |  |  |  |
+| `spawn-controller` | Controller that creates sandboxes | feature | local | in-progress | unrated | 2026-12-22 |  | secrets-proxy-choice |  |  |  | hack/e2e.sh |
 | `spawn-cli` | Command line tool for sandboxes | feature | local | in-progress | unrated | 2026-12-22 |  | spawn-controller |  |  |  |  |
 | `spawn-chart` | Helm chart | feature | local | blocked | unrated |  |  | frontend-gateway, spawn-controller |  |  |  |  |
+| `spawn-cost` | Track cost per workspace | feature | local | blocked | unrated |  |  | spawn-controller, spawn-cost-test |  |  |  |  |
+| `spawn-cost-test` | Test LiteLLM behind a sandbox proxy | experiment | cluster | next | unrated |  |  | secrets-proxy-choice |  |  |  |  |
 
 ### Details per node
 
 | id | title | verdict | headline | in plain words | notes | confirmed | waiting on | queue order | order reason |
 |---|---|---|---|---|---|---|---|---|---|
 | `spawn-switchboard` | switchboard on top |  |  | switchboard, the control plane for many agent sessions, creates sandboxes for its own tasks. | Look again when sandboxes are in daily use. |  |  |  |  |
-| `spawn-controller` | Controller that creates sandboxes |  |  | Turns a short description with an owner into a sandbox, its identity, its proxy and its network rules. | Done when: one Workspace object starts a working sandbox, and deleting it removes everything but the volume. The owner asked to start before the design was fully accepted; developed against a local cluster first. |  |  |  |  |
-| `spawn-cli` | Command line tool for sandboxes |  |  | Creates, pauses, resumes, opens and deletes sandboxes from a terminal. | Done when: every operation of the spawn contract in docs/design.md passes a test against a cluster. |  |  |  |  |
+| `spawn-controller` | Controller that creates sandboxes |  |  | Turns a short description with an owner into a sandbox, its identity, its proxy and its network rules. | Done when: one Workspace object starts a working sandbox, and deleting it removes everything but the volume. Passed on a local cluster without gVisor and without kube-vnet, so isolation between sandboxes is still unproven. |  | an image on GitHub and an installation on the cluster |  |  |
+| `spawn-cli` | Command line tool for sandboxes |  |  | Creates, pauses, resumes, opens and deletes sandboxes from a terminal. | Done when: every operation of the spawn contract in docs/design.md passes a test against a cluster. |  | the controller on the cluster |  |  |
 | `spawn-chart` | Helm chart |  |  | Installs the gateway and the controller. | Done when: a fresh install works from the chart alone. |  |  |  |  |
+| `spawn-cost` | Track cost per workspace |  |  | Every workspace gets its own LiteLLM key, so LiteLLM counts what it spends on paid models and can stop it at a limit. | ADR 0018. The controller creates the key and only the workspace's proxy holds it. Shown in the CLI first. Done when: two workspaces show separate costs, and one with a used-up budget is refused. |  |  |  |  |
+| `spawn-cost-test` | Test LiteLLM behind a sandbox proxy |  |  | LiteLLM is the server that would hold the paid model keys and count costs. The test shows whether it counts every agent's calls and stops at a limit. | Done when: the open points of ADR 0018 have recorded results. |  |  |  |  |
 <!-- END GENERATED: table-spawn -->

@@ -2,6 +2,22 @@
 
 Status: proposed, 2026-12-22. It has two parts: tests that could prove the design wrong, then the build. The [roadmap](roadmap.md) tracks progress, and the [decisions](adr/README.md) hold the reasons.
 
+## What a user can do
+
+One platform with one address and one sign-in. Everything a user owns, whether a workspace or an API key, has an owner, access rights and a budget.
+
+| A user can | Handled by | Build step |
+| --- | --- | --- |
+| sign in | Authelia, gateway | 8 |
+| connect their Claude, ChatGPT or other account | sign-in plugin in the workspace, Paseo | 9 |
+| create, pause and delete workspaces, one per project | plugin, controller | 6, 9 |
+| chat with Claude, Codex or an open model, and switch between them | Paseo, image | 7 |
+| give a workspace access to repositories and services | grants, its proxy | 11 to 13 |
+| see costs per workspace, project and in total, and set budgets | LiteLLM, controller, plugin | 9, 11 |
+| get an API key for an IDE | LiteLLM, gateway, plugin | 15 |
+
+The subscriptions for Claude and ChatGPT stay the user's own, one login per workspace, and never become an API key.
+
 ## What gets built
 
 ```text
@@ -15,18 +31,19 @@ Status: proposed, 2026-12-22. It has two parts: tests that could prove the desig
                                      GitHub, LiteLLM, Kubernetes, own services
 
  controller: turns a Workspace object into Sandbox + identity + iron-proxy + network rules
- Workspace objects are written by the UI plugin, the CLI and later switchboard
+ the plugin calls the gateway's API, which writes Workspace objects; so do administrators (CLI) and later switchboard
 ```
 
 | Part | Own code? |
 | --- | --- |
 | Paseo as UI and session server | no, unmodified |
-| Paseo plugin: create, pause, resume, delete | yes, small |
-| Gateway: login headers, one home server per user | yes, copied from kube-webtop-workspaces |
+| Paseo plugin with the pages Workspaces, Usage and API keys | yes, small |
+| Gateway: login headers, one home server per user, the user API | yes, copied from kube-webtop-workspaces |
 | Controller and `Workspace` resource | yes |
 | CLI | yes, small |
 | Pods, volumes, suspend | no, agent-sandbox |
 | Credentials | no, iron-proxy |
+| Paid models, costs, budgets, API keys | no, LiteLLM |
 | Image, Helm chart, callguard adapter for Codex | yes |
 
 Rules that hold everywhere:
@@ -91,12 +108,13 @@ You confirm or change the proposed ADRs. Building starts after that.
 | 6 | `Workspace` resource and controller: owner, `Sandbox`, ServiceAccount, proxy, network rules, cleanup | a `Workspace` starts a working sandbox, and deleting it removes everything but the volume |
 | 7 | Image with pinned harnesses, session server, ACP adapters and locked callguard settings | built in CI, and an agent can't change or skip the guard |
 | 8 | Gateway and home servers, sign-in through Authelia | two users each see only their own sandboxes, and no login cookie arrives in a sandbox |
-| 9 | Paseo plugin and CLI | create, pause, resume and delete work from both |
+| 9 | Paseo plugin | create, pause, resume and delete work from the UI; usage is visible per workspace and in total |
 | 10 | Helm chart, deployed through k0s-flux | a fresh install works from the chart alone |
-| 11 | GitHub tokens and LiteLLM keys per sandbox | a push works to an allowed repository and fails to another |
+| 11 | a: LiteLLM key, cost and budget per workspace, first in the CLI, before steps 8 and 9. b: GitHub tokens | a: two workspaces show separate costs, and one with a used-up budget is refused. b: a push works to an allowed repository and fails to another |
 | 12 | Kubernetes API and own services | a sandbox reaches only what it was granted, and the log names sandbox and owner |
 | 13 | SSH with short-lived certificates | login works on a granted host, fails elsewhere, and stops after the sandbox is deleted |
 | 14 | switchboard creates `Workspace` objects | a switchboard session runs in a sandbox |
+| 15 | API keys for IDEs, with expiry, budget and model list | an IDE works with a key, and stops when it expires or its budget is used up |
 
 callguard's Codex adapter doesn't depend on the tests and can be built at any time, in the callguard repository.
 

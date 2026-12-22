@@ -1,0 +1,124 @@
+Never run plugins of hosts reached through another daemon.
+
+Base: Paseo v0.22.2. Reason: docs/test-results.md, C5. Apply with: git apply
+
+diff --git a/packages/app/src/plugins/catalog-sync.test.ts b/packages/app/src/plugins/catalog-sync.test.ts
+index 2987169..0f859c7 100644
+--- a/packages/app/src/plugins/catalog-sync.test.ts
++++ b/packages/app/src/plugins/catalog-sync.test.ts
+@@ -128,7 +128,14 @@ class FakeHostStore {
+   getSnapshot = (serverId: string): HostRuntimeSnapshot | null =>
+     this.snapshots.get(serverId) ?? null;
+ 
+-  setHost(serverId: string, input: { client: DaemonClient | null; connected: boolean }): void {
++  setHost(
++    serverId: string,
++    input: {
++      client: DaemonClient | null;
++      connected: boolean;
++      connection?: HostRuntimeSnapshot["activeConnection"];
++    },
++  ): void {
+     const isNew = !this.hostList.some((host) => host.serverId === serverId);
+     if (isNew) {
+       this.hostList = [...this.hostList, { serverId, label: serverId }];
+@@ -137,7 +144,10 @@ class FakeHostStore {
+     this.snapshots.set(serverId, {
+       serverId,
+       activeConnectionId: "conn-1",
+-      activeConnection: null,
++      activeConnection:
++        input.connection === undefined
++          ? { type: "directTcp", endpoint: "localhost:6767", display: "localhost:6767" }
++          : input.connection,
+       connectionStatus: input.connected ? "online" : "offline",
+       client: input.client,
+       lastError: null,
+@@ -710,3 +720,51 @@ it("forwards plugin playAudio through late-bound audio output across engine swap
+ 
+   expect(played).toEqual(["engine-1", "engine-2"]);
+ });
++
++const routed = { type: "routed", endpoint: "host-home", display: "home" } as const;
++
++it("never runs or offers plugins of a host reached through another daemon, even if approved", async () => {
++  const h = createHarness({ "host-a": { alpha: "approved" }, "host-b": { beta: "approved" } });
++  const sandbox = new FakeDaemonClient("a");
++  sandbox.catalog = [...probeCatalog("alpha"), ...probeCatalog("unreviewed")];
++  const home = new FakeDaemonClient("b");
++  home.catalog = probeCatalog("beta");
++  h.hosts.setHost("host-a", { client: sandbox, connected: true, connection: routed });
++  h.hosts.setHost("host-b", { client: home, connected: true });
++  h.features.setServerInfo("host-a", serverInfo("host-a", true));
++  h.features.setServerInfo("host-b", serverInfo("host-b", true));
++  h.start();
++
++  await expect.poll(() => h.registry.getSnapshot().map((item) => item.id)).toEqual(["beta"]);
++  expect(sandbox.fetches).toBe(0);
++  expect(h.registry.getCatalogStatus("host-a")).toBe("ready");
++  expect(h.approvals.getQueueState().current).toBeNull();
++});
++
++it("doesn't load plugins until it knows how the host is connected", async () => {
++  const h = createHarness({ "host-a": { alpha: "approved" } });
++  const client = new FakeDaemonClient("a");
++  client.catalog = probeCatalog("alpha");
++  h.hosts.setHost("host-a", { client, connected: true, connection: null });
++  h.features.setServerInfo("host-a", serverInfo("host-a", true));
++  h.start();
++  expect(client.fetches).toBe(0);
++
++  h.hosts.setHost("host-a", { client, connected: true });
++  await expect.poll(() => h.registry.getSnapshot().map((item) => item.id)).toEqual(["alpha"]);
++});
++
++it("keeps blocking a routed host while its connection drops and returns", async () => {
++  const h = createHarness({ "host-a": { alpha: "approved" } });
++  const client = new FakeDaemonClient("a");
++  client.catalog = probeCatalog("alpha");
++  h.hosts.setHost("host-a", { client, connected: true, connection: routed });
++  h.features.setServerInfo("host-a", serverInfo("host-a", true));
++  h.start();
++  h.hosts.setHost("host-a", { client: null, connected: false, connection: null });
++  h.hosts.setHost("host-a", { client, connected: true, connection: null });
++  h.hosts.setHost("host-a", { client, connected: true, connection: routed });
++  await new Promise((resolve) => setTimeout(resolve, 20));
++  expect(client.fetches).toBe(0);
++  expect(h.registry.getSnapshot()).toEqual([]);
++});
+diff --git a/packages/app/src/plugins/catalog-sync.ts b/packages/app/src/plugins/catalog-sync.ts
+index 0b954d5..e2d41a2 100644
+--- a/packages/app/src/plugins/catalog-sync.ts
++++ b/packages/app/src/plugins/catalog-sync.ts
+@@ -48,6 +48,8 @@ interface ActiveHostSync {
+ }
+ 
+ interface HostEntry {
++  /** Null until the first connection is known. Kept while disconnected. */
++  routed: boolean | null;
+   channel: ServerChannel;
+   sync: ActiveHostSync | null;
+   offlineApprovalsUnsub: (() => void) | null;
+@@ -87,6 +89,7 @@ export function startPluginCatalogSync(deps: PluginCatalogSyncDeps): () => void
+         channel: createHostServerChannel(deps.hosts, serverId),
+         sync: null,
+         offlineApprovalsUnsub: null,
++        routed: null,
+         unsupported: false,
+       };
+       hostEntries.set(serverId, entry);
+@@ -115,7 +118,13 @@ export function startPluginCatalogSync(deps: PluginCatalogSyncDeps): () => void
+     const serverInfo = deps.features.get(serverId);
+     lastServerInfoByHost.set(serverId, serverInfo);
+ 
+-    const supported = serverInfo ? hostSupportsFeature(serverInfo, "plugins") : null;
++    // Hosts reached through another daemon are sandboxes whose agents can edit their plugins, and an
++    // approval doesn't cover later changes. Their client code never runs here.
++    const connectionType = deps.hosts.getSnapshot(serverId)?.activeConnection?.type;
++    if (connectionType) entry.routed = connectionType === "routed";
++    let supported = serverInfo ? hostSupportsFeature(serverInfo, "plugins") : null;
++    if (entry.routed) supported = false;
++    else if (entry.routed === null && client) supported = null;
+     if (supported === false) {
+       if (!entry.unsupported) {
+         entry.unsupported = true;
