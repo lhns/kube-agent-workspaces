@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package controller turns Workspaces into a Sandbox, its volume and its proxy.
+// Package controller turns Workspaces into a Sandbox, its volume and its proxy, and Users
+// into home servers.
 package controller
 
 import (
@@ -20,7 +21,6 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/client/apiutil"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
@@ -55,10 +55,8 @@ const (
 var sandboxGVK = schema.GroupVersionKind{Group: "agents.x-k8s.io", Version: "v1beta1", Kind: "Sandbox"}
 
 type Reconciler struct {
-	client.Client
-	// APIReader reads children uncached: whether something is ours must not rest on a stale entry.
-	APIReader client.Reader
-	Config    *config.Config
+	applier
+	Config *config.Config
 }
 
 // blocked is a problem that only a person can solve. It becomes phase Error.
@@ -210,54 +208,6 @@ func (r *Reconciler) sync(ctx context.Context, ws *v1alpha1.Workspace) (observed
 	return obs, err
 }
 
-// existing returns the object in obj's place, or nil. One that is not ws's blocks the workspace.
-func (r *Reconciler) existing(ctx context.Context, ws *v1alpha1.Workspace, gvk schema.GroupVersionKind, name string) (*unstructured.Unstructured, error) {
-	cur := &unstructured.Unstructured{}
-	cur.SetGroupVersionKind(gvk)
-	err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: ws.Namespace, Name: name}, cur)
-	if apierrors.IsNotFound(err) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if !metav1.IsControlledBy(cur, ws) {
-		return nil, blockedf("%s %s exists and does not belong to this workspace", gvk.Kind, name)
-	}
-	return cur, nil
-}
-
-// own makes ws the controller of obj. Blocking the owner's deletion would need a finalizers permission.
-func (r *Reconciler) own(ws *v1alpha1.Workspace, obj client.Object) {
-	obj.SetOwnerReferences([]metav1.OwnerReference{{
-		APIVersion: v1alpha1.GroupVersion.String(), Kind: "Workspace", Name: ws.Name, UID: ws.UID, Controller: new(true),
-	}})
-}
-
-// apply creates or updates a child with server-side apply, so dropped fields are removed too.
-func (r *Reconciler) apply(ctx context.Context, ws *v1alpha1.Workspace, obj client.Object) (*unstructured.Unstructured, error) {
-	gvk, err := apiutil.GVKForObject(obj, r.Scheme())
-	if err != nil {
-		return nil, err
-	}
-	if _, err := r.existing(ctx, ws, gvk, obj.GetName()); err != nil {
-		return nil, err
-	}
-	r.own(ws, obj)
-	content, err := runtime.DefaultUnstructuredConverter.ToUnstructured(obj)
-	if err != nil {
-		return nil, err
-	}
-	delete(content, "status")
-	u := &unstructured.Unstructured{Object: content}
-	u.SetGroupVersionKind(gvk)
-	err = r.Apply(ctx, client.ApplyConfigurationFromUnstructured(u), client.FieldOwner(fieldOwner), client.ForceOwnership)
-	if err != nil {
-		return nil, fmt.Errorf("apply %s %s: %w", gvk.Kind, obj.GetName(), err)
-	}
-	return u, nil
-}
-
 // ensureVolume creates the volume or grows it. It never deletes one, never takes over another's
 // and sets no owner reference. A refused growth is returned as a warning.
 func (r *Reconciler) ensureVolume(ctx context.Context, ws *v1alpha1.Workspace, w render.Workspace) (string, error) {
@@ -302,7 +252,9 @@ func (r *Reconciler) ensureCA(ctx context.Context, ws *v1alpha1.Workspace, w ren
 		if secret, err = w.CASecret(time.Now()); err != nil {
 			return nil, err
 		}
-		r.own(ws, secret)
+		if err := r.own(ws, secret); err != nil {
+			return nil, err
+		}
 		if err := r.Create(ctx, secret); err != nil {
 			return nil, err
 		}

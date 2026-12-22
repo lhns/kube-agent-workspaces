@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package gateway
+
+import (
+	"io"
+	"net/http"
+	"strings"
+)
+
+const waitingPage = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="refresh" content="3">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starting</title>
+</head>
+<body style="font-family: sans-serif; margin: 20% auto; max-width: 30em; text-align: center">
+<h1>Starting your home server</h1>
+<p>This page reloads by itself. The first start takes a minute or two.</p>
+</body>
+</html>
+`
+
+// isNavigation reports whether a browser will show the response as a page.
+func isNavigation(r *http.Request) bool {
+	if r.Method != http.MethodGet || r.Header.Get("Upgrade") != "" {
+		return false
+	}
+	if mode := r.Header.Get("Sec-Fetch-Mode"); mode != "" {
+		dest := r.Header.Get("Sec-Fetch-Dest")
+		return mode == "navigate" && (dest == "" || dest == "document")
+	}
+	return strings.Contains(r.Header.Get("Accept"), "text/html")
+}
+
+// notReady answers for a home server that does not answer.
+func notReady(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Content-Type-Options", "nosniff")
+	if !isNavigation(r) {
+		h.Set("Retry-After", "5")
+		writeError(w, http.StatusServiceUnavailable, codeUnavailable, "your home server is not ready")
+		return
+	}
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = io.WriteString(w, waitingPage)
+}

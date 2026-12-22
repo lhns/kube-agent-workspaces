@@ -25,7 +25,7 @@ type Options struct {
 	HealthAddr  string
 }
 
-// Scheme holds the built-in types and Workspace.
+// Scheme holds the built-in types, Workspace and User.
 func Scheme() (*runtime.Scheme, error) {
 	s := runtime.NewScheme()
 	if err := clientgoscheme.AddToScheme(s); err != nil {
@@ -34,7 +34,7 @@ func Scheme() (*runtime.Scheme, error) {
 	return s, v1alpha1.AddToScheme(s)
 }
 
-// NewManager builds the manager with the reconciler. It sees one namespace only.
+// NewManager builds the manager with the reconcilers. It sees one namespace only.
 func NewManager(restCfg *rest.Config, cfg *config.Config, o Options) (ctrl.Manager, error) {
 	scheme, err := Scheme()
 	if err != nil {
@@ -59,8 +59,11 @@ func NewManager(restCfg *rest.Config, cfg *config.Config, o Options) (ctrl.Manag
 	if err := mgr.AddReadyzCheck("readyz", healthz.Ping); err != nil {
 		return nil, err
 	}
-	r := &Reconciler{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(), Config: cfg}
-	return mgr, r.SetupWithManager(mgr)
+	a := applier{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader()}
+	if err := (&Reconciler{applier: a, Config: cfg}).SetupWithManager(mgr); err != nil {
+		return nil, err
+	}
+	return mgr, (&UserReconciler{applier: a, Config: cfg}).SetupWithManager(mgr)
 }
 
 // Run blocks until ctx ends.
