@@ -1,3 +1,10 @@
+{{- $config := deepCopy .Values.config }}
+{{- if .Values.gateway.enabled }}
+{{- if not $config.home.image }}
+{{- fail "gateway.enabled needs config.home.image: a Paseo build with patches/paseo applied" }}
+{{- end }}
+{{- $_ := set $config.home "publicHost" (required "gateway.enabled needs gateway.publicHost" .Values.gateway.publicHost) }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -6,4 +13,4 @@ metadata:
     {{- include "kaw.labels" . | nindent 4 }}
 data:
   config.yaml: |
-    {{- toYaml .Values.config | nindent 4 }}
+    {{- toYaml $config | nindent 4 }}

@@ -15,8 +15,9 @@ rules:
   - {apiGroups: [apps], resources: [deployments], verbs: [create, get, list, patch, watch]}
   - {apiGroups: [coordination.k8s.io], resources: [leases], verbs: [create, get, list, patch, update, watch]}
   - {apiGroups: [kube-vnet.lhns.de], resources: [virtualnetworks], verbs: [create, get, patch]}
+  - {apiGroups: [workspaces.lhns.github.io], resources: [users], verbs: [create, get, list, watch]}
+  - {apiGroups: [workspaces.lhns.github.io], resources: [users/status, workspaces/status], verbs: [get, patch]}
   - {apiGroups: [workspaces.lhns.github.io], resources: [workspaces], verbs: [get, list, watch]}
-  - {apiGroups: [workspaces.lhns.github.io], resources: [workspaces/status], verbs: [get, patch]}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

@@ -14,11 +14,46 @@ affinity: {}
 logLevel: info   # debug, info, warn or error
 logFormat: json  # json or text
 
-# The controller's configuration, checked when it starts. Workspaces name profiles and grants.
+# The front door: the user API and each user's home server (ADR 0017, 0019). Off by default.
+gateway:
+  enabled: false
+  # The host name browsers use. The sign-in proxy must pass it on as Host. Required.
+  publicHost: ""
+  # Addresses of the sign-in proxy. Only they may name a user, so list nothing else, and no
+  # range that holds sandboxes or home servers. Required.
+  trustedProxyCIDRs: []
+  # Group every user must be in; empty admits everyone the sign-in proxy lets through.
+  requiredGroup: ""
+  userHeader: Remote-User
+  groupsHeader: Remote-Groups   # comma-separated
+  replicas: 1
+  resources:
+    requests: {cpu: 10m, memory: 64Mi}
+    limits: {memory: 512Mi}
+  # With kube-vnet, join the sign-in proxy's network here, so that it may reach the gateway.
+  podLabels: {}
+
+# The configuration of the controller and the gateway, checked when they start.
+# Workspaces name profiles and grants.
 config:
   proxyImage: ironsh/iron-proxy:0.65.0
-  # kube-vnet network through which the session servers are reached.
-  sessionsNetwork: sessions
+  # Every workspace owner gets a home server: a session server without a harness or secret
+  # that lists their workspaces.
+  home:
+    # A Paseo build with patches/paseo applied, without which a sandbox can run code in the
+    # user's browser. Required with the gateway; empty means the unpatched upstream image.
+    image: ""
+    runtimeClassName: gvisor   # empty for the cluster's default runtime
+    storageClassName: ""
+    storage: 1Gi
+    resources:
+      requests: {cpu: 50m, memory: 256Mi}
+      limits: {memory: 2Gi}
+    nodeSelector: {}
+    tolerations: []
+    affinity: null
+    # kube-vnet network through which the gateway reaches the home servers.
+    gatewayNetwork: gateway
   profiles:
     default:
       image: ghcr.io/getpaseo/paseo:0.22.2
@@ -40,11 +75,12 @@ config:
   #     env: DEEPSEEK_API_KEY          # holds "placeholder-deepseek" in the sandbox
   grants: []
 
-# Create the VirtualNetwork named in config.sessionsNetwork.
-sessionsNetwork:
+# Create the VirtualNetwork named in config.home.gatewayNetwork.
+gatewayNetwork:
   create: true
 
-# Sandboxes may reach DNS and this namespace, proxies DNS and the public internet.
+# Sandboxes may reach DNS and proxies, proxies DNS and the public internet, home servers DNS
+# and sandboxes; home servers accept the gateway only.
 # Which pods accept a connection is up to kube-vnet.
 networkPolicy:
   enabled: true
