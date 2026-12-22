@@ -1,3 +1,4 @@
+# The workspace image. Published only from main, after its tests.
 name: image
 
 on:
@@ -10,20 +11,13 @@ on:
 permissions:
   contents: read
 
-jobs:
-  build:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: docker build -t kaw-image-test:dev image
-      - run: image/test.sh kaw-image-test:dev
+env:
+  IMAGE: ghcr.io/lhns/kube-agent-workspaces/workspace
 
-  push:
-    if: github.event_name == 'push'
+jobs:
+  image:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: read
       packages: write
@@ -31,17 +25,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: image
-          platforms: linux/amd64
-          push: true
-          tags: |
-            ghcr.io/lhns/kube-agent-workspaces/workspace:${{ github.sha }}
-            ghcr.io/lhns/kube-agent-workspaces/workspace:latest
+      - run: docker build -t "$IMAGE:$GITHUB_SHA" image
+      - run: bash image/test.sh "$IMAGE:$GITHUB_SHA"
+      - if: github.event_name == 'push'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:latest"
+          docker push "$IMAGE:$GITHUB_SHA"
+          docker push "$IMAGE:latest"

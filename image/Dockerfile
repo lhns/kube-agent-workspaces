@@ -17,13 +17,16 @@ RUN apt-get update \
 # Root-owned and outside the volumes, so the agent can't change its own harness.
 # The installers run the harnesses, which write to HOME and the base image's XDG
 # directories: point both away so nothing root-owned ends up in /home/paseo.
-RUN env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME -u XDG_CACHE_HOME \
-      -u CLAUDE_CONFIG_DIR -u CODEX_HOME HOME=/tmp/install \
+RUN mkdir /tmp/install \
+ && env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME -u XDG_CACHE_HOME \
+      -u CLAUDE_CONFIG_DIR -u CODEX_HOME HOME=/tmp/install TMPDIR=/tmp/install \
       npm install -g --prefix /opt/harness --no-audit --no-fund \
       "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
       "@openai/codex@${CODEX_VERSION}" \
       "@opencode/cli@${OPENCODE_VERSION}" \
  && rm -rf /tmp/install \
+ # npm brings OpenCode for four Linux variants; its installer has copied the right one to bin/.
+ && rm -rf /opt/harness/lib/node_modules/@opencode/cli/node_modules/@opencode/cli-linux-* \
  && for name in claude codex opencode omp; do ln -s "/opt/harness/bin/$name" "/usr/local/bin/$name"; done
 
 ADD --checksum=sha256:${OMP_SHA256} --chmod=0755 \

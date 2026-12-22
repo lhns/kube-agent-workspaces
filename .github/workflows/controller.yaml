@@ -1,0 +1,40 @@
+# The controller: tests on every change, its image only from main.
+name: controller
+
+on:
+  pull_request:
+    paths: &paths [api/**, charts/**, cmd/**, config/**, internal/**, go.mod, go.sum, Makefile, Dockerfile, .github/workflows/controller.yaml]
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/lhns/kube-agent-workspaces
+
+jobs:
+  controller:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - run: make vet test chart-check
+      - name: generated files are up to date
+        run: make generate chart-crd && git diff --exit-code
+      - run: docker build -t "$IMAGE:$GITHUB_SHA" .
+      - if: github.event_name == 'push'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$GITHUB_SHA"
