@@ -55,6 +55,6 @@ No access to Secrets.
 **6. Check and report**
 - The controller pod is ready, and `kubectl get workspaces -n agent-workspaces` answers.
 - All workers' CPUs support AVX2 (`grep -c avx2 /proc/cpuinfo`). OpenCode in the image needs it.
-- Say what you had to do differently, and where the gVisor update stands: has it started, and on which worker?
+- Say what you had to do differently. One worker had a taint on 22 December and took no pods; is that intended?
 
 **Undo:** remove the HelmRelease, then the namespace. Deleting the CRD deletes every `Workspace`.

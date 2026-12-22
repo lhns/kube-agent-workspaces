@@ -17,7 +17,7 @@ gantt
     Test the harnesses in gVisor :sandbox_harness_test, 2026-12-22, 2026-12-22
     Workspace container image :active, sandbox_image, 2026-12-22, 2026-12-22
     Patch gVisor on the workers :sandbox_patch_gvisor, 2026-12-22, 2026-12-22
-    Build and roll out patched gVisor :active, sandbox_gvisor_build, 2026-12-22, 2026-12-22
+    Build and roll out patched gVisor :sandbox_gvisor_build, 2026-12-22, 2026-12-22
     section frontend - frontend
     OpenAgents as the frontend :crit, frontend_openagents, 2026-12-22, 2026-12-22
     Test one Paseo sandbox :active, frontend_paseo_test, 2026-12-22, 2026-12-22

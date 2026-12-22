@@ -10,7 +10,7 @@ Test A passes: all four harnesses start in gVisor, and Claude Code and Codex wor
 | --- | --- |
 | A1 | pass: Claude Code 2.1.354, Codex 0.179.0, OpenCode 1.19.6 and 2.6.6, omp 19.8.8 start |
 | A2 | pass, but only without the `RuntimeDefault` seccomp profile |
-| A3 | parallel commands fail at random, see below |
+| A3 | official gVisor: parallel commands fail at random. **Patched gVisor: pass**, see below |
 | A4 | Claude Code: pass, signed in with a Max plan from inside the pod. Codex: pass, signed in with a ChatGPT account |
 
 **Seccomp.** With `seccompProfile: RuntimeDefault`, Codex stops with `bwrap: No permissions to create a new namespace`. The same pod without the profile works, with user ID 1000 and with 65534. The profile is therefore left out of the pods here. `SandboxTemplate gvisor-default` in k0s-flux sets it, so Codex's sandbox can't work there.
@@ -26,6 +26,17 @@ Without the profile, Codex's sandbox can write in its workspace, can't write out
 | 4 | 21 of 160 |
 | 8 | 37 of 256 |
 | 32 | 28 of 256 |
+
+**With the patched gVisor** (`release-20261207.4-3-gfc82bf246a8f`, on all workers since 22 December). `test/a3-parallel.sh`, 752 sandboxes per row, 2 to 32 at once:
+
+| Pod | Failed |
+| --- | --- |
+| started before the update, kube-worker-02 | 127 |
+| new, kube-worker-02 | 0 |
+| new, kube-worker-03 | 0 |
+| new, kube-worker-04 | 0 |
+
+On three patched workers, 0 of 2256 parallel sandboxes failed. The fourth worker took no pods at the time because of a taint, so it wasn't tested. Pods that ran before the update keep the old version until they are restarted. The first table was counted with bash's `wait -n`, which can count a finished job as failed, so its numbers may be somewhat too high; the new script records each exit code.
 
 ## Test B: one Paseo sandbox
 
