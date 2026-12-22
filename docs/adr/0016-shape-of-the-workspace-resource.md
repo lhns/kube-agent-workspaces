@@ -1,6 +1,6 @@
 # 0016 Shape of the `Workspace` resource
 
-Status: Accepted (2026-12-22)
+Status: Proposed (2026-12-22), being built
 
 ## Context
 

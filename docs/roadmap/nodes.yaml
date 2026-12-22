@@ -526,7 +526,7 @@
   plain: A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes.
   notes: 'Done when: two users each see only their own sandboxes, and no login cookie arrives in a sandbox.'
 - id: frontend-plugin
-  title: Manage sandboxes in the UI
+  title: Manage workspaces and costs in the UI
   track: frontend
   kind: feature
   state: blocked
@@ -542,7 +542,7 @@
   end: ''
   folded: []
   overview: false
-  plain: A Paseo plugin to create, pause, resume and delete sandboxes.
+  plain: One Paseo plugin with pages for workspaces, usage and API keys.
   notes: 'Done when: all four work for the signed-in user.'
 - id: secrets-proxy-test
   title: Test credentials through iron-proxy
@@ -760,6 +760,7 @@
   headline: ''
   depends_on:
   - spawn-controller
+  - spawn-cost-test
   replaced_by: []
   lane: local
   start: ''
@@ -768,7 +769,47 @@
   overview: false
   plain: Every workspace gets its own LiteLLM key, so LiteLLM counts what it spends on paid models and can stop
     it at a limit.
-  notes: 'The controller creates the key and only the workspace''s proxy holds it; this needs a new kind of grant,
-    because grants so far use a fixed secret. Owner and repository are attached to the key. Subscriptions don''t
-    go through LiteLLM; their usage comes from Paseo. Done when: two workspaces show separate costs in LiteLLM,
-    and one with a used-up budget is refused.'
+  notes: 'ADR 0018. The controller creates the key and only the workspace''s proxy holds it. Shown in the CLI first.
+    Done when: two workspaces show separate costs, and one with a used-up budget is refused.'
+- outcome: unrated
+  evidence: &id001 []
+  verdict_quote: ''
+  headline: ''
+  replaced_by: &id002 []
+  start: ''
+  end: ''
+  folded: &id003 []
+  overview: false
+  id: spawn-cost-test
+  title: Test LiteLLM behind a sandbox proxy
+  track: spawn
+  kind: experiment
+  state: next
+  depends_on:
+  - secrets-proxy-choice
+  lane: cluster
+  plain: LiteLLM is the server that would hold the paid model keys and count costs. The test shows whether it counts
+    every agent's calls and stops at a limit.
+  notes: 'Done when: the open points of ADR 0018 have recorded results.'
+- outcome: unrated
+  evidence: *id001
+  verdict_quote: ''
+  headline: ''
+  replaced_by: *id002
+  start: ''
+  end: ''
+  folded: *id003
+  overview: false
+  id: frontend-api-keys
+  title: API keys for IDEs
+  track: frontend
+  kind: feature
+  state: blocked
+  depends_on:
+  - spawn-cost
+  - frontend-gateway
+  - frontend-plugin
+  lane: local
+  plain: Users create a key for a tool outside the platform, with an expiry, a budget and chosen models. Paid models
+    only, never a subscription.
+  notes: 'Done when: an IDE works with a key, and stops when it expires or its budget is used up.'

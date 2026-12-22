@@ -208,7 +208,8 @@ flowchart TB
 | Test one UI for two sandboxes | ▶ in progress | One small Paseo server per user shows all of that user's sandboxes, without a login for each. |
 | Browser before native apps | ○ next | The browser works with the Authelia login. Desktop and phone apps would need pairing for each device. |
 | Sign in and reach the UI | ⛔ blocked | A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes. |
-| Manage sandboxes in the UI | ⛔ blocked | A Paseo plugin to create, pause, resume and delete sandboxes. |
+| Manage workspaces and costs in the UI | ⛔ blocked | One Paseo plugin with pages for workspaces, usage and API keys. |
+| API keys for IDEs | ⛔ blocked | Users create a key for a tool outside the platform, with an expiry, a budget and chosen models. Paid models only, never a subscription. |
 | Compare OpenCode and omp | ▶ in progress | Give both harnesses the same task on the same open model, including the /goal command. |
 | Choose the open-model harness | ⛔ blocked | OpenCode or omp. Pi was left out because it has no permissions or subagents. |
 | callguard support for Codex | ○ next | callguard checks each command before an agent runs it. Codex is the one harness here it doesn't cover yet. |
@@ -226,6 +227,7 @@ flowchart TB
 | Command line tool for sandboxes | ▶ in progress | Creates, pauses, resumes, opens and deletes sandboxes from a terminal. |
 | Helm chart | ⛔ blocked | Installs the gateway and the controller. |
 | Track cost per workspace | ⛔ blocked | Every workspace gets its own LiteLLM key, so LiteLLM counts what it spends on paid models and can stop it at a limit. |
+| Test LiteLLM behind a sandbox proxy | ○ next | LiteLLM is the server that would hold the paid model keys and count costs. The test shows whether it counts every agent's calls and stops at a limit. |
 | Survey of existing projects | ✔ done · unrated | Looked for ready-made parts for every layer, so that little has to be built. Read from source, nothing run. |
 | Confirm the proposed decisions | ○ next | All decision records except the one on iron-proxy are proposals until the owner confirms them. |
 | Give access to a test namespace | ✔ done · n/a | One namespace and one limited account, so that the tests can run on the cluster. |
@@ -234,6 +236,10 @@ flowchart TB
 ## Ready now
 
 <!-- BEGIN GENERATED: ready-now -->
+**cluster**
+
+- `spawn-cost-test`: Test LiteLLM behind a sandbox proxy
+
 **local**
 
 - `guard-codex-adapter`: callguard support for Codex
@@ -311,10 +317,10 @@ Generated on 2026-12-22.
 Each track has its own page with its tree, node table and per-node details.
 
 - [sandbox - sandbox](roadmap/tracks/sandbox.md): 9 nodes (3 done, 3 in progress, 1 blocked, 2 parked)
-- [frontend - frontend](roadmap/tracks/frontend.md): 8 nodes (2 in progress, 1 next, 3 blocked, 1 parked, 1 abandoned)
+- [frontend - frontend](roadmap/tracks/frontend.md): 9 nodes (2 in progress, 1 next, 4 blocked, 1 parked, 1 abandoned)
 - [harness - harnesses](roadmap/tracks/harness.md): 2 nodes (1 in progress, 1 blocked)
 - [guard - guard](roadmap/tracks/guard.md): 2 nodes (1 next, 1 blocked)
 - [secrets - secrets](roadmap/tracks/secrets.md): 8 nodes (1 done, 1 in progress, 2 next, 4 blocked)
-- [spawn - spawning](roadmap/tracks/spawn.md): 5 nodes (2 in progress, 2 blocked, 1 parked)
+- [spawn - spawning](roadmap/tracks/spawn.md): 6 nodes (2 in progress, 1 next, 2 blocked, 1 parked)
 - [ops - project](roadmap/tracks/ops.md): 4 nodes (3 done, 1 next)
 <!-- END GENERATED: tracks -->

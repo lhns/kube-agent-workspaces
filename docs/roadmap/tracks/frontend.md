@@ -14,15 +14,18 @@ flowchart TB
     frontend_home_test[/"▶ Test one UI for two<br/>sandboxes"/]
     frontend_t3_test[/"⏸ Test T3 Code in a<br/>pod"/]
     frontend_gateway["⛔ Sign in and reach<br/>the UI"]
-    frontend_plugin["⛔ Manage sandboxes in<br/>the UI"]
+    frontend_plugin["⛔ Manage workspaces<br/>and costs in the UI"]
+    frontend_api_keys["⛔ API keys for IDEs"]
     frontend_openagents ~~~ frontend_home_test
     frontend_paseo_test ~~~ frontend_t3_test
     frontend_home_test ~~~ frontend_gateway
     frontend_t3_test ~~~ frontend_gateway
     frontend_gateway ~~~ frontend_plugin
+    frontend_plugin ~~~ frontend_api_keys
     frontend_paseo_test --> frontend_home_test
     frontend_home_test --> frontend_gateway
     frontend_gateway --> frontend_plugin
+    frontend_plugin --> frontend_api_keys
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -40,7 +43,7 @@ flowchart TB
     class frontend_openagents dead
     class frontend_paseo_test,frontend_home_test inprog
     class frontend_t3_test parked
-    class frontend_gateway,frontend_plugin blocked
+    class frontend_gateway,frontend_plugin,frontend_api_keys blocked
 ```
 <!-- END GENERATED: track-frontend -->
 
@@ -56,7 +59,8 @@ flowchart TB
 | `frontend-home-test` | Test one UI for two sandboxes | experiment | cluster | in-progress | unrated | 2026-12-22 |  | frontend-paseo-test |  |  |  | docs/test-results.md |
 | `frontend-browser-first` | Browser before native apps | owner-decision | owner | next | n/a |  |  | ops-survey |  |  |  |  |
 | `frontend-gateway` | Sign in and reach the UI | feature | local | blocked | unrated |  |  | frontend-choice, ops-accept-design, spawn-controller |  |  |  |  |
-| `frontend-plugin` | Manage sandboxes in the UI | feature | local | blocked | unrated |  |  | frontend-gateway |  |  |  |  |
+| `frontend-plugin` | Manage workspaces and costs in the UI | feature | local | blocked | unrated |  |  | frontend-gateway |  |  |  |  |
+| `frontend-api-keys` | API keys for IDEs | feature | local | blocked | unrated |  |  | spawn-cost, frontend-gateway, frontend-plugin |  |  |  |  |
 
 ### Details per node
 
@@ -69,5 +73,6 @@ flowchart TB
 | `frontend-home-test` | Test one UI for two sandboxes |  |  | One small Paseo server per user shows all of that user's sandboxes, without a login for each. | Done when: checks C1 to C8 in docs/test-plan.md have recorded results. Main risk: plugins offered by a sandbox. |  |  |  |  |
 | `frontend-browser-first` | Browser before native apps |  |  | The browser works with the Authelia login. Desktop and phone apps would need pairing for each device. | Done when: decided for version 1. |  |  |  |  |
 | `frontend-gateway` | Sign in and reach the UI |  |  | A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes. | Done when: two users each see only their own sandboxes, and no login cookie arrives in a sandbox. |  |  |  |  |
-| `frontend-plugin` | Manage sandboxes in the UI |  |  | A Paseo plugin to create, pause, resume and delete sandboxes. | Done when: all four work for the signed-in user. |  |  |  |  |
+| `frontend-plugin` | Manage workspaces and costs in the UI |  |  | One Paseo plugin with pages for workspaces, usage and API keys. | Done when: all four work for the signed-in user. |  |  |  |  |
+| `frontend-api-keys` | API keys for IDEs |  |  | Users create a key for a tool outside the platform, with an expiry, a budget and chosen models. Paid models only, never a subscription. | Done when: an IDE works with a key, and stops when it expires or its budget is used up. |  |  |  |  |
 <!-- END GENERATED: table-frontend -->
