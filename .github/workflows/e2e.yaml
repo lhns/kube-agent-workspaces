@@ -3,10 +3,7 @@ name: e2e
 
 on:
   pull_request:
-    paths: &paths [api/**, charts/**, cmd/**, internal/**, image/**, hack/e2e.sh, go.mod, Dockerfile, .github/workflows/e2e.yaml]
-  push:
-    branches: [main]
-    paths: *paths
+    paths: [api/**, charts/**, cmd/**, internal/**, image/**, hack/e2e.sh, go.mod, Dockerfile, .github/workflows/e2e.yaml]
 
 permissions:
   contents: read
