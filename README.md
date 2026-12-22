@@ -10,7 +10,7 @@ Run each harness whole, inside a gVisor pod managed by agent-sandbox, and use Pa
 
 | Layer | Choice | To build |
 | --- | --- | --- |
-| Frontend | Paseo unmodified, one home server per user; T3 Code only if that fails | a small plugin |
+| Frontend | Paseo with one small patch, one home server per user | a plugin |
 | Sign-in | Authelia, through a gateway | gateway, copied from kube-webtop-workspaces |
 | Harnesses | Claude Code and Codex on their subscriptions, OpenCode or omp for open models, chosen by test | one container image |
 | Sandbox | agent-sandbox with gVisor, long-lived pods, each with its own volume | nothing |
@@ -19,7 +19,14 @@ Run each harness whole, inside a gVisor pod managed by agent-sandbox, and use Pa
 | Secrets | subscription logins stay in the pod; everything else goes through one iron-proxy per sandbox | proxy configuration |
 | Control plane | switchboard, later, on top of the `Workspace` resource | later |
 
-ACP is the way out, not the foundation: the image also carries the ACP adapters, so another client can replace the frontend.
+## Later: other frontends and one common interface
+
+Paseo is the choice for now, not forever. Two alternatives are on the [roadmap](docs/roadmap.md) for another look:
+
+- **[Apache Maka](docs/research/apache-maka.md)**: own agent, web UI, phone app and a directory of hosts. Today it runs Claude Code and Codex without their permission prompts.
+- **[T3 Code](docs/research/frontends.md#t3-code-the-comparison)**: the largest community. It has no way to create sandboxes from the UI, and no official image.
+
+Paseo, Maka and T3 Code each drive Claude Code and Codex in their own way. [ACP](docs/adr/0005-acp-as-the-exit-door.md) is the open standard that could replace this: one interface to every harness, and any frontend on top. It isn't the foundation yet, because it carries fewer features than the native interfaces and its network transport is a draft. The adapters aren't in the image yet either.
 
 ## Documents
 
@@ -32,6 +39,7 @@ ACP is the way out, not the foundation: the image also carries the ACP adapters,
 | [Test plan](docs/test-plan.md) | the tests that could prove the design wrong, with commands |
 | [Test results](docs/test-results.md) | what was run on the cluster and what came out |
 | [Frontends](docs/research/frontends.md) | Paseo, T3 Code, OpenBitFun, OpenAgents and others |
+| [Apache Maka](docs/research/apache-maka.md) | what it is, why not now, ideas to take over |
 | [ACP, harnesses and subscriptions](docs/research/acp-and-harnesses.md) | adapters, billing rules, hooks, where callguard fits |
 | [Sandboxes and spawning](docs/research/sandboxes-and-spawning.md) | agent-sandbox, in-pod servers, existing platforms |
 | [gVisor and Codex](docs/research/gvisor-and-codex.md) | why Codex's sandbox failed, what is fixed, what is left to patch |

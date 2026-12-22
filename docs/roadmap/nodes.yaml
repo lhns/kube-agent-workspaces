@@ -268,7 +268,29 @@
   folded: []
   overview: false
   plain: The alternative frontend. It would need a fork to show several sandboxes in one place.
-  notes: Look again if the Paseo tests fail.
+  notes: Look again when it can show sandboxes from an outside list and answer permission prompts after a restart,
+    or if Paseo fails.
+- id: frontend-maka-test
+  title: Test Apache Maka in a pod
+  track: frontend
+  kind: experiment
+  state: parked
+  outcome: unrated
+  evidence:
+  - docs/research/apache-maka.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - sandbox-harness-test
+  replaced_by: []
+  lane: cluster
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: A young competitor of Paseo with its own agent, a web page and a phone app. Today it turns off the permission
+    prompts of Claude Code and Codex.
+  notes: Look again when it passes on the vendors' permission prompts, or gets sign-in for several users.
 - id: frontend-choice
   title: Choose the frontend
   track: frontend
@@ -327,6 +349,28 @@
   overview: true
   plain: OpenCode or omp. Pi was left out because it has no permissions or subagents.
   notes: 'Done when: ADR 0011 is accepted or replaced.'
+- id: harness-acp-layer
+  title: One interface to every harness
+  track: harness
+  kind: research
+  state: parked
+  outcome: unrated
+  evidence:
+  - docs/adr/0005-acp-as-the-exit-door.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - sandbox-image
+  replaced_by: []
+  lane: upstream
+  start: ''
+  end: ''
+  folded: []
+  overview: true
+  plain: ACP is an open standard between a frontend and a coding agent. With it, any frontend could be put on top
+    of any agent, instead of each frontend having its own way to drive each agent.
+  notes: 'Look again when the conditions in ADR 0005 hold. Done when: Claude Code, Codex and the open-model harness
+    work over ACP without losing prompts, questions or resuming.'
 - id: guard-codex-adapter
   title: callguard support for Codex
   track: guard
