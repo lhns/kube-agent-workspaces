@@ -89,9 +89,9 @@ Owner calls are the purple shape. A decided owner call is drawn in the overview 
 ## Ratings
 
 <!-- BEGIN GENERATED: ratings -->
-0 of 2 rated nodes are confirmed by the owner.
+0 of 3 rated nodes are confirmed by the owner.
 
-Not yet confirmed: `sandbox-harness-test`, `frontend-openagents`.
+Not yet confirmed: `sandbox-harness-test`, `frontend-openagents`, `sandbox-gvisor-build`.
 <!-- END GENERATED: ratings -->
 
 ## Overview
@@ -110,6 +110,7 @@ flowchart TB
         secrets_proxy_choice{{"secrets · ✔ iron-proxy<br/>handles the secrets"}}
         ops_cluster_access{{"ops · ✔ Give access to<br/>a test namespace"}}
         sandbox_harness_test[/"sandbox · ✔ Test the<br/>harnesses in gVisor"/]
+        sandbox_gvisor_build["sandbox · ✔ Build and<br/>roll out patched<br/>gVisor"]
     end
     subgraph bd_3["Now (in progress)"]
         guard_codex_adapter["guard · ▶ callguard<br/>support for Codex"]
@@ -132,10 +133,10 @@ flowchart TB
     ops_survey ~~~ secrets_proxy_choice
     ops_survey ~~~ ops_cluster_access
     secrets_proxy_choice ~~~ sandbox_harness_test
-    ops_cluster_access ~~~ sandbox_harness_test
+    ops_cluster_access ~~~ sandbox_gvisor_build
     sandbox_harness_test ~~~ guard_codex_adapter
-    sandbox_harness_test ~~~ sandbox_image
-    sandbox_harness_test ~~~ frontend_paseo_test
+    sandbox_gvisor_build ~~~ sandbox_image
+    sandbox_gvisor_build ~~~ frontend_paseo_test
     guard_codex_adapter ~~~ frontend_home_test
     sandbox_image ~~~ secrets_proxy_test
     frontend_paseo_test ~~~ spawn_controller
@@ -180,7 +181,7 @@ flowchart TB
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class ops_survey unrated
-    class sandbox_loopback_bug,sandbox_harness_test succ
+    class sandbox_loopback_bug,sandbox_harness_test,sandbox_gvisor_build succ
     class sandbox_parallel_bug finding
     class sandbox_openshell,spawn_switchboard parked
     class sandbox_image,frontend_paseo_test,guard_codex_adapter,frontend_home_test,frontend_home_server,secrets_proxy_test inprog
@@ -197,12 +198,12 @@ flowchart TB
 |---|---|---|
 | Codex sandbox failed in gVisor | ✔ fixed | gVisor set up new networks differently from Linux, which stopped Codex's command sandbox. Fixed upstream and in the cluster's release. |
 | Parallel Codex commands can fail | ⚠ open | gVisor shares an internal ID between sandboxed commands, so commands that start at the same moment can collide. Measured: 0 of 60 one by one, 6 to 37 failures per run in parallel. |
-| Test the harnesses in gVisor | ✔ done · successful | Every harness runs, once a seccomp profile is left out of the pod. Codex commands started in parallel still fail in about one of ten cases. |
+| Test the harnesses in gVisor | ✔ done · successful | Every harness runs, once a seccomp profile is left out of the pod. The parallel failures seen here are fixed by the patched gVisor. |
 | OpenShell as the sandbox layer | ⏸ parked | NVIDIA's project brings secret injection and a spawn API, but needs Landlock, a Linux security feature that gVisor only has for testing so far. |
 | Namespace for long-lived workspaces | ⛔ blocked | A place in the cluster where agent pods may keep a volume, with its own outbound network rules. |
 | Workspace container image | ▶ in progress | One image with the harnesses, the frontend's server and the ACP adapters at fixed versions. |
 | Codex outside, its commands inside | ⏸ parked | Keep Codex and its login on a trusted machine and run only its commands in a pod. |
-| Build and roll out patched gVisor | ⏳ waiting | The cluster's own gVisor release plus this one fix, built as the same kind of archive that the workers already download. |
+| Build and roll out patched gVisor | ✔ done · successful | The cluster's own gVisor release plus this one fix, built as the same kind of archive that the workers already download. |
 | Test one Paseo sandbox | ▶ in progress | Paseo is an app that controls several coding agents. Check that it works in a pod and that sessions survive a restart. |
 | Test T3 Code in a pod | ⏸ parked | The alternative frontend. It would need a fork to show several sandboxes in one place. |
 | Choose the frontend | ⛔ blocked | Paseo unmodified, patched or forked, or T3 Code, after using it. |
@@ -272,10 +273,6 @@ _None._
 **the controller on the cluster**
 
 - `spawn-cli`: Command line tool for sandboxes
-
-**the rollout to the workers by the k0s-flux agent, after the proxy and plugin tests**
-
-- `sandbox-gvisor-build`: Build and roll out patched gVisor
 <!-- END GENERATED: built-waiting -->
 
 ## Waiting on the owner
@@ -300,13 +297,14 @@ Generated on 2026-12-22.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 6 done, 1 abandoned</summary>
+<details><summary><b>Dec 2026</b>: 7 done, 1 abandoned</summary>
 
 - `frontend-openagents`: OpenAgents as the frontend (✖ dead end). Its license now excludes Claude, and its main product is its own agent.
 - `ops-cluster-access`: Give access to a test namespace (✔ done · n/a). One namespace and one limited account, so that the tests can run on the cluster.
 - `ops-name`: Name the project (✔ done · n/a). kube-agent-workspaces, a plain name in line with the owner's kube-webtop-workspaces.
 - `ops-survey`: Survey of existing projects (✔ done · unrated). Looked for ready-made parts for every layer, so that little has to be built. Read from source, nothing run.
-- `sandbox-harness-test`: Test the harnesses in gVisor (✔ done · successful). Every harness runs, once a seccomp profile is left out of the pod. Codex commands started in parallel still fail in about one of ten cases.
+- `sandbox-gvisor-build`: Build and roll out patched gVisor (✔ done · successful). The cluster's own gVisor release plus this one fix, built as the same kind of archive that the workers already download.
+- `sandbox-harness-test`: Test the harnesses in gVisor (✔ done · successful). Every harness runs, once a seccomp profile is left out of the pod. The parallel failures seen here are fixed by the patched gVisor.
 - `sandbox-patch-gvisor`: Patch gVisor on the workers (✔ done · n/a). A pending upstream change fixes the failures of parallel Codex commands. The owner decided to run it before its release.
 - `secrets-proxy-choice`: iron-proxy handles the secrets (✔ done · n/a). An existing proxy adds the real credentials outside the pod, instead of building one for switchboard now.
 
@@ -324,7 +322,7 @@ Generated on 2026-12-22.
 <!-- BEGIN GENERATED: tracks -->
 Each track has its own page with its tree, node table and per-node details.
 
-- [sandbox - sandbox](roadmap/tracks/sandbox.md): 9 nodes (3 done, 3 in progress, 1 blocked, 2 parked)
+- [sandbox - sandbox](roadmap/tracks/sandbox.md): 9 nodes (4 done, 2 in progress, 1 blocked, 2 parked)
 - [frontend - frontend](roadmap/tracks/frontend.md): 12 nodes (4 in progress, 1 next, 5 blocked, 1 parked, 1 abandoned)
 - [harness - harnesses](roadmap/tracks/harness.md): 2 nodes (1 in progress, 1 blocked)
 - [guard - guard](roadmap/tracks/guard.md): 2 nodes (1 in progress, 1 blocked)

@@ -124,8 +124,8 @@
   end: '2026-12-22'
   folded: []
   overview: true
-  plain: Every harness runs, once a seccomp profile is left out of the pod. Codex commands started in parallel still
-    fail in about one of ten cases.
+  plain: Every harness runs, once a seccomp profile is left out of the pod. The parallel failures seen here are
+    fixed by the patched gVisor.
   notes: 'Done when: checks A1 to A4 in docs/test-plan.md have recorded results.'
 - id: sandbox-openshell
   title: OpenShell as the sandbox layer
@@ -754,25 +754,25 @@
   title: Build and roll out patched gVisor
   track: sandbox
   kind: feature
-  state: in-progress
-  outcome: unrated
-  evidence: []
-  verdict_quote: ''
+  state: done
+  outcome: successful
+  evidence:
+  - docs/test-results.md
+  verdict_quote: On three patched workers, 0 of 2256 parallel sandboxes failed.
   headline: ''
   depends_on:
   - sandbox-patch-gvisor
   replaced_by: []
   lane: local
   start: '2026-12-22'
-  end: ''
+  end: '2026-12-22'
   folded: []
-  overview: false
+  overview: true
   plain: The cluster's own gVisor release plus this one fix, built as the same kind of archive that the workers
     already download.
   notes: 'Published as cluster-20261207.4-p1 in lhns/gvisor-windows, sha256 ee65b713ae05719bf14162f67b6a312b8c3b35667a57210e3dc649907d088c50.
     In its build test the official release failed 26 of 160 parallel sandboxes, the patched one 0. Done when: the
     parallel test in docs/test-plan.md passes on a patched worker.'
-  waiting_on: the rollout to the workers by the k0s-flux agent, after the proxy and plugin tests
 - id: spawn-cost
   title: Track cost per workspace
   track: spawn
