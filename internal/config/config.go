@@ -30,6 +30,8 @@ type Config struct {
 	SessionsNetwork string             `json:"sessionsNetwork"`
 	Profiles        map[string]Profile `json:"profiles"`
 	Grants          []Grant            `json:"grants"`
+	// ImagePullSecrets go to the sandbox and proxy pods.
+	ImagePullSecrets []corev1.LocalObjectReference `json:"imagePullSecrets,omitempty"`
 }
 
 type Profile struct {

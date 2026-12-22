@@ -1,0 +1,30 @@
+# The controller with our workspace image on a throwaway kind cluster.
+name: e2e
+
+on:
+  pull_request:
+    paths: &paths [api/**, charts/**, cmd/**, internal/**, image/**, hack/e2e.sh, go.mod, Dockerfile, .github/workflows/e2e.yaml]
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - name: make room for the images
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      - run: docker build -t kaw-workspace:dev image
+      - run: PASEO=kaw-workspace:dev bash hack/e2e.sh
+      - if: always()
+        run: df -h / && free -m

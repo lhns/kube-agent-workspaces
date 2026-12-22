@@ -200,6 +200,7 @@ func (w Workspace) Deployment(replicas int32, configHash string) *appsv1.Deploym
 				ObjectMeta: metav1.ObjectMeta{Labels: labels, Annotations: map[string]string{names.AnnotationConfigHash: configHash}},
 				Spec: corev1.PodSpec{
 					ServiceAccountName:           names.Proxy(w.Name),
+					ImagePullSecrets:             w.PullSecrets,
 					AutomountServiceAccountToken: new(false),
 					EnableServiceLinks:           new(false),
 					SecurityContext: &corev1.PodSecurityContext{

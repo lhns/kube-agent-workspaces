@@ -1,0 +1,4 @@
+# System-wide Codex defaults; ~/.codex/config.toml overrides them.
+# Without a config Codex starts read-only in Paseo (docs/test-results.md, test B).
+sandbox_mode = "workspace-write"
+check_for_update_on_startup = false

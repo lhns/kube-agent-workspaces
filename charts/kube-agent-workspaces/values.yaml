@@ -2,7 +2,7 @@ image:
   repository: ghcr.io/lhns/kube-agent-workspaces
   tag: ""   # defaults to the chart's appVersion
   pullPolicy: IfNotPresent
-imagePullSecrets: []
+imagePullSecrets: []   # for the controller; see config.imagePullSecrets for the workspaces
 
 replicas: 1
 resources:
@@ -17,6 +17,7 @@ logFormat: json  # json or text
 # The controller's configuration, checked when it starts. Workspaces name profiles and grants.
 config:
   proxyImage: ironsh/iron-proxy:0.65.0
+  imagePullSecrets: []   # for sandbox and proxy pods, for example [{name: ghcr-pull}]
   # kube-vnet network through which the session servers are reached.
   sessionsNetwork: sessions
   profiles:
