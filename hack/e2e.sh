@@ -1,29 +1,32 @@
 #!/usr/bin/env bash
-# End-to-end check on a throwaway kind cluster. Needs docker, kind, kubectl, helm, go and curl.
-# It only ever talks to the context of its own cluster, through its own kubeconfig.
+# End-to-end check on a throwaway kind cluster. Needs docker, kind and go.
+# kubectl, helm and kaw run inside the cluster's node, so it works with a remote Docker too and
+# never touches a kubeconfig of yours.
 #
 # kind has no gVisor, and kube-vnet is not installed (only its VirtualNetwork definition), so this
 # proves nothing about isolation between sandboxes.
 #
-# KEEP=1 keeps the cluster; WORK names the directory for the kubeconfig and other files.
+# KEEP=1 keeps the cluster.
 set -euo pipefail
 
-export MSYS_NO_PATHCONV=1 # Git Bash would rewrite paths inside the pods
+export MSYS_NO_PATHCONV=1 # Git Bash would rewrite paths inside containers
 
 AGENT_SANDBOX=${AGENT_SANDBOX:-v1.0.15}
+HELM=v3.16.3
 PASEO=ghcr.io/getpaseo/paseo:0.22.2
-IRON=ironsh/iron-proxy:0.65.0
 CLUSTER=kaw-e2e
+NODE=$CLUSTER-control-plane
 NS=agent-workspaces
 
 cd "$(dirname "$0")/.."
-WORK=${WORK:-$(mktemp -d)}
-mkdir -p "$WORK"
+WORK=$(mktemp -d)
 if command -v cygpath >/dev/null; then WORK=$(cygpath -m "$WORK"); fi
-KC=$WORK/kubeconfig
+KC=$WORK/kubeconfig # for kind only, so that it leaves ~/.kube alone
 
-k() { kubectl --kubeconfig "$KC" --context "kind-$CLUSTER" -n "$NS" "$@"; }
-kaw() { "$WORK/kaw$(go env GOEXE)" --kubeconfig "$KC" --context "kind-$CLUSTER" -n "$NS" "$@"; }
+node() { docker exec -i "$NODE" "$@"; }
+kc() { node kubectl --kubeconfig /etc/kubernetes/admin.conf "$@" </dev/null; }
+k() { kc -n "$NS" "$@"; }
+kaw() { node kaw --kubeconfig /etc/kubernetes/admin.conf -n "$NS" "$@" </dev/null; }
 in_sandbox() { k exec demo -c session-server -- "$@"; }
 step() { printf '\n== %s\n' "$*"; }
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
@@ -38,7 +41,7 @@ wait_for() {
   done
 }
 phase_is() { [ "$(k get ws demo -o jsonpath='{.status.phase}')" = "$1" ]; }
-gone() { ! k get "$1" "$2"; }
+gone() { [ -z "$(k get "$1" "$2" --ignore-not-found -o name)" ]; }
 
 finish() {
   status=$?
@@ -47,6 +50,7 @@ finish() {
     k get ws,sandbox,deploy,pod,pvc -o wide || true
     k get ws -o yaml || true
     k describe pod demo | tail -30 || true
+    k get events --sort-by=.lastTimestamp | tail -20 || true
     k logs deploy/kaw-kube-agent-workspaces --tail=50 || true
     k logs deploy/demo-proxy -c tls --tail=30 || true
   fi
@@ -56,32 +60,42 @@ finish() {
   exit "$status"
 }
 
-step "build"
-go build -o "$WORK/kaw$(go env GOEXE)" ./cmd/kaw
-docker build -q -t kaw-e2e:dev .
-for image in "$PASEO" "$IRON"; do docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image"; done
-
 step "cluster"
 kind get clusters 2>/dev/null | grep -qx "$CLUSTER" || kind create cluster --name "$CLUSTER" --kubeconfig "$KC"
 trap finish EXIT
-kind export kubeconfig --name "$CLUSTER" --kubeconfig "$KC"
-kind load docker-image --name "$CLUSTER" kaw-e2e:dev
-# Loading multi-platform images fails with some Docker image stores; the node then pulls them.
-for image in "$PASEO" "$IRON"; do kind load docker-image --name "$CLUSTER" "$image" || true; done
+
+step "build and load"
+arch=$(node uname -m)
+case $arch in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; esac
+CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -o "$WORK/kaw" ./cmd/kaw
+docker build -q -t kaw-e2e:dev .
+docker cp "$WORK/kaw" "$NODE:/usr/local/bin/kaw"
+node chmod 755 /usr/local/bin/kaw
+# Not `kind load`, which fails with some snapshotters; containerd unpacks the image when used.
+docker save kaw-e2e:dev | node ctr --namespace=k8s.io images import --no-unpack -
+node sh -c "curl -fsSL https://get.helm.sh/helm-$HELM-linux-$arch.tar.gz | tar -xz -C /usr/local/bin --strip-components=1 linux-$arch/helm"
 
 step "agent-sandbox $AGENT_SANDBOX and the VirtualNetwork definition"
-curl -fsSL -o "$WORK/sandbox.yaml" "https://github.com/kubernetes-sigs/agent-sandbox/releases/download/$AGENT_SANDBOX/sandbox.yaml"
-curl -fsSL -o "$WORK/vnet.yaml" \
-  https://raw.githubusercontent.com/lhns/kube-vnet/main/config/crd/bases/kube-vnet.lhns.de_virtualnetworks.yaml
-k apply --server-side -f "$WORK/sandbox.yaml" -f "$WORK/vnet.yaml" >/dev/null
-kubectl --kubeconfig "$KC" --context "kind-$CLUSTER" -n agent-sandbox-system rollout status deploy --timeout=300s
+k delete namespace "$NS" --ignore-not-found --timeout=5m # leftovers of an earlier run
+kc apply --server-side \
+  -f "https://github.com/kubernetes-sigs/agent-sandbox/releases/download/$AGENT_SANDBOX/sandbox.yaml" \
+  -f https://raw.githubusercontent.com/lhns/kube-vnet/main/config/crd/bases/kube-vnet.lhns.de_virtualnetworks.yaml >/dev/null
+kc -n agent-sandbox-system rollout status deployment/agent-sandbox-controller --timeout=5m
 
 step "install the chart"
-k get namespace "$NS" >/dev/null 2>&1 || k create namespace "$NS"
+k create namespace "$NS"
 SECRET=dummy-$RANDOM$RANDOM$RANDOM
 k create secret generic dummy-grant --from-literal=key="$SECRET"
-cat >"$WORK/values.yaml" <<EOF
+dns=$(kc -n kube-system get service kube-dns -o jsonpath='{.spec.clusterIP}')
+node rm -rf /root/chart # not /tmp, which is a tmpfs that docker cp cannot reach
+docker cp charts/kube-agent-workspaces "$NODE:/root/chart"
+k apply -f /root/chart/crds # helm installs them once and never upgrades them
+node helm upgrade --install kaw /root/chart --kubeconfig /etc/kubernetes/admin.conf -n "$NS" \
+  --wait --timeout 10m -f - <<EOF
 image: {repository: kaw-e2e, tag: dev, pullPolicy: Never}
+networkPolicy:
+  dns:
+    cidrs: [$dns/32]
 config:
   profiles:
     default:
@@ -98,8 +112,6 @@ config:
       secret: {name: dummy-grant, key: key}
       env: DUMMY_TOKEN
 EOF
-helm upgrade --install kaw charts/kube-agent-workspaces --kubeconfig "$KC" --kube-context "kind-$CLUSTER" \
-  -n "$NS" -f "$WORK/values.yaml" --wait --timeout 5m
 
 step "a workspace reaches Running"
 kaw create demo --owner tester --repo https://github.com/octocat/Hello-World --ref test --grant dummy --size 1Gi --wait
@@ -123,15 +135,16 @@ case $refused in 000 | 403) echo "refused host: $refused" ;; *) fail "host outsi
 # Vendor names lead to the second proxy, which leaves TLS alone: the certificate is the vendor's.
 vendor=$(in_sandbox curl -sv -o /dev/null --max-time 30 https://api.anthropic.com/ 2>&1) || fail "vendor host: $vendor"
 grep -E 'issuer:|< HTTP' <<<"$vendor"
-grep -q 'proxy CA' <<<"$vendor" && fail "vendor TLS was opened"
+! grep -q 'proxy CA' <<<"$vendor" || fail "vendor TLS was opened"
 
 step "the secret stays in the proxy"
 [ "$(in_sandbox printenv DUMMY_TOKEN)" = placeholder-dummy ] || fail "placeholder"
 pod=$(k get pod demo -o yaml)
 for needle in "$SECRET" "$(printf %s "$SECRET" | base64)" dummy-grant; do
-  grep -qF -- "$needle" <<<"$pod" && fail "the pod spec mentions the secret"
+  ! grep -qF -- "$needle" <<<"$pod" || fail "the pod spec mentions the secret"
 done
-! in_sandbox env | grep -qF "$SECRET" || fail "secret in the environment"
+environment=$(in_sandbox env)
+! grep -qF -- "$SECRET" <<<"$environment" || fail "secret in the environment"
 [ "$(in_sandbox ls /ca)" = ca.crt ] || fail "more than the certificate in /ca"
 echoed=$(in_sandbox sh -c 'curl -s --max-time 30 -H "Authorization: Bearer $DUMMY_TOKEN" https://httpbin.org/headers' || true)
 if grep -qF "Bearer $SECRET" <<<"$echoed"; then
@@ -166,6 +179,11 @@ wait_for 60 "secret removed from the proxy" no_secret
 k rollout status deploy/demo-proxy --timeout=180s
 wait_for 180 "phase Running" phase_is Running
 [ "$(k get pod demo -o jsonpath='{.metadata.uid}')" = "$uid" ] || fail "sandbox restarted"
+
+step "the controller's Role suffices"
+logs=$(k logs deploy/kaw-kube-agent-workspaces)
+! grep -i forbidden <<<"$logs" || fail "missing permissions"
+echo "errors logged: $(grep -c '"level":"ERROR"' <<<"$logs" || true)"
 
 step "delete removes all but the volume"
 kaw delete demo

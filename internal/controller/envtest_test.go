@@ -479,6 +479,23 @@ func TestStorageOnlyGrows(t *testing.T) {
 	}
 }
 
+// What the API server refuses shows in the status, though it is retried.
+func TestRefusedByQuota(t *testing.T) {
+	ctx := need(t)
+	quota := &corev1.ResourceQuota{
+		ObjectMeta: metav1.ObjectMeta{Name: "no-volumes", Namespace: testNS},
+		Spec:       corev1.ResourceQuotaSpec{Hard: corev1.ResourceList{corev1.ResourcePersistentVolumeClaims: resource.MustParse("0")}},
+	}
+	check(suite.c.Create(ctx, quota))
+	t.Cleanup(func() { check(suite.c.Delete(context.Background(), quota)) })
+	// envtest has no quota controller to fill in the status.
+	quota.Status = corev1.ResourceQuotaStatus{Hard: quota.Spec.Hard, Used: corev1.ResourceList{corev1.ResourcePersistentVolumeClaims: resource.MustParse("0")}}
+	check(suite.c.Status().Update(ctx, quota))
+
+	check(suite.c.Create(ctx, newWS("quota")))
+	waitPhase(t, "quota", v1alpha1.PhaseStarting, "exceeded quota")
+}
+
 // envtest has no garbage collector: that the children go is left to hack/e2e.sh.
 func TestDeleteKeepsVolume(t *testing.T) {
 	ctx := need(t)

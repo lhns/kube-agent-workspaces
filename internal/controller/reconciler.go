@@ -41,6 +41,8 @@ import (
 // +kubebuilder:rbac:groups="",resources=secrets,verbs=get;create
 // +kubebuilder:rbac:groups="",resources=persistentvolumeclaims,verbs=get;create;patch
 // +kubebuilder:rbac:groups="",resources=pods,verbs=get;list;watch
+// Leader election reports with an event who leads.
+// +kubebuilder:rbac:groups="",resources=events,verbs=create;patch
 // +kubebuilder:rbac:groups=kube-vnet.lhns.de,resources=virtualnetworks,verbs=get;create;patch
 // +kubebuilder:rbac:groups=coordination.k8s.io,resources=leases,verbs=get;list;watch;create;update;patch
 
@@ -108,7 +110,9 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (reco
 	obs, err := r.sync(ctx, ws)
 	var b blocked
 	if err != nil && !errors.As(err, &b) {
-		return reconcile.Result{}, err
+		// Retried with backoff, but a full quota or a refused object should show.
+		obs.warning = err.Error()
+		return reconcile.Result{}, errors.Join(err, r.updateStatus(ctx, ws, obs, ""))
 	}
 	var result reconcile.Result
 	if b.msg != "" || obs.warning != "" {
