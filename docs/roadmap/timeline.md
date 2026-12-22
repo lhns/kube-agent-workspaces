@@ -15,6 +15,7 @@ gantt
     Codex sandbox failed in gVisor :sandbox_loopback_bug, 2026-10-07, 2026-11-05
     Parallel Codex commands can fail :active, sandbox_parallel_bug, 2026-11-19, 2026-12-22
     Test the harnesses in gVisor :sandbox_harness_test, 2026-12-22, 2026-12-22
+    Workspace container image :active, sandbox_image, 2026-12-22, 2026-12-22
     Patch gVisor on the workers :sandbox_patch_gvisor, 2026-12-22, 2026-12-22
     Build and roll out patched gVisor :active, sandbox_gvisor_build, 2026-12-22, 2026-12-22
     section frontend - frontend
@@ -26,11 +27,14 @@ gantt
     section secrets - secrets
     iron-proxy handles the secrets :secrets_proxy_choice, 2026-12-22, 2026-12-22
     Test credentials through iron-proxy :active, secrets_proxy_test, 2026-12-22, 2026-12-22
+    section spawn - spawning
+    Controller that creates sandboxes :active, spawn_controller, 2026-12-22, 2026-12-22
+    Command line tool for sandboxes :active, spawn_cli, 2026-12-22, 2026-12-22
     section ops - project
     Survey of existing projects :ops_survey, 2026-12-22, 2026-12-22
     Name the project :ops_name, 2026-12-22, 2026-12-22
     Give access to a test namespace :ops_cluster_access, 2026-12-22, 2026-12-22
 ```
 
-Not shown (no `start`): `sandbox-openshell`, `sandbox-namespace`, `sandbox-image`, `sandbox-remote-codex`, `frontend-t3-test`, `frontend-choice`, `frontend-browser-first`, `frontend-gateway`, `frontend-plugin`, `harness-open-model-choice`, `guard-codex-adapter`, `guard-locked-config`, `secrets-proxy`, `secrets-github`, `secrets-vendor-traffic`, `secrets-services`, `secrets-ssh-issuer`, `secrets-ssh`, `spawn-switchboard`, `spawn-controller`, `spawn-cli`, `spawn-chart`, `ops-accept-design`
+Not shown (no `start`): `sandbox-openshell`, `sandbox-namespace`, `sandbox-remote-codex`, `frontend-t3-test`, `frontend-choice`, `frontend-browser-first`, `frontend-gateway`, `frontend-plugin`, `harness-open-model-choice`, `guard-codex-adapter`, `guard-locked-config`, `secrets-proxy`, `secrets-github`, `secrets-vendor-traffic`, `secrets-services`, `secrets-ssh-issuer`, `secrets-ssh`, `spawn-switchboard`, `spawn-chart`, `ops-accept-design`
 <!-- END GENERATED: timeline -->

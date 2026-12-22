@@ -9,15 +9,15 @@ Scope: controller, CLI and chart, later switchboard.
 <!-- BEGIN GENERATED: track-spawn -->
 ```mermaid
 flowchart TB
-    spawn_controller["⛔ Controller that<br/>creates sandboxes"]
+    spawn_controller["▶ Controller that<br/>creates sandboxes"]
+    spawn_cli["▶ Command line tool<br/>for sandboxes"]
     spawn_switchboard["⏸ switchboard on top"]
-    spawn_cli["⛔ Command line tool<br/>for sandboxes"]
     spawn_chart["⛔ Helm chart"]
-    spawn_controller ~~~ spawn_switchboard
     spawn_controller ~~~ spawn_cli
+    spawn_controller ~~~ spawn_switchboard
     spawn_controller ~~~ spawn_chart
-    spawn_controller --> spawn_switchboard
     spawn_controller --> spawn_cli
+    spawn_controller --> spawn_switchboard
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -32,8 +32,9 @@ flowchart TB
     classDef decided fill:#ece0f7,stroke:#7b3fb5,stroke-dasharray:2 2,color:#111
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
-    class spawn_controller,spawn_cli,spawn_chart blocked
+    class spawn_controller,spawn_cli inprog
     class spawn_switchboard parked
+    class spawn_chart blocked
 ```
 <!-- END GENERATED: track-spawn -->
 
@@ -43,8 +44,8 @@ flowchart TB
 | id | title | kind | lane | state | outcome | start | end | depends_on | replaced_by | qualified_by | headline | evidence |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `spawn-switchboard` | switchboard on top | feature | local | parked | unrated |  |  | spawn-controller |  |  |  | docs/design.md |
-| `spawn-controller` | Controller that creates sandboxes | feature | local | blocked | unrated |  |  | sandbox-namespace, sandbox-image |  |  |  |  |
-| `spawn-cli` | Command line tool for sandboxes | feature | local | blocked | unrated |  |  | spawn-controller |  |  |  |  |
+| `spawn-controller` | Controller that creates sandboxes | feature | local | in-progress | unrated | 2026-12-22 |  | secrets-proxy-choice |  |  |  |  |
+| `spawn-cli` | Command line tool for sandboxes | feature | local | in-progress | unrated | 2026-12-22 |  | spawn-controller |  |  |  |  |
 | `spawn-chart` | Helm chart | feature | local | blocked | unrated |  |  | frontend-gateway, spawn-controller |  |  |  |  |
 
 ### Details per node
@@ -52,7 +53,7 @@ flowchart TB
 | id | title | verdict | headline | in plain words | notes | confirmed | waiting on | queue order | order reason |
 |---|---|---|---|---|---|---|---|---|---|
 | `spawn-switchboard` | switchboard on top |  |  | switchboard, the control plane for many agent sessions, creates sandboxes for its own tasks. | Look again when sandboxes are in daily use. |  |  |  |  |
-| `spawn-controller` | Controller that creates sandboxes |  |  | Turns a short description with an owner into a sandbox, its identity, its proxy and its network rules. | Done when: one Workspace object starts a working sandbox, and deleting it removes everything but the volume. |  |  |  |  |
+| `spawn-controller` | Controller that creates sandboxes |  |  | Turns a short description with an owner into a sandbox, its identity, its proxy and its network rules. | Done when: one Workspace object starts a working sandbox, and deleting it removes everything but the volume. The owner asked to start before the design was fully accepted; developed against a local cluster first. |  |  |  |  |
 | `spawn-cli` | Command line tool for sandboxes |  |  | Creates, pauses, resumes, opens and deletes sandboxes from a terminal. | Done when: every operation of the spawn contract in docs/design.md passes a test against a cluster. |  |  |  |  |
 | `spawn-chart` | Helm chart |  |  | Installs the gateway and the controller. | Done when: a fresh install works from the chart alone. |  |  |  |  |
 <!-- END GENERATED: table-spawn -->

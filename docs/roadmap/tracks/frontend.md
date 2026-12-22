@@ -21,6 +21,7 @@ flowchart TB
     frontend_t3_test ~~~ frontend_gateway
     frontend_gateway ~~~ frontend_plugin
     frontend_paseo_test --> frontend_home_test
+    frontend_home_test --> frontend_gateway
     frontend_gateway --> frontend_plugin
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111

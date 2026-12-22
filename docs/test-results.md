@@ -86,13 +86,15 @@ iron-proxy 0.65.0, one per client pod, in a namespace with the network rules of 
 | Check | Result |
 | --- | --- |
 | D1 | pass, run by the owner with `test/d1-credentials.sh`: each proxy swaps only its own placeholder, and the real value appears neither in the pod nor in the proxy's log |
-| D2 | open: Claude Code and Codex install and start behind the proxy, but no model call was made |
+| D2 | pass: Claude Code, Codex, OpenCode and omp each ran a command and answered through Paseo, in a sandbox without internet access and with only a placeholder for the DeepSeek key |
 | D3 | pass: a host that isn't on the list and direct connections, by name and by address, all fail |
 | D4 | pass: client a can't reach proxy b, by name or by address |
 | D5 | pass: access works before proxy a is deleted and fails after |
-| D6 | open |
+| D6 | works, not proven in detail: Codex's log shows its WebSocket client in use during the D2 run, and no fallback |
 | D7 | pass: through a second proxy in `sni-only` mode, `api.anthropic.com` and `chatgpt.com` show their public certificates, and a host that isn't on the list is refused |
 | D8 | partly: 8 MiB idle, 20 MiB during an npm install |
+
+**Two proxies, one sandbox (D2).** `HTTPS_PROXY` leads to the proxy that opens TLS and holds the secrets. The vendor names are in `NO_PROXY`, and `hostAliases` point them at the second proxy, which only checks host names. No harness needs settings of its own. See `ws-test` in [`b-paseo.yaml`](../test/manifests/b-paseo.yaml). Datadog, `mcp-proxy.anthropic.com` and `catalog.stencil.so` were refused without visible effect.
 
 - One proxy per sandbox costs next to nothing, so tenancy mode isn't needed.
 - The proxy's metrics port is reachable from its sandbox. It should listen on loopback only.

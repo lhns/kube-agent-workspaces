@@ -171,22 +171,22 @@
   title: Workspace container image
   track: sandbox
   kind: feature
-  state: blocked
+  state: in-progress
   outcome: unrated
   evidence: []
   verdict_quote: ''
   headline: ''
   depends_on:
-  - frontend-choice
-  - harness-open-model-choice
+  - sandbox-harness-test
   replaced_by: []
   lane: local
-  start: ''
+  start: '2026-12-22'
   end: ''
   folded: []
   overview: true
   plain: One image with the harnesses, the frontend's server and the ACP adapters at fixed versions.
-  notes: 'Done when: built in CI and meeting the image contract in docs/design.md.'
+  notes: 'Done when: built in CI and meeting the image contract in docs/design.md. First version: pinned harnesses
+    only, callguard later. It carries both OpenCode and omp until one is chosen.'
 - id: sandbox-remote-codex
   title: Codex outside, its commands inside
   track: sandbox
@@ -565,8 +565,8 @@
   overview: true
   plain: The proxy adds real credentials outside the sandbox. Check that every harness works through it and that
     nothing gets around it.
-  notes: 'Done when: checks D1 to D8 in docs/test-plan.md have recorded results. Still open: a model call and Codex''s
-    WebSocket through the proxy.'
+  notes: 'Done when: checks D1 to D8 in docs/test-plan.md have recorded results. D2 passed with all four harnesses.
+    Still open: the proof for Codex''s WebSocket (D6) and memory during a session (D8).'
 - id: secrets-vendor-traffic
   title: Keep Claude and ChatGPT traffic encrypted
   track: secrets
@@ -650,27 +650,27 @@
   title: Controller that creates sandboxes
   track: spawn
   kind: feature
-  state: blocked
+  state: in-progress
   outcome: unrated
   evidence: []
   verdict_quote: ''
   headline: ''
   depends_on:
-  - sandbox-namespace
-  - sandbox-image
+  - secrets-proxy-choice
   replaced_by: []
   lane: local
-  start: ''
+  start: '2026-12-22'
   end: ''
   folded: []
   overview: true
   plain: Turns a short description with an owner into a sandbox, its identity, its proxy and its network rules.
-  notes: 'Done when: one Workspace object starts a working sandbox, and deleting it removes everything but the volume.'
+  notes: 'Done when: one Workspace object starts a working sandbox, and deleting it removes everything but the volume.
+    The owner asked to start before the design was fully accepted; developed against a local cluster first.'
 - id: spawn-cli
   title: Command line tool for sandboxes
   track: spawn
   kind: feature
-  state: blocked
+  state: in-progress
   outcome: unrated
   evidence: []
   verdict_quote: ''
@@ -679,7 +679,7 @@
   - spawn-controller
   replaced_by: []
   lane: local
-  start: ''
+  start: '2026-12-22'
   end: ''
   folded: []
   overview: false

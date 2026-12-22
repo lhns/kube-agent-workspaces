@@ -21,7 +21,7 @@ data:
     transforms:
       - name: allowlist
         config:
-          domains: [httpbin.org, registry.npmjs.org, api.anthropic.com, api.openai.com]
+          domains: [httpbin.org, registry.npmjs.org, api.anthropic.com, api.openai.com, api.deepseek.com]
       - name: secrets
         config:
           secrets:
@@ -30,6 +30,11 @@ data:
                 proxy_value: placeholder-a
                 match_headers: [Authorization]
               rules: [{host: httpbin.org}]
+            - source: {type: env, var: DEEPSEEK_API_KEY}   # test D2
+              replace:
+                proxy_value: placeholder-deepseek
+                match_headers: [Authorization]
+              rules: [{host: api.deepseek.com}]
 ---
 apiVersion: v1
 kind: Service
@@ -53,6 +58,7 @@ spec:
       image: ironsh/iron-proxy:0.65.0
       args: [-config, /config/proxy.yaml]
       envFrom: [{secretRef: {name: iron-a}}]
+      env: [{name: DEEPSEEK_API_KEY, valueFrom: {secretKeyRef: {name: open-model, key: key}}}]
       securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
       resources: {requests: {cpu: 25m, memory: 64Mi}, limits: {memory: 256Mi}}
       volumeMounts:

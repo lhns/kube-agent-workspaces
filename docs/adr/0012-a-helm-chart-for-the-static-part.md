@@ -1,6 +1,6 @@
 # 0012 A Helm chart for the static part
 
-Status: Proposed (2026-12-22)
+Status: Accepted (2026-12-22)
 
 ## Context
 

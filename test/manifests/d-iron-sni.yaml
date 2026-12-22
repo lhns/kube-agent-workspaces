@@ -19,7 +19,9 @@ kind: Service
 metadata: {name: iron-sni, namespace: agent-test}
 spec:
   selector: {agent-test/name: iron-sni}
-  ports: [{name: tunnel, port: 8080}]
+  ports:
+    - {name: tunnel, port: 8080}
+    - {name: https, port: 443, targetPort: 8443}   # for pods that resolve vendor names to this service
 ---
 apiVersion: v1
 kind: Pod

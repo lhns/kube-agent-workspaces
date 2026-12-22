@@ -74,15 +74,16 @@ The reasons and alternatives are in the ADRs.
 | [0004](adr/0004-paseo-as-the-first-frontend.md) | Paseo as the first frontend | Proposed |
 | [0005](adr/0005-acp-as-the-exit-door.md) | ACP as the exit door | Proposed |
 | [0006](adr/0006-keep-gvisor.md) | Keep gVisor | Proposed |
-| [0007](adr/0007-a-workspace-resource-and-controller.md) | A `Workspace` resource and its controller | Proposed |
+| [0007](adr/0007-a-workspace-resource-and-controller.md) | A `Workspace` resource and its controller | Accepted |
 | [0008](adr/0008-callguard-in-the-harness-hooks.md) | callguard in the harness hooks | Proposed |
 | [0009](adr/0009-subscription-logins-stay-in-the-pod.md) | Subscription logins stay in the pod | Proposed |
 | [0010](adr/0010-iron-proxy-for-other-secrets.md) | iron-proxy for all other secrets | Accepted |
 | [0011](adr/0011-choose-the-open-model-harness-by-test.md) | Choose the open-model harness by test | Proposed |
-| [0012](adr/0012-a-helm-chart-for-the-static-part.md) | A Helm chart for the static part | Proposed |
+| [0012](adr/0012-a-helm-chart-for-the-static-part.md) | A Helm chart for the static part | Accepted |
 | [0013](adr/0013-users-from-authelia-sandboxes-owned-by-users.md) | Users come from Authelia and own sandboxes | Proposed |
-| [0014](adr/0014-one-identity-and-proxy-per-sandbox.md) | One identity and one proxy per sandbox | Proposed |
+| [0014](adr/0014-one-identity-and-proxy-per-sandbox.md) | One identity and one proxy per sandbox | Accepted |
 | [0015](adr/0015-ssh-with-short-lived-certificates.md) | SSH with short-lived certificates | Proposed |
+| [0016](adr/0016-shape-of-the-workspace-resource.md) | Shape of the `Workspace` resource | Accepted |
 
 Locally on Windows, the same image can run under Docker through agent-workspace. Paseo can also run natively for repositories that don't need isolation.
 

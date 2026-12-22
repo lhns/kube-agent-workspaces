@@ -23,10 +23,16 @@ spec:
       labels:
         agent-test/name: ws-test
         kube-vnet/net.sessions: ingress   # reached only by the home server, see c-home.yaml
+        # Test D2: no internet, only the proxies iron-a (opens TLS, holds the keys) and iron-sni (doesn't open it).
+        kube-vnet/net.proxy-a: egress
+        agent-test/egress: proxy-only
     spec:
       runtimeClassName: gvisor
       automountServiceAccountToken: false
       enableServiceLinks: false
+      hostAliases:   # vendor names lead to iron-sni's cluster IP, everything else goes through HTTPS_PROXY
+        - ip: 172.19.99.149
+          hostnames: [api.anthropic.com, claude.ai, platform.claude.com, chatgpt.com, auth.openai.com, api.openai.com]
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000   # the image's paseo user
@@ -43,9 +49,11 @@ spec:
             - {name: PATH, value: "/home/paseo/npm/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"}
             - {name: PASEO_RELAY_ENABLED, value: "false"}
             - {name: PASEO_HOSTNAMES, value: "true"}
-            # For OpenCode and omp. Every agent in this pod can read it.
-            - name: DEEPSEEK_API_KEY
-              valueFrom: {secretKeyRef: {name: open-model, key: key, optional: true}}
+            - {name: HTTPS_PROXY, value: "http://iron-a:8080"}
+            - {name: HTTP_PROXY, value: "http://iron-a:8080"}
+            - {name: NO_PROXY, value: "localhost,127.0.0.1,api.anthropic.com,claude.ai,platform.claude.com,chatgpt.com,auth.openai.com,api.openai.com"}
+            - {name: NODE_EXTRA_CA_CERTS, value: /ca/ca.crt}
+            - {name: DEEPSEEK_API_KEY, value: placeholder-deepseek}   # iron-a swaps it
           readinessProbe:
             httpGet: {path: /api/health, port: http}
           securityContext:
@@ -57,7 +65,9 @@ spec:
           volumeMounts:
             - {name: data, mountPath: /home/paseo, subPath: home}
             - {name: data, mountPath: /workspace, subPath: workspace}
+            - {name: ca, mountPath: /ca}
       volumes:
         - name: data
           persistentVolumeClaim:
             claimName: ws-test
+        - {name: ca, secret: {secretName: iron-ca, items: [{key: ca.crt, path: ca.crt}]}}

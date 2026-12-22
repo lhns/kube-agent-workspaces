@@ -1,6 +1,6 @@
 # 0014 One identity and one proxy per sandbox
 
-Status: Proposed (2026-12-22)
+Status: Accepted (2026-12-22)
 
 ## Context
 

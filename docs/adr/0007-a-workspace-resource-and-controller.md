@@ -1,6 +1,6 @@
 # 0007 A `Workspace` resource and its controller
 
-Status: Proposed (2026-12-22)
+Status: Accepted (2026-12-22)
 
 ## Context
 
