@@ -1,0 +1,7 @@
+# The build context is the Go source only.
+*
+!go.mod
+!go.sum
+!api
+!cmd
+!internal

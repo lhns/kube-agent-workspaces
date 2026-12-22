@@ -1,0 +1,41 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $dns := .Values.networkPolicy.dns }}
+{{- range $role := list "sandbox" "proxy" }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "kaw.name" $ }}-{{ $role }}-egress
+  labels:
+    {{- include "kaw.labels" $ | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      workspaces.lhns.github.io/role: {{ $role }}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            {{- toYaml $dns.namespaceSelector | nindent 12 }}
+          podSelector:
+            {{- toYaml $dns.podSelector | nindent 12 }}
+        {{- range $dns.cidrs }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    {{- if eq $role "sandbox" }}
+    # Its own proxy, which kube-vnet singles out among the pods of this namespace.
+    - to:
+        - podSelector: {}
+    {{- else }}
+    # The public internet and nothing private.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16]
+    {{- end }}
+{{- end }}
+{{- end }}
