@@ -7,6 +7,7 @@
   evidence:
   - docs/research/
   - docs/design.md
+  - docs/research/apache-maka.md
   verdict_quote: ''
   headline: ''
   depends_on: []
@@ -186,8 +187,9 @@
   overview: true
   plain: One image with the harnesses, the frontend's server and the ACP adapters at fixed versions.
   notes: 'Done when: built in CI and meeting the image contract in docs/design.md. First version: pinned harnesses
-    only, callguard later. It carries both OpenCode and omp until one is chosen.'
-  waiting_on: a first start on the cluster, in gVisor
+    only, callguard later. It carries both OpenCode and omp until one is chosen. It must run without AVX2; every
+    new version is checked with test/no-avx2.sh.'
+  waiting_on: a first workspace on the cluster
 - id: sandbox-remote-codex
   title: Codex outside, its commands inside
   track: sandbox

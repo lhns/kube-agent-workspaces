@@ -36,7 +36,9 @@ Without the profile, Codex's sandbox can write in its workspace, can't write out
 | new, kube-worker-03 | 0 |
 | new, kube-worker-04 | 0 |
 
-On three patched workers, 0 of 2256 parallel sandboxes failed. The fourth worker took no pods at the time because of a taint, so it wasn't tested. Pods that ran before the update keep the old version until they are restarted. The first table was counted with bash's `wait -n`, which can count a finished job as failed, so its numbers may be somewhat too high; the new script records each exit code.
+On three patched workers, 0 of 2256 parallel sandboxes failed. The fourth worker is the GPU node, whose taint keeps other pods away on purpose, so it wasn't tested. Pods that ran before the update keep the old version until they are restarted. The first table was counted with bash's `wait -n`, which can count a finished job as failed, so its numbers may be somewhat too high; the new script records each exit code.
+
+**CPUs without AVX2.** kube-worker-04 and the GPU node lack it. All four agents and Paseo work on kube-worker-04 with our workspace image, each with a real request (`test/no-avx2.sh`). OpenCode 2.6.6 publishes a normal and a baseline build for Linux, but they are the same file; the image takes the baseline build in case that changes.
 
 ## Test B: one Paseo sandbox
 

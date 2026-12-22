@@ -33,7 +33,7 @@ flowchart TB
 <!-- BEGIN GENERATED: table-ops -->
 | id | title | kind | lane | state | outcome | start | end | depends_on | replaced_by | qualified_by | headline | evidence |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `ops-survey` | Survey of existing projects | research | none | done | unrated | 2026-12-22 | 2026-12-22 |  |  |  |  | docs/research/; docs/design.md |
+| `ops-survey` | Survey of existing projects | research | none | done | unrated | 2026-12-22 | 2026-12-22 |  |  |  |  | docs/research/; docs/design.md; docs/research/apache-maka.md |
 | `ops-name` | Name the project | owner-decision | owner | done | n/a | 2026-12-22 | 2026-12-22 |  |  |  |  | README.md |
 | `ops-accept-design` | Confirm the proposed decisions | owner-decision | owner | next | n/a |  |  | ops-survey |  |  |  |  |
 | `ops-cluster-access` | Give access to a test namespace | owner-decision | owner | done | n/a | 2026-12-22 | 2026-12-22 | ops-survey |  |  |  | test/manifests/access.yaml; docs/test-results.md |

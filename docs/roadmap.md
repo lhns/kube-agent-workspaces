@@ -259,7 +259,7 @@ _None._
 ## Built, waiting
 
 <!-- BEGIN GENERATED: built-waiting -->
-**a first start on the cluster, in gVisor**
+**a first workspace on the cluster**
 
 - `sandbox-image`: Workspace container image
 
