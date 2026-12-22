@@ -119,7 +119,7 @@ flowchart TB
         frontend_home_test[/"frontend · ▶ Test one<br/>UI for two sandboxes"/]
         secrets_proxy_test[/"secrets · ▶ Test<br/>credentials through<br/>iron-proxy"/]
         spawn_controller["spawn · ⏳ Controller<br/>that creates sandboxes"]
-        frontend_home_server["frontend · ▶ A home<br/>server for each user"]
+        frontend_home_server["frontend · ⏳ A home<br/>server for each user"]
     end
     subgraph bd_4["Later (blocked or parked)"]
         sandbox_openshell[/"sandbox · ⏸ OpenShell<br/>as the sandbox layer"/]
@@ -184,8 +184,8 @@ flowchart TB
     class sandbox_loopback_bug,sandbox_harness_test,sandbox_gvisor_build succ
     class sandbox_parallel_bug finding
     class sandbox_openshell,spawn_switchboard parked
-    class sandbox_image,spawn_controller waiting
-    class frontend_paseo_test,guard_codex_adapter,frontend_home_test,frontend_home_server,secrets_proxy_test inprog
+    class sandbox_image,frontend_home_server,spawn_controller waiting
+    class frontend_paseo_test,guard_codex_adapter,frontend_home_test,secrets_proxy_test inprog
     class secrets_proxy_choice,ops_cluster_access decided
     class secrets_proxy,frontend_gateway,secrets_ssh blocked
 ```
@@ -209,7 +209,7 @@ flowchart TB
 | Choose the frontend | ⛔ blocked | Paseo unmodified, patched or forked, or T3 Code, after using it. |
 | Test one UI for two sandboxes | ▶ in progress | One small Paseo server per user shows all of that user's sandboxes, without a login for each. |
 | Browser before native apps | ○ next | The browser works with the Authelia login. Desktop and phone apps would need pairing for each device. |
-| A home server for each user | ▶ in progress | Each user gets their own Paseo server that lists only their workspaces, on a private network. |
+| A home server for each user | ⏳ waiting | Each user gets their own Paseo server that lists only their workspaces, on a private network. |
 | Sign in and reach the UI | ⛔ blocked | A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes. |
 | Manage workspaces and costs in the UI | ⛔ blocked | One Paseo plugin with pages for workspaces, usage and API keys. |
 | API keys for IDEs | ⛔ blocked | Users create a key for a tool outside the platform, with an expiry, a budget and chosen models. Paid models only, never a subscription. |
@@ -258,7 +258,6 @@ _None._
 **local**
 
 - `guard-codex-adapter`: callguard support for Codex
-- `frontend-home-server`: A home server for each user
 <!-- END GENERATED: running -->
 
 ## Built, waiting
@@ -267,6 +266,10 @@ _None._
 **a first start on the cluster, in gVisor**
 
 - `sandbox-image`: Workspace container image
+
+**its test on GitHub and the owner's decision on ADR 0019**
+
+- `frontend-home-server`: A home server for each user
 
 **the installation on the cluster (docs/install-k0s-flux.md)**
 

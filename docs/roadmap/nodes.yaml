@@ -510,27 +510,29 @@
   kind: feature
   state: in-progress
   outcome: unrated
-  evidence: &id001 []
+  evidence:
+  - docs/adr/0019-a-user-resource-with-a-home-server.md
   verdict_quote: ''
   headline: ''
   depends_on:
   - spawn-controller
-  replaced_by: &id002 []
+  replaced_by: &id001 []
   lane: local
   start: '2026-12-22'
   end: ''
-  folded: &id003 []
+  folded: &id002 []
   overview: true
   plain: Each user gets their own Paseo server that lists only their workspaces, on a private network.
-  notes: 'Done when: two users exist, and neither home server can reach the other user''s workspaces. Built ahead
-    of the sign-off on its decision record (ADR 0019).'
+  notes: 'Built in pull request 2, together with the gateway. Done when: two users exist, and neither home server
+    can reach the other user''s workspaces.'
+  waiting_on: its test on GitHub and the owner's decision on ADR 0019
 - id: frontend-gateway
   title: Sign in and reach the UI
   track: frontend
   kind: feature
   state: blocked
   outcome: unrated
-  evidence: *id001
+  evidence: []
   verdict_quote: ''
   headline: ''
   depends_on:
@@ -539,14 +541,16 @@
   - spawn-controller
   - frontend-plugin-patch
   - frontend-home-server
-  replaced_by: *id002
+  replaced_by: *id001
   lane: local
   start: ''
   end: ''
-  folded: *id003
+  folded: *id002
   overview: true
   plain: A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes.
-  notes: 'Done when: two users each see only their own sandboxes, and no login cookie arrives in a sandbox.'
+  notes: 'Built in pull request 2, off by default. Done when: two users each see only their own sandboxes, and no
+    login cookie arrives in a sandbox. Open: the limit of grants per user, and what happens to open connections
+    when a user loses access.'
 - id: frontend-plugin
   title: Manage workspaces and costs in the UI
   track: frontend
@@ -798,13 +802,13 @@
   notes: 'ADR 0018. The controller creates the key and only the workspace''s proxy holds it. Shown in the CLI first.
     Done when: two workspaces show separate costs, and one with a used-up budget is refused.'
 - outcome: unrated
-  evidence: &id004 []
+  evidence: &id003 []
   verdict_quote: ''
   headline: ''
-  replaced_by: &id005 []
+  replaced_by: &id004 []
   start: '2026-12-22'
   end: ''
-  folded: &id006 []
+  folded: &id005 []
   overview: false
   id: spawn-cost-test
   title: Test LiteLLM behind a sandbox proxy
@@ -818,13 +822,13 @@
     every agent's calls and stops at a limit.
   notes: 'Done when: the open points of ADR 0018 have recorded results.'
 - outcome: unrated
-  evidence: *id004
+  evidence: *id003
   verdict_quote: ''
   headline: ''
-  replaced_by: *id005
+  replaced_by: *id004
   start: ''
   end: ''
-  folded: *id006
+  folded: *id005
   overview: false
   id: frontend-api-keys
   title: API keys for IDEs
@@ -845,10 +849,10 @@
   - patches/paseo
   verdict_quote: ''
   headline: ''
-  replaced_by: &id007 []
+  replaced_by: &id006 []
   start: '2026-12-22'
   end: ''
-  folded: &id008 []
+  folded: &id007 []
   overview: false
   id: frontend-plugin-patch
   title: Block plugins that come from sandboxes
@@ -866,10 +870,10 @@
   evidence: []
   verdict_quote: ''
   headline: ''
-  replaced_by: *id007
+  replaced_by: *id006
   start: ''
   end: ''
-  folded: *id008
+  folded: *id007
   overview: false
   id: frontend-account-login
   title: Sign in to Claude and Codex in the UI
