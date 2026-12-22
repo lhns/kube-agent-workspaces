@@ -303,7 +303,8 @@
   folded: []
   overview: false
   plain: Give both harnesses the same task on the same open model, including the /goal command.
-  notes: 'Done when: check B10 in docs/test-plan.md has a recorded result. Needs an API key for one open model.'
+  notes: 'First task: a tie, all four runs passed all hidden tests (docs/test-results.md, B10). Still to compare:
+    permission prompts, /goal and a harder task.'
 - id: harness-open-model-choice
   title: Choose the open-model harness
   track: harness

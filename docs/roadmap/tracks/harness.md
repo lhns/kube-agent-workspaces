@@ -40,6 +40,6 @@ flowchart TB
 
 | id | title | verdict | headline | in plain words | notes | confirmed | waiting on | queue order | order reason |
 |---|---|---|---|---|---|---|---|---|---|
-| `harness-open-model-test` | Compare OpenCode and omp |  |  | Give both harnesses the same task on the same open model, including the /goal command. | Done when: check B10 in docs/test-plan.md has a recorded result. Needs an API key for one open model. |  |  |  |  |
+| `harness-open-model-test` | Compare OpenCode and omp |  |  | Give both harnesses the same task on the same open model, including the /goal command. | First task: a tie, all four runs passed all hidden tests (docs/test-results.md, B10). Still to compare: permission prompts, /goal and a harder task. |  |  |  |  |
 | `harness-open-model-choice` | Choose the open-model harness |  |  | OpenCode or omp. Pi was left out because it has no permissions or subagents. | Done when: ADR 0011 is accepted or replaced. |  |  |  |  |
 <!-- END GENERATED: table-harness -->

@@ -32,7 +32,8 @@ Without the profile, Codex's sandbox can write in its workspace, can't write out
 | Check | Result |
 | --- | --- |
 | Start | pass: Paseo 0.22.2 runs as uid 1000 with a 5 GiB volume and finds Claude Code, Codex and OpenCode |
-| B1 | Claude Code and Codex: pass, chats started through Paseo work. OpenCode and omp: open, they need a model |
+| B1 | pass: chats started through Paseo work for Claude Code, Codex, OpenCode and omp |
+| B10 | a tie on correctness, see below |
 | B2 | Claude Code: pass, the prompt appeared in the UI through the home server, and the file was written after the owner allowed it |
 | B6 | Claude Code and Codex: pass. After deleting the pod it was ready again in 15 s with files, server ID and logins intact. Both chats continued and remembered what they had done, and the home server reconnected by itself |
 | B8 | partly: the same after suspend and resume, in 22 s |
@@ -45,6 +46,21 @@ Without the profile, Codex's sandbox can write in its workspace, can't write out
 - The three harnesses take 1.8 GB, so they belong in the image and not on the volume.
 - By default, Paseo downloads a speech model and loads several plugins, for example `tailscale-funnel`. Both should be off in the image.
 - omp 19.8.8 was installed with its official script after the owner approved it, and is switched on in Paseo's settings, where it's off by default.
+
+**OpenCode or omp (B10).** Two runs each, all four at the same time, in Paseo, on DeepSeek V4 Pro. The [task](../test/compare/task/SPEC.md) was a small cron function; 31 [hidden tests](../test/compare/hidden/hidden.test.js) checked it afterwards.
+
+| Run | Hidden tests | Time | Output tokens | Cost reported by Paseo |
+| --- | --- | --- | --- | --- |
+| OpenCode 1 | 31 of 31 | 8:04 | 5,567 | $0.10 |
+| OpenCode 2 | 31 of 31 | 5:00 | 3,803 | $0.07 |
+| omp 1 | 31 of 31 | 6:10 | 27,473 | $0.21 |
+| omp 2 | 31 of 31 | 5:08 | 22,275 | $0.13 |
+
+- The task was too easy to separate them on quality, and two runs each are too few to compare speed.
+- Tokens and cost aren't a fair comparison: omp ran with "high" thinking, OpenCode with its default.
+- Memory (RSS) after the runs: one OpenCode server at about 660 MB for both chats; omp about 900 MB per chat plus a 670 MB worker.
+- Neither asked for permission. Paseo starts omp in "Full Access" by default; it also offers "Write Approval" and "Always Ask". OpenCode offers only "Build" and "Plan" there. Prompts are untested for both.
+- All four runs changed `package.json`, although only the tests were off limits: its test command didn't work on this Node version. That was a mistake in the task, now corrected.
 
 ## Test C: one home server
 
