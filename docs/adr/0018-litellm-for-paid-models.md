@@ -1,6 +1,6 @@
 # 0018 LiteLLM for paid models, one key per workspace
 
-Status: Proposed (2026-12-22)
+Status: Accepted (2026-12-22)
 
 ## Context
 

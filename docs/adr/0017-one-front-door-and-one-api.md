@@ -1,6 +1,6 @@
 # 0017 One front door and one API
 
-Status: Proposed (2026-12-22). Changes one point of [0007](0007-a-workspace-resource-and-controller.md): the UI plugin no longer writes `Workspace` objects itself.
+Status: Accepted (2026-12-22). Changes one point of [0007](0007-a-workspace-resource-and-controller.md): the UI plugin no longer writes `Workspace` objects itself.
 
 ## Context
 
