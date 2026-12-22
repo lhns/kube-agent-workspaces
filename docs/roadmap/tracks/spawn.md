@@ -12,16 +12,15 @@ flowchart TB
     spawn_controller["▶ Controller that<br/>creates sandboxes"]
     spawn_cli["▶ Command line tool<br/>for sandboxes"]
     spawn_switchboard["⏸ switchboard on top"]
-    spawn_chart["⛔ Helm chart"]
     spawn_cost_test[/"○ Test LiteLLM behind<br/>a sandbox proxy"/]
     spawn_cost["⛔ Track cost per<br/>workspace"]
+    spawn_chart["⛔ Helm chart"]
     spawn_controller ~~~ spawn_cli
     spawn_controller ~~~ spawn_switchboard
-    spawn_controller ~~~ spawn_chart
-    spawn_cli ~~~ spawn_cost_test
-    spawn_switchboard ~~~ spawn_cost_test
-    spawn_chart ~~~ spawn_cost_test
-    spawn_cost_test ~~~ spawn_cost
+    spawn_controller ~~~ spawn_cost_test
+    spawn_cli ~~~ spawn_cost
+    spawn_switchboard ~~~ spawn_chart
+    spawn_cost_test ~~~ spawn_chart
     spawn_controller --> spawn_cli
     spawn_controller --> spawn_switchboard
     spawn_controller --> spawn_cost
@@ -42,8 +41,8 @@ flowchart TB
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class spawn_controller,spawn_cli inprog
     class spawn_switchboard parked
-    class spawn_chart,spawn_cost blocked
     class spawn_cost_test next
+    class spawn_cost,spawn_chart blocked
 ```
 <!-- END GENERATED: track-spawn -->
 

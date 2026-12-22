@@ -9,6 +9,7 @@ One platform with one address and one sign-in. Everything a user owns, whether a
 | A user can | Handled by | Build step |
 | --- | --- | --- |
 | sign in | Authelia, gateway | 8 |
+| connect their Claude, ChatGPT or other account | sign-in plugin in the workspace, Paseo | 9 |
 | create, pause and delete workspaces, one per project | plugin, controller | 6, 9 |
 | chat with Claude, Codex or an open model, and switch between them | Paseo, image | 7 |
 | give a workspace access to repositories and services | grants, its proxy | 11 to 13 |

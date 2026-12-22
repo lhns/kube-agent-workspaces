@@ -483,8 +483,7 @@
   folded: []
   overview: true
   plain: One small Paseo server per user shows all of that user's sandboxes, without a login for each.
-  notes: 'Done when: checks C1 to C8 in docs/test-plan.md have recorded results. Main risk: plugins offered by a
-    sandbox.'
+  notes: 'Done when: checks C1 to C8 in docs/test-plan.md have recorded results. C5 failed and needs a patch.'
 - id: frontend-browser-first
   title: Browser before native apps
   track: frontend
@@ -517,6 +516,7 @@
   - frontend-choice
   - ops-accept-design
   - spawn-controller
+  - frontend-plugin-patch
   replaced_by: []
   lane: local
   start: ''
@@ -813,3 +813,45 @@
   plain: Users create a key for a tool outside the platform, with an expiry, a budget and chosen models. Paid models
     only, never a subscription.
   notes: 'Done when: an IDE works with a key, and stops when it expires or its budget is used up.'
+- outcome: unrated
+  evidence: &id004 []
+  verdict_quote: ''
+  headline: ''
+  replaced_by: &id005 []
+  start: ''
+  end: ''
+  folded: &id006 []
+  overview: false
+  id: frontend-plugin-patch
+  title: Block plugins that come from sandboxes
+  track: frontend
+  kind: feature
+  state: next
+  depends_on: []
+  lane: local
+  plain: An agent can change a plugin after the user approved it once, and the new code then runs in the user's
+    browser. A small change to Paseo's web app would accept plugins only from the user's own home server.
+  notes: 'Found in test C5. Offer the change to Paseo as well. Done when: the C5 test plugin is neither offered
+    nor run, and a plugin on the home server still works.'
+- outcome: unrated
+  evidence: *id004
+  verdict_quote: ''
+  headline: ''
+  replaced_by: *id005
+  start: ''
+  end: ''
+  folded: *id006
+  overview: false
+  id: frontend-account-login
+  title: Sign in to Claude and Codex in the UI
+  track: frontend
+  kind: feature
+  state: blocked
+  depends_on:
+  - sandbox-image
+  lane: local
+  plain: Users connect their own accounts from the UI instead of a terminal. The login is the vendor's own, and
+    stays in the workspace.
+  notes: 'Paseo has an interface for sign-in plugins that run on the server. Open: whether it can be linked to Paseo''s
+    built-in Claude and Codex, and whether one login can serve several workspaces. Done when: a new user signs in
+    to both without a terminal.'

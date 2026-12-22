@@ -36,5 +36,5 @@ gantt
     Give access to a test namespace :ops_cluster_access, 2026-12-22, 2026-12-22
 ```
 
-Not shown (no `start`): `sandbox-openshell`, `sandbox-namespace`, `sandbox-remote-codex`, `frontend-t3-test`, `frontend-choice`, `frontend-browser-first`, `frontend-gateway`, `frontend-plugin`, `frontend-api-keys`, `harness-open-model-choice`, `guard-codex-adapter`, `guard-locked-config`, `secrets-proxy`, `secrets-github`, `secrets-vendor-traffic`, `secrets-services`, `secrets-ssh-issuer`, `secrets-ssh`, `spawn-switchboard`, `spawn-chart`, `spawn-cost`, `spawn-cost-test`, `ops-accept-design`
+Not shown (no `start`): `sandbox-openshell`, `sandbox-namespace`, `sandbox-remote-codex`, `frontend-t3-test`, `frontend-choice`, `frontend-browser-first`, `frontend-gateway`, `frontend-plugin`, `frontend-api-keys`, `frontend-plugin-patch`, `frontend-account-login`, `harness-open-model-choice`, `guard-codex-adapter`, `guard-locked-config`, `secrets-proxy`, `secrets-github`, `secrets-vendor-traffic`, `secrets-services`, `secrets-ssh-issuer`, `secrets-ssh`, `spawn-switchboard`, `spawn-chart`, `spawn-cost`, `spawn-cost-test`, `ops-accept-design`
 <!-- END GENERATED: timeline -->

@@ -125,8 +125,8 @@ flowchart TB
         sandbox_openshell[/"sandbox · ⏸ OpenShell<br/>as the sandbox layer"/]
         secrets_proxy["secrets · ⛔ One proxy<br/>for each sandbox"]
         spawn_switchboard["spawn · ⏸ switchboard<br/>on top"]
-        frontend_gateway["frontend · ⛔ Sign in<br/>and reach the UI"]
         secrets_ssh["secrets · ⛔ SSH login<br/>for sandboxes"]
+        frontend_gateway["frontend · ⛔ Sign in<br/>and reach the UI"]
     end
     sandbox_loopback_bug ~~~ sandbox_parallel_bug
     sandbox_parallel_bug ~~~ ops_survey
@@ -145,9 +145,9 @@ flowchart TB
     guard_codex_adapter ~~~ sandbox_openshell
     guard_codex_adapter ~~~ secrets_proxy
     guard_codex_adapter ~~~ spawn_switchboard
-    sandbox_openshell ~~~ frontend_gateway
-    secrets_proxy ~~~ secrets_ssh
-    spawn_switchboard ~~~ secrets_ssh
+    sandbox_openshell ~~~ secrets_ssh
+    secrets_proxy ~~~ frontend_gateway
+    spawn_switchboard ~~~ frontend_gateway
     ops_survey --> secrets_proxy_choice
     ops_survey --> ops_cluster_access
     ops_cluster_access --> sandbox_harness_test
@@ -161,9 +161,9 @@ flowchart TB
     secrets_proxy_test --> secrets_proxy
     spawn_controller --> secrets_proxy
     spawn_controller --> spawn_switchboard
+    secrets_proxy --> secrets_ssh
     frontend_home_test --> frontend_gateway
     spawn_controller --> frontend_gateway
-    secrets_proxy --> secrets_ssh
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -210,6 +210,8 @@ flowchart TB
 | Sign in and reach the UI | ⛔ blocked | A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes. |
 | Manage workspaces and costs in the UI | ⛔ blocked | One Paseo plugin with pages for workspaces, usage and API keys. |
 | API keys for IDEs | ⛔ blocked | Users create a key for a tool outside the platform, with an expiry, a budget and chosen models. Paid models only, never a subscription. |
+| Block plugins that come from sandboxes | ○ next | An agent can change a plugin after the user approved it once, and the new code then runs in the user's browser. A small change to Paseo's web app would accept plugins only from the user's own home server. |
+| Sign in to Claude and Codex in the UI | ⛔ blocked | Users connect their own accounts from the UI instead of a terminal. The login is the vendor's own, and stays in the workspace. |
 | Compare OpenCode and omp | ▶ in progress | Give both harnesses the same task on the same open model, including the /goal command. |
 | Choose the open-model harness | ⛔ blocked | OpenCode or omp. Pi was left out because it has no permissions or subagents. |
 | callguard support for Codex | ○ next | callguard checks each command before an agent runs it. Codex is the one harness here it doesn't cover yet. |
@@ -243,6 +245,7 @@ flowchart TB
 **local**
 
 - `guard-codex-adapter`: callguard support for Codex
+- `frontend-plugin-patch`: Block plugins that come from sandboxes
 <!-- END GENERATED: ready-now -->
 
 ## Running
@@ -317,7 +320,7 @@ Generated on 2026-12-22.
 Each track has its own page with its tree, node table and per-node details.
 
 - [sandbox - sandbox](roadmap/tracks/sandbox.md): 9 nodes (3 done, 3 in progress, 1 blocked, 2 parked)
-- [frontend - frontend](roadmap/tracks/frontend.md): 9 nodes (2 in progress, 1 next, 4 blocked, 1 parked, 1 abandoned)
+- [frontend - frontend](roadmap/tracks/frontend.md): 11 nodes (2 in progress, 2 next, 5 blocked, 1 parked, 1 abandoned)
 - [harness - harnesses](roadmap/tracks/harness.md): 2 nodes (1 in progress, 1 blocked)
 - [guard - guard](roadmap/tracks/guard.md): 2 nodes (1 next, 1 blocked)
 - [secrets - secrets](roadmap/tracks/secrets.md): 8 nodes (1 done, 1 in progress, 2 next, 4 blocked)
