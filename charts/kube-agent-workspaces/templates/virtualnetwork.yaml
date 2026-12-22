@@ -1,0 +1,10 @@
+{{- if .Values.sessionsNetwork.create }}
+apiVersion: kube-vnet.lhns.de/v1alpha1
+kind: VirtualNetwork
+metadata:
+  name: {{ .Values.config.sessionsNetwork }}
+  labels:
+    {{- include "kaw.labels" . | nindent 4 }}
+spec:
+  description: "clients of the session servers -> session servers in the sandboxes (:6767)."
+{{- end }}

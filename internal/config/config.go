@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Package config is the controller's configuration file: profiles and grants.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/apimachinery/pkg/util/validation"
+	"sigs.k8s.io/yaml"
+)
+
+const (
+	DefaultProxyImage      = "ironsh/iron-proxy:0.65.0"
+	DefaultSessionsNetwork = "sessions"
+	defaultStorage         = "5Gi"
+	defaultHeader          = "Authorization"
+)
+
+type Config struct {
+	ProxyImage string `json:"proxyImage"`
+	// SessionsNetwork is the kube-vnet network through which session servers are reached.
+	SessionsNetwork string             `json:"sessionsNetwork"`
+	Profiles        map[string]Profile `json:"profiles"`
+	Grants          []Grant            `json:"grants"`
+}
+
+type Profile struct {
+	Image            string                      `json:"image"`
+	Resources        corev1.ResourceRequirements `json:"resources"`
+	RuntimeClassName string                      `json:"runtimeClassName"`
+	StorageClassName string                      `json:"storageClassName"`
+	// Storage is the default volume size.
+	Storage string `json:"storage"`
+	// VendorHosts go through the proxy that only checks host names and never opens TLS.
+	VendorHosts []string `json:"vendorHosts"`
+	// AllowedHosts are reachable through the proxy that opens TLS, in addition to grant hosts.
+	AllowedHosts []string `json:"allowedHosts"`
+}
+
+// Grant opens hosts, optionally with a secret that only the proxy gets.
+type Grant struct {
+	Name   string     `json:"name"`
+	Hosts  []string   `json:"hosts"`
+	Secret *SecretRef `json:"secret,omitempty"`
+	// Header in which the proxy replaces the placeholder.
+	Header string `json:"header,omitempty"`
+	// Env is the sandbox variable that holds the placeholder.
+	Env string `json:"env,omitempty"`
+}
+
+// SecretRef names a key of a Secret in the controller's namespace.
+type SecretRef struct {
+	Name string `json:"name"`
+	Key  string `json:"key"`
+}
+
+// Placeholder is what the sandbox sees instead of the grant's secret.
+func (g Grant) Placeholder() string { return "placeholder-" + g.Name }
+
+// reservedEnv are sandbox variables the controller or the session server depends on.
+var reservedEnv = []string{
+	"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "PATH", "HOME",
+	"NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "GIT_SSL_CAINFO", "CURL_CA_BUNDLE", "CODEX_CA_CERTIFICATE",
+}
+
+var (
+	envName    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	headerName = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
+)
+
+func Load(path string) (*Config, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("config: %w", err)
+	}
+	return Parse(b)
+}
+
+// Parse reads the YAML, fills defaults and validates.
+func Parse(b []byte) (*Config, error) {
+	c := &Config{}
+	if err := yaml.UnmarshalStrict(b, c); err != nil {
+		return nil, fmt.Errorf("config: %w", err)
+	}
+	c.setDefaults()
+	if err := c.validate(); err != nil {
+		return nil, fmt.Errorf("config: %w", err)
+	}
+	return c, nil
+}
+
+func (c *Config) setDefaults() {
+	if c.ProxyImage == "" {
+		c.ProxyImage = DefaultProxyImage
+	}
+	if c.SessionsNetwork == "" {
+		c.SessionsNetwork = DefaultSessionsNetwork
+	}
+	for name, p := range c.Profiles {
+		if p.Storage == "" {
+			p.Storage = defaultStorage
+			c.Profiles[name] = p
+		}
+	}
+	for i := range c.Grants {
+		if g := &c.Grants[i]; g.Secret != nil && g.Header == "" {
+			g.Header = defaultHeader
+		}
+	}
+}
+
+func (c *Config) validate() error {
+	var errs []error
+	fail := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
+
+	if len(validation.IsDNS1123Label(c.SessionsNetwork)) > 0 {
+		fail("sessionsNetwork %q is not a DNS label", c.SessionsNetwork)
+	}
+	if len(c.Profiles) == 0 {
+		fail("no profiles")
+	}
+	var vendor []string
+	for name, p := range c.Profiles {
+		if p.Image == "" {
+			fail("profile %q: image is required", name)
+		}
+		if q, err := resource.ParseQuantity(p.Storage); err != nil || q.Sign() <= 0 {
+			fail("profile %q: storage %q is not a size", name, p.Storage)
+		}
+		// hostAliases take no wildcards.
+		for _, h := range p.VendorHosts {
+			if len(validation.IsDNS1123Subdomain(h)) > 0 {
+				fail("profile %q: vendor host %q is not a host name", name, h)
+			}
+		}
+		for _, h := range p.AllowedHosts {
+			if !isHostPattern(h) {
+				fail("profile %q: allowed host %q is not a host name or *.domain", name, h)
+			}
+		}
+		vendor = append(vendor, p.VendorHosts...)
+	}
+	seen := map[string]bool{}
+	for _, g := range c.Grants {
+		if len(validation.IsDNS1123Label(g.Name)) > 0 {
+			fail("grant %q: name is not a DNS label", g.Name)
+		}
+		if seen[g.Name] {
+			fail("grant %q is defined twice", g.Name)
+		}
+		seen[g.Name] = true
+		if len(g.Hosts) == 0 {
+			fail("grant %q: hosts are required", g.Name)
+		}
+		for _, h := range g.Hosts {
+			if !isHostPattern(h) {
+				fail("grant %q: host %q is not a host name or *.domain", g.Name, h)
+			}
+			// Traffic to vendor hosts bypasses the proxy that would use the secret.
+			if g.Secret != nil && slices.ContainsFunc(vendor, func(v string) bool { return MatchHost([]string{h}, v) }) {
+				fail("grant %q: host %q is a vendor host, whose TLS is not opened", g.Name, h)
+			}
+		}
+		if g.Secret == nil {
+			if g.Env != "" || g.Header != "" {
+				fail("grant %q: env and header need a secret", g.Name)
+			}
+			continue
+		}
+		if g.Secret.Name == "" || g.Secret.Key == "" {
+			fail("grant %q: secret needs name and key", g.Name)
+		}
+		if !headerName.MatchString(g.Header) {
+			fail("grant %q: invalid header %q", g.Name, g.Header)
+		}
+		if !envName.MatchString(g.Env) || slices.Contains(reservedEnv, strings.ToUpper(g.Env)) || strings.HasPrefix(g.Env, "PASEO_") {
+			fail("grant %q: env %q is missing, invalid or reserved", g.Name, g.Env)
+		}
+		// The proxy replaces substrings, so one placeholder must not contain another.
+		for _, o := range c.Grants {
+			if o.Name != g.Name && o.Secret != nil && strings.HasPrefix(o.Name, g.Name) {
+				fail("grants %q and %q: a secret grant's name must not be a prefix of another's", g.Name, o.Name)
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func isHostPattern(h string) bool {
+	return len(validation.IsDNS1123Subdomain(strings.TrimPrefix(h, "*."))) == 0
+}
+
+// MatchHost reports whether host is covered by a list of host names and *.domain patterns,
+// read as iron-proxy reads them: *.domain is the domain and everything below it.
+func MatchHost(patterns []string, host string) bool {
+	for _, p := range patterns {
+		domain, wildcard := strings.CutPrefix(p, "*.")
+		if host == domain || wildcard && strings.HasSuffix(host, "."+domain) {
+			return true
+		}
+	}
+	return false
+}
+
+// Resolve looks up what a workspace asks for. Grants come back in a stable order.
+func (c *Config) Resolve(profile string, grants []string) (Profile, []Grant, error) {
+	p, ok := c.Profiles[profile]
+	if !ok {
+		return Profile{}, nil, fmt.Errorf("unknown profile %q", profile)
+	}
+	var out []Grant
+	env := map[string]string{}
+	for _, name := range slices.Sorted(slices.Values(grants)) {
+		i := slices.IndexFunc(c.Grants, func(g Grant) bool { return g.Name == name })
+		if i < 0 {
+			return Profile{}, nil, fmt.Errorf("unknown grant %q", name)
+		}
+		g := c.Grants[i]
+		if g.Env != "" {
+			if other, ok := env[g.Env]; ok {
+				return Profile{}, nil, fmt.Errorf("grants %q and %q both use the variable %s", other, name, g.Env)
+			}
+			env[g.Env] = name
+		}
+		out = append(out, g)
+	}
+	return p, out, nil
+}
+
+// TLSHosts is the allow list of the proxy that opens TLS.
+func TLSHosts(p Profile, grants []Grant) []string {
+	hosts := slices.Clone(p.AllowedHosts)
+	for _, g := range grants {
+		hosts = append(hosts, g.Hosts...)
+	}
+	slices.Sort(hosts)
+	return slices.Compact(hosts)
+}
