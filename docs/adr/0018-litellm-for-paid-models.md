@@ -24,4 +24,15 @@ Claude and ChatGPT subscriptions don't go through LiteLLM and are never offered 
 - Subscription usage is shown separately and never added to the costs.
 - IDE keys leave the cluster, so they come last.
 
-Open until tested: whether streamed calls of every harness are counted, how far parallel calls exceed a budget, what a user sees when it's used up, and LiteLLM's memory use.
+## Checked with LiteLLM 1.114.2
+
+The [test](../test-results-litellm.md) with a fake provider confirms the decision and adds these conditions:
+
+- Workspace keys have `key_type: llm_api`, a list of models and a user, and no team: a default key can create keys without a budget, and team keys ignore the user's limit.
+- Every model has a fixed `api_base`, and a hook lets only known request fields through. Otherwise one field makes calls free, and for a model without `api_base` sends the provider's key to another vendor.
+- Models without a price are refused by a setting instead of left out by hand.
+- Registering an existing key again changes nothing and reports success, so the controller looks it up first.
+- A limit is soft: a crash or database outage loses calls. It also refuses parallel calls early, so limits should be several dollars.
+- LiteLLM needs about 1 GiB of memory and several minutes to start.
+
+Still open: real providers, the interfaces Claude Code and Codex use, and the path through the workspace's proxy.

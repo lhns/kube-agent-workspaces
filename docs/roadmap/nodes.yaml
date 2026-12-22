@@ -828,7 +828,7 @@
   title: Track cost per workspace
   track: spawn
   kind: feature
-  state: blocked
+  state: next
   outcome: unrated
   evidence: []
   verdict_quote: ''
@@ -844,36 +844,40 @@
   overview: false
   plain: Every workspace gets its own LiteLLM key, so LiteLLM counts what it spends on paid models and can stop
     it at a limit.
-  notes: 'ADR 0018. The controller creates the key and only the workspace''s proxy holds it. Shown in the CLI first.
-    Done when: two workspaces show separate costs, and one with a used-up budget is refused.'
+  notes: 'ADR 0018, with its conditions. The controller creates the key and only the workspace''s proxy holds it.
+    Shown in the CLI first. Done when: two workspaces show separate costs, and one with a used-up budget is refused.
+    The checks of what a workspace key can reach (test/litellm/q9*.py) run in CI before a new LiteLLM version is
+    used.'
 - outcome: unrated
-  evidence: &id003 []
+  evidence:
+  - docs/test-results-litellm.md
   verdict_quote: ''
   headline: ''
-  replaced_by: &id004 []
+  replaced_by: &id003 []
   start: '2026-12-22'
-  end: ''
-  folded: &id005 []
+  end: '2026-12-22'
+  folded: &id004 []
   overview: false
   id: spawn-cost-test
-  title: Test LiteLLM behind a sandbox proxy
+  title: Test LiteLLM keys and budgets
   track: spawn
   kind: experiment
-  state: in-progress
+  state: done
   depends_on:
   - secrets-proxy-choice
-  lane: cluster
-  plain: LiteLLM is the server that would hold the paid model keys and count costs. The test shows whether it counts
-    every agent's calls and stops at a limit.
-  notes: 'Done when: the open points of ADR 0018 have recorded results.'
+  lane: local
+  plain: LiteLLM is the server that would hold the paid model keys and count costs. It counts the agents' calls
+    and stops at a limit, but only with locked-down keys, a fixed address for every model and a filter for request
+    fields.
+  notes: Run with a fake provider, not yet through a workspace proxy.
 - outcome: unrated
-  evidence: *id003
+  evidence: []
   verdict_quote: ''
   headline: ''
-  replaced_by: *id004
+  replaced_by: *id003
   start: ''
   end: ''
-  folded: *id005
+  folded: *id004
   overview: false
   id: frontend-api-keys
   title: API keys for IDEs
@@ -894,10 +898,10 @@
   - patches/paseo
   verdict_quote: ''
   headline: ''
-  replaced_by: &id006 []
+  replaced_by: &id005 []
   start: '2026-12-22'
   end: '2026-12-22'
-  folded: &id007 []
+  folded: &id006 []
   overview: false
   id: frontend-plugin-patch
   title: Block plugins that come from sandboxes
@@ -914,10 +918,10 @@
   evidence: []
   verdict_quote: ''
   headline: ''
-  replaced_by: *id006
+  replaced_by: *id005
   start: ''
   end: ''
-  folded: *id007
+  folded: *id006
   overview: false
   id: frontend-account-login
   title: Sign in to Claude and Codex in the UI

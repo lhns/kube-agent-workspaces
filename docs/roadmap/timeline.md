@@ -34,7 +34,7 @@ gantt
     section spawn - spawning
     Controller that creates sandboxes :spawn_controller, 2026-12-22, 2026-12-22
     Command line tool for sandboxes :active, spawn_cli, 2026-12-22, 2026-12-22
-    Test LiteLLM behind a sandbox proxy :active, spawn_cost_test, 2026-12-22, 2026-12-22
+    Test LiteLLM keys and budgets :spawn_cost_test, 2026-12-22, 2026-12-22
     section ops - project
     Survey of existing projects :ops_survey, 2026-12-22, 2026-12-22
     Name the project :ops_name, 2026-12-22, 2026-12-22

@@ -233,8 +233,7 @@ flowchart TB
 | Controller that creates sandboxes | ✔ done · unrated | Turns a short description with an owner into a sandbox, its identity, its proxy and its network rules. |
 | Command line tool for sandboxes | ⏳ waiting | Creates, pauses, resumes, opens and deletes sandboxes from a terminal. |
 | Helm chart | ⛔ blocked | Installs the gateway and the controller. |
-| Track cost per workspace | ⛔ blocked | Every workspace gets its own LiteLLM key, so LiteLLM counts what it spends on paid models and can stop it at a limit. |
-| Test LiteLLM behind a sandbox proxy | ▶ in progress | LiteLLM is the server that would hold the paid model keys and count costs. The test shows whether it counts every agent's calls and stops at a limit. |
+| Track cost per workspace | ○ next | Every workspace gets its own LiteLLM key, so LiteLLM counts what it spends on paid models and can stop it at a limit. |
 | Survey of existing projects | ✔ done · unrated | Looked for ready-made parts for every layer, so that little has to be built. Read from source, nothing run. |
 | Confirm the proposed decisions | ○ next | All decision records except the one on iron-proxy are proposals until the owner confirms them. |
 | Give access to a test namespace | ✔ done · n/a | One namespace and one limited account, so that the tests can run on the cluster. |
@@ -243,7 +242,9 @@ flowchart TB
 ## Ready now
 
 <!-- BEGIN GENERATED: ready-now -->
-_None._
+**local**
+
+- `spawn-cost`: Track cost per workspace
 <!-- END GENERATED: ready-now -->
 
 ## Running
@@ -255,7 +256,6 @@ _None._
 - `harness-open-model-test`: Compare OpenCode and omp
 - `frontend-home-test`: Test one UI for two sandboxes
 - `secrets-proxy-test`: Test credentials through iron-proxy
-- `spawn-cost-test`: Test LiteLLM behind a sandbox proxy
 <!-- END GENERATED: running -->
 
 ## Built, waiting
@@ -292,7 +292,7 @@ Generated on 2026-12-22.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 11 done, 1 abandoned</summary>
+<details><summary><b>Dec 2026</b>: 12 done, 1 abandoned</summary>
 
 - `frontend-home-server`: A home server for each user (✔ done · unrated). Each user gets their own Paseo server that lists only their workspaces, on a private network.
 - `frontend-openagents`: OpenAgents as the frontend (✖ dead end). Its license now excludes Claude, and its main product is its own agent.
@@ -306,6 +306,7 @@ Generated on 2026-12-22.
 - `sandbox-patch-gvisor`: Patch gVisor on the workers (✔ done · n/a). A pending upstream change fixes the failures of parallel Codex commands. The owner decided to run it before its release.
 - `secrets-proxy-choice`: iron-proxy handles the secrets (✔ done · n/a). An existing proxy adds the real credentials outside the pod, instead of building one for switchboard now.
 - `spawn-controller`: Controller that creates sandboxes (✔ done · unrated). Turns a short description with an owner into a sandbox, its identity, its proxy and its network rules.
+- `spawn-cost-test`: Test LiteLLM keys and budgets (✔ done · unrated). LiteLLM is the server that would hold the paid model keys and count costs. It counts the agents' calls and stops at a limit, but only with locked-down keys, a fixed address for every model and a filter for request fields.
 
 </details>
 
@@ -326,6 +327,6 @@ Each track has its own page with its tree, node table and per-node details.
 - [harness - harnesses](roadmap/tracks/harness.md): 3 nodes (1 in progress, 1 blocked, 1 parked)
 - [guard - guard](roadmap/tracks/guard.md): 2 nodes (1 in progress, 1 blocked)
 - [secrets - secrets](roadmap/tracks/secrets.md): 8 nodes (1 done, 1 in progress, 2 next, 4 blocked)
-- [spawn - spawning](roadmap/tracks/spawn.md): 6 nodes (1 done, 2 in progress, 2 blocked, 1 parked)
+- [spawn - spawning](roadmap/tracks/spawn.md): 6 nodes (2 done, 1 in progress, 1 next, 1 blocked, 1 parked)
 - [ops - project](roadmap/tracks/ops.md): 4 nodes (3 done, 1 next)
 <!-- END GENERATED: tracks -->

@@ -38,6 +38,7 @@ Paseo, Maka and T3 Code each drive Claude Code and Codex in their own way. [ACP]
 | [Roadmap](docs/roadmap.md) | the tech tree: what is ready, blocked, done or dropped |
 | [Test plan](docs/test-plan.md) | the tests that could prove the design wrong, with commands |
 | [Test results](docs/test-results.md) | what was run on the cluster and what came out |
+| [Test results: LiteLLM](docs/test-results-litellm.md) | cost counting, limits and what a key can reach |
 | [Frontends](docs/research/frontends.md) | Paseo, T3 Code, OpenBitFun, OpenAgents and others |
 | [Apache Maka](docs/research/apache-maka.md) | what it is, why not now, ideas to take over |
 | [ACP, harnesses and subscriptions](docs/research/acp-and-harnesses.md) | adapters, billing rules, hooks, where callguard fits |
