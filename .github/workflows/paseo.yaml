@@ -3,10 +3,7 @@ name: paseo
 
 on:
   pull_request:
-    paths: &paths [patches/paseo/**, test/c5-plugins.sh, .github/workflows/paseo.yaml]
-  push:
-    branches: [main]
-    paths: *paths
+    paths: [patches/paseo/**, test/c5-plugins.sh, .github/workflows/paseo.yaml]
 
 permissions:
   contents: read

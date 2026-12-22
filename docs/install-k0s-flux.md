@@ -1,10 +1,10 @@
 # Installing on the k0s cluster
 
-Text for the agent that maintains k0s-flux. `@SHA@` is a commit of this repository whose two images were published.
+Text for the agent that maintains k0s-flux. The commit in it is one whose two images were published.
 
 ---
 
-Please install **kube-agent-workspaces** through Flux, in its own namespace `agent-workspaces`. It is a controller that turns one `Workspace` object into a gVisor sandbox with Paseo and coding agents, a volume, and a proxy that holds the secrets. Source: the private repo `lhns/kube-agent-workspaces`, chart `charts/kube-agent-workspaces`, commit `@SHA@`. A local checkout is in `~/Documents/git/agent-workflow`; please only read it.
+Please install **kube-agent-workspaces** through Flux, in its own namespace `agent-workspaces`. It is a controller that turns one `Workspace` object into a gVisor sandbox with Paseo and coding agents, a volume, and a proxy that holds the secrets. Source: the private repo `lhns/kube-agent-workspaces`, chart `charts/kube-agent-workspaces`, commit `31981e09850f7b5fccda272ce57dfdae2cb82f73`. A local checkout is in `~/Documents/git/agent-workflow`; please only read it.
 
 **Why its own namespace:** the controller can read every Secret in its namespace and mount it into pods. Nothing else may live there. `agent-test` stays as it is.
 
@@ -28,7 +28,7 @@ Store both the way k0s-flux stores secrets.
 
 ```yaml
 image:
-  tag: "@SHA@"
+  tag: "31981e09850f7b5fccda272ce57dfdae2cb82f73"
 imagePullSecrets: [{name: ghcr-pull}]
 networkPolicy:
   dns:
@@ -37,7 +37,7 @@ config:
   imagePullSecrets: [{name: ghcr-pull}]
   profiles:
     default:
-      image: ghcr.io/lhns/kube-agent-workspaces/workspace:@SHA@
+      image: ghcr.io/lhns/kube-agent-workspaces/workspace:31981e09850f7b5fccda272ce57dfdae2cb82f73
       storageClassName: ceph-rbd
 ```
 

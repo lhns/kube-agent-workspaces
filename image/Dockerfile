@@ -2,6 +2,8 @@
 # Workspace image: Paseo plus the coding harnesses, see docs/design.md "Image contract".
 # linux/amd64 only (the omp binary below).
 FROM ghcr.io/getpaseo/paseo:0.22.2@sha256:163ddb560fd4ba411873ce1da1f211a044ca76b2e163b3523a1e59d2c0ad2110
+# GitHub links the package to this repository; the base image's label names its own.
+LABEL org.opencontainers.image.source=https://github.com/lhns/kube-agent-workspaces
 
 ARG CLAUDE_CODE_VERSION=2.1.354
 ARG CODEX_VERSION=0.179.0

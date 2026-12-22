@@ -114,7 +114,7 @@ flowchart TB
     end
     subgraph bd_3["Now (in progress)"]
         guard_codex_adapter["guard · ▶ callguard<br/>support for Codex"]
-        sandbox_image["sandbox · ▶ Workspace<br/>container image"]
+        sandbox_image["sandbox · ⏳ Workspace<br/>container image"]
         frontend_paseo_test[/"frontend · ▶ Test one<br/>Paseo sandbox"/]
         frontend_home_test[/"frontend · ▶ Test one<br/>UI for two sandboxes"/]
         secrets_proxy_test[/"secrets · ▶ Test<br/>credentials through<br/>iron-proxy"/]
@@ -184,10 +184,10 @@ flowchart TB
     class sandbox_loopback_bug,sandbox_harness_test,sandbox_gvisor_build succ
     class sandbox_parallel_bug finding
     class sandbox_openshell,spawn_switchboard parked
-    class sandbox_image,frontend_paseo_test,guard_codex_adapter,frontend_home_test,frontend_home_server,secrets_proxy_test inprog
+    class sandbox_image,spawn_controller waiting
+    class frontend_paseo_test,guard_codex_adapter,frontend_home_test,frontend_home_server,secrets_proxy_test inprog
     class secrets_proxy_choice,ops_cluster_access decided
     class secrets_proxy,frontend_gateway,secrets_ssh blocked
-    class spawn_controller waiting
 ```
 <!-- END GENERATED: overview -->
 
@@ -201,7 +201,7 @@ flowchart TB
 | Test the harnesses in gVisor | ✔ done · successful | Every harness runs, once a seccomp profile is left out of the pod. The parallel failures seen here are fixed by the patched gVisor. |
 | OpenShell as the sandbox layer | ⏸ parked | NVIDIA's project brings secret injection and a spawn API, but needs Landlock, a Linux security feature that gVisor only has for testing so far. |
 | Namespace for long-lived workspaces | ⛔ blocked | A place in the cluster where agent pods may keep a volume, with its own outbound network rules. |
-| Workspace container image | ▶ in progress | One image with the harnesses, the frontend's server and the ACP adapters at fixed versions. |
+| Workspace container image | ⏳ waiting | One image with the harnesses, the frontend's server and the ACP adapters at fixed versions. |
 | Codex outside, its commands inside | ⏸ parked | Keep Codex and its login on a trusted machine and run only its commands in a pod. |
 | Build and roll out patched gVisor | ✔ done · successful | The cluster's own gVisor release plus this one fix, built as the same kind of archive that the workers already download. |
 | Test one Paseo sandbox | ▶ in progress | Paseo is an app that controls several coding agents. Check that it works in a pod and that sessions survive a restart. |
@@ -213,7 +213,7 @@ flowchart TB
 | Sign in and reach the UI | ⛔ blocked | A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes. |
 | Manage workspaces and costs in the UI | ⛔ blocked | One Paseo plugin with pages for workspaces, usage and API keys. |
 | API keys for IDEs | ⛔ blocked | Users create a key for a tool outside the platform, with an expiry, a budget and chosen models. Paid models only, never a subscription. |
-| Block plugins that come from sandboxes | ▶ in progress | An agent can change a plugin after the user approved it once, and the new code then runs in the user's browser. A small change to Paseo's web app would accept plugins only from the user's own home server. |
+| Block plugins that come from sandboxes | ⏳ waiting | An agent can change a plugin after the user approved it once, and the new code then runs in the user's browser. A small change to Paseo's web app would accept plugins only from the user's own home server. |
 | Sign in to Claude and Codex in the UI | ⛔ blocked | Users connect their own accounts from the UI instead of a terminal. The login is the vendor's own, and stays in the workspace. |
 | Compare OpenCode and omp | ▶ in progress | Give both harnesses the same task on the same open model, including the /goal command. |
 | Choose the open-model harness | ⛔ blocked | OpenCode or omp. Pi was left out because it has no permissions or subagents. |
@@ -257,22 +257,28 @@ _None._
 
 **local**
 
-- `sandbox-image`: Workspace container image
 - `guard-codex-adapter`: callguard support for Codex
 - `frontend-home-server`: A home server for each user
-- `frontend-plugin-patch`: Block plugins that come from sandboxes
 <!-- END GENERATED: running -->
 
 ## Built, waiting
 
 <!-- BEGIN GENERATED: built-waiting -->
-**an image on GitHub and an installation on the cluster**
+**a first start on the cluster, in gVisor**
+
+- `sandbox-image`: Workspace container image
+
+**the installation on the cluster (docs/install-k0s-flux.md)**
 
 - `spawn-controller`: Controller that creates sandboxes
 
 **the controller on the cluster**
 
 - `spawn-cli`: Command line tool for sandboxes
+
+**the owner's OK to publish our Paseo build; then the home servers use it**
+
+- `frontend-plugin-patch`: Block plugins that come from sandboxes
 <!-- END GENERATED: built-waiting -->
 
 ## Waiting on the owner
