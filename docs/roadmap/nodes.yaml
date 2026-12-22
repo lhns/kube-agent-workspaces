@@ -749,3 +749,26 @@
     In its build test the official release failed 26 of 160 parallel sandboxes, the patched one 0. Done when: the
     parallel test in docs/test-plan.md passes on a patched worker.'
   waiting_on: the rollout to the workers by the k0s-flux agent, after the proxy and plugin tests
+- id: spawn-cost
+  title: Track cost per workspace
+  track: spawn
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - spawn-controller
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: Every workspace gets its own LiteLLM key, so LiteLLM counts what it spends on paid models and can stop
+    it at a limit.
+  notes: 'The controller creates the key and only the workspace''s proxy holds it; this needs a new kind of grant,
+    because grants so far use a fixed secret. Owner and repository are attached to the key. Subscriptions don''t
+    go through LiteLLM; their usage comes from Paseo. Done when: two workspaces show separate costs in LiteLLM,
+    and one with a used-up budget is refused.'

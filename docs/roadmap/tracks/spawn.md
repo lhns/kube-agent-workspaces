@@ -13,11 +13,16 @@ flowchart TB
     spawn_cli["▶ Command line tool<br/>for sandboxes"]
     spawn_switchboard["⏸ switchboard on top"]
     spawn_chart["⛔ Helm chart"]
+    spawn_cost["⛔ Track cost per<br/>workspace"]
     spawn_controller ~~~ spawn_cli
     spawn_controller ~~~ spawn_switchboard
     spawn_controller ~~~ spawn_chart
+    spawn_cli ~~~ spawn_cost
+    spawn_switchboard ~~~ spawn_cost
+    spawn_chart ~~~ spawn_cost
     spawn_controller --> spawn_cli
     spawn_controller --> spawn_switchboard
+    spawn_controller --> spawn_cost
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -34,7 +39,7 @@ flowchart TB
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class spawn_controller,spawn_cli inprog
     class spawn_switchboard parked
-    class spawn_chart blocked
+    class spawn_chart,spawn_cost blocked
 ```
 <!-- END GENERATED: track-spawn -->
 
@@ -47,6 +52,7 @@ flowchart TB
 | `spawn-controller` | Controller that creates sandboxes | feature | local | in-progress | unrated | 2026-12-22 |  | secrets-proxy-choice |  |  |  |  |
 | `spawn-cli` | Command line tool for sandboxes | feature | local | in-progress | unrated | 2026-12-22 |  | spawn-controller |  |  |  |  |
 | `spawn-chart` | Helm chart | feature | local | blocked | unrated |  |  | frontend-gateway, spawn-controller |  |  |  |  |
+| `spawn-cost` | Track cost per workspace | feature | local | blocked | unrated |  |  | spawn-controller |  |  |  |  |
 
 ### Details per node
 
@@ -56,4 +62,5 @@ flowchart TB
 | `spawn-controller` | Controller that creates sandboxes |  |  | Turns a short description with an owner into a sandbox, its identity, its proxy and its network rules. | Done when: one Workspace object starts a working sandbox, and deleting it removes everything but the volume. The owner asked to start before the design was fully accepted; developed against a local cluster first. |  |  |  |  |
 | `spawn-cli` | Command line tool for sandboxes |  |  | Creates, pauses, resumes, opens and deletes sandboxes from a terminal. | Done when: every operation of the spawn contract in docs/design.md passes a test against a cluster. |  |  |  |  |
 | `spawn-chart` | Helm chart |  |  | Installs the gateway and the controller. | Done when: a fresh install works from the chart alone. |  |  |  |  |
+| `spawn-cost` | Track cost per workspace |  |  | Every workspace gets its own LiteLLM key, so LiteLLM counts what it spends on paid models and can stop it at a limit. | The controller creates the key and only the workspace's proxy holds it; this needs a new kind of grant, because grants so far use a fixed secret. Owner and repository are attached to the key. Subscriptions don't go through LiteLLM; their usage comes from Paseo. Done when: two workspaces show separate costs in LiteLLM, and one with a used-up budget is refused. |  |  |  |  |
 <!-- END GENERATED: table-spawn -->

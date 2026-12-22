@@ -93,7 +93,7 @@ You confirm or change the proposed ADRs. Building starts after that.
 | 8 | Gateway and home servers, sign-in through Authelia | two users each see only their own sandboxes, and no login cookie arrives in a sandbox |
 | 9 | Paseo plugin and CLI | create, pause, resume and delete work from both |
 | 10 | Helm chart, deployed through k0s-flux | a fresh install works from the chart alone |
-| 11 | GitHub tokens and LiteLLM keys per sandbox | a push works to an allowed repository and fails to another |
+| 11 | GitHub tokens and LiteLLM keys per sandbox, with cost and budget per workspace | a push works to an allowed repository and fails to another; two workspaces show separate costs |
 | 12 | Kubernetes API and own services | a sandbox reaches only what it was granted, and the log names sandbox and owner |
 | 13 | SSH with short-lived certificates | login works on a granted host, fails elsewhere, and stops after the sandbox is deleted |
 | 14 | switchboard creates `Workspace` objects | a switchboard session runs in a sandbox |
