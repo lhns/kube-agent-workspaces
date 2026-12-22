@@ -113,16 +113,17 @@ flowchart TB
         sandbox_gvisor_build["sandbox · ✔ Build and<br/>roll out patched<br/>gVisor"]
     end
     subgraph bd_3["Now (in progress)"]
-        guard_codex_adapter["guard · ▶ callguard<br/>support for Codex"]
+        guard_codex_adapter["guard · ⏳ callguard<br/>support for Codex"]
         sandbox_image["sandbox · ⏳ Workspace<br/>container image"]
         frontend_paseo_test[/"frontend · ▶ Test one<br/>Paseo sandbox"/]
         frontend_home_test[/"frontend · ▶ Test one<br/>UI for two sandboxes"/]
         secrets_proxy_test[/"secrets · ▶ Test<br/>credentials through<br/>iron-proxy"/]
         spawn_controller["spawn · ⏳ Controller<br/>that creates sandboxes"]
-        frontend_home_server["frontend · ▶ A home<br/>server for each user"]
+        frontend_home_server["frontend · ⏳ A home<br/>server for each user"]
     end
     subgraph bd_4["Later (blocked or parked)"]
         sandbox_openshell[/"sandbox · ⏸ OpenShell<br/>as the sandbox layer"/]
+        harness_acp_layer["harness · ⏸ One<br/>interface to every<br/>harness"]
         secrets_proxy["secrets · ⛔ One proxy<br/>for each sandbox"]
         spawn_switchboard["spawn · ⏸ switchboard<br/>on top"]
         frontend_gateway["frontend · ⛔ Sign in<br/>and reach the UI"]
@@ -144,11 +145,11 @@ flowchart TB
     secrets_proxy_test ~~~ frontend_home_server
     spawn_controller ~~~ frontend_home_server
     frontend_home_server ~~~ sandbox_openshell
+    frontend_home_server ~~~ harness_acp_layer
     frontend_home_server ~~~ secrets_proxy
-    frontend_home_server ~~~ spawn_switchboard
-    sandbox_openshell ~~~ frontend_gateway
+    sandbox_openshell ~~~ spawn_switchboard
+    harness_acp_layer ~~~ frontend_gateway
     secrets_proxy ~~~ secrets_ssh
-    spawn_switchboard ~~~ secrets_ssh
     ops_survey --> secrets_proxy_choice
     ops_survey --> ops_cluster_access
     ops_cluster_access --> sandbox_harness_test
@@ -160,6 +161,7 @@ flowchart TB
     sandbox_harness_test --> secrets_proxy_test
     secrets_proxy_choice --> spawn_controller
     spawn_controller --> frontend_home_server
+    sandbox_image --> harness_acp_layer
     secrets_proxy_test --> secrets_proxy
     spawn_controller --> secrets_proxy
     spawn_controller --> spawn_switchboard
@@ -183,9 +185,9 @@ flowchart TB
     class ops_survey unrated
     class sandbox_loopback_bug,sandbox_harness_test,sandbox_gvisor_build succ
     class sandbox_parallel_bug finding
-    class sandbox_openshell,spawn_switchboard parked
-    class sandbox_image,spawn_controller waiting
-    class frontend_paseo_test,guard_codex_adapter,frontend_home_test,frontend_home_server,secrets_proxy_test inprog
+    class sandbox_openshell,harness_acp_layer,spawn_switchboard parked
+    class sandbox_image,guard_codex_adapter,frontend_home_server,spawn_controller waiting
+    class frontend_paseo_test,frontend_home_test,secrets_proxy_test inprog
     class secrets_proxy_choice,ops_cluster_access decided
     class secrets_proxy,frontend_gateway,secrets_ssh blocked
 ```
@@ -206,10 +208,11 @@ flowchart TB
 | Build and roll out patched gVisor | ✔ done · successful | The cluster's own gVisor release plus this one fix, built as the same kind of archive that the workers already download. |
 | Test one Paseo sandbox | ▶ in progress | Paseo is an app that controls several coding agents. Check that it works in a pod and that sessions survive a restart. |
 | Test T3 Code in a pod | ⏸ parked | The alternative frontend. It would need a fork to show several sandboxes in one place. |
+| Test Apache Maka in a pod | ⏸ parked | A young competitor of Paseo with its own agent, a web page and a phone app. Today it turns off the permission prompts of Claude Code and Codex. |
 | Choose the frontend | ⛔ blocked | Paseo unmodified, patched or forked, or T3 Code, after using it. |
 | Test one UI for two sandboxes | ▶ in progress | One small Paseo server per user shows all of that user's sandboxes, without a login for each. |
 | Browser before native apps | ○ next | The browser works with the Authelia login. Desktop and phone apps would need pairing for each device. |
-| A home server for each user | ▶ in progress | Each user gets their own Paseo server that lists only their workspaces, on a private network. |
+| A home server for each user | ⏳ waiting | Each user gets their own Paseo server that lists only their workspaces, on a private network. |
 | Sign in and reach the UI | ⛔ blocked | A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes. |
 | Manage workspaces and costs in the UI | ⛔ blocked | One Paseo plugin with pages for workspaces, usage and API keys. |
 | API keys for IDEs | ⛔ blocked | Users create a key for a tool outside the platform, with an expiry, a budget and chosen models. Paid models only, never a subscription. |
@@ -217,7 +220,8 @@ flowchart TB
 | Sign in to Claude and Codex in the UI | ⛔ blocked | Users connect their own accounts from the UI instead of a terminal. The login is the vendor's own, and stays in the workspace. |
 | Compare OpenCode and omp | ▶ in progress | Give both harnesses the same task on the same open model, including the /goal command. |
 | Choose the open-model harness | ⛔ blocked | OpenCode or omp. Pi was left out because it has no permissions or subagents. |
-| callguard support for Codex | ▶ in progress | callguard checks each command before an agent runs it. Codex is the one harness here it doesn't cover yet. |
+| One interface to every harness | ⏸ parked | ACP is an open standard between a frontend and a coding agent. With it, any frontend could be put on top of any agent, instead of each frontend having its own way to drive each agent. |
+| callguard support for Codex | ⏳ waiting | callguard checks each command before an agent runs it. Codex is the one harness here it doesn't cover yet. |
 | Guard settings agents can't change | ⛔ blocked | Put callguard, its policy and the hook settings into the image, owned by root. |
 | iron-proxy handles the secrets | ✔ done · n/a | An existing proxy adds the real credentials outside the pod, instead of building one for switchboard now. |
 | One proxy for each sandbox | ⛔ blocked | Every sandbox has its own identity and its own proxy that holds its credentials. |
@@ -254,19 +258,22 @@ _None._
 - `frontend-home-test`: Test one UI for two sandboxes
 - `secrets-proxy-test`: Test credentials through iron-proxy
 - `spawn-cost-test`: Test LiteLLM behind a sandbox proxy
-
-**local**
-
-- `guard-codex-adapter`: callguard support for Codex
-- `frontend-home-server`: A home server for each user
 <!-- END GENERATED: running -->
 
 ## Built, waiting
 
 <!-- BEGIN GENERATED: built-waiting -->
-**a first start on the cluster, in gVisor**
+**a first workspace on the cluster**
 
 - `sandbox-image`: Workspace container image
+
+**the owner's OK to push it to the callguard repository**
+
+- `guard-codex-adapter`: callguard support for Codex
+
+**the owner's decision on ADR 0019**
+
+- `frontend-home-server`: A home server for each user
 
 **the installation on the cluster (docs/install-k0s-flux.md)**
 
@@ -329,8 +336,8 @@ Generated on 2026-12-22.
 Each track has its own page with its tree, node table and per-node details.
 
 - [sandbox - sandbox](roadmap/tracks/sandbox.md): 9 nodes (4 done, 2 in progress, 1 blocked, 2 parked)
-- [frontend - frontend](roadmap/tracks/frontend.md): 12 nodes (4 in progress, 1 next, 5 blocked, 1 parked, 1 abandoned)
-- [harness - harnesses](roadmap/tracks/harness.md): 2 nodes (1 in progress, 1 blocked)
+- [frontend - frontend](roadmap/tracks/frontend.md): 13 nodes (4 in progress, 1 next, 5 blocked, 2 parked, 1 abandoned)
+- [harness - harnesses](roadmap/tracks/harness.md): 3 nodes (1 in progress, 1 blocked, 1 parked)
 - [guard - guard](roadmap/tracks/guard.md): 2 nodes (1 in progress, 1 blocked)
 - [secrets - secrets](roadmap/tracks/secrets.md): 8 nodes (1 done, 1 in progress, 2 next, 4 blocked)
 - [spawn - spawning](roadmap/tracks/spawn.md): 6 nodes (3 in progress, 2 blocked, 1 parked)

@@ -12,9 +12,10 @@ flowchart TB
     frontend_openagents["✖ OpenAgents as the<br/>frontend"]
     frontend_paseo_test[/"▶ Test one Paseo<br/>sandbox"/]
     frontend_home_test[/"▶ Test one UI for two<br/>sandboxes"/]
-    frontend_home_server["▶ A home server for<br/>each user"]
+    frontend_home_server["⏳ A home server for<br/>each user"]
     frontend_plugin_patch["⏳ Block plugins that<br/>come from sandboxes"]
     frontend_t3_test[/"⏸ Test T3 Code in a<br/>pod"/]
+    frontend_maka_test[/"⏸ Test Apache Maka in<br/>a pod"/]
     frontend_gateway["⛔ Sign in and reach<br/>the UI"]
     frontend_plugin["⛔ Manage workspaces<br/>and costs in the UI"]
     frontend_api_keys["⛔ API keys for IDEs"]
@@ -23,9 +24,10 @@ flowchart TB
     frontend_paseo_test ~~~ frontend_home_server
     frontend_paseo_test ~~~ frontend_plugin_patch
     frontend_home_test ~~~ frontend_t3_test
-    frontend_home_server ~~~ frontend_gateway
+    frontend_home_server ~~~ frontend_maka_test
     frontend_plugin_patch ~~~ frontend_gateway
     frontend_t3_test ~~~ frontend_plugin
+    frontend_maka_test ~~~ frontend_plugin
     frontend_gateway ~~~ frontend_plugin
     frontend_plugin ~~~ frontend_api_keys
     frontend_plugin ~~~ frontend_account_login
@@ -50,9 +52,9 @@ flowchart TB
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class frontend_openagents dead
-    class frontend_paseo_test,frontend_home_test,frontend_home_server inprog
-    class frontend_plugin_patch waiting
-    class frontend_t3_test parked
+    class frontend_paseo_test,frontend_home_test inprog
+    class frontend_home_server,frontend_plugin_patch waiting
+    class frontend_t3_test,frontend_maka_test parked
     class frontend_gateway,frontend_plugin,frontend_api_keys,frontend_account_login blocked
 ```
 <!-- END GENERATED: track-frontend -->
@@ -65,10 +67,11 @@ flowchart TB
 | `frontend-openagents` | OpenAgents as the frontend | research | none | abandoned | dead-end | 2026-12-22 | 2026-12-22 |  |  |  |  | docs/research/frontends.md |
 | `frontend-paseo-test` | Test one Paseo sandbox | experiment | cluster | in-progress | unrated | 2026-12-22 |  | sandbox-harness-test |  |  |  | docs/test-results.md |
 | `frontend-t3-test` | Test T3 Code in a pod | experiment | cluster | parked | unrated |  |  | sandbox-harness-test |  |  |  | docs/adr/0004-paseo-as-the-first-frontend.md |
+| `frontend-maka-test` | Test Apache Maka in a pod | experiment | cluster | parked | unrated |  |  | sandbox-harness-test |  |  |  | docs/research/apache-maka.md |
 | `frontend-choice` | Choose the frontend | owner-decision | owner | blocked | n/a |  |  | frontend-home-test |  |  |  |  |
 | `frontend-home-test` | Test one UI for two sandboxes | experiment | cluster | in-progress | unrated | 2026-12-22 |  | frontend-paseo-test |  |  |  | docs/test-results.md |
 | `frontend-browser-first` | Browser before native apps | owner-decision | owner | next | n/a |  |  | ops-survey |  |  |  |  |
-| `frontend-home-server` | A home server for each user | feature | local | in-progress | unrated | 2026-12-22 |  | spawn-controller |  |  |  |  |
+| `frontend-home-server` | A home server for each user | feature | local | in-progress | unrated | 2026-12-22 |  | spawn-controller |  |  |  | docs/adr/0019-a-user-resource-with-a-home-server.md |
 | `frontend-gateway` | Sign in and reach the UI | feature | local | blocked | unrated |  |  | frontend-choice, ops-accept-design, spawn-controller, frontend-plugin-patch, frontend-home-server |  |  |  |  |
 | `frontend-plugin` | Manage workspaces and costs in the UI | feature | local | blocked | unrated |  |  | frontend-gateway |  |  |  |  |
 | `frontend-api-keys` | API keys for IDEs | feature | local | blocked | unrated |  |  | spawn-cost, frontend-gateway, frontend-plugin |  |  |  |  |
@@ -81,12 +84,13 @@ flowchart TB
 |---|---|---|---|---|---|---|---|---|---|
 | `frontend-openagents` | OpenAgents as the frontend | changed its license from Apache-2.0 to "MIT + NO CLAUDE" on 2026-12-19 |  | Its license now excludes Claude, and its main product is its own agent. |  |  |  |  |  |
 | `frontend-paseo-test` | Test one Paseo sandbox |  |  | Paseo is an app that controls several coding agents. Check that it works in a pod and that sessions survive a restart. | Done when: checks B1 to B9 in docs/test-plan.md have recorded results. |  |  |  |  |
-| `frontend-t3-test` | Test T3 Code in a pod |  |  | The alternative frontend. It would need a fork to show several sandboxes in one place. | Look again if the Paseo tests fail. |  |  |  |  |
+| `frontend-t3-test` | Test T3 Code in a pod |  |  | The alternative frontend. It would need a fork to show several sandboxes in one place. | Look again when it can show sandboxes from an outside list and answer permission prompts after a restart, or if Paseo fails. |  |  |  |  |
+| `frontend-maka-test` | Test Apache Maka in a pod |  |  | A young competitor of Paseo with its own agent, a web page and a phone app. Today it turns off the permission prompts of Claude Code and Codex. | Look again when it passes on the vendors' permission prompts, or gets sign-in for several users. |  |  |  |  |
 | `frontend-choice` | Choose the frontend |  |  | Paseo unmodified, patched or forked, or T3 Code, after using it. | The owner prefers Paseo so far (2026-12-22). Done when: ADR 0004 is accepted or replaced. |  |  |  |  |
 | `frontend-home-test` | Test one UI for two sandboxes |  |  | One small Paseo server per user shows all of that user's sandboxes, without a login for each. | Done when: checks C1 to C8 in docs/test-plan.md have recorded results. C5 failed and needs a patch. |  |  |  |  |
 | `frontend-browser-first` | Browser before native apps |  |  | The browser works with the Authelia login. Desktop and phone apps would need pairing for each device. | Done when: decided for version 1. |  |  |  |  |
-| `frontend-home-server` | A home server for each user |  |  | Each user gets their own Paseo server that lists only their workspaces, on a private network. | Done when: two users exist, and neither home server can reach the other user's workspaces. Built ahead of the sign-off on its decision record (ADR 0019). |  |  |  |  |
-| `frontend-gateway` | Sign in and reach the UI |  |  | A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes. | Done when: two users each see only their own sandboxes, and no login cookie arrives in a sandbox. |  |  |  |  |
+| `frontend-home-server` | A home server for each user |  |  | Each user gets their own Paseo server that lists only their workspaces, on a private network. | Built in pull request 2. The end-to-end test with two users passes on a local cluster: each home server lists only its user's workspaces. kube-vnet isn't part of that test. Done when: on the real cluster, neither home server can reach the other user's workspaces. |  | the owner's decision on ADR 0019 |  |  |
+| `frontend-gateway` | Sign in and reach the UI |  |  | A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes. | Built in pull request 2, off by default. Done when: two users each see only their own sandboxes, and no login cookie arrives in a sandbox. Open: the limit of grants per user, and what happens to open connections when a user loses access. |  |  |  |  |
 | `frontend-plugin` | Manage workspaces and costs in the UI |  |  | One Paseo plugin with pages for workspaces, usage and API keys. | Done when: all four work for the signed-in user. |  |  |  |  |
 | `frontend-api-keys` | API keys for IDEs |  |  | Users create a key for a tool outside the platform, with an expiry, a budget and chosen models. Paid models only, never a subscription. | Done when: an IDE works with a key, and stops when it expires or its budget is used up. |  |  |  |  |
 | `frontend-plugin-patch` | Block plugins that come from sandboxes |  |  | An agent can change a plugin after the user approved it once, and the new code then runs in the user's browser. A small change to Paseo's web app would accept plugins only from the user's own home server. | Found in test C5. Offer the change to Paseo as well. Done when: the C5 test plugin is neither offered nor run, and a plugin on the home server still works. |  | the owner's OK to publish our Paseo build; then the home servers use it |  |  |

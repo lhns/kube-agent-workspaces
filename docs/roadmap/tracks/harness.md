@@ -10,6 +10,7 @@ Scope: Claude Code, Codex and the harness for open models.
 ```mermaid
 flowchart TB
     harness_open_model_test[/"▶ Compare OpenCode and<br/>omp"/]
+    harness_acp_layer["⏸ One interface to<br/>every harness"]
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -25,6 +26,7 @@ flowchart TB
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class harness_open_model_test inprog
+    class harness_acp_layer parked
 ```
 <!-- END GENERATED: track-harness -->
 
@@ -35,6 +37,7 @@ flowchart TB
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `harness-open-model-test` | Compare OpenCode and omp | experiment | cluster | in-progress | unrated | 2026-12-22 |  | frontend-paseo-test |  |  |  |  |
 | `harness-open-model-choice` | Choose the open-model harness | owner-decision | owner | blocked | n/a |  |  | harness-open-model-test |  |  |  |  |
+| `harness-acp-layer` | One interface to every harness | research | upstream | parked | unrated |  |  | sandbox-image |  |  |  | docs/adr/0005-acp-as-the-exit-door.md |
 
 ### Details per node
 
@@ -42,4 +45,5 @@ flowchart TB
 |---|---|---|---|---|---|---|---|---|---|
 | `harness-open-model-test` | Compare OpenCode and omp |  |  | Give both harnesses the same task on the same open model, including the /goal command. | First task: a tie, all four runs passed all hidden tests (docs/test-results.md, B10). Still to compare: permission prompts, /goal and a harder task. |  |  |  |  |
 | `harness-open-model-choice` | Choose the open-model harness |  |  | OpenCode or omp. Pi was left out because it has no permissions or subagents. | Done when: ADR 0011 is accepted or replaced. |  |  |  |  |
+| `harness-acp-layer` | One interface to every harness |  |  | ACP is an open standard between a frontend and a coding agent. With it, any frontend could be put on top of any agent, instead of each frontend having its own way to drive each agent. | Look again when the conditions in ADR 0005 hold. Done when: Claude Code, Codex and the open-model harness work over ACP without losing prompts, questions or resuming. |  |  |  |  |
 <!-- END GENERATED: table-harness -->
