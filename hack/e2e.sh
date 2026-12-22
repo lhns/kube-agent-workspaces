@@ -13,7 +13,7 @@ export MSYS_NO_PATHCONV=1 # Git Bash would rewrite paths inside containers
 
 AGENT_SANDBOX=${AGENT_SANDBOX:-v1.0.15}
 HELM=v3.16.3
-PASEO=ghcr.io/getpaseo/paseo:0.22.2
+PASEO=${PASEO:-ghcr.io/getpaseo/paseo:0.22.2} # or a local build of image/
 CLUSTER=kaw-e2e
 NODE=$CLUSTER-control-plane
 NS=agent-workspaces
@@ -73,6 +73,9 @@ docker cp "$WORK/kaw" "$NODE:/usr/local/bin/kaw"
 node chmod 755 /usr/local/bin/kaw
 # Not `kind load`, which fails with some snapshotters; containerd unpacks the image when used.
 docker save kaw-e2e:dev | node ctr --namespace=k8s.io images import --no-unpack -
+if docker image inspect "$PASEO" >/dev/null 2>&1; then
+  docker save "$PASEO" | node ctr --namespace=k8s.io images import --no-unpack -
+fi
 node sh -c "curl -fsSL https://get.helm.sh/helm-$HELM-linux-$arch.tar.gz | tar -xz -C /usr/local/bin --strip-components=1 linux-$arch/helm"
 
 step "agent-sandbox $AGENT_SANDBOX and the VirtualNetwork definition"

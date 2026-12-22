@@ -34,6 +34,7 @@ type Workspace struct {
 	Grants          []config.Grant
 	ProxyImage      string
 	SessionsNetwork string
+	PullSecrets     []corev1.LocalObjectReference
 
 	// RepoURL, RepoRef and RepoDir are empty without a repository.
 	RepoURL, RepoRef, RepoDir string
@@ -187,6 +188,7 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 	labels[names.NetworkLabel(w.SessionsNetwork)] = "ingress"
 
 	spec := corev1.PodSpec{
+		ImagePullSecrets:             w.PullSecrets,
 		AutomountServiceAccountToken: new(false),
 		EnableServiceLinks:           new(false),
 		// No seccompProfile: RuntimeDefault forbids user namespaces, which Codex's sandbox needs.
