@@ -22,20 +22,24 @@ gantt
     OpenAgents as the frontend :crit, frontend_openagents, 2026-12-22, 2026-12-22
     Test one Paseo sandbox :active, frontend_paseo_test, 2026-12-22, 2026-12-22
     Test one UI for two sandboxes :active, frontend_home_test, 2026-12-22, 2026-12-22
+    A home server for each user :active, frontend_home_server, 2026-12-22, 2026-12-22
     Block plugins that come from sandboxes :active, frontend_plugin_patch, 2026-12-22, 2026-12-22
     section harness - harnesses
     Compare OpenCode and omp :active, harness_open_model_test, 2026-12-22, 2026-12-22
+    section guard - guard
+    callguard support for Codex :active, guard_codex_adapter, 2026-12-22, 2026-12-22
     section secrets - secrets
     iron-proxy handles the secrets :secrets_proxy_choice, 2026-12-22, 2026-12-22
     Test credentials through iron-proxy :active, secrets_proxy_test, 2026-12-22, 2026-12-22
     section spawn - spawning
     Controller that creates sandboxes :active, spawn_controller, 2026-12-22, 2026-12-22
     Command line tool for sandboxes :active, spawn_cli, 2026-12-22, 2026-12-22
+    Test LiteLLM behind a sandbox proxy :active, spawn_cost_test, 2026-12-22, 2026-12-22
     section ops - project
     Survey of existing projects :ops_survey, 2026-12-22, 2026-12-22
     Name the project :ops_name, 2026-12-22, 2026-12-22
     Give access to a test namespace :ops_cluster_access, 2026-12-22, 2026-12-22
 ```
 
-Not shown (no `start`): `sandbox-openshell`, `sandbox-namespace`, `sandbox-remote-codex`, `frontend-t3-test`, `frontend-choice`, `frontend-browser-first`, `frontend-gateway`, `frontend-plugin`, `frontend-api-keys`, `frontend-account-login`, `harness-open-model-choice`, `guard-codex-adapter`, `guard-locked-config`, `secrets-proxy`, `secrets-github`, `secrets-vendor-traffic`, `secrets-services`, `secrets-ssh-issuer`, `secrets-ssh`, `spawn-switchboard`, `spawn-chart`, `spawn-cost`, `spawn-cost-test`, `ops-accept-design`
+Not shown (no `start`): `sandbox-openshell`, `sandbox-namespace`, `sandbox-remote-codex`, `frontend-t3-test`, `frontend-choice`, `frontend-browser-first`, `frontend-gateway`, `frontend-plugin`, `frontend-api-keys`, `frontend-account-login`, `harness-open-model-choice`, `guard-locked-config`, `secrets-proxy`, `secrets-github`, `secrets-vendor-traffic`, `secrets-services`, `secrets-ssh-issuer`, `secrets-ssh`, `spawn-switchboard`, `spawn-chart`, `spawn-cost`, `ops-accept-design`
 <!-- END GENERATED: timeline -->

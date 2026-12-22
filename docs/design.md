@@ -86,6 +86,7 @@ The reasons and alternatives are in the ADRs.
 | [0016](adr/0016-shape-of-the-workspace-resource.md) | Shape of the `Workspace` resource | Accepted |
 | [0017](adr/0017-one-front-door-and-one-api.md) | One front door and one API | Accepted |
 | [0018](adr/0018-litellm-for-paid-models.md) | LiteLLM for paid models, one key per workspace | Accepted |
+| [0019](adr/0019-a-user-resource-with-a-home-server.md) | A `User` resource with a home server | Proposed |
 
 Locally on Windows, the same image can run under Docker through agent-workspace. Paseo can also run natively for repositories that don't need isolation.
 

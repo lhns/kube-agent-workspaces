@@ -9,7 +9,7 @@ Scope: callguard in every harness.
 <!-- BEGIN GENERATED: track-guard -->
 ```mermaid
 flowchart TB
-    guard_codex_adapter["○ callguard support<br/>for Codex"]
+    guard_codex_adapter["▶ callguard support<br/>for Codex"]
     guard_locked_config["⛔ Guard settings<br/>agents can't change"]
     guard_codex_adapter ~~~ guard_locked_config
     guard_codex_adapter --> guard_locked_config
@@ -27,7 +27,7 @@ flowchart TB
     classDef decided fill:#ece0f7,stroke:#7b3fb5,stroke-dasharray:2 2,color:#111
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
-    class guard_codex_adapter next
+    class guard_codex_adapter inprog
     class guard_locked_config blocked
 ```
 <!-- END GENERATED: track-guard -->
@@ -37,7 +37,7 @@ flowchart TB
 <!-- BEGIN GENERATED: table-guard -->
 | id | title | kind | lane | state | outcome | start | end | depends_on | replaced_by | qualified_by | headline | evidence |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `guard-codex-adapter` | callguard support for Codex | feature | local | next | unrated |  |  | ops-survey |  |  |  |  |
+| `guard-codex-adapter` | callguard support for Codex | feature | local | in-progress | unrated | 2026-12-22 |  | ops-survey |  |  |  |  |
 | `guard-locked-config` | Guard settings agents can't change | feature | local | blocked | unrated |  |  | guard-codex-adapter, sandbox-image |  |  |  |  |
 
 ### Details per node

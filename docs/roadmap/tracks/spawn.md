@@ -11,17 +11,16 @@ Scope: controller, CLI and chart, later switchboard.
 flowchart TB
     spawn_controller["⏳ Controller that<br/>creates sandboxes"]
     spawn_cli["⏳ Command line tool<br/>for sandboxes"]
+    spawn_cost_test[/"▶ Test LiteLLM behind<br/>a sandbox proxy"/]
     spawn_switchboard["⏸ switchboard on top"]
     spawn_chart["⛔ Helm chart"]
-    spawn_cost_test[/"○ Test LiteLLM behind<br/>a sandbox proxy"/]
     spawn_cost["⛔ Track cost per<br/>workspace"]
     spawn_controller ~~~ spawn_cli
+    spawn_controller ~~~ spawn_cost_test
     spawn_controller ~~~ spawn_switchboard
-    spawn_controller ~~~ spawn_chart
-    spawn_cli ~~~ spawn_cost_test
-    spawn_switchboard ~~~ spawn_cost_test
-    spawn_chart ~~~ spawn_cost_test
+    spawn_cli ~~~ spawn_chart
     spawn_cost_test ~~~ spawn_cost
+    spawn_switchboard ~~~ spawn_cost
     spawn_controller --> spawn_cli
     spawn_controller --> spawn_switchboard
     spawn_controller --> spawn_cost
@@ -41,9 +40,9 @@ flowchart TB
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class spawn_controller,spawn_cli waiting
+    class spawn_cost_test inprog
     class spawn_switchboard parked
     class spawn_chart,spawn_cost blocked
-    class spawn_cost_test next
 ```
 <!-- END GENERATED: track-spawn -->
 
@@ -57,7 +56,7 @@ flowchart TB
 | `spawn-cli` | Command line tool for sandboxes | feature | local | in-progress | unrated | 2026-12-22 |  | spawn-controller |  |  |  |  |
 | `spawn-chart` | Helm chart | feature | local | blocked | unrated |  |  | frontend-gateway, spawn-controller |  |  |  |  |
 | `spawn-cost` | Track cost per workspace | feature | local | blocked | unrated |  |  | spawn-controller, spawn-cost-test |  |  |  |  |
-| `spawn-cost-test` | Test LiteLLM behind a sandbox proxy | experiment | cluster | next | unrated |  |  | secrets-proxy-choice |  |  |  |  |
+| `spawn-cost-test` | Test LiteLLM behind a sandbox proxy | experiment | cluster | in-progress | unrated | 2026-12-22 |  | secrets-proxy-choice |  |  |  |  |
 
 ### Details per node
 
