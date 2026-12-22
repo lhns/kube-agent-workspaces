@@ -135,16 +135,21 @@ func TestUserRecreatedWhileWorkspacesExist(t *testing.T) {
 	eventually(t, "recreated", func() bool { return suite.c.Get(ctx, key(erin), user) == nil && user.UID != old.UID })
 	// envtest collects no garbage: the old children are another User's until removed.
 	waitUser(t, erin, v1alpha1.PhaseError, "does not belong to this user")
-	for _, obj := range homeObjects() {
+	// The claim first: it is not watched, the others' going is what retries. envtest keeps its
+	// protection finalizer, which a cluster's controller removes.
+	pvc := &corev1.PersistentVolumeClaim{}
+	get(t, names.Home(erin), pvc)
+	check(suite.c.Delete(ctx, pvc))
+	get(t, names.Home(erin), pvc)
+	pvc.Finalizers = nil
+	check(client.IgnoreNotFound(suite.c.Update(ctx, pvc)))
+	for kind, obj := range homeObjects() {
+		if kind == "PersistentVolumeClaim" {
+			continue
+		}
 		obj.SetName(names.Home(erin))
 		obj.SetNamespace(testNS)
 		check(client.IgnoreNotFound(suite.c.Delete(ctx, obj)))
-	}
-	// envtest keeps the claim's protection finalizer, which a cluster's controller removes.
-	pvc := &corev1.PersistentVolumeClaim{}
-	if suite.c.Get(ctx, key(names.Home(erin)), pvc) == nil {
-		pvc.Finalizers = nil
-		check(client.IgnoreNotFound(suite.c.Update(ctx, pvc)))
 	}
 	eventually(t, "new children", func() bool {
 		d := &appsv1.Deployment{}
