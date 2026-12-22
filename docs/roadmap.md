@@ -112,16 +112,15 @@ flowchart TB
         sandbox_harness_test[/"sandbox · ✔ Test the<br/>harnesses in gVisor"/]
     end
     subgraph bd_3["Now (in progress)"]
-        sandbox_image["sandbox · ⏳ Workspace<br/>container image"]
+        guard_codex_adapter["guard · ▶ callguard<br/>support for Codex"]
+        sandbox_image["sandbox · ▶ Workspace<br/>container image"]
         frontend_paseo_test[/"frontend · ▶ Test one<br/>Paseo sandbox"/]
         frontend_home_test[/"frontend · ▶ Test one<br/>UI for two sandboxes"/]
         secrets_proxy_test[/"secrets · ▶ Test<br/>credentials through<br/>iron-proxy"/]
         spawn_controller["spawn · ⏳ Controller<br/>that creates sandboxes"]
+        frontend_home_server["frontend · ▶ A home<br/>server for each user"]
     end
-    subgraph bd_4["Next"]
-        guard_codex_adapter["guard · ○ callguard<br/>support for Codex"]
-    end
-    subgraph bd_5["Later (blocked or parked)"]
+    subgraph bd_4["Later (blocked or parked)"]
         sandbox_openshell[/"sandbox · ⏸ OpenShell<br/>as the sandbox layer"/]
         secrets_proxy["secrets · ⛔ One proxy<br/>for each sandbox"]
         spawn_switchboard["spawn · ⏸ switchboard<br/>on top"]
@@ -134,35 +133,37 @@ flowchart TB
     ops_survey ~~~ ops_cluster_access
     secrets_proxy_choice ~~~ sandbox_harness_test
     ops_cluster_access ~~~ sandbox_harness_test
+    sandbox_harness_test ~~~ guard_codex_adapter
     sandbox_harness_test ~~~ sandbox_image
     sandbox_harness_test ~~~ frontend_paseo_test
-    sandbox_image ~~~ frontend_home_test
-    frontend_paseo_test ~~~ secrets_proxy_test
+    guard_codex_adapter ~~~ frontend_home_test
+    sandbox_image ~~~ secrets_proxy_test
     frontend_paseo_test ~~~ spawn_controller
-    frontend_home_test ~~~ guard_codex_adapter
-    secrets_proxy_test ~~~ guard_codex_adapter
-    spawn_controller ~~~ guard_codex_adapter
-    guard_codex_adapter ~~~ sandbox_openshell
-    guard_codex_adapter ~~~ secrets_proxy
-    guard_codex_adapter ~~~ spawn_switchboard
+    frontend_home_test ~~~ frontend_home_server
+    secrets_proxy_test ~~~ frontend_home_server
+    spawn_controller ~~~ frontend_home_server
+    frontend_home_server ~~~ sandbox_openshell
+    frontend_home_server ~~~ secrets_proxy
+    frontend_home_server ~~~ spawn_switchboard
     sandbox_openshell ~~~ frontend_gateway
     secrets_proxy ~~~ secrets_ssh
     spawn_switchboard ~~~ secrets_ssh
     ops_survey --> secrets_proxy_choice
     ops_survey --> ops_cluster_access
     ops_cluster_access --> sandbox_harness_test
+    ops_survey --> guard_codex_adapter
     sandbox_harness_test --> sandbox_image
     sandbox_harness_test --> frontend_paseo_test
     frontend_paseo_test --> frontend_home_test
     secrets_proxy_choice --> secrets_proxy_test
     sandbox_harness_test --> secrets_proxy_test
     secrets_proxy_choice --> spawn_controller
-    ops_survey --> guard_codex_adapter
+    spawn_controller --> frontend_home_server
     secrets_proxy_test --> secrets_proxy
     spawn_controller --> secrets_proxy
     spawn_controller --> spawn_switchboard
     frontend_home_test --> frontend_gateway
-    spawn_controller --> frontend_gateway
+    frontend_home_server --> frontend_gateway
     secrets_proxy --> secrets_ssh
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
@@ -182,11 +183,10 @@ flowchart TB
     class sandbox_loopback_bug,sandbox_harness_test succ
     class sandbox_parallel_bug finding
     class sandbox_openshell,spawn_switchboard parked
-    class sandbox_image,spawn_controller waiting
-    class frontend_paseo_test,frontend_home_test,secrets_proxy_test inprog
-    class guard_codex_adapter next
+    class sandbox_image,frontend_paseo_test,guard_codex_adapter,frontend_home_test,frontend_home_server,secrets_proxy_test inprog
     class secrets_proxy_choice,ops_cluster_access decided
     class secrets_proxy,frontend_gateway,secrets_ssh blocked
+    class spawn_controller waiting
 ```
 <!-- END GENERATED: overview -->
 
@@ -200,7 +200,7 @@ flowchart TB
 | Test the harnesses in gVisor | ✔ done · successful | Every harness runs, once a seccomp profile is left out of the pod. Codex commands started in parallel still fail in about one of ten cases. |
 | OpenShell as the sandbox layer | ⏸ parked | NVIDIA's project brings secret injection and a spawn API, but needs Landlock, a Linux security feature that gVisor only has for testing so far. |
 | Namespace for long-lived workspaces | ⛔ blocked | A place in the cluster where agent pods may keep a volume, with its own outbound network rules. |
-| Workspace container image | ⏳ waiting | One image with the harnesses, the frontend's server and the ACP adapters at fixed versions. |
+| Workspace container image | ▶ in progress | One image with the harnesses, the frontend's server and the ACP adapters at fixed versions. |
 | Codex outside, its commands inside | ⏸ parked | Keep Codex and its login on a trusted machine and run only its commands in a pod. |
 | Build and roll out patched gVisor | ⏳ waiting | The cluster's own gVisor release plus this one fix, built as the same kind of archive that the workers already download. |
 | Test one Paseo sandbox | ▶ in progress | Paseo is an app that controls several coding agents. Check that it works in a pod and that sessions survive a restart. |
@@ -208,6 +208,7 @@ flowchart TB
 | Choose the frontend | ⛔ blocked | Paseo unmodified, patched or forked, or T3 Code, after using it. |
 | Test one UI for two sandboxes | ▶ in progress | One small Paseo server per user shows all of that user's sandboxes, without a login for each. |
 | Browser before native apps | ○ next | The browser works with the Authelia login. Desktop and phone apps would need pairing for each device. |
+| A home server for each user | ▶ in progress | Each user gets their own Paseo server that lists only their workspaces, on a private network. |
 | Sign in and reach the UI | ⛔ blocked | A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes. |
 | Manage workspaces and costs in the UI | ⛔ blocked | One Paseo plugin with pages for workspaces, usage and API keys. |
 | API keys for IDEs | ⛔ blocked | Users create a key for a tool outside the platform, with an expiry, a budget and chosen models. Paid models only, never a subscription. |
@@ -215,7 +216,7 @@ flowchart TB
 | Sign in to Claude and Codex in the UI | ⛔ blocked | Users connect their own accounts from the UI instead of a terminal. The login is the vendor's own, and stays in the workspace. |
 | Compare OpenCode and omp | ▶ in progress | Give both harnesses the same task on the same open model, including the /goal command. |
 | Choose the open-model harness | ⛔ blocked | OpenCode or omp. Pi was left out because it has no permissions or subagents. |
-| callguard support for Codex | ○ next | callguard checks each command before an agent runs it. Codex is the one harness here it doesn't cover yet. |
+| callguard support for Codex | ▶ in progress | callguard checks each command before an agent runs it. Codex is the one harness here it doesn't cover yet. |
 | Guard settings agents can't change | ⛔ blocked | Put callguard, its policy and the hook settings into the image, owned by root. |
 | iron-proxy handles the secrets | ✔ done · n/a | An existing proxy adds the real credentials outside the pod, instead of building one for switchboard now. |
 | One proxy for each sandbox | ⛔ blocked | Every sandbox has its own identity and its own proxy that holds its credentials. |
@@ -230,7 +231,7 @@ flowchart TB
 | Command line tool for sandboxes | ⏳ waiting | Creates, pauses, resumes, opens and deletes sandboxes from a terminal. |
 | Helm chart | ⛔ blocked | Installs the gateway and the controller. |
 | Track cost per workspace | ⛔ blocked | Every workspace gets its own LiteLLM key, so LiteLLM counts what it spends on paid models and can stop it at a limit. |
-| Test LiteLLM behind a sandbox proxy | ○ next | LiteLLM is the server that would hold the paid model keys and count costs. The test shows whether it counts every agent's calls and stops at a limit. |
+| Test LiteLLM behind a sandbox proxy | ▶ in progress | LiteLLM is the server that would hold the paid model keys and count costs. The test shows whether it counts every agent's calls and stops at a limit. |
 | Survey of existing projects | ✔ done · unrated | Looked for ready-made parts for every layer, so that little has to be built. Read from source, nothing run. |
 | Confirm the proposed decisions | ○ next | All decision records except the one on iron-proxy are proposals until the owner confirms them. |
 | Give access to a test namespace | ✔ done · n/a | One namespace and one limited account, so that the tests can run on the cluster. |
@@ -239,13 +240,7 @@ flowchart TB
 ## Ready now
 
 <!-- BEGIN GENERATED: ready-now -->
-**cluster**
-
-- `spawn-cost-test`: Test LiteLLM behind a sandbox proxy
-
-**local**
-
-- `guard-codex-adapter`: callguard support for Codex
+_None._
 <!-- END GENERATED: ready-now -->
 
 ## Running
@@ -257,19 +252,19 @@ flowchart TB
 - `harness-open-model-test`: Compare OpenCode and omp
 - `frontend-home-test`: Test one UI for two sandboxes
 - `secrets-proxy-test`: Test credentials through iron-proxy
+- `spawn-cost-test`: Test LiteLLM behind a sandbox proxy
 
 **local**
 
+- `sandbox-image`: Workspace container image
+- `guard-codex-adapter`: callguard support for Codex
+- `frontend-home-server`: A home server for each user
 - `frontend-plugin-patch`: Block plugins that come from sandboxes
 <!-- END GENERATED: running -->
 
 ## Built, waiting
 
 <!-- BEGIN GENERATED: built-waiting -->
-**the owner's OK to shrink and publish it**
-
-- `sandbox-image`: Workspace container image
-
 **an image on GitHub and an installation on the cluster**
 
 - `spawn-controller`: Controller that creates sandboxes
@@ -330,10 +325,10 @@ Generated on 2026-12-22.
 Each track has its own page with its tree, node table and per-node details.
 
 - [sandbox - sandbox](roadmap/tracks/sandbox.md): 9 nodes (3 done, 3 in progress, 1 blocked, 2 parked)
-- [frontend - frontend](roadmap/tracks/frontend.md): 11 nodes (3 in progress, 1 next, 5 blocked, 1 parked, 1 abandoned)
+- [frontend - frontend](roadmap/tracks/frontend.md): 12 nodes (4 in progress, 1 next, 5 blocked, 1 parked, 1 abandoned)
 - [harness - harnesses](roadmap/tracks/harness.md): 2 nodes (1 in progress, 1 blocked)
-- [guard - guard](roadmap/tracks/guard.md): 2 nodes (1 next, 1 blocked)
+- [guard - guard](roadmap/tracks/guard.md): 2 nodes (1 in progress, 1 blocked)
 - [secrets - secrets](roadmap/tracks/secrets.md): 8 nodes (1 done, 1 in progress, 2 next, 4 blocked)
-- [spawn - spawning](roadmap/tracks/spawn.md): 6 nodes (2 in progress, 1 next, 2 blocked, 1 parked)
+- [spawn - spawning](roadmap/tracks/spawn.md): 6 nodes (3 in progress, 2 blocked, 1 parked)
 - [ops - project](roadmap/tracks/ops.md): 4 nodes (3 done, 1 next)
 <!-- END GENERATED: tracks -->

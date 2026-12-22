@@ -187,7 +187,6 @@
   plain: One image with the harnesses, the frontend's server and the ACP adapters at fixed versions.
   notes: 'Done when: built in CI and meeting the image contract in docs/design.md. First version: pinned harnesses
     only, callguard later. It carries both OpenCode and omp until one is chosen.'
-  waiting_on: the owner's OK to shrink and publish it
 - id: sandbox-remote-codex
   title: Codex outside, its commands inside
   track: sandbox
@@ -329,7 +328,7 @@
   title: callguard support for Codex
   track: guard
   kind: feature
-  state: next
+  state: in-progress
   outcome: unrated
   evidence: []
   verdict_quote: ''
@@ -338,7 +337,7 @@
   - ops-survey
   replaced_by: []
   lane: local
-  start: ''
+  start: '2026-12-22'
   end: ''
   folded: []
   overview: true
@@ -504,13 +503,33 @@
   overview: false
   plain: The browser works with the Authelia login. Desktop and phone apps would need pairing for each device.
   notes: 'Done when: decided for version 1.'
+- id: frontend-home-server
+  title: A home server for each user
+  track: frontend
+  kind: feature
+  state: in-progress
+  outcome: unrated
+  evidence: &id001 []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - spawn-controller
+  replaced_by: &id002 []
+  lane: local
+  start: '2026-12-22'
+  end: ''
+  folded: &id003 []
+  overview: true
+  plain: Each user gets their own Paseo server that lists only their workspaces, on a private network.
+  notes: 'Done when: two users exist, and neither home server can reach the other user''s workspaces. Built ahead
+    of the sign-off on its decision record (ADR 0019).'
 - id: frontend-gateway
   title: Sign in and reach the UI
   track: frontend
   kind: feature
   state: blocked
   outcome: unrated
-  evidence: []
+  evidence: *id001
   verdict_quote: ''
   headline: ''
   depends_on:
@@ -518,11 +537,12 @@
   - ops-accept-design
   - spawn-controller
   - frontend-plugin-patch
-  replaced_by: []
+  - frontend-home-server
+  replaced_by: *id002
   lane: local
   start: ''
   end: ''
-  folded: []
+  folded: *id003
   overview: true
   plain: A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes.
   notes: 'Done when: two users each see only their own sandboxes, and no login cookie arrives in a sandbox.'
@@ -776,19 +796,19 @@
   notes: 'ADR 0018. The controller creates the key and only the workspace''s proxy holds it. Shown in the CLI first.
     Done when: two workspaces show separate costs, and one with a used-up budget is refused.'
 - outcome: unrated
-  evidence: &id001 []
+  evidence: &id004 []
   verdict_quote: ''
   headline: ''
-  replaced_by: &id002 []
-  start: ''
+  replaced_by: &id005 []
+  start: '2026-12-22'
   end: ''
-  folded: &id003 []
+  folded: &id006 []
   overview: false
   id: spawn-cost-test
   title: Test LiteLLM behind a sandbox proxy
   track: spawn
   kind: experiment
-  state: next
+  state: in-progress
   depends_on:
   - secrets-proxy-choice
   lane: cluster
@@ -796,13 +816,13 @@
     every agent's calls and stops at a limit.
   notes: 'Done when: the open points of ADR 0018 have recorded results.'
 - outcome: unrated
-  evidence: *id001
+  evidence: *id004
   verdict_quote: ''
   headline: ''
-  replaced_by: *id002
+  replaced_by: *id005
   start: ''
   end: ''
-  folded: *id003
+  folded: *id006
   overview: false
   id: frontend-api-keys
   title: API keys for IDEs
@@ -818,13 +838,13 @@
     only, never a subscription.
   notes: 'Done when: an IDE works with a key, and stops when it expires or its budget is used up.'
 - outcome: unrated
-  evidence: &id004 []
+  evidence: &id007 []
   verdict_quote: ''
   headline: ''
-  replaced_by: &id005 []
+  replaced_by: &id008 []
   start: '2026-12-22'
   end: ''
-  folded: &id006 []
+  folded: &id009 []
   overview: false
   id: frontend-plugin-patch
   title: Block plugins that come from sandboxes
@@ -838,13 +858,13 @@
   notes: 'Found in test C5. Offer the change to Paseo as well. Done when: the C5 test plugin is neither offered
     nor run, and a plugin on the home server still works.'
 - outcome: unrated
-  evidence: *id004
+  evidence: *id007
   verdict_quote: ''
   headline: ''
-  replaced_by: *id005
+  replaced_by: *id008
   start: ''
   end: ''
-  folded: *id006
+  folded: *id009
   overview: false
   id: frontend-account-login
   title: Sign in to Claude and Codex in the UI
