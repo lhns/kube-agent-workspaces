@@ -23,7 +23,7 @@ spec:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
   ref:
-    tag: 0.1.0-main.10
+    tag: 0.1.0-main.13
 ```
 
 The HelmRelease refers to it with `chartRef`. The chart version brings the matching controller image.
@@ -50,7 +50,7 @@ config:
     storageClassName: ceph-rbd
   profiles:
     default:
-      image: ghcr.io/lhns/kube-agent-workspaces/workspace:28d344768334c5e7516dfd1c734b391807235150
+      image: ghcr.io/lhns/kube-agent-workspaces/workspace:5707903e71c1af4a2279fa59a88cff22f0a2c363
       storageClassName: ceph-rbd
 ```
 
