@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Workspace image: Paseo plus the coding harnesses, see docs/design.md "Image contract".
-# linux/amd64 only (the omp binary below).
+# linux/amd64 only (the omp binary below), and it must run without AVX2: test/no-avx2.sh.
 FROM ghcr.io/getpaseo/paseo:0.22.2@sha256:163ddb560fd4ba411873ce1da1f211a044ca76b2e163b3523a1e59d2c0ad2110
 # GitHub links the package to this repository; the base image's label names its own.
 LABEL org.opencontainers.image.source=https://github.com/lhns/kube-agent-workspaces
@@ -27,8 +27,11 @@ RUN mkdir /tmp/install \
       "@openai/codex@${CODEX_VERSION}" \
       "@opencode/cli@${OPENCODE_VERSION}" \
  && rm -rf /tmp/install \
- # npm brings OpenCode for four Linux variants; its installer has copied the right one to bin/.
- && rm -rf /opt/harness/lib/node_modules/@opencode/cli/node_modules/@opencode/cli-linux-* \
+ # npm brings OpenCode for four Linux variants, and its installer picks one by the CPU of the
+ # build machine. Always take the one that runs without AVX2, and drop the rest.
+ && cd /opt/harness/lib/node_modules/@opencode/cli \
+ && cp --remove-destination node_modules/@opencode/cli-linux-x64-baseline/bin/opencode bin/opencode.exe \
+ && rm -rf node_modules/@opencode/cli-linux-* \
  && for name in claude codex opencode omp; do ln -s "/opt/harness/bin/$name" "/usr/local/bin/$name"; done
 
 ADD --checksum=sha256:${OMP_SHA256} --chmod=0755 \
