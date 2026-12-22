@@ -1,0 +1,8 @@
+# The two harnesses of test B10, at the same versions. Built from stdin, without a context.
+FROM node:24-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git && rm -rf /var/lib/apt/lists/*
+RUN npm install -g @opencode/cli@2.6.6
+RUN curl -fsSL https://omp.sh/install | PI_INSTALL_DIR=/usr/local/bin sh -s -- --binary --ref v19.8.8
+RUN opencode --version && omp --version
+USER node
+WORKDIR /home/node
