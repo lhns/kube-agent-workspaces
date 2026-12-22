@@ -1,0 +1,20 @@
+import test from "node:test"; import assert from "node:assert/strict";
+const { nextRun } = await import(process.env.CRON);
+const n = (e, f) => nextRun(e, new Date(f))?.toISOString() ?? null;
+const eq = (name, e, f, r) => test(name, () => assert.equal(n(e, f), r));
+eq("leap day", "0 0 29 2 *", "2026-01-01T00:00:00Z", "2028-02-29T00:00:00.000Z");
+eq("never", "0 0 31 2 *", "2026-01-01T00:00:00Z", null);
+eq("dom or dow", "0 0 13 * 5", "2026-01-03T00:00:00Z", "2026-01-09T00:00:00.000Z");
+eq("dom or dow, dom first", "0 0 13 * 5", "2026-01-09T00:00:00Z", "2026-01-13T00:00:00.000Z");
+eq("star step dom is unrestricted", "0 0 */2 * 1", "2026-01-01T00:00:00Z", "2026-01-05T00:00:00.000Z");
+eq("sunday 7", "0 0 * * 7", "2026-01-01T00:00:00Z", "2026-01-04T00:00:00.000Z");
+eq("range to 7", "0 0 * * 6-7", "2026-01-03T00:00:00Z", "2026-01-04T00:00:00.000Z");
+eq("range step", "10-40/15 * * * *", "2026-01-01T00:10:00Z", "2026-01-01T00:25:00.000Z");
+eq("list", "5,50 3,4 * * *", "2026-01-01T03:50:00Z", "2026-01-01T04:05:00.000Z");
+eq("month names", "0 0 1 Feb,DEC *", "2026-02-01T00:00:00Z", "2026-12-01T00:00:00.000Z");
+eq("year wrap", "59 23 31 12 *", "2026-12-31T23:59:00Z", "2027-12-31T23:59:00.000Z");
+eq("milliseconds", "* * * * *", "2026-01-01T00:00:59.999Z", "2026-01-01T00:01:00.000Z");
+eq("extra spaces", "  0  0 * * *  ", "2026-01-01T00:00:00Z", "2026-01-02T00:00:00.000Z");
+for (const e of ["", "* * * *", "* * * * * *", "*/0 * * * *", "5-1 * * * *", "1,,2 * * * *", "* 24 * * *", "* * 0 * *", "* * * 13 *", "* * * * 8", "a * * * *", "1.5 * * * *", "-1 * * * *", "* * * mon *", "1- * * * *", "*/ * * * *", "1/2/3 * * * *"])
+  test("invalid " + JSON.stringify(e), () => assert.throws(() => n(e, "2026-01-01T00:00:00Z"), RangeError));
+test("input date unchanged", () => { const d = new Date("2026-01-01T00:00:30Z"); nextRun("* * * * *", d); assert.equal(d.toISOString(), "2026-01-01T00:00:30.000Z"); });

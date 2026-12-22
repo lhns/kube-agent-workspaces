@@ -1,0 +1,37 @@
+# Test A: throwaway pod with the settings of SandboxTemplate gvisor-default, but a Node image.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: harness-probe
+  namespace: agent-test
+spec:
+  runtimeClassName: gvisor
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    fsGroup: 65534
+    # No seccompProfile: RuntimeDefault forbids user namespaces, which Codex's sandbox needs. gVisor is the boundary.
+  containers:
+    - name: probe
+      image: node:24-bookworm
+      command: [sleep, infinity]
+      workingDir: /workspace
+      env:
+        - name: HOME
+          value: /workspace
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: {drop: [ALL]}
+      resources:
+        requests: {cpu: 500m, memory: 1Gi}
+        limits: {memory: 4Gi}
+      volumeMounts:
+        - name: workspace
+          mountPath: /workspace
+  volumes:
+    - name: workspace
+      emptyDir: {sizeLimit: 5Gi}

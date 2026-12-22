@@ -1,0 +1,82 @@
+# Test results
+
+Run on 2026-12-22 in the namespace `agent-test`, on `kube-worker-02`, with gVisor. The checks are described in the [test plan](test-plan.md).
+
+## Test A: harnesses in gVisor
+
+Test A passes: all four harnesses start in gVisor, and Claude Code and Codex work there with subscription logins.
+
+| Check | Result |
+| --- | --- |
+| A1 | pass: Claude Code 2.1.354, Codex 0.179.0, OpenCode 1.19.6 and 2.6.6, omp 19.8.8 start |
+| A2 | pass, but only without the `RuntimeDefault` seccomp profile |
+| A3 | parallel commands fail at random, see below |
+| A4 | Claude Code: pass, signed in with a Max plan from inside the pod. Codex: pass, signed in with a ChatGPT account |
+
+**Seccomp.** With `seccompProfile: RuntimeDefault`, Codex stops with `bwrap: No permissions to create a new namespace`. The same pod without the profile works, with user ID 1000 and with 65534. The profile is therefore left out of the pods here. `SandboxTemplate gvisor-default` in k0s-flux sets it, so Codex's sandbox can't work there.
+
+Without the profile, Codex's sandbox can write in its workspace, can't write outside it and has no network.
+
+**Parallel commands.** Every failure is `bwrap: loopback: Failed RTM_NEWADDR: No child process`, the bug that gVisor PR 17815 fixes.
+
+| Started at once | Failed |
+| --- | --- |
+| 1 | 0 of 60 |
+| 2 | 6 of 80 |
+| 4 | 21 of 160 |
+| 8 | 37 of 256 |
+| 32 | 28 of 256 |
+
+## Test B: one Paseo sandbox
+
+| Check | Result |
+| --- | --- |
+| Start | pass: Paseo 0.22.2 runs as uid 1000 with a 5 GiB volume and finds Claude Code, Codex and OpenCode |
+| B1 | Claude Code and Codex: pass, chats started through Paseo work. OpenCode and omp: open, they need a model |
+| B2 | Claude Code: pass, the prompt appeared in the UI through the home server, and the file was written after the owner allowed it |
+| B6 | Claude Code and Codex: pass. After deleting the pod it was ready again in 15 s with files, server ID and logins intact. Both chats continued and remembered what they had done, and the home server reconnected by itself |
+| B8 | partly: the same after suspend and resume, in 22 s |
+| B9 | partly: about 300 to 400 MiB without sessions, about 1.2 GiB with two Claude chats and one Claude terminal, about 1.7 GiB with two Codex chats added |
+| Others | open: need the owner's logins |
+
+- Started through Paseo without any configuration, Codex ran read-only and couldn't write in the workspace. `sandbox_mode = "workspace-write"` in its `config.toml` fixes that, and writes outside the workspace still fail. The image needs this setting.
+- A second Claude account can be used in the same sandbox: with another `CLAUDE_CONFIG_DIR`, Claude Code has its own login state. The matching Paseo provider entry is untested.
+- The npm package `opencode-ai` is still version 1. Version 2, which has the current `/goal`, is `@opencode/cli`.
+- The three harnesses take 1.8 GB, so they belong in the image and not on the volume.
+- By default, Paseo downloads a speech model and loads several plugins, for example `tailscale-funnel`. Both should be off in the image.
+- omp 19.8.8 was installed with its official script after the owner approved it, and is switched on in Paseo's settings, where it's off by default.
+
+## Test C: one home server
+
+| Check | Result |
+| --- | --- |
+| C1 | pass: three sandboxes added on the home server only; the owner used one of them in the UI |
+| C6 | pass: the home server reaches all sandboxes; sandboxes reach neither each other nor the home server |
+| C8 | about 340 MiB shortly after start |
+| C2 | partly: a chat works through the home server; terminal and file download open |
+| C3 | pass: a suspended sandbox shows as offline. After resuming, one with a volume comes back by itself; one without gets a new server ID and is refused with `server_id_mismatch` |
+| C4 | partly: removed on the home server with `paseo host rm`; whether the entry stays in the UI is open |
+| C5 | open, and likely to need a patch, see below |
+| C7 | open |
+
+**Plugins from sandboxes (C5).** Read in Paseo's source, not tried: the UI asks before it runs a plugin offered by a host, but remembers the answer by server and plugin ID, not by the plugin's content. An agent could therefore change a plugin that was approved once. Until this is tested, decline every plugin prompt from a sandbox. The likely fix is a small patch that accepts plugins from the home server only.
+
+`kubectl port-forward` can't reach into a gVisor pod, because gVisor has its own network stack. The tests use a small relay pod without gVisor. The CLI will need another way to connect than port-forwarding.
+
+## Test D: iron-proxy
+
+iron-proxy 0.65.0, one per client pod, in a namespace with the network rules of `access.yaml`.
+
+| Check | Result |
+| --- | --- |
+| D1 | pass, run by the owner with `test/d1-credentials.sh`: each proxy swaps only its own placeholder, and the real value appears neither in the pod nor in the proxy's log |
+| D2 | open: Claude Code and Codex install and start behind the proxy, but no model call was made |
+| D3 | pass: a host that isn't on the list and direct connections, by name and by address, all fail |
+| D4 | pass: client a can't reach proxy b, by name or by address |
+| D5 | pass: access works before proxy a is deleted and fails after |
+| D6 | open |
+| D7 | pass: through a second proxy in `sni-only` mode, `api.anthropic.com` and `chatgpt.com` show their public certificates, and a host that isn't on the list is refused |
+| D8 | partly: 8 MiB idle, 20 MiB during an npm install |
+
+- One proxy per sandbox costs next to nothing, so tenancy mode isn't needed.
+- The proxy's metrics port is reachable from its sandbox. It should listen on loopback only.

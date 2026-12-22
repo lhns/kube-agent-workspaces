@@ -1,0 +1,167 @@
+# Access for testing: one namespace, one account, nothing outside it. Apply as cluster admin.
+# Undo with: kubectl delete namespace agent-test   (volumes kept by pv-reaper need removing by hand)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agent-test
+  labels:
+    # Refuses privileged pods, hostPath, hostNetwork and added capabilities.
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: default-requests
+  namespace: agent-test
+spec:
+  limits:
+    - type: Container
+      defaultRequest: {cpu: 25m, memory: 128Mi}
+      # A container without a limit would be unbounded: the quota below only counts what's set.
+      default: {memory: 2Gi}
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: agent-test
+  namespace: agent-test
+spec:
+  hard:
+    pods: "12"
+    requests.cpu: "6"
+    requests.memory: 16Gi
+    limits.memory: 24Gi
+    # Ceph is tight, and pv-reaper keeps the volume of a deleted PVC: small, block only.
+    requests.storage: 20Gi
+    ceph-rbd.storageclass.storage.k8s.io/requests.storage: 20Gi
+    cephfs.storageclass.storage.k8s.io/requests.storage: "0"
+    cephfs-appdata.storageclass.storage.k8s.io/requests.storage: "0"
+    persistentvolumeclaims: "6"
+    count/sandboxes.agents.x-k8s.io: "6"
+    # These would open a way in from the LAN.
+    services.loadbalancers: "0"
+    services.nodeports: "0"
+---
+# Every pod: DNS and other pods of this namespace. Which of those accept traffic is up to the vnets below.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: egress-internal
+  namespace: agent-test
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+        - ipBlock:
+            cidr: 172.19.0.10/32
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - podSelector: {}
+---
+# The public internet and nothing private, as in `sandboxes`. Pods labelled proxy-only don't get it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: egress-internet
+  namespace: agent-test
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: agent-test/egress, operator: NotIn, values: [proxy-only]}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+---
+# Home server -> sandboxes.
+apiVersion: kube-vnet.lhns.de/v1alpha1
+kind: VirtualNetwork
+metadata:
+  name: sessions
+  namespace: agent-test
+spec:
+  description: "home server -> session servers in the sandboxes (:6767)."
+---
+# Sandbox a -> its own proxy; the same for b. Two networks, to test that a can't use b's proxy.
+apiVersion: kube-vnet.lhns.de/v1alpha1
+kind: VirtualNetwork
+metadata:
+  name: proxy-a
+  namespace: agent-test
+spec:
+  description: "sandbox a -> iron-proxy a."
+---
+apiVersion: kube-vnet.lhns.de/v1alpha1
+kind: VirtualNetwork
+metadata:
+  name: proxy-b
+  namespace: agent-test
+spec:
+  description: "sandbox b -> iron-proxy b."
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tester
+  namespace: agent-test
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tester
+  namespace: agent-test
+rules:
+  - apiGroups: [agents.x-k8s.io]
+    resources: [sandboxes]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [""]
+    resources: [pods, services, configmaps, secrets, persistentvolumeclaims]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [""]
+    resources: [pods/exec, pods/portforward]
+    verbs: [get, create]
+  - apiGroups: [""]
+    resources: [pods/log, events, resourcequotas]
+    verbs: [get, list, watch]
+  - apiGroups: [metrics.k8s.io]
+    resources: [pods]
+    verbs: [get, list]
+  # Read only: with write access the tester could lift its own network limits.
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    verbs: [get, list, watch]
+  - apiGroups: [kube-vnet.lhns.de]
+    resources: [virtualnetworks]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tester
+  namespace: agent-test
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: tester
+subjects:
+  - kind: ServiceAccount
+    name: tester
+    namespace: agent-test

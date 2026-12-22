@@ -1,0 +1,110 @@
+# Design
+
+Status: proposed, 2026-12-22. The [test results](test-results.md) show what has been tried on the cluster. Evidence labels are explained in the [README](../README.md#evidence-labels).
+
+## 1. Goal
+
+Every layer of the coding setup should be replaceable, so that no single vendor's tool is a dependency.
+
+Requirements:
+
+1. One frontend for Claude Code, Codex and open models.
+2. Claude and ChatGPT subscriptions keep working, which means running the vendors' real harnesses.
+3. Sessions run locally on Windows or in the existing agent-sandbox.
+4. An API can spawn a sandbox with a harness inside.
+5. callguard fills in the permission features that Claude Code provides today.
+6. Secrets stay away from the agent where possible, for example through an injecting proxy.
+7. Optionally, a harness can work on the files and shell of another machine.
+8. switchboard can later sit on top.
+9. Several users sign in through Authelia, and each can own several sandboxes.
+10. Each sandbox has its own identity, and that alone decides what its agent can reach, including SSH and other systems.
+
+## 2. What already exists
+
+| Piece | State |
+| --- | --- |
+| agent-sandbox | v1.0.15 in k0s-flux, with the extensions, API `v1beta1` ([S]) |
+| gVisor | `release-20261207.4`, official build, available on every worker (ADR 0081) ([S]) |
+| Sandbox namespace | `sandboxes`: egress to DNS and the public internet only, ingress denied by default, `emptyDir` workspaces, no PVCs in templates (ADR 0082) ([S]) |
+| callguard | adapters for Claude Code, Hermes, opencode 2.x and pi; only Claude Code verified in real sessions; no Codex adapter ([S]) |
+| switchboard | phase 1 built, with its own harness `Adapter` interface; an injecting egress gate (`sb-gate`) is planned ([S]) |
+| agent-workspace | container images for claude, opencode, pi, cline and hermes; no Codex image ([S]) |
+
+Two consequences:
+
+- Pods in `sandboxes` cannot reach in-cluster services, so a secret proxy or LiteLLM needs a separate namespace with its own egress policy. ADR 0082 already asks for that when a consumer needs the cluster or a volume.
+- switchboard's requirement SB-SCOPE-12 rejects agent-sandbox as "alpha". It now serves `v1beta1`, so that reason deserves another look.
+
+## 3. Architecture
+
+The [plan](plan.md#what-gets-built) has the diagram, the list of parts and the security rules. Paseo, agent-sandbox and iron-proxy are used as they are and can be swapped.
+
+### Image contract
+
+The image has a **session server slot**, and nothing outside the image names Paseo.
+
+- One non-root server process as the entrypoint, listening on one port.
+- Claude Code, Codex and the open-model harness installed at pinned versions.
+- `claude-agent-acp` and `codex-acp` installed; OpenCode and omp have ACP built in.
+- `/home/<user>` on the volume, holding logins, native sessions and server state.
+- Codex set to `workspace-write`; Paseo's relay, speech model and default plugins off.
+- callguard, its policy and the managed hook configuration owned by root and not writable by the agent.
+
+### Spawn contract
+
+| Operation | Meaning |
+| --- | --- |
+| `create` | profile, repository, volume size, grants; the server sets the owner |
+| `list` | the caller's own sandboxes with state and profile |
+| `suspend` / `resume` | the pod goes away, the volume stays |
+| `connect` | opens the sandbox in the owner's home server; the CLI needs a relay, because port-forwarding doesn't reach into gVisor pods |
+| `delete` | deletes the sandbox, its proxy and its identity; deleting the volume is a separate, explicit choice |
+
+Two fields stay separate from the start, even though both point at the pod in version 1: **where the harness runs** and **where the workspace is**. That leaves room for [remote filesystem and shell access](research/remote-hands.md).
+
+## 4. Decisions
+
+The reasons and alternatives are in the ADRs.
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0001](adr/0001-run-the-whole-harness-in-the-sandbox.md) | Run the whole harness in the sandbox | Proposed |
+| [0002](adr/0002-long-lived-workspaces-first.md) | Long-lived workspaces first | Proposed |
+| [0003](adr/0003-one-session-server-per-pod.md) | One session server per pod | Proposed |
+| [0004](adr/0004-paseo-as-the-first-frontend.md) | Paseo as the first frontend | Proposed |
+| [0005](adr/0005-acp-as-the-exit-door.md) | ACP as the exit door | Proposed |
+| [0006](adr/0006-keep-gvisor.md) | Keep gVisor | Proposed |
+| [0007](adr/0007-a-workspace-resource-and-controller.md) | A `Workspace` resource and its controller | Proposed |
+| [0008](adr/0008-callguard-in-the-harness-hooks.md) | callguard in the harness hooks | Proposed |
+| [0009](adr/0009-subscription-logins-stay-in-the-pod.md) | Subscription logins stay in the pod | Proposed |
+| [0010](adr/0010-iron-proxy-for-other-secrets.md) | iron-proxy for all other secrets | Accepted |
+| [0011](adr/0011-choose-the-open-model-harness-by-test.md) | Choose the open-model harness by test | Proposed |
+| [0012](adr/0012-a-helm-chart-for-the-static-part.md) | A Helm chart for the static part | Proposed |
+| [0013](adr/0013-users-from-authelia-sandboxes-owned-by-users.md) | Users come from Authelia and own sandboxes | Proposed |
+| [0014](adr/0014-one-identity-and-proxy-per-sandbox.md) | One identity and one proxy per sandbox | Proposed |
+| [0015](adr/0015-ssh-with-short-lived-certificates.md) | SSH with short-lived certificates | Proposed |
+
+Locally on Windows, the same image can run under Docker through agent-workspace. Paseo can also run natively for repositories that don't need isolation.
+
+## 5. Risks
+
+| Risk | Effect | Answer |
+| --- | --- | --- |
+| Codex's sandbox still fails somewhere in gVisor | Codex would need its own sandbox off, leaving only the pod boundary | test A, before anything else |
+| Parallel Codex commands collide | some commands fail at random | retry, or run `runsc` with PR 17815 |
+| Anthropic changes subscription rules | the Agent SDK route could cost extra | the June change is only paused; OpenCode and Codex remain |
+| Paseo is abandoned | no fixes | Apache-2.0, native sessions, T3 Code or an ACP client as replacement |
+| Agent edits its own guard configuration | callguard is bypassed | root-owned managed configuration in the image |
+| Subscription login leaks from a pod | someone else can use the plan | egress allowlist, one login per sandbox, revoke when in doubt |
+| Volumes left behind after deletes | storage leaks | explicit volume deletion in the CLI and the UI |
+
+## 6. Open questions
+
+See [decisions still needed](plan.md#decisions-still-needed) in the plan. Two more depend on tests:
+
+1. **Does the patched gVisor fix the parallel failures?** The owner decided to run it with PR 17815 ([results without it](test-results.md)).
+2. **Which open models, and served from where?** LiteLLM runs in the cluster with an empty model list.
+
+## 7. Order of work
+
+The [plan](plan.md) has the steps and the [roadmap](roadmap.md) their state.

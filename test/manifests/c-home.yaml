@@ -1,0 +1,163 @@
+# Test C: a home server without harnesses and two sandboxes. No passwords: only the vnet `sessions` protects them.
+apiVersion: agents.x-k8s.io/v1beta1
+kind: Sandbox
+metadata:
+  name: home
+  namespace: agent-test
+spec:
+  operatingMode: Running
+  podTemplate:
+    metadata:
+      labels:
+        agent-test/name: home
+        kube-vnet/net.sessions: both
+    spec:
+      runtimeClassName: gvisor
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000}
+      containers:
+        - name: session-server
+          image: ghcr.io/getpaseo/paseo:0.22.2
+          ports:
+            - {name: http, containerPort: 6767}
+          env:
+            - {name: PASEO_RELAY_ENABLED, value: "false"}
+            - {name: PASEO_HOSTNAMES, value: "true"}
+          readinessProbe:
+            httpGet: {path: /api/health, port: http}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 100m, memory: 512Mi}
+            limits: {memory: 2Gi}
+          volumeMounts:
+            - {name: data, mountPath: /home/paseo}
+      volumes:
+        - name: data
+          emptyDir: {sizeLimit: 2Gi}
+---
+apiVersion: agents.x-k8s.io/v1beta1
+kind: Sandbox
+metadata:
+  name: ws-a
+  namespace: agent-test
+spec:
+  operatingMode: Running
+  podTemplate:
+    metadata:
+      labels:
+        agent-test/name: ws-a
+        kube-vnet/net.sessions: ingress
+    spec:
+      runtimeClassName: gvisor
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000}
+      containers:
+        - name: session-server
+          image: ghcr.io/getpaseo/paseo:0.22.2
+          ports:
+            - {name: http, containerPort: 6767}
+          env:
+            - {name: PASEO_RELAY_ENABLED, value: "false"}
+            - {name: PASEO_HOSTNAMES, value: "true"}
+          readinessProbe:
+            httpGet: {path: /api/health, port: http}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 100m, memory: 512Mi}
+            limits: {memory: 2Gi}
+          volumeMounts:
+            - {name: data, mountPath: /home/paseo}
+      volumes:
+        - name: data
+          emptyDir: {sizeLimit: 2Gi}
+---
+apiVersion: agents.x-k8s.io/v1beta1
+kind: Sandbox
+metadata:
+  name: ws-b
+  namespace: agent-test
+spec:
+  operatingMode: Running
+  podTemplate:
+    metadata:
+      labels:
+        agent-test/name: ws-b
+        kube-vnet/net.sessions: ingress
+    spec:
+      runtimeClassName: gvisor
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000}
+      containers:
+        - name: session-server
+          image: ghcr.io/getpaseo/paseo:0.22.2
+          ports:
+            - {name: http, containerPort: 6767}
+          env:
+            - {name: PASEO_RELAY_ENABLED, value: "false"}
+            - {name: PASEO_HOSTNAMES, value: "true"}
+          readinessProbe:
+            httpGet: {path: /api/health, port: http}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 100m, memory: 512Mi}
+            limits: {memory: 2Gi}
+          volumeMounts:
+            - {name: data, mountPath: /home/paseo}
+      volumes:
+        - name: data
+          emptyDir: {sizeLimit: 2Gi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: sess-a, namespace: agent-test}
+spec:
+  selector: {agent-test/name: ws-a}
+  ports: [{name: http, port: 6767, targetPort: http}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: sess-b, namespace: agent-test}
+spec:
+  selector: {agent-test/name: ws-b}
+  ports: [{name: http, port: 6767, targetPort: http}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: sess-test, namespace: agent-test}
+spec:
+  selector: {agent-test/name: ws-test}
+  ports: [{name: http, port: 6767, targetPort: http}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: ui, namespace: agent-test}
+spec:
+  selector: {agent-test/name: home}
+  ports: [{name: http, port: 6767, targetPort: http}]
+---
+# kubectl port-forward can't reach into a gVisor pod, so this ordinary pod relays to the home server.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: door
+  namespace: agent-test
+  labels: {kube-vnet/net.sessions: egress, agent-test/egress: proxy-only}
+spec:
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  securityContext: {runAsNonRoot: true, runAsUser: 65534, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: relay
+      image: alpine/socat:1.8.0.3
+      args: ["TCP-LISTEN:6767,fork,reuseaddr", "TCP:ui:6767"]
+      securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+      resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {memory: 64Mi}}

@@ -1,0 +1,41 @@
+# Test D7: a proxy for vendor traffic that checks host names only and never opens TLS.
+# It needs no CA and holds no secrets.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: iron-sni, namespace: agent-test}
+data:
+  proxy.yaml: |
+    dns: {enabled: false}
+    proxy: {http_listen: ":8081", https_listen: ":8443", tunnel_listen: ":8080"}
+    metrics: {listen: "127.0.0.1:9090"}
+    tls: {mode: sni-only}
+    transforms:
+      - name: allowlist
+        config:
+          domains: [api.anthropic.com, claude.ai, platform.claude.com, chatgpt.com, auth.openai.com, api.openai.com]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: iron-sni, namespace: agent-test}
+spec:
+  selector: {agent-test/name: iron-sni}
+  ports: [{name: tunnel, port: 8080}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: iron-sni
+  namespace: agent-test
+  labels: {agent-test/name: iron-sni, kube-vnet/net.proxy-a: ingress}
+spec:
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  securityContext: {runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: iron-proxy
+      image: ironsh/iron-proxy:0.65.0
+      args: [-config, /config/proxy.yaml]
+      securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+      resources: {requests: {cpu: 25m, memory: 64Mi}, limits: {memory: 256Mi}}
+      volumeMounts: [{name: config, mountPath: /config}]
+  volumes: [{name: config, configMap: {name: iron-sni}}]

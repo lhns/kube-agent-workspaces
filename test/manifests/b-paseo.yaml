@@ -1,0 +1,63 @@
+# Test B: one long-lived workspace. The PVC is separate, so deleting the Sandbox leaves it alone.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ws-test
+  namespace: agent-test
+spec:
+  storageClassName: ceph-rbd
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: agents.x-k8s.io/v1beta1
+kind: Sandbox
+metadata:
+  name: ws-test
+  namespace: agent-test
+spec:
+  operatingMode: Running
+  podTemplate:
+    metadata:
+      labels:
+        agent-test/name: ws-test
+        kube-vnet/net.sessions: ingress   # reached only by the home server, see c-home.yaml
+    spec:
+      runtimeClassName: gvisor
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000   # the image's paseo user
+        runAsGroup: 1000
+        fsGroup: 1000
+        # No seccompProfile: RuntimeDefault forbids user namespaces, which Codex's sandbox needs. gVisor is the boundary.
+      containers:
+        - name: session-server
+          image: ghcr.io/getpaseo/paseo:0.22.2
+          ports:
+            - {name: http, containerPort: 6767}
+          env:
+            - {name: NPM_CONFIG_PREFIX, value: /home/paseo/npm}
+            - {name: PATH, value: "/home/paseo/npm/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"}
+            - {name: PASEO_RELAY_ENABLED, value: "false"}
+            - {name: PASEO_HOSTNAMES, value: "true"}
+            # For OpenCode and omp. Every agent in this pod can read it.
+            - name: DEEPSEEK_API_KEY
+              valueFrom: {secretKeyRef: {name: open-model, key: key, optional: true}}
+          readinessProbe:
+            httpGet: {path: /api/health, port: http}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 500m, memory: 2Gi}
+            limits: {memory: 6Gi}
+          volumeMounts:
+            - {name: data, mountPath: /home/paseo, subPath: home}
+            - {name: data, mountPath: /workspace, subPath: workspace}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: ws-test

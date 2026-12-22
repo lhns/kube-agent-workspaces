@@ -1,0 +1,189 @@
+# Test D: two clients, each with its own iron-proxy. All secret values are throwaway test strings.
+# The secret `iron-ca` (ca.crt, ca.key) is a throwaway CA made with openssl, see docs/test-plan.md.
+apiVersion: v1
+kind: Secret
+metadata: {name: iron-a, namespace: agent-test}
+stringData:
+  TEST_TOKEN: real-value-of-a
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: iron-a, namespace: agent-test}
+data:
+  proxy.yaml: |
+    dns: {enabled: false}
+    proxy:
+      http_listen: ":8081"
+      https_listen: ":8443"
+      tunnel_listen: ":8080"
+      upstream_deny_cidrs: ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "169.254.0.0/16", "127.0.0.0/8", "::1/128", "fc00::/7", "fe80::/10"]
+    tls: {mode: mitm, ca_cert: /ca/ca.crt, ca_key: /ca/ca.key}
+    transforms:
+      - name: allowlist
+        config:
+          domains: [httpbin.org, registry.npmjs.org, api.anthropic.com, api.openai.com]
+      - name: secrets
+        config:
+          secrets:
+            - source: {type: env, var: TEST_TOKEN}
+              replace:
+                proxy_value: placeholder-a
+                match_headers: [Authorization]
+              rules: [{host: httpbin.org}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: iron-a, namespace: agent-test}
+spec:
+  selector: {agent-test/name: iron-a}
+  ports: [{name: tunnel, port: 8080}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: iron-a
+  namespace: agent-test
+  labels: {agent-test/name: iron-a, kube-vnet/net.proxy-a: ingress}
+spec:
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  securityContext: {runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, fsGroup: 65532, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: iron-proxy
+      image: ironsh/iron-proxy:0.65.0
+      args: [-config, /config/proxy.yaml]
+      envFrom: [{secretRef: {name: iron-a}}]
+      securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+      resources: {requests: {cpu: 25m, memory: 64Mi}, limits: {memory: 256Mi}}
+      volumeMounts:
+        - {name: config, mountPath: /config}
+        - {name: ca, mountPath: /ca}
+  volumes:
+    - {name: config, configMap: {name: iron-a}}
+    - {name: ca, secret: {secretName: iron-ca}}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: client-a
+  namespace: agent-test
+  labels: {kube-vnet/net.proxy-a: egress, agent-test/egress: proxy-only}
+spec:
+  runtimeClassName: gvisor
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000}
+  containers:
+    - name: client
+      image: node:24-bookworm
+      command: [sh, -c, "cat /etc/ssl/certs/ca-certificates.crt /ca/ca.crt > /work/ca.pem; exec sleep infinity"]
+      workingDir: /work
+      env:
+        - {name: HOME, value: /work}
+        - {name: HTTPS_PROXY, value: "http://iron-a:8080"}
+        - {name: HTTP_PROXY, value: "http://iron-a:8080"}
+        - {name: SSL_CERT_FILE, value: /work/ca.pem}
+        - {name: NODE_EXTRA_CA_CERTS, value: /ca/ca.crt}
+        - {name: CODEX_CA_CERTIFICATE, value: /work/ca.pem}
+      securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+      resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {memory: 2Gi}}
+      volumeMounts:
+        - {name: work, mountPath: /work}
+        - {name: ca, mountPath: /ca}
+  volumes:
+    - {name: work, emptyDir: {sizeLimit: 3Gi}}
+    - {name: ca, secret: {secretName: iron-ca, items: [{key: ca.crt, path: ca.crt}]}}
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: iron-b, namespace: agent-test}
+stringData:
+  TEST_TOKEN: real-value-of-b
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: iron-b, namespace: agent-test}
+data:
+  proxy.yaml: |
+    dns: {enabled: false}
+    proxy:
+      http_listen: ":8081"
+      https_listen: ":8443"
+      tunnel_listen: ":8080"
+      upstream_deny_cidrs: ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "169.254.0.0/16", "127.0.0.0/8", "::1/128", "fc00::/7", "fe80::/10"]
+    tls: {mode: mitm, ca_cert: /ca/ca.crt, ca_key: /ca/ca.key}
+    transforms:
+      - name: allowlist
+        config:
+          domains: [httpbin.org, registry.npmjs.org, api.anthropic.com, api.openai.com]
+      - name: secrets
+        config:
+          secrets:
+            - source: {type: env, var: TEST_TOKEN}
+              replace:
+                proxy_value: placeholder-b
+                match_headers: [Authorization]
+              rules: [{host: httpbin.org}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: iron-b, namespace: agent-test}
+spec:
+  selector: {agent-test/name: iron-b}
+  ports: [{name: tunnel, port: 8080}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: iron-b
+  namespace: agent-test
+  labels: {agent-test/name: iron-b, kube-vnet/net.proxy-b: ingress}
+spec:
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  securityContext: {runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, fsGroup: 65532, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: iron-proxy
+      image: ironsh/iron-proxy:0.65.0
+      args: [-config, /config/proxy.yaml]
+      envFrom: [{secretRef: {name: iron-b}}]
+      securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+      resources: {requests: {cpu: 25m, memory: 64Mi}, limits: {memory: 256Mi}}
+      volumeMounts:
+        - {name: config, mountPath: /config}
+        - {name: ca, mountPath: /ca}
+  volumes:
+    - {name: config, configMap: {name: iron-b}}
+    - {name: ca, secret: {secretName: iron-ca}}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: client-b
+  namespace: agent-test
+  labels: {kube-vnet/net.proxy-b: egress, agent-test/egress: proxy-only}
+spec:
+  runtimeClassName: gvisor
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000}
+  containers:
+    - name: client
+      image: node:24-bookworm
+      command: [sh, -c, "cat /etc/ssl/certs/ca-certificates.crt /ca/ca.crt > /work/ca.pem; exec sleep infinity"]
+      workingDir: /work
+      env:
+        - {name: HOME, value: /work}
+        - {name: HTTPS_PROXY, value: "http://iron-b:8080"}
+        - {name: HTTP_PROXY, value: "http://iron-b:8080"}
+        - {name: SSL_CERT_FILE, value: /work/ca.pem}
+        - {name: NODE_EXTRA_CA_CERTS, value: /ca/ca.crt}
+        - {name: CODEX_CA_CERTIFICATE, value: /work/ca.pem}
+      securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+      resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {memory: 2Gi}}
+      volumeMounts:
+        - {name: work, mountPath: /work}
+        - {name: ca, mountPath: /ca}
+  volumes:
+    - {name: work, emptyDir: {sizeLimit: 3Gi}}
+    - {name: ca, secret: {secretName: iron-ca, items: [{key: ca.crt, path: ca.crt}]}}

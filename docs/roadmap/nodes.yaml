@@ -1,0 +1,749 @@
+- id: ops-survey
+  title: Survey of existing projects
+  track: ops
+  kind: research
+  state: done
+  outcome: unrated
+  evidence:
+  - docs/research/
+  - docs/design.md
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: none
+  start: 2026-12-22
+  end: 2026-12-22
+  folded:
+  - Remote filesystem and shell projects
+  - Protocols and standards
+  - Subscription rules
+  - Kubernetes agent platforms
+  overview: true
+  plain: Looked for ready-made parts for every layer, so that little has to be built. Read from source, nothing
+    run.
+- id: ops-name
+  title: Name the project
+  track: ops
+  kind: owner-decision
+  state: done
+  outcome: n/a
+  evidence:
+  - README.md
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: owner
+  start: '2026-12-22'
+  end: '2026-12-22'
+  folded: []
+  overview: false
+  plain: kube-agent-workspaces, a plain name in line with the owner's kube-webtop-workspaces.
+  notes: ''
+- id: ops-accept-design
+  title: Confirm the proposed decisions
+  track: ops
+  kind: owner-decision
+  state: next
+  outcome: n/a
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - ops-survey
+  replaced_by: []
+  lane: owner
+  start: ''
+  end: ''
+  folded: []
+  overview: true
+  plain: All decision records except the one on iron-proxy are proposals until the owner confirms them.
+  notes: 'Done when: each file in docs/adr is accepted, changed or rejected. The tests can start before that.'
+- id: sandbox-loopback-bug
+  title: Codex sandbox failed in gVisor
+  track: sandbox
+  kind: defect
+  state: done
+  outcome: unrated
+  evidence:
+  - docs/research/gvisor-and-codex.md
+  - https://github.com/openai/codex/issues/51555
+  - gVisor commit 80f80e7ae5
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: upstream
+  start: 2026-10-07
+  end: 2026-11-05
+  folded: []
+  overview: true
+  plain: gVisor set up new networks differently from Linux, which stopped Codex's command sandbox. Fixed upstream
+    and in the cluster's release.
+- id: sandbox-parallel-bug
+  title: Parallel Codex commands can fail
+  track: sandbox
+  kind: defect
+  state: in-progress
+  outcome: unrated
+  evidence:
+  - docs/research/gvisor-and-codex.md
+  - https://github.com/gvisor/gvisor/issues/17813
+  - docs/test-results.md
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: upstream
+  start: 2026-11-19
+  end: ''
+  folded: []
+  overview: true
+  plain: 'gVisor shares an internal ID between sandboxed commands, so commands that start at the same moment can
+    collide. Measured: 0 of 60 one by one, 6 to 37 failures per run in parallel.'
+  notes: 'Done when: the pinned gVisor release contains the fix. Could be patched locally if the first test shows
+    it matters.'
+  waiting_on: review of gVisor PR 17815
+- id: sandbox-harness-test
+  title: Test the harnesses in gVisor
+  track: sandbox
+  kind: experiment
+  state: done
+  outcome: successful
+  evidence:
+  - docs/test-results.md
+  verdict_quote: 'Test A passes: all four harnesses start in gVisor, and Claude Code and Codex work there with subscription
+    logins.'
+  headline: ''
+  depends_on:
+  - ops-cluster-access
+  replaced_by: []
+  lane: cluster
+  start: '2026-12-22'
+  end: '2026-12-22'
+  folded: []
+  overview: true
+  plain: Every harness runs, once a seccomp profile is left out of the pod. Codex commands started in parallel still
+    fail in about one of ten cases.
+  notes: 'Done when: checks A1 to A4 in docs/test-plan.md have recorded results.'
+- id: sandbox-openshell
+  title: OpenShell as the sandbox layer
+  track: sandbox
+  kind: experiment
+  state: parked
+  outcome: unrated
+  evidence:
+  - docs/adr/0006-keep-gvisor.md
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: cluster
+  start: ''
+  end: ''
+  folded: []
+  overview: true
+  plain: NVIDIA's project brings secret injection and a spawn API, but needs Landlock, a Linux security feature
+    that gVisor only has for testing so far.
+  notes: Look again when gVisor's Landlock support is official.
+- id: sandbox-namespace
+  title: Namespace for long-lived workspaces
+  track: sandbox
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - sandbox-harness-test
+  - ops-accept-design
+  replaced_by: []
+  lane: cluster
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: A place in the cluster where agent pods may keep a volume, with its own outbound network rules.
+  notes: 'Done when: merged in k0s-flux and a workspace starts there.'
+- id: sandbox-image
+  title: Workspace container image
+  track: sandbox
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-choice
+  - harness-open-model-choice
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: true
+  plain: One image with the harnesses, the frontend's server and the ACP adapters at fixed versions.
+  notes: 'Done when: built in CI and meeting the image contract in docs/design.md.'
+- id: sandbox-remote-codex
+  title: Codex outside, its commands inside
+  track: sandbox
+  kind: experiment
+  state: parked
+  outcome: unrated
+  evidence:
+  - docs/research/remote-hands.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - sandbox-harness-test
+  replaced_by: []
+  lane: cluster
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: Keep Codex and its login on a trusted machine and run only its commands in a pod.
+  notes: Look again when a pod must run untrusted code without holding a login.
+- id: frontend-openagents
+  title: OpenAgents as the frontend
+  track: frontend
+  kind: research
+  state: abandoned
+  outcome: dead-end
+  evidence:
+  - docs/research/frontends.md
+  verdict_quote: changed its license from Apache-2.0 to "MIT + NO CLAUDE" on 2026-12-19
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: none
+  start: 2026-12-22
+  end: 2026-12-22
+  folded: []
+  overview: false
+  plain: Its license now excludes Claude, and its main product is its own agent.
+- id: frontend-paseo-test
+  title: Test one Paseo sandbox
+  track: frontend
+  kind: experiment
+  state: in-progress
+  outcome: unrated
+  evidence:
+  - docs/test-results.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - sandbox-harness-test
+  replaced_by: []
+  lane: cluster
+  start: '2026-12-22'
+  end: ''
+  folded: []
+  overview: true
+  plain: Paseo is an app that controls several coding agents. Check that it works in a pod and that sessions survive
+    a restart.
+  notes: 'Done when: checks B1 to B9 in docs/test-plan.md have recorded results.'
+- id: frontend-t3-test
+  title: Test T3 Code in a pod
+  track: frontend
+  kind: experiment
+  state: parked
+  outcome: unrated
+  evidence:
+  - docs/adr/0004-paseo-as-the-first-frontend.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - sandbox-harness-test
+  replaced_by: []
+  lane: cluster
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: The alternative frontend. It would need a fork to show several sandboxes in one place.
+  notes: Look again if the Paseo tests fail.
+- id: frontend-choice
+  title: Choose the frontend
+  track: frontend
+  kind: owner-decision
+  state: blocked
+  outcome: n/a
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-home-test
+  replaced_by: []
+  lane: owner
+  start: ''
+  end: ''
+  folded: []
+  overview: true
+  plain: Paseo unmodified, patched or forked, or T3 Code, after using it.
+  notes: 'Done when: ADR 0004 is accepted or replaced.'
+- id: harness-open-model-test
+  title: Compare OpenCode and omp
+  track: harness
+  kind: experiment
+  state: in-progress
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-paseo-test
+  replaced_by: []
+  lane: cluster
+  start: '2026-12-22'
+  end: ''
+  folded: []
+  overview: false
+  plain: Give both harnesses the same task on the same open model, including the /goal command.
+  notes: 'Done when: check B10 in docs/test-plan.md has a recorded result. Needs an API key for one open model.'
+- id: harness-open-model-choice
+  title: Choose the open-model harness
+  track: harness
+  kind: owner-decision
+  state: blocked
+  outcome: n/a
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - harness-open-model-test
+  replaced_by: []
+  lane: owner
+  start: ''
+  end: ''
+  folded: []
+  overview: true
+  plain: OpenCode or omp. Pi was left out because it has no permissions or subagents.
+  notes: 'Done when: ADR 0011 is accepted or replaced.'
+- id: guard-codex-adapter
+  title: callguard support for Codex
+  track: guard
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - ops-survey
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: true
+  plain: callguard checks each command before an agent runs it. Codex is the one harness here it doesn't cover yet.
+  notes: 'Done when: released in callguard and checked in a real Codex session, including a failing hook. Built
+    in the callguard repository.'
+- id: guard-locked-config
+  title: Guard settings agents can't change
+  track: guard
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - guard-codex-adapter
+  - sandbox-image
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: Put callguard, its policy and the hook settings into the image, owned by root.
+  notes: 'Done when: an agent in the pod fails to change or skip the guard in Claude Code and Codex.'
+- id: secrets-proxy-choice
+  title: iron-proxy handles the secrets
+  track: secrets
+  kind: owner-decision
+  state: done
+  outcome: n/a
+  evidence:
+  - docs/adr/0010-iron-proxy-for-other-secrets.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - ops-survey
+  replaced_by: []
+  lane: owner
+  start: 2026-12-22
+  end: 2026-12-22
+  folded: []
+  overview: true
+  plain: An existing proxy adds the real credentials outside the pod, instead of building one for switchboard now.
+- id: secrets-proxy
+  title: One proxy for each sandbox
+  track: secrets
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - secrets-proxy-test
+  - secrets-vendor-traffic
+  - spawn-controller
+  replaced_by: []
+  lane: cluster
+  start: ''
+  end: ''
+  folded: []
+  overview: true
+  plain: Every sandbox has its own identity and its own proxy that holds its credentials.
+  notes: 'Done when: an API key works from a sandbox that never holds it, and deleting the sandbox ends the access.'
+- id: secrets-github
+  title: Short-lived GitHub tokens
+  track: secrets
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - secrets-proxy
+  replaced_by: []
+  lane: cluster
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: Each sandbox can push only to its own repositories, with tokens that expire.
+  notes: 'Done when: a push works to an allowed repository and fails to another.'
+- id: spawn-switchboard
+  title: switchboard on top
+  track: spawn
+  kind: feature
+  state: parked
+  outcome: unrated
+  evidence:
+  - docs/design.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - spawn-controller
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: true
+  plain: switchboard, the control plane for many agent sessions, creates sandboxes for its own tasks.
+  notes: Look again when sandboxes are in daily use.
+- id: ops-cluster-access
+  title: Give access to a test namespace
+  track: ops
+  kind: owner-decision
+  state: done
+  outcome: n/a
+  evidence:
+  - test/manifests/access.yaml
+  - docs/test-results.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - ops-survey
+  replaced_by: []
+  lane: owner
+  start: '2026-12-22'
+  end: '2026-12-22'
+  folded: []
+  overview: true
+  plain: One namespace and one limited account, so that the tests can run on the cluster.
+  notes: 'Done when: test/manifests/access.yaml is applied and the tester account works.'
+- id: frontend-home-test
+  title: Test one UI for two sandboxes
+  track: frontend
+  kind: experiment
+  state: in-progress
+  outcome: unrated
+  evidence:
+  - docs/test-results.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-paseo-test
+  replaced_by: []
+  lane: cluster
+  start: '2026-12-22'
+  end: ''
+  folded: []
+  overview: true
+  plain: One small Paseo server per user shows all of that user's sandboxes, without a login for each.
+  notes: 'Done when: checks C1 to C8 in docs/test-plan.md have recorded results. Main risk: plugins offered by a
+    sandbox.'
+- id: frontend-browser-first
+  title: Browser before native apps
+  track: frontend
+  kind: owner-decision
+  state: next
+  outcome: n/a
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - ops-survey
+  replaced_by: []
+  lane: owner
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: The browser works with the Authelia login. Desktop and phone apps would need pairing for each device.
+  notes: 'Done when: decided for version 1.'
+- id: frontend-gateway
+  title: Sign in and reach the UI
+  track: frontend
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-choice
+  - ops-accept-design
+  - spawn-controller
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: true
+  plain: A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes.
+  notes: 'Done when: two users each see only their own sandboxes, and no login cookie arrives in a sandbox.'
+- id: frontend-plugin
+  title: Manage sandboxes in the UI
+  track: frontend
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-gateway
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: A Paseo plugin to create, pause, resume and delete sandboxes.
+  notes: 'Done when: all four work for the signed-in user.'
+- id: secrets-proxy-test
+  title: Test credentials through iron-proxy
+  track: secrets
+  kind: experiment
+  state: in-progress
+  outcome: unrated
+  evidence:
+  - docs/test-results.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - secrets-proxy-choice
+  - sandbox-harness-test
+  replaced_by: []
+  lane: cluster
+  start: '2026-12-22'
+  end: ''
+  folded: []
+  overview: true
+  plain: The proxy adds real credentials outside the sandbox. Check that every harness works through it and that
+    nothing gets around it.
+  notes: 'Done when: checks D1 to D8 in docs/test-plan.md have recorded results. Still open: a model call and Codex''s
+    WebSocket through the proxy.'
+- id: secrets-vendor-traffic
+  title: Keep Claude and ChatGPT traffic encrypted
+  track: secrets
+  kind: owner-decision
+  state: next
+  outcome: n/a
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - secrets-proxy-choice
+  replaced_by: []
+  lane: owner
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: The proxy opens all traffic or none. A second proxy that only checks host names would leave this traffic
+    closed.
+  notes: 'Done when: decided in an ADR.'
+- id: secrets-services
+  title: Reach Kubernetes and own services
+  track: secrets
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - secrets-proxy
+  replaced_by: []
+  lane: cluster
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: Services check the sandbox's identity and see which user owns it.
+  notes: 'Done when: a sandbox reaches only what it was granted, and the log names sandbox and owner.'
+- id: secrets-ssh-issuer
+  title: OpenBao for SSH certificates
+  track: secrets
+  kind: owner-decision
+  state: next
+  outcome: n/a
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - ops-survey
+  replaced_by: []
+  lane: owner
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: OpenBao is a secrets server that could issue SSH certificates valid for minutes. It would be one more sensitive
+    service to run.
+  notes: 'Done when: ADR 0015 is accepted or replaced.'
+- id: secrets-ssh
+  title: SSH login for sandboxes
+  track: secrets
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - secrets-proxy
+  - secrets-ssh-issuer
+  replaced_by: []
+  lane: cluster
+  start: ''
+  end: ''
+  folded: []
+  overview: true
+  plain: A sandbox logs in to other machines with a certificate that names it and its owner.
+  notes: 'Done when: login works on a granted host, fails elsewhere, and stops after the sandbox is deleted.'
+- id: spawn-controller
+  title: Controller that creates sandboxes
+  track: spawn
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - sandbox-namespace
+  - sandbox-image
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: true
+  plain: Turns a short description with an owner into a sandbox, its identity, its proxy and its network rules.
+  notes: 'Done when: one Workspace object starts a working sandbox, and deleting it removes everything but the volume.'
+- id: spawn-cli
+  title: Command line tool for sandboxes
+  track: spawn
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - spawn-controller
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: Creates, pauses, resumes, opens and deletes sandboxes from a terminal.
+  notes: 'Done when: every operation of the spawn contract in docs/design.md passes a test against a cluster.'
+- id: spawn-chart
+  title: Helm chart
+  track: spawn
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-gateway
+  - spawn-controller
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: Installs the gateway and the controller.
+  notes: 'Done when: a fresh install works from the chart alone.'
+- id: sandbox-patch-gvisor
+  title: Patch gVisor on the workers
+  track: sandbox
+  kind: owner-decision
+  state: done
+  outcome: n/a
+  evidence:
+  - docs/test-results.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - sandbox-harness-test
+  replaced_by: []
+  lane: owner
+  start: '2026-12-22'
+  end: '2026-12-22'
+  folded: []
+  overview: false
+  plain: A pending upstream change fixes the failures of parallel Codex commands. The owner decided to run it before
+    its release.
+  notes: ''
+- id: sandbox-gvisor-build
+  title: Build and roll out patched gVisor
+  track: sandbox
+  kind: feature
+  state: in-progress
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - sandbox-patch-gvisor
+  replaced_by: []
+  lane: local
+  start: '2026-12-22'
+  end: ''
+  folded: []
+  overview: false
+  plain: The cluster's own gVisor release plus this one fix, built as the same kind of archive that the workers
+    already download.
+  notes: 'Done when: the parallel test in docs/test-plan.md passes on a patched worker. The fix applies cleanly
+    to release-20261207.4.'
+  waiting_on: the build in lhns/gvisor-windows, branch cluster-20261207.4

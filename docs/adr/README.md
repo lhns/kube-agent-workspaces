@@ -1,0 +1,21 @@
+# Decisions
+
+One file per decision that is hard to reverse or shapes the rest. An accepted decision isn't edited; a new one replaces it. *Proposed* means the owner hasn't confirmed it yet.
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0001](0001-run-the-whole-harness-in-the-sandbox.md) | Run the whole harness in the sandbox | Proposed |
+| [0002](0002-long-lived-workspaces-first.md) | Long-lived workspaces first | Proposed |
+| [0003](0003-one-session-server-per-pod.md) | One session server per pod | Proposed |
+| [0004](0004-paseo-as-the-first-frontend.md) | Paseo as the first frontend | Proposed |
+| [0005](0005-acp-as-the-exit-door.md) | ACP as the exit door | Proposed |
+| [0006](0006-keep-gvisor.md) | Keep gVisor | Proposed |
+| [0007](0007-a-workspace-resource-and-controller.md) | A `Workspace` resource and its controller | Proposed |
+| [0008](0008-callguard-in-the-harness-hooks.md) | callguard in the harness hooks | Proposed |
+| [0009](0009-subscription-logins-stay-in-the-pod.md) | Subscription logins stay in the pod | Proposed |
+| [0010](0010-iron-proxy-for-other-secrets.md) | iron-proxy for all other secrets | Accepted |
+| [0011](0011-choose-the-open-model-harness-by-test.md) | Choose the open-model harness by test | Proposed |
+| [0012](0012-a-helm-chart-for-the-static-part.md) | A Helm chart for the static part | Proposed |
+| [0013](0013-users-from-authelia-sandboxes-owned-by-users.md) | Users come from Authelia and own sandboxes | Proposed |
+| [0014](0014-one-identity-and-proxy-per-sandbox.md) | One identity and one proxy per sandbox | Proposed |
+| [0015](0015-ssh-with-short-lived-certificates.md) | SSH with short-lived certificates | Proposed |

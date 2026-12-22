@@ -1,0 +1,1 @@
+{"name":"cron-task","type":"module","scripts":{"test":"node --test test/"}}

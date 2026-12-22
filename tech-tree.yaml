@@ -1,0 +1,23 @@
+# Tech tree for kube-agent-workspaces (skill: lhns/design-skills, tech-tree). Paths relative to this file.
+nodes: docs/roadmap/nodes.yaml
+page: docs/roadmap.md
+
+tracks:
+  sandbox:  {name: "sandbox", scope: "gVisor pods, image, namespace, network policy"}
+  frontend: {name: "frontend", scope: "the UI and how it reaches the pods"}
+  harness:  {name: "harnesses", scope: "Claude Code, Codex and the harness for open models"}
+  guard:    {name: "guard", scope: "callguard in every harness"}
+  secrets:  {name: "secrets", scope: "injecting proxy and tokens"}
+  spawn:    {name: "spawning", scope: "controller, CLI and chart, later switchboard"}
+  ops:      {name: "project", scope: "research, naming, design approval"}
+
+kinds:
+  feature: {}
+  research: {}
+  experiment: {shape: slant}
+  defect: {shape: flag, rated: false, blocks: false}
+  owner-decision: {shape: hexagon, owner_gate: true}
+
+lanes: [cluster, local, owner, upstream, none]
+
+overview: {min: 5, max: 24}
