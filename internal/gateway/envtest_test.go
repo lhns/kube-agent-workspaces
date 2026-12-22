@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// controller-runtime's envtest does not build on Windows.
+//go:build !windows
+
+package gateway
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	corev1 "k8s.io/api/core/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/rest"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/envtest"
+	"sigs.k8s.io/yaml"
+
+	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
+	"github.com/lhns/kube-agent-workspaces/internal/config"
+	"github.com/lhns/kube-agent-workspaces/internal/controller"
+	"github.com/lhns/kube-agent-workspaces/internal/names"
+)
+
+// TestAgainstAPIServer runs the gateway as a user that holds exactly its generated Role, for
+// what the fake client does not do: permissions, CEL, defaults and write preconditions.
+func TestAgainstAPIServer(t *testing.T) {
+	if os.Getenv("KUBEBUILDER_ASSETS") == "" {
+		t.Skip("KUBEBUILDER_ASSETS not set")
+	}
+	api := &envtest.Environment{CRDDirectoryPaths: []string{"../../config/crd"}, ErrorIfCRDPathMissing: true}
+	restCfg, err := api.Start()
+	must(t, err)
+	t.Cleanup(func() { _ = api.Stop() })
+	scheme, err := controller.Scheme()
+	must(t, err)
+	admin, err := client.New(restCfg, client.Options{Scheme: scheme})
+	must(t, err)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	must(t, admin.Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: testNS}}))
+	b, err := os.ReadFile("../../config/rbac/gateway/role.yaml")
+	must(t, err)
+	var generated rbacv1.ClusterRole
+	must(t, yaml.Unmarshal(b, &generated))
+	meta := metav1.ObjectMeta{Name: "gateway", Namespace: testNS}
+	must(t, admin.Create(ctx, &rbacv1.Role{ObjectMeta: meta, Rules: generated.Rules}))
+	must(t, admin.Create(ctx, &rbacv1.RoleBinding{
+		ObjectMeta: meta,
+		RoleRef:    rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "Role", Name: "gateway"},
+		Subjects:   []rbacv1.Subject{{Kind: "User", APIGroup: rbacv1.GroupName, Name: "gateway"}},
+	}))
+
+	home := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("home")) }))
+	t.Cleanup(home.Close)
+	target, err := url.Parse(home.URL)
+	must(t, err)
+	as := rest.CopyConfig(restCfg)
+	as.Impersonate = rest.ImpersonationConfig{UserName: "gateway"}
+	direct, users, err := Clients(ctx, as, testNS)
+	must(t, err)
+	cfg, err := config.Parse([]byte(testConfig))
+	must(t, err)
+	h, err := New(Options{
+		Namespace: testNS, Config: cfg, TrustedCIDRs: []string{"192.0.2.0/24"},
+		Client: direct, Users: users, Home: func(string) *url.URL { return target },
+	})
+	must(t, err)
+	e := &env{h: h, c: admin}
+
+	// First sign-in, with an informer that lags.
+	for range 3 {
+		expect(t, e.do("GET", "/", "", "Accept", "text/html"), 200, "Starting")
+	}
+	u := &v1alpha1.User{}
+	must(t, admin.Get(ctx, client.ObjectKey{Namespace: testNS, Name: names.User("alice")}, u))
+	u.Status.Conditions = []metav1.Condition{{Type: v1alpha1.ConditionReady, Status: metav1.ConditionTrue, Reason: "Running", LastTransitionTime: metav1.Now()}}
+	must(t, admin.Status().Update(ctx, u))
+	deadline := time.Now().Add(10 * time.Second)
+	for e.do("GET", "/", "").Body.String() != "home" {
+		if time.Now().After(deadline) {
+			t.Fatal("ready home server not proxied")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	expect(t, e.change("POST", "workspaces", `{"name":"demo","storage":"2Gi"}`), 201, `"powerState":"On"`, `"phase":"Starting"`)
+	expect(t, e.change("POST", "workspaces", `{"name":"demo"}`), 409, codeConflict)
+	expect(t, e.change("POST", "workspaces", `{"name":"ref","repository":{"url":"https://github.com/a/b","ref":"-x"}}`), 400, codeInvalid)
+	expect(t, e.change("PATCH", "workspaces/demo", `{"powerState":"Off","storage":"3Gi"}`), 200, `"powerState":"Off"`, `"storage":"3Gi"`)
+	expect(t, e.change("PATCH", "workspaces/demo", `{"storage":"1Gi"}`), 400, "can only grow")
+	expect(t, e.change("POST", "workspaces", `{"name":"`+strings.Repeat("a", 32)+`"}`), 201)
+
+	// A workspace that is replaced between the ownership check and the write stays untouched.
+	stale := &v1alpha1.Workspace{}
+	key := client.ObjectKey{Namespace: testNS, Name: "demo"}
+	must(t, admin.Get(ctx, key, stale))
+	must(t, admin.Delete(ctx, stale.DeepCopy()))
+	must(t, admin.Create(ctx, workspace("demo", "bob")))
+	for _, method := range []string{"PATCH", "DELETE"} {
+		behind := h.o.Client
+		h.o.Client = &staleGet{Client: behind, ws: stale}
+		rec := e.change(method, "workspaces/demo", `{"powerState":"Off"}`)
+		h.o.Client = behind
+		expect(t, rec, 404, codeNotFound)
+	}
+	now := &v1alpha1.Workspace{}
+	must(t, admin.Get(ctx, key, now))
+	if now.Spec.Owner != "bob" || now.Spec.PowerState != v1alpha1.PowerOn || !now.DeletionTimestamp.IsZero() {
+		t.Fatal("another user's workspace changed", now.Spec)
+	}
+
+	// The Role reaches no further.
+	for name, err := range map[string]error{
+		"secrets":       direct.List(ctx, &corev1.SecretList{}, client.InNamespace(testNS)),
+		"delete users":  direct.Delete(ctx, u),
+		"user status":   direct.Status().Update(ctx, u),
+		"other objects": direct.List(ctx, &corev1.PodList{}, client.InNamespace(testNS)),
+	} {
+		if !apierrors.IsForbidden(err) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// staleGet answers the first read with what was there before.
+type staleGet struct {
+	client.Client
+	ws   *v1alpha1.Workspace
+	read bool
+}
+
+func (s *staleGet) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	if ws, ok := obj.(*v1alpha1.Workspace); ok && !s.read {
+		s.read = true
+		s.ws.DeepCopyInto(ws)
+		return nil
+	}
+	return s.Client.Get(ctx, key, obj, opts...)
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}

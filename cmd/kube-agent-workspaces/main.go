@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Command kube-agent-workspaces runs the Workspace controller.
+// Command kube-agent-workspaces runs the controller, or as "gateway" the front door.
 package main
 
 import (
@@ -11,51 +11,86 @@ import (
 
 	"github.com/go-logr/logr"
 	"github.com/spf13/cobra"
+	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 	ctrl "sigs.k8s.io/controller-runtime"
 
 	"github.com/lhns/kube-agent-workspaces/internal/config"
 	"github.com/lhns/kube-agent-workspaces/internal/controller"
+	"github.com/lhns/kube-agent-workspaces/internal/gateway"
 )
 
 func main() {
+	var namespace, configPath, kubeconfig, logLevel, logFormat string
+	// setup is what both processes need before they start.
+	setup := func() (*config.Config, *rest.Config, error) {
+		if err := setupLogging(logLevel, logFormat); err != nil {
+			return nil, nil, err
+		}
+		if namespace == "" {
+			return nil, nil, errors.New("--namespace or POD_NAMESPACE is required")
+		}
+		cfg, err := config.Load(configPath)
+		if err != nil {
+			return nil, nil, err
+		}
+		restCfg, err := ctrl.GetConfig()
+		if kubeconfig != "" {
+			restCfg, err = clientcmd.BuildConfigFromFlags("", kubeconfig)
+		}
+		return cfg, restCfg, err
+	}
+
 	var o controller.Options
-	var configPath, kubeconfig, logLevel, logFormat string
 	cmd := &cobra.Command{
 		Use:          "kube-agent-workspaces",
-		Short:        "Controller for Workspaces: sandboxes with their own proxy and volume",
+		Short:        "Controller for Workspaces and Users: sandboxes and home servers",
 		SilenceUsage: true,
 		Args:         cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
-			if err := setupLogging(logLevel, logFormat); err != nil {
-				return err
-			}
-			if o.Namespace == "" {
-				return errors.New("--namespace or POD_NAMESPACE is required")
-			}
-			cfg, err := config.Load(configPath)
+			cfg, restCfg, err := setup()
 			if err != nil {
 				return err
 			}
-			restCfg, err := ctrl.GetConfig()
-			if kubeconfig != "" {
-				restCfg, err = clientcmd.BuildConfigFromFlags("", kubeconfig)
-			}
-			if err != nil {
-				return err
-			}
+			o.Namespace = namespace
 			return controller.Run(ctrl.SetupSignalHandler(), restCfg, cfg, o)
 		},
 	}
-	f := cmd.Flags()
+	f := cmd.PersistentFlags()
 	f.StringVar(&configPath, "config", "/etc/kube-agent-workspaces/config.yaml", "config file")
-	f.StringVar(&o.Namespace, "namespace", os.Getenv("POD_NAMESPACE"), "the one namespace to work in")
-	f.BoolVar(&o.LeaderElect, "leader-elect", true, "elect a leader")
-	f.StringVar(&o.MetricsAddr, "metrics-addr", ":8080", "metrics listen address, 0 to disable")
-	f.StringVar(&o.HealthAddr, "health-addr", ":8081", "health listen address")
+	f.StringVar(&namespace, "namespace", os.Getenv("POD_NAMESPACE"), "the one namespace to work in")
 	f.StringVar(&kubeconfig, "kubeconfig", "", "kubeconfig (default: in-cluster or KUBECONFIG)")
 	f.StringVar(&logLevel, "log-level", "info", "debug, info, warn or error")
 	f.StringVar(&logFormat, "log-format", "json", "json or text")
+	f = cmd.Flags()
+	f.BoolVar(&o.LeaderElect, "leader-elect", true, "elect a leader")
+	f.StringVar(&o.MetricsAddr, "metrics-addr", ":8080", "metrics listen address, 0 to disable")
+	f.StringVar(&o.HealthAddr, "health-addr", ":8081", "health listen address")
+
+	var g gateway.Options
+	var addr, healthAddr string
+	gw := &cobra.Command{
+		Use:   "gateway",
+		Short: "The front door: the user API and each user's home server",
+		Args:  cobra.NoArgs,
+		RunE: func(*cobra.Command, []string) error {
+			cfg, restCfg, err := setup()
+			if err != nil {
+				return err
+			}
+			g.Config, g.Namespace = cfg, namespace
+			return gateway.Run(ctrl.SetupSignalHandler(), restCfg, g, addr, healthAddr)
+		},
+	}
+	f = gw.Flags()
+	f.StringVar(&addr, "listen", ":8080", "listen address")
+	f.StringVar(&healthAddr, "health-addr", ":8081", "health listen address")
+	f.StringSliceVar(&g.TrustedCIDRs, "trusted-cidr", nil, "addresses of the sign-in proxy, whose identity headers count (required)")
+	f.StringVar(&g.RequiredGroup, "required-group", "", "group every user must be in")
+	f.StringVar(&g.UserHeader, "user-header", "Remote-User", "header with the user name")
+	f.StringVar(&g.GroupsHeader, "groups-header", "Remote-Groups", "header with the comma-separated groups")
+	cmd.AddCommand(gw)
+
 	if err := cmd.Execute(); err != nil {
 		os.Exit(1)
 	}

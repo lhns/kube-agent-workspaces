@@ -37,7 +37,8 @@ spec:
 
           The length limit keeps derived names and labels valid, among them kube-vnet's pod label
           "net.<namespace>.<name>-proxy" for namespaces of up to 20 characters; the controller
-          checks the exact limit. "-proxy" names would collide with another workspace's Service.
+          checks the exact limit. "-proxy" names would collide with another workspace's Service,
+          "home-" names with a user's home server.
         properties:
           apiVersion:
             description: |-
@@ -206,6 +207,8 @@ spec:
             <= 32
         - message: name must not end in -proxy
           rule: '!self.metadata.name.endsWith(''-proxy'')'
+        - message: name must not start with home-
+          rule: '!self.metadata.name.startsWith(''home-'')'
         - message: repository is immutable
           rule: has(self.spec.repository) == has(oldSelf.spec.repository) && (!has(self.spec.repository)
             || self.spec.repository == oldSelf.spec.repository)

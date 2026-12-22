@@ -95,7 +95,8 @@ type WorkspaceStatus struct {
 //
 // The length limit keeps derived names and labels valid, among them kube-vnet's pod label
 // "net.<namespace>.<name>-proxy" for namespaces of up to 20 characters; the controller
-// checks the exact limit. "-proxy" names would collide with another workspace's Service.
+// checks the exact limit. "-proxy" names would collide with another workspace's Service,
+// "home-" names with a user's home server.
 //
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
@@ -106,6 +107,7 @@ type WorkspaceStatus struct {
 // +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`
 // +kubebuilder:validation:XValidation:rule="self.metadata.name.matches('^[a-z]([-a-z0-9]*[a-z0-9])?$') && size(self.metadata.name) <= 32",message="name must be a DNS label starting with a letter, at most 32 characters"
 // +kubebuilder:validation:XValidation:rule="!self.metadata.name.endsWith('-proxy')",message="name must not end in -proxy"
+// +kubebuilder:validation:XValidation:rule="!self.metadata.name.startsWith('home-')",message="name must not start with home-"
 // +kubebuilder:validation:XValidation:rule="has(self.spec.repository) == has(oldSelf.spec.repository) && (!has(self.spec.repository) || self.spec.repository == oldSelf.spec.repository)",message="repository is immutable"
 // +kubebuilder:validation:XValidation:rule="!has(oldSelf.spec.storage) || (has(self.spec.storage) && quantity(self.spec.storage).compareTo(quantity(oldSelf.spec.storage)) >= 0)",message="storage can only grow"
 type Workspace struct {

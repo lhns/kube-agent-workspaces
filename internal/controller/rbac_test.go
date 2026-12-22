@@ -16,51 +16,91 @@ import (
 
 const chart = "../../charts/kube-agent-workspaces"
 
-// The chart's Role must be the generated one, and nothing may delete volumes. Needs helm.
-func TestChartRBAC(t *testing.T) {
+// render renders the chart, with the gateway on.
+func renderChart(t *testing.T, args ...string) (string, error) {
+	t.Helper()
 	if _, err := exec.LookPath("helm"); err != nil {
 		t.Skip("no helm")
 	}
-	out, err := exec.Command("helm", "template", "r", chart, "--kube-version", "1.31.0", "--show-only", "templates/rbac.yaml").Output()
+	out, err := exec.Command("helm", append([]string{"template", "r", chart, "--kube-version", "1.31.0"}, args...)...).CombinedOutput()
+	return string(out), err
+}
+
+var gatewayValues = []string{
+	"--set", "gateway.enabled=true", "--set", "gateway.publicHost=kaw.example.com",
+	"--set", "gateway.trustedProxyCIDRs={10.0.0.1/32}", "--set", "config.home.image=patched:1",
+}
+
+// The chart's Roles must be the generated ones, and the controller may delete nothing. Needs helm.
+func TestChartRBAC(t *testing.T) {
+	out, err := renderChart(t, gatewayValues...)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal(err, out)
 	}
-	b, err := os.ReadFile("../../config/rbac/role.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var generated, rendered rbacv1.Role
-	if err := yaml.Unmarshal(b, &generated); err != nil {
-		t.Fatal(err)
-	}
-	for _, doc := range strings.Split(string(out), "\n---") {
+	rendered := map[string]rbacv1.Role{}
+	for _, doc := range strings.Split(out, "\n---") {
 		var r rbacv1.Role
 		if err := yaml.Unmarshal([]byte(doc), &r); err != nil {
 			t.Fatal(err)
 		}
 		if r.Kind == "Role" {
-			rendered = r
+			rendered[r.Name] = r
 		}
 	}
-	if !reflect.DeepEqual(generated.Rules, rendered.Rules) {
-		t.Errorf("chart and config/rbac differ:\n%v\n%v", rendered.Rules, generated.Rules)
+	for name, file := range map[string]string{
+		"r-kube-agent-workspaces":         "../../config/rbac/role.yaml",
+		"r-kube-agent-workspaces-gateway": "../../config/rbac/gateway/role.yaml",
+	} {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var generated rbacv1.Role
+		if err := yaml.Unmarshal(b, &generated); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(generated.Rules, rendered[name].Rules) {
+			t.Errorf("chart and %s differ:\n%v\n%v", file, rendered[name].Rules, generated.Rules)
+		}
 	}
-	for _, r := range rendered.Rules {
+	for _, r := range rendered["r-kube-agent-workspaces"].Rules {
 		if slices.ContainsFunc(r.Verbs, func(v string) bool { return v == "delete" || v == "deletecollection" || v == "*" }) {
 			t.Errorf("may delete %v", r.Resources)
 		}
 	}
 }
 
-// The chart ships a copy of the generated CRD.
-func TestChartCRD(t *testing.T) {
-	const name = "workspaces.lhns.github.io_workspaces.yaml"
-	a, err := os.ReadFile("../../config/crd/" + name)
-	if err != nil {
-		t.Fatal(err)
+// The gateway is off by default and cannot be turned on half configured. Needs helm.
+func TestChartGateway(t *testing.T) {
+	out, err := renderChart(t)
+	if err != nil || strings.Contains(out, "- gateway\n") || strings.Contains(out, "publicHost") {
+		t.Fatal(err, out)
 	}
-	b, err := os.ReadFile(chart + "/crds/" + name)
-	if err != nil || string(a) != string(b) {
-		t.Error("run `make chart-crd`", err)
+	out, err = renderChart(t, gatewayValues...)
+	for _, want := range []string{"--trusted-cidr=10.0.0.1/32", "publicHost: kaw.example.com", "image: patched:1"} {
+		if err != nil || !strings.Contains(out, want) {
+			t.Error(err, "misses", want)
+		}
+	}
+	for missing, unset := range map[string]string{
+		"gateway.publicHost": "gateway.publicHost=", "gateway.trustedProxyCIDRs": "gateway.trustedProxyCIDRs=null", "config.home.image": "config.home.image=",
+	} {
+		if out, err := renderChart(t, append(slices.Clone(gatewayValues), "--set", unset)...); err == nil || !strings.Contains(out, missing) {
+			t.Errorf("without %s: %v %s", missing, err, out)
+		}
+	}
+}
+
+// The chart ships a copy of the generated CRDs.
+func TestChartCRD(t *testing.T) {
+	for _, name := range []string{"workspaces.lhns.github.io_workspaces.yaml", "workspaces.lhns.github.io_users.yaml"} {
+		a, err := os.ReadFile("../../config/crd/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(chart + "/crds/" + name)
+		if err != nil || string(a) != string(b) {
+			t.Error("run `make chart-crd`", err)
+		}
 	}
 }

@@ -47,3 +47,40 @@ func TestRepository(t *testing.T) {
 		}
 	}
 }
+
+func TestUser(t *testing.T) {
+	label := regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
+	seen := map[string]string{}
+	for _, in := range []string{"alice", "Alice", "a.lice", "a_lice", "...", "ü", strings.Repeat("x", 253), "abcdefghijklmnopqrs.t", "alice@example.com"} {
+		got := User(in)
+		if !label.MatchString(got) || len(got) > 29 {
+			t.Errorf("%q: %q", in, got)
+		}
+		if other, ok := seen[got]; ok {
+			t.Errorf("%q and %q: %q", in, other, got)
+		}
+		seen[got] = in
+	}
+	if User("alice") != User("alice") || !strings.HasPrefix(User("A.Lice"), "a-lice-") || !strings.HasPrefix(User("..."), "user-") {
+		t.Error(User("A.Lice"), User("..."))
+	}
+	long := User(strings.Repeat("x", 30))
+	if err := CheckHome(strings.Repeat("n", 24), long); err != nil {
+		t.Error(err)
+	}
+	if err := CheckHome(strings.Repeat("n", 25), long); err == nil {
+		t.Error("accepted")
+	}
+}
+
+func TestCheckWorkspace(t *testing.T) {
+	for in, ok := range map[string]bool{
+		"demo": true, "homely": true, "a-home": true,
+		"": false, "1a": false, "A": false, "a.b": false, "a/b": false, "a-proxy": false, "home-x": false,
+		strings.Repeat("a", 33): false,
+	} {
+		if err := CheckWorkspace("ns", in); (err == nil) != ok {
+			t.Errorf("%q: %v", in, err)
+		}
+	}
+}

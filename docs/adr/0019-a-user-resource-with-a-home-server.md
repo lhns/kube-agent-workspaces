@@ -1,6 +1,6 @@
 # 0019 A `User` resource with a home server
 
-Status: Proposed (2026-12-22)
+Status: Accepted (2026-12-22)
 
 ## Context
 

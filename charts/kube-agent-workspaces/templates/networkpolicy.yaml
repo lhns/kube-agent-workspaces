@@ -1,6 +1,6 @@
 {{- if .Values.networkPolicy.enabled }}
 {{- $dns := .Values.networkPolicy.dns }}
-{{- range $role := list "sandbox" "proxy" }}
+{{- range $role := list "sandbox" "proxy" "home" }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -27,9 +27,19 @@ spec:
         - {protocol: UDP, port: 53}
         - {protocol: TCP, port: 53}
     {{- if eq $role "sandbox" }}
-    # Its own proxy, which kube-vnet singles out among the pods of this namespace.
+    # Its own proxy, which kube-vnet singles out among the proxies.
     - to:
-        - podSelector: {}
+        - podSelector:
+            matchLabels:
+              workspaces.lhns.github.io/role: proxy
+    {{- else if eq $role "home" }}
+    # Its user's sandboxes, which kube-vnet singles out among all.
+    - to:
+        - podSelector:
+            matchLabels:
+              workspaces.lhns.github.io/role: sandbox
+      ports:
+        - {protocol: TCP, port: 6767}
     {{- else }}
     # The public internet and nothing private.
     - to:
@@ -38,4 +48,23 @@ spec:
             except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16]
     {{- end }}
 {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "kaw.name" . }}-home-ingress
+  labels:
+    {{- include "kaw.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      workspaces.lhns.github.io/role: home
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "kaw.gateway.selector" . | nindent 14 }}
+      ports:
+        - {protocol: TCP, port: 6767}
 {{- end }}

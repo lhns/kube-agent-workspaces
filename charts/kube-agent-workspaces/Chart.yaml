@@ -1,6 +1,6 @@
 apiVersion: v2
 name: kube-agent-workspaces
-description: Agent sandboxes with their own proxy and volume (Workspace controller and CRD).
+description: Agent sandboxes with their own proxy and volume, a home server per user and a gateway in front.
 type: application
 version: 0.1.0
 appVersion: 0.1.0

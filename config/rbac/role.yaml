@@ -88,15 +88,25 @@ rules:
 - apiGroups:
   - workspaces.lhns.github.io
   resources:
-  - workspaces
+  - users
   verbs:
+  - create
   - get
   - list
   - watch
 - apiGroups:
   - workspaces.lhns.github.io
   resources:
+  - users/status
   - workspaces/status
   verbs:
   - get
   - patch
+- apiGroups:
+  - workspaces.lhns.github.io
+  resources:
+  - workspaces
+  verbs:
+  - get
+  - list
+  - watch

@@ -1,10 +1,10 @@
-{{- if .Values.sessionsNetwork.create }}
+{{- if .Values.gatewayNetwork.create }}
 apiVersion: kube-vnet.lhns.de/v1alpha1
 kind: VirtualNetwork
 metadata:
-  name: {{ .Values.config.sessionsNetwork }}
+  name: {{ .Values.config.home.gatewayNetwork }}
   labels:
     {{- include "kaw.labels" . | nindent 4 }}
 spec:
-  description: "clients of the session servers -> session servers in the sandboxes (:6767)."
+  description: "gateway -> home servers (:6767)."
 {{- end }}
