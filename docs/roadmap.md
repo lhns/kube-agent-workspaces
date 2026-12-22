@@ -233,7 +233,7 @@ flowchart TB
 | Controller that creates sandboxes | ✔ done · unrated | Turns a short description with an owner into a sandbox, its identity, its proxy and its network rules. |
 | Command line tool for sandboxes | ⏳ waiting | Creates, pauses, resumes, opens and deletes sandboxes from a terminal. |
 | Helm chart | ⛔ blocked | Installs the gateway and the controller. |
-| Track cost per workspace | ▶ in progress | Every workspace gets its own LiteLLM key, so LiteLLM counts what it spends on paid models and can stop it at a limit. |
+| Track cost per workspace | ⏳ waiting | Every workspace gets its own LiteLLM key, so LiteLLM counts what it spends on paid models and can stop it at a limit. |
 | Survey of existing projects | ✔ done · unrated | Looked for ready-made parts for every layer, so that little has to be built. Read from source, nothing run. |
 | Confirm the proposed decisions | ○ next | All decision records except the one on iron-proxy are proposals until the owner confirms them. |
 | Give access to a test namespace | ✔ done · n/a | One namespace and one limited account, so that the tests can run on the cluster. |
@@ -254,10 +254,6 @@ _None._
 - `harness-open-model-test`: Compare OpenCode and omp
 - `frontend-home-test`: Test one UI for two sandboxes
 - `secrets-proxy-test`: Test credentials through iron-proxy
-
-**local**
-
-- `spawn-cost`: Track cost per workspace
 <!-- END GENERATED: running -->
 
 ## Built, waiting
@@ -270,6 +266,10 @@ _None._
 **the controller on the cluster**
 
 - `spawn-cli`: Command line tool for sandboxes
+
+**the limits and a provider key**
+
+- `spawn-cost`: Track cost per workspace
 <!-- END GENERATED: built-waiting -->
 
 ## Waiting on the owner

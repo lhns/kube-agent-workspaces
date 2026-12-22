@@ -758,7 +758,8 @@
   folded: []
   overview: false
   plain: Creates, pauses, resumes, opens and deletes sandboxes from a terminal.
-  notes: 'Done when: every operation of the spawn contract in docs/design.md passes a test against a cluster.'
+  notes: 'Done when: every operation of the spawn contract in docs/design.md passes a test against a cluster. Shows
+    costs and sets a budget since pull request 3.'
   waiting_on: the controller on the cluster
 - id: spawn-chart
   title: Helm chart
@@ -830,7 +831,9 @@
   kind: feature
   state: in-progress
   outcome: unrated
-  evidence: []
+  evidence:
+  - docs/adr/0018-litellm-for-paid-models.md
+  - hack/e2e.sh
   verdict_quote: ''
   headline: ''
   depends_on:
@@ -844,10 +847,10 @@
   overview: false
   plain: Every workspace gets its own LiteLLM key, so LiteLLM counts what it spends on paid models and can stop
     it at a limit.
-  notes: 'ADR 0018, with its conditions. The controller creates the key and only the workspace''s proxy holds it.
-    Shown in the CLI first. Done when: two workspaces show separate costs, and one with a used-up budget is refused.
-    The checks of what a workspace key can reach (test/litellm/q9*.py) run in CI before a new LiteLLM version is
-    used.'
+  notes: 'Built in pull request 3, off by default. On a local cluster with a fake provider, two workspaces show
+    separate costs and one with a used-up budget is refused. Done when: the same holds on the real cluster with
+    a real provider, and test/e1-isolation.sh passes with LiteLLM on.'
+  waiting_on: the limits and a provider key
 - outcome: unrated
   evidence:
   - docs/test-results-litellm.md
