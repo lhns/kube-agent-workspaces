@@ -525,9 +525,10 @@
   folded: &id002 []
   overview: true
   plain: Each user gets their own Paseo server that lists only their workspaces, on a private network.
-  notes: 'Built in pull request 2, together with the gateway. Done when: two users exist, and neither home server
-    can reach the other user''s workspaces.'
-  waiting_on: its test on GitHub and the owner's decision on ADR 0019
+  notes: 'Built in pull request 2. The end-to-end test with two users passes on a local cluster: each home server
+    lists only its user''s workspaces. kube-vnet isn''t part of that test. Done when: on the real cluster, neither
+    home server can reach the other user''s workspaces.'
+  waiting_on: the owner's decision on ADR 0019
 - id: frontend-gateway
   title: Sign in and reach the UI
   track: frontend

@@ -267,7 +267,7 @@ _None._
 
 - `guard-codex-adapter`: callguard support for Codex
 
-**its test on GitHub and the owner's decision on ADR 0019**
+**the owner's decision on ADR 0019**
 
 - `frontend-home-server`: A home server for each user
 
