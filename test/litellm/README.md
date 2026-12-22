@@ -15,11 +15,15 @@ probe q2-parallel.py        # Q2: parallel calls (about 2 min)
 ./q4.sh                     # Q4: unpriced models; restarts LiteLLM several times
 probe q5.py                 # Q5, Q6: keys and user budgets (about 2 min)
 probe q5-again.py           # Q5: the same value twice, deleted keys
+probe q5-delete.py          # Q5: deleting a key and the user's budget
 ./q7.sh                     # Q7: memory, load, Postgres down
 ./q8.sh                     # Q8: outbound connections, internal network; ends with a new up.sh
 probe q9.py                 # Q9: routes and request fields
 probe q9-more.py            # Q9: minted keys, restricted keys
 probe q9-cost.py            # Q9: request fields and counting
+probe q9-models.py          # Q9: every GET route, for other models and users (about 4 min)
+probe q9-leaks.py           # Q9: what the routes it finds show
+./q9-vendor.sh              # Q9: where custom_llm_provider sends the provider key
 ./down.sh                   # removes the containers and networks
 docker image rm kaw-llm-harness:test
 ```

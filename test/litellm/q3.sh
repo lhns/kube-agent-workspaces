@@ -16,12 +16,15 @@ run_one() { # <name> <budget case> <command...>
   local key; key=$(probe q3_key.py "$case")
   docker restart -t 1 kaw-llm-harness >/dev/null # no background server of the last run
   local since; since=$(docker exec kaw-llm-client python -c 'import datetime as d;print(d.datetime.now(d.timezone.utc).isoformat())')
+  probe q3_mock.py reset
   local start=$SECONDS
   echo; echo "== $name, budget $case"
   docker exec -e LITELLM_API_KEY="$key" -w /home/node/work kaw-llm-harness timeout $LIMIT "$@" </dev/null 2>&1 | tail -c 1500
   echo "-- exit ${PIPESTATUS[0]} after $((SECONDS - start)) s (124 = killed after $LIMIT s)"
   echo "-- requests at LiteLLM:"
   docker logs --since "$since" kaw-llm-proxy 2>&1 | grep -o '"POST [^"]*" [0-9]*' | sort | uniq -c
+  echo "-- requests at the provider:"
+  probe q3_mock.py show
   sleep 20
   probe q3_spend.py "$key"
 }

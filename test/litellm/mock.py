@@ -69,7 +69,8 @@ class Handler(BaseHTTPRequestHandler):
         stream = bool(req.get("stream"))
         entry = {
             "time": time.time(), "path": self.path, "model": req.get("model"), "stream": stream,
-            "stream_options": req.get("stream_options"), "auth": self.headers.get("Authorization"),
+            "stream_options": req.get("stream_options"), "max_tokens": req.get("max_tokens"),
+            "max_completion_tokens": req.get("max_completion_tokens"), "tools": len(req.get("tools") or []), "auth": self.headers.get("Authorization"),
             "marker": marker[-80:], "chunks_sent": 0, "usage_sent": False, "peer_closed": False, "done": False,
         }
         with LOCK:
