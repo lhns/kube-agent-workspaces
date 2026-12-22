@@ -29,7 +29,8 @@ func testWorkspace() Workspace {
 			Secret: &config.SecretRef{Name: "model-key", Key: "key"},
 		}},
 		ProxyImage: "proxy:1", HomeNetwork: "home-alice-12345678",
-		RepoURL: "https://github.com/a/b.git", RepoRef: "v$(HOME)", RepoDir: "b",
+		PullSecrets: []corev1.LocalObjectReference{{Name: "pull"}},
+		RepoURL:     "https://github.com/a/b.git", RepoRef: "v$(HOME)", RepoDir: "b",
 	}
 }
 
@@ -49,6 +50,9 @@ func TestSandboxPod(t *testing.T) {
 	}
 	if *s.SecurityContext.RunAsUser != 1000 || *s.SecurityContext.FSGroup != 1000 {
 		t.Error("user")
+	}
+	if len(s.ImagePullSecrets) != 1 || s.ImagePullSecrets[0].Name != "pull" {
+		t.Error("pull secret")
 	}
 	env := envOf(s.Containers[0])
 	for k, v := range map[string]string{

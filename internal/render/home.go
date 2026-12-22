@@ -36,7 +36,8 @@ type Home struct {
 	// User is the name of the User object.
 	User, Namespace, UID string
 
-	Config config.Home
+	Config      config.Home
+	PullSecrets []corev1.LocalObjectReference
 	// Workspaces are the user's, by name and UID.
 	Workspaces []HomeWorkspace
 }
@@ -168,6 +169,7 @@ func (h Home) Deployment() *appsv1.Deployment {
 	labels[names.NetworkLabel(h.Config.GatewayNetwork)] = "ingress"
 
 	spec := corev1.PodSpec{
+		ImagePullSecrets:             h.PullSecrets,
 		AutomountServiceAccountToken: new(false),
 		EnableServiceLinks:           new(false),
 		SecurityContext: &corev1.PodSecurityContext{

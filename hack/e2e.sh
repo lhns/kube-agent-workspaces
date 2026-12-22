@@ -13,8 +13,9 @@ export MSYS_NO_PATHCONV=1 # Git Bash would rewrite paths inside containers
 
 AGENT_SANDBOX=${AGENT_SANDBOX:-v1.0.15}
 HELM=v3.16.3
-PASEO=ghcr.io/getpaseo/paseo:0.22.2
-HOME_IMAGE=${HOME_IMAGE:-$PASEO} # of the home servers
+PASEO=${PASEO:-ghcr.io/getpaseo/paseo:0.22.2} # or a local build of image/
+# Of the home servers: plain Paseo, not the workspace image with its harnesses.
+HOME_IMAGE=${HOME_IMAGE:-ghcr.io/getpaseo/paseo:0.22.2}
 CLUSTER=${CLUSTER:-kaw-e2e}
 PUBLIC=kaw.example.com # what browsers would call the gateway
 NODE=$CLUSTER-control-plane
@@ -62,10 +63,11 @@ hosts() {
   home_paseo "$1" ls --json | node_in_front 'for (const h of JSON.parse(require("fs").readFileSync(0))) console.log(h.label, h.status, h.serverId)'
 }
 node_in_front() { docker exec -i "$NODE" kubectl --kubeconfig /etc/kubernetes/admin.conf -n "$NS" exec -i front -- node -e "$1"; }
-host_is() { hosts "$1" | grep -q "^$2 $3 "; }
+host_is() { local list; list=$(hosts "$1") && grep -q "^$2 $3 " <<<"$list"; }
 no_host() { local list; list=$(hosts "$1") && ! grep -q "^$2 " <<<"$list"; }
-ws_is() { as_user "$1" "$api/workspaces/$2" | grep -q "\"phase\":\"$3\""; }
-ui_of() { as_user "$1" -H 'Accept: text/html' -H 'X-Forwarded-Proto: https' "$gw/" | grep -q __PASEO_INITIAL_DAEMON_CONNECTION__; }
+ws_is() { local ws; ws=$(as_user "$1" "$api/workspaces/$2") && grep -q "\"phase\":\"$3\"" <<<"$ws"; }
+# Captured first: under pipefail, grep -q leaving early fails the writer and the check.
+ui_of() { local page; page=$(as_user "$1" -H 'Accept: text/html' -H 'X-Forwarded-Proto: https' "$gw/") && grep -q __PASEO_INITIAL_DAEMON_CONNECTION__ <<<"$page"; }
 step() { printf '\n== %s\n' "$*"; }
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 
@@ -118,6 +120,11 @@ docker cp "$WORK/kaw" "$NODE:/usr/local/bin/kaw"
 node chmod 755 /usr/local/bin/kaw
 # Not `kind load`, which fails with some snapshotters; containerd unpacks the image when used.
 docker save "$CLUSTER:dev" | node ctr --namespace=k8s.io images import --no-unpack -
+for image in "$PASEO" "$HOME_IMAGE"; do
+  if docker image inspect "$image" >/dev/null 2>&1; then
+    docker save "$image" | node ctr --namespace=k8s.io images import --no-unpack -
+  fi
+done
 node sh -c "curl -fsSL https://get.helm.sh/helm-$HELM-linux-$arch.tar.gz | tar -xz -C /usr/local/bin --strip-components=1 linux-$arch/helm"
 
 step "agent-sandbox $AGENT_SANDBOX and the VirtualNetwork definition"

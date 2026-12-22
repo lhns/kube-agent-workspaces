@@ -1,0 +1,179 @@
+#!/usr/bin/env bash
+# Checks a built image the way a pod runs it: empty volumes, uid 1000, no capabilities.
+# Usage: image/test.sh [image]    (without an argument it builds kaw-image-test:dev)
+# Codex's sandbox itself isn't tried: Docker's seccomp profile forbids it, gVisor is the target.
+set -euo pipefail
+export MSYS_NO_PATHCONV=1
+
+here=$(cd "$(dirname "$0")" && pwd)
+image=${1:-}
+if [ -z "$image" ]; then
+  image=kaw-image-test:dev
+  (cd "$here" && docker build -t "$image" .)
+fi
+
+name=kaw-image-test
+home_vol=kaw-image-test-home
+work_vol=kaw-image-test-workspace
+
+cleanup() {
+  docker rm -f "$name" >/dev/null 2>&1 || true
+  docker volume rm "$home_vol" "$work_vol" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+cleanup
+
+fail() {
+  echo "FAIL: $*" >&2
+  docker logs --tail 30 "$name" 2>&1 | cut -c1-300 >&2 || true
+  exit 1
+}
+ok() { echo "ok: $*"; }
+run() { docker exec "$name" "$@"; }
+
+start() {
+  docker rm -f "$name" >/dev/null 2>&1 || true
+  # volume-nocopy: a PVC starts empty, without the image's files.
+  # The placeholder key is for omp, which exits at startup without any model credential.
+  docker run -d --name "$name" --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges \
+    -e DEEPSEEK_API_KEY=placeholder \
+    --mount "type=volume,src=$home_vol,dst=/home/paseo,volume-nocopy" \
+    --mount "type=volume,src=$work_vol,dst=/workspace,volume-nocopy" \
+    "$image" >/dev/null
+  for _ in $(seq 60); do
+    run curl -fsS http://127.0.0.1:6767/api/health >/dev/null 2>&1 && return
+    sleep 2
+  done
+  fail "/api/health doesn't answer"
+}
+
+foreign=$(docker run --rm --name "$name" --user 0 --entrypoint find "$image" /home/paseo ! -user paseo)
+[ -z "$foreign" ] || fail "the image's /home/paseo holds files of another user: $foreign"
+ok "image home is clean"
+
+# What the kubelet's fsGroup does for a new volume.
+for vol in "$home_vol" "$work_vol"; do
+  docker run --rm --name "$name" --user 0 --entrypoint chown \
+    --mount "type=volume,src=$vol,dst=/v,volume-nocopy" "$image" 1000:1000 /v
+done
+
+start
+ok "/api/health answers"
+
+version() { sed -n "s/^ARG $1=//p" "$here/Dockerfile"; }
+check_version() {
+  local out
+  out=$(run "$1" --version) || fail "$1 --version"
+  grep -qE "(^|[^0-9.])${2//./\\.}([^0-9.]|$)" <<<"$out" || fail "$1 is '$out', expected $2"
+  ok "$1 $2"
+}
+check_version claude "$(version CLAUDE_CODE_VERSION)"
+check_version codex "$(version CODEX_VERSION)"
+check_version opencode "$(version OPENCODE_VERSION)"
+check_version omp "$(version OMP_VERSION)"
+
+writable=$(run sh -c 'find /opt/harness /etc/codex /etc/kaw /usr/local/bin ! -type l -writable') ||
+  fail "can't search the harness paths"
+[ -z "$writable" ] || fail "writable by uid 1000: $writable"
+run sh -c '! touch /opt/harness/bin/omp 2>/dev/null' || fail "omp binary can be touched"
+ok "harness and system config aren't writable"
+
+# /api/health answers before the daemon takes CLI requests (it first loads its plugins),
+# and providers show "loading" for a while after that.
+list_providers() {
+  for _ in $(seq 90); do
+    if providers=$(run paseo provider ls 2>&1) &&
+      ! grep -E '^(claude|codex|opencode|omp) ' <<<"$providers" | grep -q loading; then
+      return
+    fi
+    sleep 2
+  done
+}
+list_providers
+# A cold first start (empty home) can exceed Paseo's fixed 30 s limit, and the error stays
+# until the provider is probed again, which the app's refresh and `diagnostic` do.
+for p in claude codex opencode omp; do
+  if grep -qE "^$p .* error " <<<"$providers"; then
+    echo "note: $p failed its first probe, probing again"
+    run paseo provider diagnostic "$p" >/dev/null
+    list_providers
+  fi
+done
+echo "$providers"
+for p in claude codex opencode omp; do
+  grep -qE "^$p .* available +Enabled " <<<"$providers" || fail "provider $p isn't available"
+done
+ok "providers claude, codex, opencode, omp available"
+
+# The daemon's own view, not the environment variable. The CLI gives the daemon 1.5 s to
+# answer and leaves the details out if it doesn't, so ask until they are there.
+relay=
+for _ in $(seq 30); do
+  relay=$(run paseo daemon status --json | grep -A1 '"relay": {') && break
+  sleep 2
+done
+grep -q '"enabled": false' <<<"$relay" || fail "relay isn't reported as off: $relay"
+ok "relay off"
+
+# The request Paseo sends to `codex app-server` to learn the configured defaults.
+codex_sandbox() { # [docker exec options]
+  docker exec -i "$@" "$name" node - <<'JS'
+const child = require("child_process").spawn("codex", ["app-server"], { stdio: ["pipe", "pipe", "inherit"] });
+const send = (msg) => child.stdin.write(JSON.stringify(msg) + "\n");
+const timer = setTimeout(() => { child.kill(); process.exit(1); }, 30000);
+require("readline").createInterface({ input: child.stdout }).on("line", (line) => {
+  const msg = JSON.parse(line);
+  if (msg.id === 1) {
+    send({ method: "initialized" });
+    send({ id: 2, method: "config/read", params: {} });
+  }
+  if (msg.id === 2) {
+    console.log(msg.result.config.sandbox_mode);
+    clearTimeout(timer);
+    child.kill();
+  }
+});
+send({ id: 1, method: "initialize", params: { clientInfo: { name: "test", version: "0" } } });
+JS
+}
+mode=$(codex_sandbox) || fail "codex app-server config/read"
+[ "$mode" = workspace-write ] || fail "codex sandbox_mode is '$mode'"
+ok "codex reports workspace-write"
+run sh -c 'mkdir /tmp/codex && echo "sandbox_mode = \"read-only\"" > /tmp/codex/config.toml'
+mode=$(codex_sandbox -e CODEX_HOME=/tmp/codex) || fail "codex app-server config/read with a user config"
+[ "$mode" = read-only ] || fail "a user's config.toml doesn't override the default ('$mode')"
+ok "a user's config.toml overrides it"
+
+[ "$(run omp config get startup.checkUpdate)" = false ] || fail "omp update check is on"
+ok "omp update check off"
+
+# Without the switch, the dictation model download starts about 30 s after start.
+uptime=$(run sh -c 'echo $(( $(date +%s) - $(stat -c %Y /home/paseo/.paseo/server-id) ))')
+[ "$uptime" -ge 60 ] || sleep $((60 - uptime))
+run test ! -e /home/paseo/.paseo/models || fail "speech models directory exists"
+logs=$(docker logs "$name" 2>&1)
+! grep -q "model download" <<<"$logs" || fail "a model download started"
+ok "no speech model download"
+
+config=/home/paseo/.paseo/config.json
+[ "$(run stat -c '%u %a' "$config")" = "1000 600" ] || fail "seeded config has the wrong owner or mode"
+# A valid change by the user, which the next start must keep.
+run sed -i 's/"enabled": true/"enabled": false/' "$config"
+before=$(run cat "$config")
+grep -q '"omp"' <<<"$before" && ! grep -q '"enabled": true' <<<"$before" || fail "couldn't edit the config"
+start
+[ "$(run cat "$config")" = "$before" ] || fail "the second start changed an existing config.json"
+ok "second start keeps the existing config.json"
+
+# Docker's default: start as root on a new volume, and Paseo drops to its user.
+cleanup
+docker run -d --name "$name" --mount "type=volume,src=$home_vol,dst=/home/paseo,volume-nocopy" \
+  "$image" >/dev/null
+for _ in $(seq 60); do
+  run curl -fsS http://127.0.0.1:6767/api/health >/dev/null 2>&1 && break
+  sleep 2
+done
+[ "$(run stat -c '%u %a' "$config")" = "1000 600" ] || fail "root start: config isn't paseo's"
+ok "root start on an empty volume"
+
+echo PASS

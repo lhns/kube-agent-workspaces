@@ -124,6 +124,7 @@ func (r *Reconciler) workspace(ws *v1alpha1.Workspace) (render.Workspace, error)
 	w := render.Workspace{
 		Name: ws.Name, Namespace: ws.Namespace, UID: string(ws.UID),
 		ProxyImage: r.Config.ProxyImage, HomeNetwork: names.Home(names.User(ws.Spec.Owner)),
+		PullSecrets: r.Config.ImagePullSecrets,
 	}
 	if err := errors.Join(names.Check(ws.Namespace, ws.Name), names.CheckHome(ws.Namespace, names.User(ws.Spec.Owner))); err != nil {
 		return w, blocked{err.Error()}

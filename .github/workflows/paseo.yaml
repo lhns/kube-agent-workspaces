@@ -1,0 +1,36 @@
+# Our Paseo build for the home servers: the upstream release plus patches/paseo.
+name: paseo
+
+on:
+  pull_request:
+    paths: &paths [patches/paseo/**, test/c5-plugins.sh, .github/workflows/paseo.yaml]
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+env:
+  VERSION: 0.22.2
+  COMMIT: 9e2f43e3f0a61fbfe9745934d6b805b0875ccd9b # tag v0.22.2
+
+jobs:
+  paseo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: getpaseo/paseo
+          ref: ${{ env.COMMIT }}
+          path: paseo-src
+          persist-credentials: false
+      - run: git -C paseo-src apply "$GITHUB_WORKSPACE"/patches/paseo/*.patch
+      # The type check needs more heap than Node takes on a small runner.
+      - run: sed -i '0,/^ENV ONNX/s//ENV NODE_OPTIONS=--max-old-space-size=6144\nENV ONNX/' paseo-src/docker/base/Dockerfile
+      - run: docker build -t "kaw-paseo:$VERSION" -f paseo-src/docker/base/Dockerfile --build-arg "PASEO_VERSION=$VERSION" paseo-src
+      - run: bash test/c5-plugins.sh "kaw-paseo:$VERSION"

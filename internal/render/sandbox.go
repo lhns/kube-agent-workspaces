@@ -35,6 +35,7 @@ type Workspace struct {
 	ProxyImage string
 	// HomeNetwork is the kube-vnet network of the owner's home server.
 	HomeNetwork string
+	PullSecrets []corev1.LocalObjectReference
 
 	// RepoURL, RepoRef and RepoDir are empty without a repository.
 	RepoURL, RepoRef, RepoDir string
@@ -188,6 +189,7 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 	labels[names.NetworkLabel(w.HomeNetwork)] = "ingress"
 
 	spec := corev1.PodSpec{
+		ImagePullSecrets:             w.PullSecrets,
 		AutomountServiceAccountToken: new(false),
 		EnableServiceLinks:           new(false),
 		// No seccompProfile: RuntimeDefault forbids user namespaces, which Codex's sandbox needs.

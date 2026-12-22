@@ -32,6 +32,8 @@ type Config struct {
 	Profiles   map[string]Profile `json:"profiles"`
 	Grants     []Grant            `json:"grants"`
 	Home       Home               `json:"home"`
+	// ImagePullSecrets go to the sandbox, proxy and home pods.
+	ImagePullSecrets []corev1.LocalObjectReference `json:"imagePullSecrets,omitempty"`
 }
 
 // Home is what every user's home server looks like.

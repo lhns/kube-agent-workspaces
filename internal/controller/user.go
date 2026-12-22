@@ -117,7 +117,7 @@ func (r *UserReconciler) sync(ctx context.Context, user *v1alpha1.User) (*appsv1
 	if err := names.CheckHome(user.Namespace, user.Name); err != nil {
 		return nil, blocked{err.Error()}
 	}
-	home := render.Home{User: user.Name, Namespace: user.Namespace, UID: string(user.UID), Config: r.Config.Home}
+	home := render.Home{User: user.Name, Namespace: user.Namespace, UID: string(user.UID), Config: r.Config.Home, PullSecrets: r.Config.ImagePullSecrets}
 	workspaces, err := r.workspaces(ctx, client.ObjectKeyFromObject(user))
 	if err != nil {
 		return nil, err

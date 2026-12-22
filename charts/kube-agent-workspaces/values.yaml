@@ -2,7 +2,7 @@ image:
   repository: ghcr.io/lhns/kube-agent-workspaces
   tag: ""   # defaults to the chart's appVersion
   pullPolicy: IfNotPresent
-imagePullSecrets: []
+imagePullSecrets: []   # for the controller; see config.imagePullSecrets for the workspaces
 
 replicas: 1
 resources:
@@ -37,6 +37,7 @@ gateway:
 # Workspaces name profiles and grants.
 config:
   proxyImage: ironsh/iron-proxy:0.65.0
+  imagePullSecrets: []   # for sandbox, proxy and home pods, for example [{name: ghcr-pull}]
   # Every workspace owner gets a home server: a session server without a harness or secret
   # that lists their workspaces.
   home:

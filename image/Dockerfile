@@ -1,0 +1,54 @@
+# syntax=docker/dockerfile:1
+# Workspace image: Paseo plus the coding harnesses, see docs/design.md "Image contract".
+# linux/amd64 only (the omp binary below).
+FROM ghcr.io/getpaseo/paseo:0.22.2@sha256:163ddb560fd4ba411873ce1da1f211a044ca76b2e163b3523a1e59d2c0ad2110
+
+ARG CLAUDE_CODE_VERSION=2.1.354
+ARG CODEX_VERSION=0.179.0
+ARG OPENCODE_VERSION=2.6.6
+ARG OMP_VERSION=19.8.8
+# The release asset's digest; change together with OMP_VERSION.
+ARG OMP_SHA256=a6a53f1c4f9df12cb8d0b26ab323add15ac4e8fb8e1f1f35edfeb81c00d5608b
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends bubblewrap ca-certificates curl git openssh-client ripgrep \
+ && rm -rf /var/lib/apt/lists/*
+
+# Root-owned and outside the volumes, so the agent can't change its own harness.
+# The installers run the harnesses, which write to HOME and the base image's XDG
+# directories: point both away so nothing root-owned ends up in /home/paseo.
+RUN mkdir /tmp/install \
+ && env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME -u XDG_CACHE_HOME \
+      -u CLAUDE_CONFIG_DIR -u CODEX_HOME HOME=/tmp/install TMPDIR=/tmp/install \
+      npm install -g --prefix /opt/harness --no-audit --no-fund \
+      "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
+      "@openai/codex@${CODEX_VERSION}" \
+      "@opencode/cli@${OPENCODE_VERSION}" \
+ && rm -rf /tmp/install \
+ # npm brings OpenCode for four Linux variants; its installer has copied the right one to bin/.
+ && rm -rf /opt/harness/lib/node_modules/@opencode/cli/node_modules/@opencode/cli-linux-* \
+ && for name in claude codex opencode omp; do ln -s "/opt/harness/bin/$name" "/usr/local/bin/$name"; done
+
+ADD --checksum=sha256:${OMP_SHA256} --chmod=0755 \
+    https://github.com/can1357/oh-my-pi/releases/download/v${OMP_VERSION}/omp-linux-x64 /opt/harness/bin/omp
+
+RUN writable=$(find /opt/harness ! -type l \( ! -user root -o -perm /022 \) -print) \
+ && if [ -n "$writable" ]; then echo "not root-only: $writable"; exit 1; fi
+
+# Created first: COPY --chmod would otherwise apply the file mode to the new directory too.
+RUN mkdir -p /etc/codex /etc/kaw
+COPY --chmod=0644 codex-config.toml /etc/codex/config.toml
+COPY --chmod=0644 paseo-config.json /etc/kaw/paseo-config.json
+COPY --chmod=0644 omp.yml /etc/kaw/omp.yml
+COPY --chmod=0755 entrypoint.sh /usr/local/bin/kaw-entrypoint
+
+# Relay off, and speech off (dictation downloads a model on first start).
+# Harness self-updates off; Codex's switch is in codex-config.toml, omp's in omp.yml.
+ENV PASEO_RELAY_ENABLED=false \
+    PASEO_DICTATION_ENABLED=false \
+    PASEO_VOICE_MODE_ENABLED=false \
+    DISABLE_UPDATES=1 \
+    OPENCODE_DISABLE_AUTOUPDATE=true \
+    PI_CONFIG_FILES=/etc/kaw/omp.yml
+
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/kaw-entrypoint"]

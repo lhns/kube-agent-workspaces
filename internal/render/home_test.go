@@ -18,8 +18,9 @@ import (
 func testHome() Home {
 	return Home{
 		User: "alice-12345678", Namespace: "ns", UID: "uid-u",
-		Config:     config.Home{Image: "home:1", Storage: "1Gi", GatewayNetwork: "gateway", PublicHost: "kaw.example.com", RuntimeClassName: "gvisor"},
-		Workspaces: []HomeWorkspace{{"b", "uid-b"}, {"a", "uid-a"}},
+		Config:      config.Home{Image: "home:1", Storage: "1Gi", GatewayNetwork: "gateway", PublicHost: "kaw.example.com", RuntimeClassName: "gvisor"},
+		PullSecrets: []corev1.LocalObjectReference{{Name: "pull"}},
+		Workspaces:  []HomeWorkspace{{"b", "uid-b"}, {"a", "uid-a"}},
 	}
 }
 
@@ -29,6 +30,9 @@ func TestHome(t *testing.T) {
 	s := p.Spec
 	if *s.AutomountServiceAccountToken || *s.EnableServiceLinks || *s.RuntimeClassName != "gvisor" || !*s.SecurityContext.RunAsNonRoot || *s.SecurityContext.RunAsUser != 1000 {
 		t.Error("security settings")
+	}
+	if len(s.ImagePullSecrets) != 1 || s.ImagePullSecrets[0].Name != "pull" {
+		t.Error("pull secret")
 	}
 	for _, c := range s.Containers {
 		if *c.SecurityContext.AllowPrivilegeEscalation || !slices.Equal([]string{string(c.SecurityContext.Capabilities.Drop[0])}, []string{"ALL"}) {
