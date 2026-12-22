@@ -2,7 +2,7 @@
 
 Coding-agent workspaces on Kubernetes: Claude Code, Codex and open models behind one replaceable frontend, each in its own sandbox with its own identity.
 
-**Status (2026-12-22): the controller and CLI work on a local test cluster; the rest is designed.** The main path works on the cluster; see the [test results](docs/test-results.md) for what is proven and the [plan](docs/plan.md) for what comes next.
+**Status (2026-12-22): installed on the cluster, and workspaces are isolated from each other.** The gateway with sign-in is built but switched off. See the [test results](docs/test-results.md) for what is proven and the [plan](docs/plan.md) for what comes next.
 
 ## The recommendation
 

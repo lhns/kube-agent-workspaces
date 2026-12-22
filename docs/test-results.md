@@ -119,3 +119,18 @@ iron-proxy 0.65.0, one per client pod, in a namespace with the network rules of 
 
 - One proxy per sandbox costs next to nothing, so tenancy mode isn't needed.
 - The proxy's metrics port is reachable from its sandbox. It should listen on loopback only.
+
+## Test E: installed on the cluster
+
+22 December 2026: chart `0.1.0-main.10` in `agent-workspaces`, installed by Flux, with gVisor and kube-vnet.
+
+**E1, isolation: PASS** (`test/e1-isolation.sh`), once for workspaces of two users (71 checks) and once for two workspaces of one user (65 checks).
+
+- A sandbox reaches its own proxy, and through it GitHub and the Claude and ChatGPT hosts. It can't reach another sandbox, any other proxy, any home server, the controller, the Kubernetes API, its node, `agent-test`, the metadata address or the internet directly.
+- The proxy refuses sites that aren't listed, the first contact points of Tailscale and Cloudflare tunnels, and cluster addresses, also when the TLS host name is sent to the vendor proxy directly.
+- A home server reaches the sandboxes of its own user and nothing else that was tried.
+- The network policies reject connections, so a blocked one shows as "refused". That they are policies and not dead ports is shown by the allowed connections to the same sandboxes and proxies, and by `1.1.1.1:443`.
+
+**E2, life cycle: PASS.** A workspace runs about one minute after it is created. Paused, only its volume stays; resumed, it ran again after 21 seconds with its file intact. Deleting the workspaces and users removed everything except the workspace volumes, which stay on purpose. The home server listed both workspaces of its user as online. Codex's own sandbox works inside.
+
+Not covered: DNS. A sandbox can resolve public names, so a program in it could carry small amounts of data out through DNS queries. The gateway is off, so sign-in wasn't tested. No agent was signed in.

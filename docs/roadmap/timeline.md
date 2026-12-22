@@ -15,14 +15,14 @@ gantt
     Codex sandbox failed in gVisor :sandbox_loopback_bug, 2026-10-07, 2026-11-05
     Parallel Codex commands can fail :active, sandbox_parallel_bug, 2026-11-19, 2026-12-22
     Test the harnesses in gVisor :sandbox_harness_test, 2026-12-22, 2026-12-22
-    Workspace container image :active, sandbox_image, 2026-12-22, 2026-12-22
+    Workspace container image :sandbox_image, 2026-12-22, 2026-12-22
     Patch gVisor on the workers :sandbox_patch_gvisor, 2026-12-22, 2026-12-22
     Build and roll out patched gVisor :sandbox_gvisor_build, 2026-12-22, 2026-12-22
     section frontend - frontend
     OpenAgents as the frontend :crit, frontend_openagents, 2026-12-22, 2026-12-22
     Test one Paseo sandbox :active, frontend_paseo_test, 2026-12-22, 2026-12-22
     Test one UI for two sandboxes :active, frontend_home_test, 2026-12-22, 2026-12-22
-    A home server for each user :active, frontend_home_server, 2026-12-22, 2026-12-22
+    A home server for each user :frontend_home_server, 2026-12-22, 2026-12-22
     Block plugins that come from sandboxes :frontend_plugin_patch, 2026-12-22, 2026-12-22
     section harness - harnesses
     Compare OpenCode and omp :active, harness_open_model_test, 2026-12-22, 2026-12-22
@@ -32,7 +32,7 @@ gantt
     iron-proxy handles the secrets :secrets_proxy_choice, 2026-12-22, 2026-12-22
     Test credentials through iron-proxy :active, secrets_proxy_test, 2026-12-22, 2026-12-22
     section spawn - spawning
-    Controller that creates sandboxes :active, spawn_controller, 2026-12-22, 2026-12-22
+    Controller that creates sandboxes :spawn_controller, 2026-12-22, 2026-12-22
     Command line tool for sandboxes :active, spawn_cli, 2026-12-22, 2026-12-22
     Test LiteLLM behind a sandbox proxy :active, spawn_cost_test, 2026-12-22, 2026-12-22
     section ops - project

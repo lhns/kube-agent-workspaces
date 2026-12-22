@@ -12,7 +12,7 @@ flowchart TB
     sandbox_loopback_bug>"✔ Codex sandbox failed<br/>in gVisor"]
     sandbox_parallel_bug>"⚠ Parallel Codex<br/>commands can fail"]
     sandbox_harness_test[/"✔ Test the harnesses<br/>in gVisor"/]
-    sandbox_image["⏳ Workspace container<br/>image"]
+    sandbox_image["✔ Workspace container<br/>image"]
     sandbox_gvisor_build["✔ Build and roll out<br/>patched gVisor"]
     sandbox_openshell[/"⏸ OpenShell as the<br/>sandbox layer"/]
     sandbox_namespace["⛔ Namespace for long-<br/>lived workspaces"]
@@ -43,7 +43,7 @@ flowchart TB
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class sandbox_loopback_bug,sandbox_harness_test,sandbox_gvisor_build succ
     class sandbox_parallel_bug finding
-    class sandbox_image waiting
+    class sandbox_image unrated
     class sandbox_openshell,sandbox_remote_codex parked
     class sandbox_namespace blocked
 ```
@@ -59,7 +59,7 @@ flowchart TB
 | `sandbox-harness-test` | Test the harnesses in gVisor | experiment | cluster | done | successful | 2026-12-22 | 2026-12-22 | ops-cluster-access |  |  |  | docs/test-results.md |
 | `sandbox-openshell` | OpenShell as the sandbox layer | experiment | cluster | parked | unrated |  |  |  |  |  |  | docs/adr/0006-keep-gvisor.md |
 | `sandbox-namespace` | Namespace for long-lived workspaces | feature | cluster | blocked | unrated |  |  | sandbox-harness-test, ops-accept-design |  |  |  |  |
-| `sandbox-image` | Workspace container image | feature | local | in-progress | unrated | 2026-12-22 |  | sandbox-harness-test |  |  |  |  |
+| `sandbox-image` | Workspace container image | feature | local | done | unrated | 2026-12-22 | 2026-12-22 | sandbox-harness-test |  |  |  | docs/test-results.md |
 | `sandbox-remote-codex` | Codex outside, its commands inside | experiment | cluster | parked | unrated |  |  | sandbox-harness-test |  |  |  | docs/research/remote-hands.md |
 | `sandbox-patch-gvisor` | Patch gVisor on the workers | owner-decision | owner | done | n/a | 2026-12-22 | 2026-12-22 | sandbox-harness-test |  |  |  | docs/test-results.md |
 | `sandbox-gvisor-build` | Build and roll out patched gVisor | feature | local | done | successful | 2026-12-22 | 2026-12-22 | sandbox-patch-gvisor |  |  |  | docs/test-results.md |
@@ -73,7 +73,7 @@ flowchart TB
 | `sandbox-harness-test` | Test the harnesses in gVisor | Test A passes: all four harnesses start in gVisor, and Claude Code and Codex work there with subscription logins. |  | Every harness runs, once a seccomp profile is left out of the pod. The parallel failures seen here are fixed by the patched gVisor. | Done when: checks A1 to A4 in docs/test-plan.md have recorded results. |  |  |  |  |
 | `sandbox-openshell` | OpenShell as the sandbox layer |  |  | NVIDIA's project brings secret injection and a spawn API, but needs Landlock, a Linux security feature that gVisor only has for testing so far. | Look again when gVisor's Landlock support is official. |  |  |  |  |
 | `sandbox-namespace` | Namespace for long-lived workspaces |  |  | A place in the cluster where agent pods may keep a volume, with its own outbound network rules. | Done when: merged in k0s-flux and a workspace starts there. |  |  |  |  |
-| `sandbox-image` | Workspace container image |  |  | One image with the harnesses, the frontend's server and the ACP adapters at fixed versions. | Done when: built in CI and meeting the image contract in docs/design.md. First version: pinned harnesses only, callguard later. It carries both OpenCode and omp until one is chosen. It must run without AVX2; every new version is checked with test/no-avx2.sh. |  | a first workspace on the cluster |  |  |
+| `sandbox-image` | Workspace container image |  |  | One image with the harnesses, the frontend's server and the ACP adapters at fixed versions. | Pinned harnesses only, callguard later. It carries both OpenCode and omp until one is chosen. It must run without AVX2; every new version is checked with test/no-avx2.sh. |  |  |  |  |
 | `sandbox-remote-codex` | Codex outside, its commands inside |  |  | Keep Codex and its login on a trusted machine and run only its commands in a pod. | Look again when a pod must run untrusted code without holding a login. |  |  |  |  |
 | `sandbox-patch-gvisor` | Patch gVisor on the workers |  |  | A pending upstream change fixes the failures of parallel Codex commands. The owner decided to run it before its release. |  |  |  |  |  |
 | `sandbox-gvisor-build` | Build and roll out patched gVisor | On three patched workers, 0 of 2256 parallel sandboxes failed. |  | The cluster's own gVisor release plus this one fix, built as the same kind of archive that the workers already download. | Published as cluster-20261207.4-p1 in lhns/gvisor-windows, sha256 ee65b713ae05719bf14162f67b6a312b8c3b35667a57210e3dc649907d088c50. In its build test the official release failed 26 of 160 parallel sandboxes, the patched one 0. Done when: the parallel test in docs/test-plan.md passes on a patched worker. |  |  |  |  |

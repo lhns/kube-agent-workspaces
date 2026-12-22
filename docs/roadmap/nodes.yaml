@@ -172,9 +172,10 @@
   title: Workspace container image
   track: sandbox
   kind: feature
-  state: in-progress
+  state: done
   outcome: unrated
-  evidence: []
+  evidence:
+  - docs/test-results.md
   verdict_quote: ''
   headline: ''
   depends_on:
@@ -182,14 +183,12 @@
   replaced_by: []
   lane: local
   start: '2026-12-22'
-  end: ''
+  end: '2026-12-22'
   folded: []
   overview: true
   plain: One image with the harnesses, the frontend's server and the ACP adapters at fixed versions.
-  notes: 'Done when: built in CI and meeting the image contract in docs/design.md. First version: pinned harnesses
-    only, callguard later. It carries both OpenCode and omp until one is chosen. It must run without AVX2; every
-    new version is checked with test/no-avx2.sh.'
-  waiting_on: a first workspace on the cluster
+  notes: Pinned harnesses only, callguard later. It carries both OpenCode and omp until one is chosen. It must run
+    without AVX2; every new version is checked with test/no-avx2.sh.
 - id: sandbox-remote-codex
   title: Codex outside, its commands inside
   track: sandbox
@@ -556,10 +555,11 @@
   title: A home server for each user
   track: frontend
   kind: feature
-  state: in-progress
+  state: done
   outcome: unrated
   evidence:
   - docs/adr/0019-a-user-resource-with-a-home-server.md
+  - docs/test-results.md
   verdict_quote: ''
   headline: ''
   depends_on:
@@ -567,14 +567,11 @@
   replaced_by: &id001 []
   lane: local
   start: '2026-12-22'
-  end: ''
+  end: '2026-12-22'
   folded: &id002 []
   overview: true
   plain: Each user gets their own Paseo server that lists only their workspaces, on a private network.
-  notes: 'Built in pull request 2. The end-to-end test with two users passes on a local cluster: each home server
-    lists only its user''s workspaces. kube-vnet isn''t part of that test. Done when: on the real cluster, neither
-    home server can reach the other user''s workspaces.'
-  waiting_on: the installation on the cluster
+  notes: 'Tested on the cluster (test E): a home server reaches only its own user''s workspaces.'
 - id: frontend-gateway
   title: Sign in and reach the UI
   track: frontend
@@ -725,10 +722,11 @@
   title: Controller that creates sandboxes
   track: spawn
   kind: feature
-  state: in-progress
+  state: done
   outcome: unrated
   evidence:
   - hack/e2e.sh
+  - docs/test-results.md
   verdict_quote: ''
   headline: ''
   depends_on:
@@ -736,14 +734,12 @@
   replaced_by: []
   lane: local
   start: '2026-12-22'
-  end: ''
+  end: '2026-12-22'
   folded: []
   overview: true
   plain: Turns a short description with an owner into a sandbox, its identity, its proxy and its network rules.
-  notes: 'Done when: one Workspace object starts a working sandbox, and deleting it removes everything but the volume.
-    Passed on a local cluster, also with our own image, but without gVisor and kube-vnet, so isolation between sandboxes
-    is still unproven.'
-  waiting_on: the installation on the cluster (docs/install-k0s-flux.md)
+  notes: Tested on the cluster with gVisor and kube-vnet (test E). A sandbox can still send data out through DNS
+    queries.
 - id: spawn-cli
   title: Command line tool for sandboxes
   track: spawn
