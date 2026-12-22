@@ -267,11 +267,11 @@ _None._
 
 - `sandbox-image`: Workspace container image
 
-**the owner's OK to push it to the callguard repository**
+**a review and release of callguard pull request 1**
 
 - `guard-codex-adapter`: callguard support for Codex
 
-**the owner's decision on ADR 0019**
+**the installation on the cluster**
 
 - `frontend-home-server`: A home server for each user
 
@@ -283,7 +283,7 @@ _None._
 
 - `spawn-cli`: Command line tool for sandboxes
 
-**the owner's OK to publish our Paseo build; then the home servers use it**
+**the published image**
 
 - `frontend-plugin-patch`: Block plugins that come from sandboxes
 <!-- END GENERATED: built-waiting -->

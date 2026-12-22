@@ -392,7 +392,7 @@
   notes: 'Built and checked against Codex 0.179.0 with a mock model: denied calls don''t run, and a missing, crashing
     or slow hook blocks. Codex can''t ask a person at this point, so whatever callguard would ask about is denied.
     Done when: released in callguard. Decision record: ADR 0011 in callguard.'
-  waiting_on: the owner's OK to push it to the callguard repository
+  waiting_on: a review and release of callguard pull request 1
 - id: guard-locked-config
   title: Guard settings agents can't change
   track: guard
@@ -574,7 +574,7 @@
   notes: 'Built in pull request 2. The end-to-end test with two users passes on a local cluster: each home server
     lists only its user''s workspaces. kube-vnet isn''t part of that test. Done when: on the real cluster, neither
     home server can reach the other user''s workspaces.'
-  waiting_on: the owner's decision on ADR 0019
+  waiting_on: the installation on the cluster
 - id: frontend-gateway
   title: Sign in and reach the UI
   track: frontend
@@ -914,7 +914,7 @@
     browser. A small change to Paseo's web app would accept plugins only from the user's own home server.
   notes: 'Found in test C5. Offer the change to Paseo as well. Done when: the C5 test plugin is neither offered
     nor run, and a plugin on the home server still works.'
-  waiting_on: the owner's OK to publish our Paseo build; then the home servers use it
+  waiting_on: the published image
 - outcome: unrated
   evidence: []
   verdict_quote: ''
