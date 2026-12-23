@@ -1,13 +1,15 @@
-# Drives the Workspaces plugin in a real Paseo web app. The user API is faked here, on the
+# Drives the Sandboxes plugin in a real Paseo web app. The user API is faked here, on the
 # home server's origin; test/plugin-ui.sh sets up the rest.
-# Usage: plugin-ui.py first|upgrade <server ID of the sandbox>
+# Usage: plugin-ui.py first|upgrade <server ID of the sandbox "notes"> <server ID of "shop">
 import json, re, sys, time, traceback
 from playwright.sync_api import TimeoutError, expect, sync_playwright
 
 HOME = "http://home:6767"
 SHOTS = "/tmp/shots"
 DESKTOP, PHONE = {"width": 1300, "height": 850}, {"width": 390, "height": 844}
-phase, sandbox_id = sys.argv[1], sys.argv[2]
+phase, notes_id, shop_id = sys.argv[1:4]
+REPOSITORY = "https://github.com/someone/online-shop.git"
+ABOUT = "A sandbox is an isolated machine for one project. Its sign-ins, files and costs are its own."
 expect.set_options(timeout=20000)
 
 
@@ -32,7 +34,7 @@ class Api:
     def change(self, w, power):
         w["powerState"] = power
         w["phase"], w["until"] = ("Starting" if power == "On" else "Stopping"), time.time() + 4
-        w["message"] = "waiting for the workspace to answer" if power == "On" else ""
+        w["message"] = "waiting for the sandbox to answer" if power == "On" else ""
 
     def reply(self, method, path, body):
         if path == "me":
@@ -61,7 +63,7 @@ class Api:
             if body["name"] in self.workspaces:
                 return 409, {"error": {"code": "conflict", "message": "this name is taken"}}
             w = {"name": body["name"], "repository": body.get("repository"), "profile": body.get("profile", "default"),
-                 "storage": body.get("storage", "10Gi"), "grants": body.get("grants", []), "serverID": sandbox_id,
+                 "storage": body.get("storage", "10Gi"), "grants": body.get("grants", []), "serverID": shop_id if body["name"] == "shop" else notes_id,
                  "createdAt": "2026-12-23T00:00:00Z", "powerState": "On", "phase": "Starting", "message": "", "until": 0}
             self.change(w, "On")
             self.workspaces[w["name"]] = w
@@ -129,9 +131,58 @@ def start(pg):
     return asked
 
 
+def on(pg, testid):
+    """The one on screen: Paseo keeps screens it has shown before."""
+    return pg.get_by_test_id(testid).locator("visible=true")
+
+
 def open_screen(pg):
-    pg.get_by_role("button", name="Manage workspaces", exact=True).first.click()
-    expect(pg.get_by_test_id("kaw-new")).to_be_visible()
+    pg.get_by_role("button", name="Sandboxes", exact=True).first.click()
+    expect(on(pg, "kaw-new")).to_be_visible()
+
+
+def open_sandbox(pg, name, server_id):
+    open_screen(pg)
+    expect(on(pg, f"kaw-open-{name}")).to_be_enabled(timeout=60000)
+    on(pg, f"kaw-open-{name}").click()
+    pg.wait_for_url(re.compile(f"/h/{re.escape(server_id)}/workspace/"), timeout=30000)
+
+
+def project(pg, key):
+    return pg.get_by_test_id(f"sidebar-project-row-{key}")
+
+
+def sidebar_and_tabs(pg):
+    """What Paseo itself shows of the two sandboxes."""
+    open_sandbox(pg, "shop", shop_id)
+    open_sandbox(pg, "notes", notes_id)
+    # One project each, named after the repository or the sandbox; none called "workspace".
+    expect(project(pg, "remote:github.com/someone/online-shop")).to_be_visible()
+    expect(project(pg, f"host:{notes_id}:/workspace/notes")).to_be_visible()
+    expect(project(pg, f"host:{notes_id}:/workspace")).to_have_count(0)
+    expect(on(pg, "workspace-new-tab-button")).to_be_visible()
+    shot(pg, "sidebar")
+
+    on(pg, "workspace-new-tab-button").click()
+    menu = pg.get_by_test_id("workspace-new-tab-menu")
+    expect(menu).to_contain_text("Terminal")
+    # No second way to the harnesses.
+    for name in ("Terminal profiles", "Claude Code", "Codex", "OpenCode"):
+        expect(menu).not_to_contain_text(name)
+    shot(pg, "new-tab-menu")
+    pg.get_by_test_id("workspace-new-tab-menu-terminal").click()
+    pg.wait_for_function("() => window.kawShown()")
+    on_screen(pg, "$")  # what is typed before the shell is there gets lost
+    pg.keyboard.type("echo term-$((40+2)); pwd\n")
+    on_screen(pg, "term-42", "/workspace/notes")
+    shot(pg, "terminal")
+
+    pg.get_by_test_id("sidebar-global-new-workspace").click()
+    on(pg, "host-picker-trigger").click()
+    for server_id in (notes_id, shop_id):
+        expect(pg.get_by_test_id(f"new-workspace-host-picker-option-{server_id}")).to_be_visible()
+    shot(pg, "new-workspace-hosts")
+    pg.keyboard.press("Escape")
 
 
 # Every terminal the app makes, so that the one on screen can be found.
@@ -181,23 +232,24 @@ def click_link(pg, url):
 
 
 def sign_in(pg, account, size=DESKTOP):
-    tid = pg.get_by_test_id
+    tid = lambda t: on(pg, t)
     if "/plugin/" not in pg.url:
         open_screen(pg)
     pg.set_viewport_size(size)  # the sidebar is out of the way on a phone
-    tid("kaw-accounts-demo").click()
+    tid("kaw-accounts-notes").click()
     # The page is loaded anew to show the terminal (client/open.ts).
     with pg.expect_event("load", timeout=30000):
         tid(f"kaw-signin-{account}").dblclick()
-    pg.wait_for_url(re.compile(f"/h/{re.escape(sandbox_id)}/workspace/"), timeout=30000)
+    pg.wait_for_url(re.compile(f"/h/{re.escape(notes_id)}/workspace/"), timeout=30000)
 
 
 def accounts(pg, api):
-    tid = pg.get_by_test_id
+    tid = lambda t: on(pg, t)
     claude, codex = "https://example.com/claude-login", "https://example.com/codex-device"
     open_screen(pg)
-    tid("kaw-accounts-demo").click()
+    tid("kaw-accounts-notes").click()
     expect(pg.get_by_text("an agent working in it could read the login").first).to_be_visible()
+    expect(pg.get_by_text("Codex (ChatGPT)", exact=True)).to_be_visible()
     shot(pg, "accounts")
     pg.set_viewport_size(PHONE)
     shot(pg, "phone-accounts")
@@ -235,52 +287,53 @@ def accounts(pg, api):
 
 
 def kept_disks(pg, api):
-    tid = pg.get_by_test_id
-    expect(tid("kaw-kept-demo")).to_be_visible()
-    expect(tid("kaw-kept-demo")).to_contain_text("30 GB")
+    tid = lambda t: on(pg, t)
+    expect(tid("kaw-kept-notes")).to_be_visible()
+    expect(tid("kaw-kept-notes")).to_contain_text("30 GB")
     shot(pg, "kept")
 
-    tid("kaw-kept-delete-demo").click()
+    tid("kaw-kept-delete-notes").click()
     typed = tid("kaw-confirm-name").locator("input")
     expect(pg.get_by_text("Its files are gone for good. Nobody can bring them back.")).to_be_visible()
     expect(tid("kaw-confirm")).to_be_disabled()
-    typed.fill("dem")
+    typed.fill("note")
     expect(tid("kaw-confirm")).to_be_disabled()
     shot(pg, "kept-confirm")
-    typed.fill("demo")
-    api.refusal = "the disk is in use by its workspace"
+    typed.fill("notes")
+    api.refusal = "the disk is in use by its sandbox"
     tid("kaw-confirm").click()
-    expect(tid("kaw-dialog-error")).to_have_text("The disk is in use by its workspace.")
+    expect(tid("kaw-dialog-error")).to_have_text("The disk is in use by its sandbox.")
     shot(pg, "kept-refused")
     tid("kaw-cancel").click()
 
     pg.set_viewport_size(PHONE)
     shot(pg, "phone-kept")
-    tid("kaw-kept-delete-demo").click()
+    tid("kaw-kept-delete-notes").click()
     shot(pg, "phone-kept-confirm")
-    typed.fill("demo")
+    typed.fill("notes")
     tid("kaw-confirm").click()
-    expect(tid("kaw-kept-deleting-demo")).to_have_text("Deleting…")
-    expect(tid("kaw-kept-delete-demo")).to_have_count(0)
+    expect(tid("kaw-kept-deleting-notes")).to_have_text("Deleting…")
+    expect(tid("kaw-kept-delete-notes")).to_have_count(0)
     shot(pg, "phone-kept-deleting")
     pg.set_viewport_size(DESKTOP)
     expect(tid("kaw-kept")).to_have_count(0, timeout=30000)
-    assert api.sent("DELETE")[-1] == ("disks/demo", None), api.sent("DELETE")
+    assert api.sent("DELETE")[-1] == ("disks/notes", None), api.sent("DELETE")
 
 
 def first(pg, api):
-    tid = pg.get_by_test_id
+    tid = lambda t: on(pg, t)
     field = lambda name: tid(name).locator("input")
     asked = start(pg)
     assert len(asked) == 1 and "kube-agent-workspaces" in asked[0], f"approval asked: {asked}"
     shot(pg, "home")
     open_screen(pg)
     expect(tid("kaw-empty")).to_be_visible()
+    expect(tid("kaw-about")).to_have_text(ABOUT)
     expect(tid("kaw-month")).to_have_text("Model costs this month: $3.50 of $20.00")
     shot(pg, "empty")
 
     tid("kaw-new").click()
-    field("kaw-name").fill("demo")
+    field("kaw-name").fill("notes")
     tid("kaw-more").click()
     tid("kaw-profile").get_by_text("default").click()
     pg.get_by_text("large", exact=True).click()
@@ -288,45 +341,45 @@ def first(pg, api):
     tid("kaw-grant-deepseek").get_by_role("switch").click()
     shot(pg, "create")
     tid("kaw-confirm").dblclick()
-    expect(tid("kaw-state-demo")).to_have_text("Starting…")
-    assert api.sent("POST") == [("workspaces", {"name": "demo", "profile": "large", "storage": "20Gi", "grants": ["deepseek"]})], api.sent("POST")
-    expect(tid("kaw-message-demo")).to_be_visible()
+    expect(tid("kaw-state-notes")).to_have_text("Starting…")
+    assert api.sent("POST") == [("workspaces", {"name": "notes", "profile": "large", "storage": "20Gi", "grants": ["deepseek"]})], api.sent("POST")
+    expect(tid("kaw-message-notes")).to_be_visible()
     shot(pg, "starting")
-    expect(tid("kaw-state-demo")).to_have_text("Running", timeout=30000)
-    expect(tid("kaw-details-demo")).to_have_text("Model costs: $0.42 of $5.00 · Disk: 20 GB")
-    expect(tid("kaw-message-demo")).to_have_count(0)
+    expect(tid("kaw-state-notes")).to_have_text("Running", timeout=30000)
+    expect(tid("kaw-details-notes")).to_have_text("Model costs: $0.42 of $5.00 · Disk: 20 GB")
+    expect(tid("kaw-message-notes")).to_have_count(0)
     shot(pg, "running")
 
     tid("kaw-new").click()
-    field("kaw-name").fill("demo")
+    field("kaw-name").fill("notes")
     tid("kaw-confirm").click()
     expect(tid("kaw-dialog-error")).to_have_text("This name is taken.")
     shot(pg, "name-taken")
     tid("kaw-cancel").click()
 
-    tid("kaw-disk-demo").click()
+    tid("kaw-disk-notes").click()
     field("kaw-new-storage").fill("1")
     tid("kaw-confirm").click()
     expect(tid("kaw-dialog-error")).to_have_text("Storage can only grow.")
     field("kaw-new-storage").fill("30")
     tid("kaw-confirm").click()
-    expect(tid("kaw-details-demo")).to_contain_text("Disk: 30 GB")
+    expect(tid("kaw-details-notes")).to_contain_text("Disk: 30 GB")
 
-    tid("kaw-access-demo").click()
+    tid("kaw-access-notes").click()
     tid("kaw-grant-deepseek").get_by_role("switch").click()
     shot(pg, "access")
     tid("kaw-confirm").click()
     expect(tid("kaw-confirm")).to_have_count(0)
-    assert api.sent("PATCH")[-1] == ("workspaces/demo", {"grants": []}), api.sent("PATCH")
+    assert api.sent("PATCH")[-1] == ("workspaces/notes", {"grants": []}), api.sent("PATCH")
 
-    tid("kaw-stop-demo").click()
+    tid("kaw-stop-notes").click()
     expect(pg.get_by_text("Agents that are running in it end. Your files stay")).to_be_visible()
     shot(pg, "stop")
     tid("kaw-confirm").click()
-    expect(tid("kaw-state-demo")).to_have_text("Stopping…")
-    expect(tid("kaw-state-demo")).to_have_text("Stopped", timeout=30000)
-    tid("kaw-start-demo").click()
-    expect(tid("kaw-state-demo")).to_have_text("Running", timeout=30000)
+    expect(tid("kaw-state-notes")).to_have_text("Stopping…")
+    expect(tid("kaw-state-notes")).to_have_text("Stopped", timeout=30000)
+    tid("kaw-start-notes").click()
+    expect(tid("kaw-state-notes")).to_have_text("Running", timeout=30000)
 
     # Phone width: the same screen, and its dialogs as sheets.
     pg.set_viewport_size(PHONE)
@@ -341,23 +394,25 @@ def first(pg, api):
     shot(pg, "phone-create-more")
     tid("kaw-cancel").click()
     expect(tid("kaw-confirm")).to_have_count(0)
-    tid("kaw-delete-demo").click()
-    expect(pg.get_by_text('the name "demo" can\'t be used again')).to_be_visible()
+    tid("kaw-delete-notes").click()
+    expect(pg.get_by_text('the name "notes" can\'t be used again')).to_be_visible()
     shot(pg, "phone-delete")
     tid("kaw-cancel").click()
     expect(tid("kaw-confirm")).to_have_count(0)
     pg.set_viewport_size(DESKTOP)
 
+    # A sandbox with a repository, the normal case.
+    tid("kaw-new").click()
+    field("kaw-url").fill(REPOSITORY)
+    field("kaw-name").fill("shop")
+    shot(pg, "create-repository")
+    tid("kaw-confirm").click()
+    expect(tid("kaw-state-shop")).to_have_text("Running", timeout=30000)
+    assert api.sent("POST")[-1] == ("workspaces", {"name": "shop", "repository": {"url": REPOSITORY}, "profile": "default"}), api.sent("POST")
+    expect(pg.get_by_text("github.com/someone/online-shop")).to_be_visible()
+    shot(pg, "page")
     # Open goes to the sandbox's host, which the home server connects to.
-    api.workspaces["demo"]["repository"] = {"url": "https://github.com/someone/project.git", "ref": "main"}
-    expect(pg.get_by_text("github.com/someone/project (main)")).to_be_visible(timeout=40000)
-    expect(tid("kaw-open-demo")).to_be_enabled(timeout=60000)
-    tid("kaw-open-demo").click()
-    pg.wait_for_url(re.compile(f"/h/{re.escape(sandbox_id)}/workspace/"), timeout=30000)
-    # The repository's folder, under the workspace's name.
-    expect(pg.get_by_text("project", exact=True).first).to_be_visible()
-    expect(pg.get_by_text("demo", exact=True).first).to_be_visible()
-    shot(pg, "opened")
+    sidebar_and_tabs(pg)
     accounts(pg, api)
 
     # Away from the screen, and with the tab hidden, nothing is asked.
@@ -377,11 +432,12 @@ def first(pg, api):
     assert len(api.requests) == before, f"asked while hidden: {api.requests[before:]}"
     pg.evaluate(visibility % "visible")
 
-    tid("kaw-delete-demo").click()
+    del api.workspaces["shop"]
+    tid("kaw-delete-notes").click()
     shot(pg, "delete")
     tid("kaw-confirm").click()
     expect(tid("kaw-empty")).to_be_visible()
-    assert api.sent("DELETE") == [("workspaces/demo", None)], api.sent("DELETE")
+    assert api.sent("DELETE") == [("workspaces/notes", None)], api.sent("DELETE")
     kept_disks(pg, api)
 
     # Without cost tracking no cost shows anywhere.
@@ -393,11 +449,17 @@ def first(pg, api):
     open_screen(pg)
     expect(tid("kaw-workspace-plain")).to_be_visible()
     expect(pg.get_by_text("Model costs")).to_have_count(0)
-    # During an update the gateway may not know kept disks yet: the workspaces still show.
+    # During an update the gateway may not know kept disks yet: the sandboxes still show.
     assert any(r[1] == "disks" for r in api.requests[-6:])
     expect(tid("kaw-error")).to_have_count(0)
     expect(tid("kaw-kept")).to_have_count(0)
     shot(pg, "no-cost")
+
+    # A sandbox from before has no folder of its name: its files are in /workspace, which opens.
+    open_sandbox(pg, "plain", notes_id)
+    expect(project(pg, f"host:{notes_id}:/workspace")).to_be_visible()
+    shot(pg, "opened-without-folder")
+    open_screen(pg)
 
     api.signed_out = True
     tid("kaw-stop-plain").click()
@@ -413,7 +475,7 @@ def upgrade(pg, api):
     asked = start(pg)
     assert asked == [], f"asked again after an update: {asked}"
     open_screen(pg)
-    expect(pg.get_by_test_id("kaw-new")).to_have_text("New workspace v2")
+    expect(on(pg, "kaw-new")).to_have_text("New sandbox v2")
     shot(pg, "upgraded")
 
 

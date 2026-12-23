@@ -45,7 +45,7 @@ RUN mkdir -p /etc/codex /etc/kaw
 COPY --chmod=0644 codex-config.toml /etc/codex/config.toml
 COPY --chmod=0644 paseo-config.json /etc/kaw/paseo-config.json
 COPY --chmod=0644 omp.yml /etc/kaw/omp.yml
-COPY --chmod=0644 litellm-setup.js omp-litellm.js /etc/kaw/
+COPY --chmod=0644 paseo-setup.js litellm-setup.js omp-litellm.js /etc/kaw/
 COPY --chmod=0755 entrypoint.sh /usr/local/bin/kaw-entrypoint
 
 # Relay off, and speech off (dictation downloads a model on first start).

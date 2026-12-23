@@ -113,7 +113,7 @@ func (a applier) ensureKeySecret(ctx context.Context, ws *v1alpha1.Workspace) ([
 		return nil, err
 	}
 	if !metav1.IsControlledBy(secret, ws) {
-		return nil, blockedf("Secret %s exists and does not belong to this workspace", secret.Name)
+		return nil, blockedf("Secret %s exists and does not belong to this sandbox", secret.Name)
 	}
 	if len(secret.Data[render.LLMSecretKey]) == 0 {
 		return nil, blockedf("Secret %s has no key; delete it to make a new one", secret.Name)
@@ -169,7 +169,7 @@ func (r *KeyReconciler) sync(ctx context.Context, ws *v1alpha1.Workspace) (*v1al
 	}
 	value := string(secret.Data[render.LLMSecretKey])
 	if !metav1.IsControlledBy(secret, ws) || value == "" {
-		return nil, blockedf("Secret %s is not this workspace's key", secret.Name)
+		return nil, blockedf("Secret %s is not this sandbox's key", secret.Name)
 	}
 
 	// The user and their limit come first: a key of an unknown user has no user budget.

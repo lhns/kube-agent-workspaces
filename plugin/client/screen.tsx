@@ -19,7 +19,7 @@ export function WorkspacesScreen({ theme, layout, navigation }: PluginScreenProp
   if (layout.platform !== "web") {
     return (
       <View style={[page, { padding: 16 }]}>
-        <Note theme={theme}>Open Paseo in your web browser to manage your workspaces.</Note>
+        <Note theme={theme}>Open Paseo in your web browser to manage your sandboxes.</Note>
       </View>
     );
   }
@@ -68,11 +68,14 @@ function Workspaces({ theme, navigation }: { theme: Theme; navigation: Navigatio
             </Note>
           ) : null}
         </View>
-        <Button theme={theme} testID="kaw-new" kind="primary" label="New workspace" onPress={() => setAsked({ what: "create" })} />
+        <Button theme={theme} testID="kaw-new" kind="primary" label="New sandbox" onPress={() => setAsked({ what: "create" })} />
       </View>
+      <Note theme={theme} testID="kaw-about">
+        A sandbox is an isolated machine for one project. Its sign-ins, files and costs are its own.
+      </Note>
       {workspaces.length === 0 ? (
         <Note theme={theme} testID="kaw-empty">
-          You have no workspaces yet. A workspace is a place of its own where coding agents work on your files.
+          You have no sandboxes yet.
         </Note>
       ) : null}
       {workspaces.map((workspace) => (
@@ -189,7 +192,7 @@ function KeptDisks({ theme, disks, deleting, ask }: { theme: Theme; disks: Disk[
   return (
     <View testID="kaw-kept" style={{ gap: 8, marginTop: 8 }}>
       <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.lg ?? 16, fontWeight: "600" }}>Kept disks</Text>
-      <Note theme={theme}>The files of deleted workspaces.</Note>
+      <Note theme={theme}>The files of deleted sandboxes.</Note>
       <SettingsCard>
         {disks.map((disk) => (
           <View

@@ -256,7 +256,7 @@ func (r *Reconciler) ensureNameFree(ctx context.Context, ws *v1alpha1.Workspace)
 		return client.IgnoreNotFound(err)
 	}
 	if ref := metav1.GetControllerOf(svc); ref == nil || ref.Kind != sandboxGVK.Kind || ref.Name != ws.Name {
-		return blockedf("Service %s exists and is not this workspace's: use another name", ws.Name)
+		return blockedf("Service %s exists and is not this sandbox's: use another name", ws.Name)
 	}
 	return nil
 }
@@ -304,7 +304,7 @@ func (r *Reconciler) ensureVolume(ctx context.Context, ws *v1alpha1.Workspace, w
 		if pvc.DeletionTimestamp != nil {
 			return "", blockedf("the old disk of this name is still being deleted")
 		}
-		return "", blockedf("a deleted workspace of this name left its disk: delete that disk, or use another name")
+		return "", blockedf("a deleted sandbox of this name left its disk: delete that disk, or use another name")
 	}
 	// A changed profile default leaves existing volumes alone.
 	if ws.Spec.Storage == "" || size.Cmp(pvc.Spec.Resources.Requests[corev1.ResourceStorage]) <= 0 {
@@ -354,7 +354,7 @@ func (r *Reconciler) ensureCA(ctx context.Context, ws *v1alpha1.Workspace, w ren
 		return nil, err
 	}
 	if !metav1.IsControlledBy(secret, ws) {
-		return nil, blockedf("Secret %s exists and does not belong to this workspace", secret.Name)
+		return nil, blockedf("Secret %s exists and does not belong to this sandbox", secret.Name)
 	}
 	if len(secret.Data[render.CACertKey]) == 0 || len(secret.Data[render.CAKeyKey]) == 0 {
 		return nil, blockedf("Secret %s has no CA; delete it to make a new one", secret.Name)

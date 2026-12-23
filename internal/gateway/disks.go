@@ -45,7 +45,7 @@ func (h *Handler) deleteDisk(r *http.Request, u *v1alpha1.User, name string) (in
 		ws := &v1alpha1.Workspace{}
 		err := h.o.Client.Get(r.Context(), client.ObjectKey{Namespace: h.o.Namespace, Name: name}, ws)
 		if err == nil && ws.Spec.Owner == u.Spec.Name {
-			return 0, nil, apiError{http.StatusConflict, codeConflict, "the disk is in use by its workspace"}
+			return 0, nil, apiError{http.StatusConflict, codeConflict, "the disk is in use by its sandbox"}
 		}
 		if err != nil && !apierrors.IsNotFound(err) {
 			return 0, nil, err

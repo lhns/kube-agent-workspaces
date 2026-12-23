@@ -25,3 +25,4 @@ One file per decision that is hard to reverse or shapes the rest. An accepted de
 | [0019](0019-a-user-resource-with-a-home-server.md) | A `User` resource with a home server | Accepted |
 | [0020](0020-the-gateway-asks-the-controller-deletes-disks.md) | The gateway only asks for a kept disk to be deleted | Proposed |
 | [0021](0021-api-keys-for-tools-outside.md) | API keys for tools outside | Proposed |
+| [0022](0022-call-it-a-sandbox.md) | Call it a sandbox | Proposed |

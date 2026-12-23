@@ -54,8 +54,8 @@ export function diskKey(disk: Disk): string {
 
 // Each vendor's own sign-in command, unchanged: nothing else may handle the login.
 export const accounts = [
-  { id: "claude", name: "Claude", command: "claude auth login" },
-  { id: "codex", name: "Codex", command: "codex login --device-auth" },
+  { id: "claude", name: "Claude", label: "Claude", command: "claude auth login" },
+  { id: "codex", name: "Codex", label: "Codex (ChatGPT)", command: "codex login --device-auth" },
 ] as const;
 
 export type Account = (typeof accounts)[number];
@@ -107,11 +107,12 @@ export function newWorkspace(form: CreateForm): NewWorkspace {
   };
 }
 
-// Where the sandbox cloned the repository (internal/names), else the workspace folder.
+// Where the sandbox cloned the repository (internal/names), else the folder named after the
+// sandbox (internal/render).
 export function folder(workspace: Workspace): string {
   const path = workspace.repository?.url.replace(/\/+$/, "");
   const dir = path?.slice(path.lastIndexOf("/") + 1).replace(/\.git$/, "");
-  return dir ? `/workspace/${dir}` : "/workspace";
+  return `/workspace/${dir || workspace.name}`;
 }
 
 export function toggle(list: string[], name: string, on: boolean): string[] {

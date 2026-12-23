@@ -50,7 +50,7 @@ test("a new workspace leaves out what the server decides", () => {
 });
 
 test("the folder to open", () => {
-  assert.equal(folder(ws({})), "/workspace");
+  assert.equal(folder(ws({})), "/workspace/a");
   assert.equal(folder(ws({ repository: { url: "https://github.com/o/Hello-World.git" } })), "/workspace/Hello-World");
   assert.equal(folder(ws({ repository: { url: "https://github.com/o/repo/" } })), "/workspace/repo");
 });

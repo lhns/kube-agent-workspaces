@@ -40,7 +40,12 @@ func (a applier) existing(ctx context.Context, owner client.Object, gvk schema.G
 		if err != nil {
 			return nil, err
 		}
-		return nil, blockedf("%s %s exists and does not belong to this %s", gvk.Kind, name, strings.ToLower(kind.Kind))
+		// Users read this, and know a Workspace as a sandbox (ADR 0022).
+		noun := strings.ToLower(kind.Kind)
+		if noun == "workspace" {
+			noun = "sandbox"
+		}
+		return nil, blockedf("%s %s exists and does not belong to this %s", gvk.Kind, name, noun)
 	}
 	return cur, nil
 }

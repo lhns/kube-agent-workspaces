@@ -81,16 +81,16 @@ export function CreateDialog({ theme, onClose }: { theme: Theme; onClose(): void
   return (
     <Dialog
       theme={theme}
-      title="New workspace"
+      title="New sandbox"
       action="Create"
       ready={form.name.trim() !== ""}
       onSubmit={() => api.create(newWorkspace({ ...form, profile: profile?.name ?? "" }))}
       onClose={onClose}
     >
       <SettingsCard>
-        <SettingsInput testID="kaw-name" label="Name" hint="Lower-case letters, numbers and dashes" placeholder="my-project" onChangeText={(name) => set({ name })} />
-        <SettingsInput testID="kaw-url" label="Repository (optional)" hint="Its code is copied into the workspace" placeholder="https://github.com/you/project" onChangeText={(url) => set({ url })} />
+        <SettingsInput testID="kaw-url" label="Repository" hint="The sandbox's project: its code is copied in. Leave empty to start without one." placeholder="https://github.com/you/project" onChangeText={(url) => set({ url })} />
         <SettingsInput testID="kaw-ref" label="Branch (optional)" placeholder="main" onChangeText={(ref) => set({ ref })} />
+        <SettingsInput testID="kaw-name" label="Name" hint="Lower-case letters, numbers and dashes" placeholder="my-project" onChangeText={(name) => set({ name })} />
       </SettingsCard>
       <View style={{ alignItems: "flex-start" }}>
         <Button theme={theme} testID="kaw-more" label={more ? "Fewer options" : "More options"} onPress={() => setMore(!more)} />
@@ -131,7 +131,7 @@ export function AccessDialog({ theme, workspace, options, onClose }: { theme: Th
   const [grants, setGrants] = useState(workspace.grants);
   return (
     <Dialog theme={theme} title={`Access of ${workspace.name}`} action="Save" onSubmit={() => api.patch(workspace.name, { grants })} onClose={onClose}>
-      <Note theme={theme}>Extra services this workspace may use.</Note>
+      <Note theme={theme}>Extra services this sandbox may use.</Note>
       <Grants options={options} chosen={grants} onChange={setGrants} />
     </Dialog>
   );
@@ -176,7 +176,7 @@ export function DeleteDialog({ theme, workspace, onClose }: { theme: Theme; work
   return (
     <Dialog theme={theme} title={`Delete ${workspace.name}?`} action="Delete" kind="danger" onSubmit={remove} onClose={onClose}>
       <Note theme={theme} tone="normal">
-        The workspace is removed and its agents end.
+        The sandbox is removed and its agents end.
       </Note>
       <Note theme={theme} tone="normal">
         {`The disk with your files is kept. Until you delete it under "Kept disks", the name "${workspace.name}" can't be used again.`}
@@ -232,10 +232,10 @@ export function AccountsDialog({
             <View style={{ padding: 16, gap: 12, flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
               <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 240, gap: 4 }}>
                 <Note theme={theme} tone="normal">
-                  {account.name}
+                  {account.label}
                 </Note>
                 <Note theme={theme}>
-                  {`Your ${account.name} account is used only in this workspace, an agent working in it could read the login, and a subscription is not counted under model costs.`}
+                  {`Your ${account.label} account is used only in this sandbox, an agent working in it could read the login, and a subscription is not counted under model costs.`}
                 </Note>
               </View>
               <Button

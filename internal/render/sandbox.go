@@ -95,6 +95,11 @@ mv -- "$tmp" "$REPO_DIR"
 
 const bundleScript = "cat /etc/ssl/certs/ca-certificates.crt " + caFile + " > " + bundleFile
 
+// folderScript makes the folder a sandbox without a repository opens in, so that Paseo names
+// the project after the sandbox and not "workspace". A workspace folder that has files stays
+// the one to open: the plugin falls back to it (plugin/client/open.ts).
+const folderScript = `if [ -z "$(ls -A)" ]; then mkdir -- "$FOLDER"; fi`
+
 // Sandbox is the agent-sandbox object. proxyIP is the address of the proxy Service.
 func (w Workspace) Sandbox(running bool, proxyIP string) (*unstructured.Unstructured, error) {
 	template := w.PodTemplate(proxyIP)
@@ -179,6 +184,13 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 	}
 	bundle := container("ca-bundle", caMount, corev1.VolumeMount{Name: "bundle", MountPath: "/bundle"})
 	bundle.Command = []string{"sh", "-c", bundleScript}
+	if w.RepoURL == "" {
+		// Done here, so that there is no container only for this.
+		bundle.VolumeMounts = append(bundle.VolumeMounts, workspace)
+		bundle.WorkingDir = workspace.MountPath
+		bundle.Env = []corev1.EnvVar{{Name: "FOLDER", Value: w.Name}}
+		bundle.Command[2] += " && " + folderScript
+	}
 	init := []corev1.Container{bundle}
 	if w.RepoURL != "" {
 		clone := container("clone", workspace, caMount, bundleMount)

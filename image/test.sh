@@ -187,6 +187,20 @@ start
 [ "$(run cat "$config")" = "$before" ] || fail "the second start changed an existing config.json"
 ok "second start keeps the existing config.json"
 
+# A volume from before the terminal profiles were switched off, and one with the user's own.
+setting() { run node -p "JSON.stringify(require('$config').daemon.terminalProfiles)"; }
+edit() { run node -e "const fs=require('fs'),c=require('$config');$1;fs.writeFileSync('$config',JSON.stringify(c))"; }
+[ "$(setting)" = '[]' ] || fail "new config has terminal profiles: $(setting)"
+edit 'delete c.daemon.terminalProfiles'
+start
+[ "$(setting)" = '[]' ] || fail "an older config didn't get the setting: $(setting)"
+[ "$(run stat -c '%u %a' "$config")" = "1000 600" ] || fail "changed config has the wrong owner or mode"
+own='[{"id":"mine","name":"Mine","command":"sh"}]'
+edit "c.daemon.terminalProfiles=$own"
+start
+[ "$(setting)" = "$own" ] || fail "the user's terminal profiles changed: $(setting)"
+ok "terminal profiles: off unless the user has their own"
+
 # The LiteLLM provider from the variables the controller sets.
 ours='/home/paseo/.kaw/opencode.json /home/paseo/.omp/agent/extensions/kaw-litellm.js'
 has() { run sh -c "test -e $1"; }

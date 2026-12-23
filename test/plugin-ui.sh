@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The Workspaces plugin in a browser: a home server from <image> with a volume that already has
-# settings, a second Paseo as a sandbox, and a fake of the user API (test/plugin-ui.py).
+# The Sandboxes plugin in a browser: a home server from <image> with a volume that already has
+# settings, two more Paseos as sandboxes, and a fake of the user API (test/plugin-ui.py).
 # Usage: test/plugin-ui.sh <image with the plugin> [directory for screenshots]
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
@@ -12,7 +12,7 @@ net=kaw-ui
 here=$(cd "$(dirname "$0")/.." && pwd)
 
 clean() {
-  docker rm -f kaw-ui-home kaw-ui-ws kaw-ui-browser >/dev/null 2>&1 || true
+  docker rm -f kaw-ui-home kaw-ui-notes kaw-ui-shop kaw-ui-browser >/dev/null 2>&1 || true
   docker volume rm kaw-ui-home >/dev/null 2>&1 || true
   docker network rm $net >/dev/null 2>&1 || true
 }
@@ -37,6 +37,10 @@ server() { # NAME IMAGE [docker options]
   shift 2
   docker run -d --name "kaw-ui-$name" --network $net --network-alias "$name" -e PASEO_HOSTNAMES=true \
     --cpus 2 --memory 2g "$@" "$img" >/dev/null
+  ready "$name"
+}
+ready() { # NAME
+  local name=$1
   for _ in $(seq 60); do
     docker exec -u paseo "kaw-ui-$name" paseo provider ls >/dev/null 2>&1 && return
     sleep 2
@@ -52,36 +56,56 @@ running() {
   done
   echo "$list"; echo "FAIL: the plugin doesn't run"; exit 1
 }
-ui() { docker exec kaw-ui-browser python3 /tmp/plugin-ui.py "$1" "$id"; }
+ui() { docker exec kaw-ui-browser python3 /tmp/plugin-ui.py "$1" "$notes" "$shop"; }
 
 docker run -d --name kaw-ui-browser --network $net --memory 3g $browser sleep 3600 >/dev/null
 docker exec kaw-ui-browser pip install -q --break-system-packages playwright==1.55.0 2>&1 | grep -v -i warn || true
 docker exec kaw-ui-browser mkdir /tmp/shots
 docker cp "$here/test/plugin-ui.py" kaw-ui-browser:/tmp/plugin-ui.py
 
-server ws $stock
-# As if the repository had been cloned there.
-docker exec -u paseo kaw-ui-ws mkdir /workspace/project
 # Stand-ins for the harnesses, which this image doesn't have: each prints a link, as the real
 # sign-in does (image/test.sh), and waits. "ok" lets it succeed.
-harness() { # NAME ARGUMENTS PRINTF-LINE
-  docker exec -i -u root kaw-ui-ws sh -c "cat > /usr/local/bin/$1 && chmod 755 /usr/local/bin/$1" <<SH
+harness() { # SERVER NAME ARGUMENTS PRINTF-LINE
+  docker exec -i -u root "kaw-ui-$1" sh -c "cat > /usr/local/bin/$2 && chmod 755 /usr/local/bin/$2" <<SH
 #!/bin/sh
-[ "\$*" = "$2" ] || exit 64
-printf '$3\\n'
+[ "\$*" = "$3" ] || exit 64
+printf '$4\\n'
 read -r answer && [ "\$answer" = ok ]
 SH
 }
-# Claude prints its link as an OSC 8 hyperlink, codex as coloured text.
-link=https://example.com/claude-login
-harness claude "auth login" "Open \\033]8;;$link\\007$link\\033]8;;\\007 to sign in"
-harness codex "login --device-auth" "Open \\033[94mhttps://example.com/codex-device\\033[0m to sign in"
-id=$(docker exec -u paseo kaw-ui-ws cat /home/paseo/.paseo/server-id)
+# A sandbox: Paseo's own config from its first start, then what our image adds to it at a later
+# one (image/entrypoint.sh).
+sandbox() { # NAME
+  server "$1" $stock
+  docker cp "$here/image/paseo-setup.js" "kaw-ui-$1:/tmp/paseo-setup.js"
+  docker exec -u paseo "kaw-ui-$1" node /tmp/paseo-setup.js
+  docker restart "kaw-ui-$1" >/dev/null
+  ready "$1"
+  # Claude prints its link as an OSC 8 hyperlink, codex as coloured text.
+  local link=https://example.com/claude-login
+  harness "$1" claude "auth login" "Open \\033]8;;$link\\007$link\\033]8;;\\007 to sign in"
+  harness "$1" codex "login --device-auth" "Open \\033[94mhttps://example.com/codex-device\\033[0m to sign in"
+}
+serverid() { docker exec -u paseo "kaw-ui-$1" cat /home/paseo/.paseo/server-id; }
+
+# Without a repository: the folder of the sandbox's name, as its init container makes it
+# (internal/render).
+sandbox notes
+docker exec -u paseo kaw-ui-notes mkdir /workspace/notes
+# With one: what the clone leaves, as far as Paseo looks.
+sandbox shop
+docker exec -u paseo kaw-ui-shop sh -c 'cd /workspace && git init -q -b main online-shop && cd online-shop &&
+  git remote add origin https://github.com/someone/online-shop.git &&
+  echo "# Online shop" > README.md && git add . && git -c user.name=t -c user.email=t@example.com commit -qm start'
+notes=$(serverid notes)
+shop=$(serverid shop)
 
 # A volume from before the plugin, with a setting of the user's.
 server home $stock -v kaw-ui-home:/home/paseo
 docker exec -u paseo kaw-ui-home node -e 'const fs=require("fs"),f=process.env.HOME+"/.paseo/config.json",c=JSON.parse(fs.readFileSync(f));c.agents={providers:{omp:{enabled:true}}};fs.writeFileSync(f,JSON.stringify(c))'
-docker exec -u paseo kaw-ui-home paseo host add ws:6767 --label demo
+# Labelled with the sandbox's name, as the host sync does (internal/render/hostsync.js).
+docker exec -u paseo kaw-ui-home paseo host add notes:6767 --label notes
+docker exec -u paseo kaw-ui-home paseo host add shop:6767 --label shop
 docker rm -f kaw-ui-home >/dev/null
 # What the home server's init container does.
 docker run --rm --user 1000:1000 -v kaw-ui-home:/home/paseo -v "$here/internal/render/homeplugin.js:/sync/homeplugin.js:ro" \
@@ -95,11 +119,13 @@ running
 docker exec kaw-ui-home sh -c 'test -z "$(find /opt/kaw ! -user root -o -perm /022)"' || { echo "FAIL: the plugin can be changed"; exit 1; }
 ui first
 
-# A new image brings a new version.
+# A new image brings a new version, here also under another name.
 docker build -q -t kaw-ui:v2 - >/dev/null <<D
 FROM $image
 USER root
-RUN sed -i 's/label="New workspace"/label="New workspace v2"/' /opt/kaw/plugin/client/screen.tsx
+RUN sed -i 's/label="New sandbox"/label="New sandbox v2"/' /opt/kaw/plugin/client/screen.tsx && \\
+    sed -i 's/"name": "Sandboxes"/"name": "Sandboxes v2"/' /opt/kaw/plugin/paseo-plugin.json && \\
+    grep -q 'Sandboxes v2' /opt/kaw/plugin/paseo-plugin.json
 D
 docker rm -f kaw-ui-home >/dev/null
 home kaw-ui:v2
