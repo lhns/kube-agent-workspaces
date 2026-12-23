@@ -116,6 +116,27 @@ done
 grep -q '"enabled": false' <<<"$relay" || fail "relay isn't reported as off: $relay"
 ok "relay off"
 
+# The sign-in commands the Workspaces plugin runs, in a terminal as there. Nobody can sign in
+# here: they must print their link and wait. The piped sleep keeps the terminal's input open.
+waits_with_link() { # COMMAND
+  docker exec -d "$name" sh -c "rm -f /tmp/login /tmp/login-ended; sleep 120 | script -qfec 'stty cols 100 rows 40; timeout --foreground 100 $1' /tmp/login >/dev/null; touch /tmp/login-ended"
+  local link=
+  for _ in $(seq 60); do
+    link=$(run sh -c "grep -ao 'https://[[:alnum:]./?&=_%+:~#-]*' /tmp/login | head -1" 2>/dev/null) && [ -n "$link" ] && break
+    sleep 1
+  done
+  sleep 10
+  run cat -v /tmp/login || true
+  [ -n "$link" ] || fail "$1 printed no link"
+  run test ! -e /tmp/login-ended || fail "$1 didn't wait"
+  run sh -c "pkill -f '$1' || true" 2>/dev/null || true
+  ok "$1 prints $link and waits"
+}
+waits_with_link "claude auth login"
+waits_with_link "codex login --device-auth"
+# Started again, so that nothing of them is left.
+start
+
 # The request Paseo sends to `codex app-server` to learn the configured defaults.
 codex_sandbox() { # [docker exec options]
   docker exec -i "$@" "$name" node - <<'JS'

@@ -1,4 +1,4 @@
-{{- /* The rules mirror config/rbac/role.yaml; a test compares them. Volumes must never get delete. */ -}}
+{{- /* The rules mirror config/rbac/role.yaml; a test compares them. Only volumes and requests to delete them may be deleted. */ -}}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -8,13 +8,14 @@ metadata:
 rules:
   - {apiGroups: [""], resources: [configmaps, serviceaccounts, services], verbs: [create, get, list, patch, watch]}
   - {apiGroups: [""], resources: [events], verbs: [create, patch]}
-  - {apiGroups: [""], resources: [persistentvolumeclaims], verbs: [create, get, patch]}
+  - {apiGroups: [""], resources: [persistentvolumeclaims], verbs: [create, delete, get, list, patch]}
   - {apiGroups: [""], resources: [pods], verbs: [get, list, watch]}
   - {apiGroups: [""], resources: [secrets], verbs: [create, get]}
   - {apiGroups: [agents.x-k8s.io], resources: [sandboxes], verbs: [create, get, list, patch, watch]}
   - {apiGroups: [apps], resources: [deployments], verbs: [create, get, list, patch, watch]}
   - {apiGroups: [coordination.k8s.io], resources: [leases], verbs: [create, get, list, patch, update, watch]}
   - {apiGroups: [kube-vnet.lhns.de], resources: [virtualnetworks], verbs: [create, get, patch]}
+  - {apiGroups: [workspaces.lhns.github.io], resources: [diskdeletions], verbs: [delete, get, list, watch]}
   - {apiGroups: [workspaces.lhns.github.io], resources: [users], verbs: [create, get, list, watch]}
   - {apiGroups: [workspaces.lhns.github.io], resources: [users/status, workspaces/status], verbs: [get, patch]}
   - {apiGroups: [workspaces.lhns.github.io], resources: [workspaces], verbs: [get, list, watch]}

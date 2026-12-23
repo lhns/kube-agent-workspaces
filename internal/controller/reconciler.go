@@ -30,7 +30,8 @@ import (
 	"github.com/lhns/kube-agent-workspaces/internal/render"
 )
 
-// Nothing here may delete: children go with the Workspace's owner references and volumes stay.
+// The only deletes are of kept volumes a user asked to delete (disk.go) and of those requests:
+// children go with the Workspace's owner references and volumes stay.
 // Secrets are only the CA's and the model key's, so they are neither listed nor watched.
 //
 // +kubebuilder:rbac:groups=workspaces.lhns.github.io,resources=workspaces,verbs=get;list;watch
@@ -39,7 +40,8 @@ import (
 // +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;list;watch;create;patch
 // +kubebuilder:rbac:groups="",resources=services;configmaps;serviceaccounts,verbs=get;list;watch;create;patch
 // +kubebuilder:rbac:groups="",resources=secrets,verbs=get;create
-// +kubebuilder:rbac:groups="",resources=persistentvolumeclaims,verbs=get;create;patch
+// +kubebuilder:rbac:groups="",resources=persistentvolumeclaims,verbs=get;list;create;patch;delete
+// +kubebuilder:rbac:groups=workspaces.lhns.github.io,resources=diskdeletions,verbs=get;list;watch;delete
 // +kubebuilder:rbac:groups="",resources=pods,verbs=get;list;watch
 // Leader election reports with an event who leads.
 // +kubebuilder:rbac:groups="",resources=events,verbs=create;patch
@@ -147,7 +149,8 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (reco
 func (r *Reconciler) workspace(ws *v1alpha1.Workspace) (render.Workspace, error) {
 	w := render.Workspace{
 		Name: ws.Name, Namespace: ws.Namespace, UID: string(ws.UID),
-		ProxyImage: r.Config.ProxyImage, HomeNetwork: names.Home(names.User(ws.Spec.Owner)),
+		Owner: names.User(ws.Spec.Owner), ProxyImage: r.Config.ProxyImage,
+		HomeNetwork: names.Home(names.User(ws.Spec.Owner)),
 		PullSecrets: r.Config.ImagePullSecrets,
 	}
 	if err := errors.Join(names.Check(ws.Namespace, ws.Name), names.CheckHome(ws.Namespace, names.User(ws.Spec.Owner))); err != nil {
@@ -173,6 +176,11 @@ func (r *Reconciler) workspace(ws *v1alpha1.Workspace) (render.Workspace, error)
 func (r *Reconciler) sync(ctx context.Context, ws *v1alpha1.Workspace) (observed, error) {
 	var obs observed
 	running := ws.Spec.PowerState != v1alpha1.PowerOff
+
+	// First: a workspace that can't run may be deleted, and its disk must be its owner's then.
+	if err := r.labelOwner(ctx, ws); err != nil {
+		return obs, err
+	}
 
 	w, err := r.workspace(ws)
 	if err != nil {
@@ -293,7 +301,10 @@ func (r *Reconciler) ensureVolume(ctx context.Context, ws *v1alpha1.Workspace, w
 		return "", err
 	}
 	if pvc.Labels[names.LabelUID] != string(ws.UID) {
-		return "", blockedf("volume %s belongs to another workspace; names of kept volumes are not reused", pvc.Name)
+		if pvc.DeletionTimestamp != nil {
+			return "", blockedf("the old disk of this name is still being deleted")
+		}
+		return "", blockedf("a deleted workspace of this name left its disk: delete that disk, or use another name")
 	}
 	// A changed profile default leaves existing volumes alone.
 	if ws.Spec.Storage == "" || size.Cmp(pvc.Spec.Resources.Requests[corev1.ResourceStorage]) <= 0 {
@@ -306,6 +317,21 @@ func (r *Reconciler) ensureVolume(ctx context.Context, ws *v1alpha1.Workspace, w
 		return fmt.Sprintf("volume %s cannot grow: %v", pvc.Name, err), nil
 	}
 	return "", err
+}
+
+// labelOwner marks the workspace's volume as its owner's: volumes from before the label too.
+func (r *Reconciler) labelOwner(ctx context.Context, ws *v1alpha1.Workspace) error {
+	pvc := &corev1.PersistentVolumeClaim{}
+	if err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: ws.Namespace, Name: names.Volume(ws.Name)}, pvc); err != nil {
+		return client.IgnoreNotFound(err)
+	}
+	owner := names.User(ws.Spec.Owner)
+	if pvc.Labels[names.LabelUID] != string(ws.UID) || pvc.Labels[names.LabelOwner] == owner {
+		return nil
+	}
+	orig := pvc.DeepCopy()
+	pvc.Labels[names.LabelOwner] = owner
+	return r.Patch(ctx, pvc, client.MergeFrom(orig))
 }
 
 // ensureCA returns the workspace's CA certificate. An existing CA is never replaced.

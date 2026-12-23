@@ -135,18 +135,17 @@ func (h *Handler) view(ws *v1alpha1.Workspace) Workspace {
 // api serves one request below apiPrefix. No request names an owner: it is always user.
 func (h *Handler) api(w http.ResponseWriter, r *http.Request, u *v1alpha1.User, path string) {
 	user := u.Spec.Name
-	name, sub := "", false
-	if path != "workspaces" {
-		name, sub = strings.CutPrefix(path, "workspaces/")
-		sub = sub && name != "" && !strings.Contains(name, "/")
-	}
+	collection, name, sub := strings.Cut(path, "/")
+	sub = sub && name != "" && !strings.Contains(name, "/")
 	var methods []string
 	switch {
-	case path == "me", path == "options":
+	case path == "me", path == "options", path == "disks":
 		methods = []string{http.MethodGet}
 	case path == "workspaces":
 		methods = []string{http.MethodGet, http.MethodPost}
-	case sub:
+	case sub && collection == "disks":
+		methods = []string{http.MethodDelete}
+	case sub && collection == "workspaces":
 		methods = []string{http.MethodGet, http.MethodPatch, http.MethodDelete}
 	default:
 		writeError(w, http.StatusNotFound, codeNotFound, "there is nothing here")
@@ -180,6 +179,10 @@ func (h *Handler) api(w http.ResponseWriter, r *http.Request, u *v1alpha1.User, 
 		status, body, err = h.list(r, user)
 	case path == "workspaces":
 		status, body, err = h.create(r, user)
+	case path == "disks":
+		status, body = http.StatusOK, disks(u)
+	case collection == "disks":
+		status, body, err = h.deleteDisk(r, u, name)
 	default:
 		status, body, err = h.workspace(r, user, name)
 	}

@@ -68,6 +68,9 @@ func NewManager(restCfg *rest.Config, cfg *config.Config, o Options) (ctrl.Manag
 			return nil, err
 		}
 	}
+	if err := (&DiskReconciler{applier: a}).SetupWithManager(mgr); err != nil {
+		return nil, err
+	}
 	return mgr, (&UserReconciler{applier: a, Config: cfg}).SetupWithManager(mgr)
 }
 

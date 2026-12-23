@@ -149,6 +149,34 @@ spec:
                 - budget
                 - spend
                 type: object
+              disks:
+                description: Disks are kept from the user's deleted workspaces. The
+                  first 100 by name.
+                items:
+                  description: Disk is a volume that stayed when its workspace was
+                    deleted.
+                  properties:
+                    createdAt:
+                      description: CreatedAt is the volume's.
+                      format: date-time
+                      type: string
+                    name:
+                      description: Name is the workspace's.
+                      type: string
+                    storage:
+                      type: string
+                    uid:
+                      description: 'UID is the volume''s: a DiskDeletion names it.'
+                      type: string
+                  required:
+                  - createdAt
+                  - name
+                  - storage
+                  - uid
+                  type: object
+                maxItems: 100
+                type: array
+                x-kubernetes-list-type: atomic
               message:
                 type: string
               observedGeneration:

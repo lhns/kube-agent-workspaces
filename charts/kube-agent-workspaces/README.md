@@ -24,7 +24,8 @@ kubectl get workspaces -n agent-workspaces
 
 From a checkout, set `image.tag` to a published commit.
 
-Helm does not upgrade the files in `crds/`; apply them when upgrading.
+Helm does not upgrade the files in `crds/`; apply them when upgrading. The controller doesn't
+start without all of them.
 
 ## The gateway
 
@@ -123,8 +124,11 @@ workspace.
 
 ## Behaviour worth knowing
 
-- The volume `<name>-home` is never deleted, also not by uninstalling. A new workspace of the same
-  name is refused until the volume is removed by hand.
+- The volume `<name>-home` stays when its workspace is deleted, also after uninstalling. A new
+  workspace of the same name is refused until it is gone. Its user can delete it in the plugin
+  ([ADR 0020](../../docs/adr/0020-the-gateway-asks-the-controller-deletes-disks.md)); a volume
+  whose workspace was deleted before its owner was recorded is removed by hand.
+- The controller deletes nothing but those volumes and the `DiskDeletion`s that ask for it.
 - Sandboxes have no DNS; their proxy resolves names. After an update from a version with DNS,
   stop and start running workspaces: they can't find their proxy until then.
 - Proxies reach the internet on port 443 only, and put a grant's secret into HTTPS requests only.

@@ -16,6 +16,7 @@ metadata:
   labels:
     {{- include "kaw.labels" (list . "-gateway") | nindent 4 }}
 rules:
+  - {apiGroups: [workspaces.lhns.github.io], resources: [diskdeletions], verbs: [create]}
   - {apiGroups: [workspaces.lhns.github.io], resources: [users], verbs: [create, get, list, watch]}
   - {apiGroups: [workspaces.lhns.github.io], resources: [workspaces], verbs: [create, delete, get, list, patch]}
 ---

@@ -158,6 +158,13 @@ func (e *env) change(method, path, body string, headers ...string) *httptest.Res
 	}, headers...)...)
 }
 
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func expect(t *testing.T, rec *httptest.ResponseRecorder, status int, contains ...string) {
 	t.Helper()
 	if rec.Code != status {
@@ -184,9 +191,10 @@ func TestNeedsTrustedCIDRs(t *testing.T) {
 }
 
 func TestIdentity(t *testing.T) {
-	e := newEnv(t, func(o *Options) { o.RequiredGroup = "agents" }, homeUser("alice", true))
+	e := newEnv(t, func(o *Options) { o.RequiredGroups = []string{"agents", "admins"} }, homeUser("alice", true))
 	group := []string{"Remote-Groups", "users, agents"}
 	expect(t, e.do("GET", "/", "", group...), 200)
+	expect(t, e.do("GET", "/", "", "Remote-Groups", "admins"), 200)
 	for name, tc := range map[string]struct {
 		status  int
 		headers []string
@@ -195,6 +203,7 @@ func TestIdentity(t *testing.T) {
 		"blank user":     {401, append([]string{"Remote-User", "  "}, group...)},
 		"long user":      {401, append([]string{"Remote-User", strings.Repeat("a", 254)}, group...)},
 		"no group":       {403, nil},
+		"blank group":    {403, []string{"Remote-Groups", " ,"}},
 		"other group":    {403, []string{"Remote-Groups", "agents2,xagents"}},
 		"other header":   {403, []string{"X-Groups", "agents"}},
 		"underscore one": {401, append([]string{"Remote-User", "", "Remote_User", "alice"}, group...)},
@@ -565,4 +574,11 @@ func TestShrinkingIsRefusedInPlainWords(t *testing.T) {
 	// Without its own size a workspace has the profile's.
 	expect(t, e.change("PATCH", "workspaces/demo", `{"storage":"1Gi"}`), 400, "storage can only grow")
 	expect(t, e.change("PATCH", "workspaces/demo", `{"storage":"3Gi"}`), 200, `"storage":"3Gi"`)
+}
+
+// A list of blanks, as from a stray comma in the values, must not let everyone in.
+func TestBlankRequiredGroup(t *testing.T) {
+	e := newEnv(t, func(o *Options) { o.RequiredGroups = []string{"", ""} }, homeUser("alice", true))
+	expect(t, e.do("GET", "/", "", "Remote-Groups", ""), 403)
+	expect(t, e.do("GET", "/", "", "Remote-Groups", "agents"), 403)
 }

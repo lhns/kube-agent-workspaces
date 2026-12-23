@@ -135,6 +135,8 @@ func ProxyConfigs(p config.Profile, grants []config.Grant, llm *LLM) map[string]
 			"proxy": m{
 				"http_listen": "127.0.0.1:8081", "https_listen": "127.0.0.1:8444", "tunnel_listen": ":8080",
 				"upstream_deny_cidrs": deny,
+				// The default of 30s cuts off a model that thinks before a call that doesn't stream answers.
+				"upstream_response_header_timeout": "10m",
 			},
 			"metrics":    m{"listen": "127.0.0.1:9090"},
 			"tls":        m{"mode": "mitm", "ca_cert": "/ca/ca.crt", "ca_key": "/ca/ca.key"},

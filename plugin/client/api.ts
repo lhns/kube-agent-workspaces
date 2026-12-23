@@ -28,6 +28,13 @@ export interface Workspace {
   cost?: Cost;
 }
 
+// A disk kept from a deleted workspace, under that workspace's name.
+export interface Disk {
+  name: string;
+  storage: string;
+  createdAt: string;
+}
+
 export interface Options {
   profiles: { name: string; storage: string }[];
   grants: { name: string; hosts: string[] }[];
@@ -120,6 +127,8 @@ export function createApi(fetch: Fetch) {
     create: (w: NewWorkspace) => change<Workspace>("POST", "workspaces", w),
     patch: (name: string, c: Change) => change<Workspace>("PATCH", one(name), c),
     remove: (name: string) => change<{ volume: string }>("DELETE", one(name)),
+    disks: async () => (await request<{ disks: Disk[] }>("GET", "disks")).disks,
+    deleteDisk: (name: string) => change<unknown>("DELETE", `disks/${encodeURIComponent(name)}`),
   };
 }
 

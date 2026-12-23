@@ -52,6 +52,8 @@ func (r *UserReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Owns(&corev1.ConfigMap{}).
 		// The list in the ConfigMap changes when a workspace comes or goes, not with its status.
 		Watches(&v1alpha1.Workspace{}, byOwner, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
+		// A disk is gone when the request to delete it is.
+		Watches(&v1alpha1.DiskDeletion{}, byRequester).
 		Complete(r)
 }
 
@@ -65,17 +67,23 @@ func (r *UserReconciler) Reconcile(ctx context.Context, req reconcile.Request) (
 		return reconcile.Result{}, err
 	}
 
+	base := user.DeepCopy()
 	dep, err := r.sync(ctx, user)
 	var b blocked
 	problem := ""
-	var result reconcile.Result
+	// Volumes are not watched: the resync notices what else happened to them.
+	result := reconcile.Result{RequeueAfter: resync}
 	switch {
 	case errors.As(err, &b):
 		problem, result.RequeueAfter, err = b.msg, retry, nil
 	case err != nil:
 		problem = err.Error() // retried with backoff
 	}
-	return result, errors.Join(err, r.updateStatus(ctx, user, dep, problem))
+	disks, diskErr := r.disks(ctx, user)
+	if diskErr == nil {
+		user.Status.Disks = disks
+	}
+	return result, errors.Join(err, diskErr, r.updateStatus(ctx, base, user, dep, problem))
 }
 
 // workspaces of the owners whose User would have this name.
@@ -165,8 +173,7 @@ func (r *UserReconciler) ensureVolume(ctx context.Context, user *v1alpha1.User, 
 	return nil
 }
 
-func (r *UserReconciler) updateStatus(ctx context.Context, user *v1alpha1.User, dep *appsv1.Deployment, problem string) error {
-	base := user.DeepCopy()
+func (r *UserReconciler) updateStatus(ctx context.Context, base, user *v1alpha1.User, dep *appsv1.Deployment, problem string) error {
 	st := &user.Status
 	st.Phase, st.Message = v1alpha1.PhaseStarting, ""
 	switch {

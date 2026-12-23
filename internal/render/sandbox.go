@@ -31,6 +31,8 @@ const (
 // Workspace is what rendering needs to know about one workspace.
 type Workspace struct {
 	Name, Namespace, UID string
+	// Owner is the name of the owner's User object.
+	Owner string
 
 	Profile    config.Profile
 	Grants     []config.Grant
@@ -63,6 +65,7 @@ func (w Workspace) meta(name, role string) metav1.ObjectMeta {
 func (w Workspace) PVC(size resource.Quantity) *corev1.PersistentVolumeClaim {
 	meta := w.meta(names.Volume(w.Name), names.RoleSandbox)
 	meta.Labels[names.LabelUID] = w.UID
+	meta.Labels[names.LabelOwner] = w.Owner
 	pvc := &corev1.PersistentVolumeClaim{
 		TypeMeta:   metav1.TypeMeta{APIVersion: "v1", Kind: "PersistentVolumeClaim"},
 		ObjectMeta: meta,

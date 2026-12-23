@@ -23,6 +23,10 @@ const (
 	// LabelUID ties a volume to the one workspace it belongs to.
 	LabelUID = prefix + "uid"
 
+	// LabelOwner is on a workspace's volume, with the owner's User object name, so that the
+	// volume can be shown to them once the workspace is gone. Nothing selects pods by it.
+	LabelOwner = prefix + "owner"
+
 	AnnotationConfigHash = prefix + "config-hash"
 
 	RoleSandbox = "sandbox"
@@ -39,6 +43,9 @@ const (
 func Proxy(ws string) string    { return ws + "-proxy" }
 func Volume(ws string) string   { return ws + "-home" }
 func CASecret(ws string) string { return ws + "-proxy-ca" }
+
+// DiskDeletion names the request to delete a volume, so that asking twice is one request.
+func DiskDeletion(volumeUID string) string { return "disk-" + volumeUID }
 
 // LLMSecret holds the value of the workspace's model key.
 func LLMSecret(ws string) string { return ws + "-llm" }

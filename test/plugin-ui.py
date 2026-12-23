@@ -16,6 +16,8 @@ class Api:
 
     def __init__(self):
         self.workspaces, self.requests = {}, []
+        self.disks, self.refusal = {}, None
+        self.no_disks = False  # a gateway from before kept disks
         self.cost, self.signed_out = True, False
 
     def view(self, w):
@@ -41,6 +43,18 @@ class Api:
         if path == "options":
             return 200, {"profiles": [{"name": "default", "storage": "10Gi"}, {"name": "large", "storage": "50Gi"}],
                          "grants": [{"name": "deepseek", "hosts": ["api.deepseek.com"]}]}
+        if path == "disks" and self.no_disks:
+            return 404, {"error": {"code": "not_found", "message": "there is nothing here"}}
+        if path == "disks":
+            # A disk goes a few seconds after it was asked to.
+            self.disks = {n: d for n, d in self.disks.items() if not d["until"] or time.time() < d["until"]}
+            return 200, {"disks": [{k: d[k] for k in ("name", "storage", "createdAt")} for d in self.disks.values()]}
+        if path.startswith("disks/"):
+            if self.refusal:
+                message, self.refusal = self.refusal, None
+                return 409, {"error": {"code": "conflict", "message": message}}
+            self.disks[path.split("/")[1]]["until"] = time.time() + 7
+            return 202, {}
         if path == "workspaces" and method == "GET":
             return 200, {"workspaces": [self.view(w) for w in self.workspaces.values()]}
         if path == "workspaces":
@@ -55,6 +69,7 @@ class Api:
         w = self.workspaces[path.split("/")[1]]
         if method == "DELETE":
             del self.workspaces[w["name"]]
+            self.disks[w["name"]] = {"name": w["name"], "storage": w["storage"], "createdAt": w["createdAt"], "until": 0}
             return 202, {"volume": w["name"] + "-home"}
         if body.get("storage") == "1Gi":
             return 400, {"error": {"code": "invalid", "message": "storage can only grow"}}
@@ -117,6 +132,140 @@ def start(pg):
 def open_screen(pg):
     pg.get_by_role("button", name="Manage workspaces", exact=True).first.click()
     expect(pg.get_by_test_id("kaw-new")).to_be_visible()
+
+
+# Every terminal the app makes, so that the one on screen can be found.
+TERMINALS = """
+window.kawTerminals = [];
+let last;
+Object.defineProperty(window, '__paseoTerminal', {
+  configurable: true, get: () => last, set: (t) => { last = t; if (t) window.kawTerminals.push(t); },
+});
+window.kawShown = () => window.kawTerminals.find((t) => t.element?.isConnected && t.element.checkVisibility({ visibilityProperty: true }));
+"""
+
+READ = """() => {
+  const b = window.kawShown()?.buffer.active;
+  if (!b) return '';
+  let text = '';
+  for (let i = 0; i < b.length; i++) text += (b.getLine(i).isWrapped ? '' : '\\n') + b.getLine(i).translateToString(true);
+  return text;
+}"""
+
+
+def on_screen(pg, *texts):
+    """Waits until the terminal on screen says all of texts, and returns what it says."""
+    end = time.time() + 30
+    while True:
+        said = pg.evaluate(READ)
+        if all(t in said.replace("\n", "") or t in said for t in texts):
+            return said
+        assert time.time() < end, f"the terminal on screen says {said!r}, not {texts}"
+        pg.wait_for_timeout(300)
+
+
+def click_link(pg, url):
+    at = pg.evaluate("""(url) => {
+      const t = window.kawShown(), b = t.buffer.active, box = t.element.querySelector('.xterm-screen').getBoundingClientRect();
+      for (let i = b.viewportY; i < b.viewportY + t.rows; i++) {
+        const col = b.getLine(i)?.translateToString(true).indexOf(url.slice(0, 12));
+        if (col >= 0) return { x: box.left + (col + 3.5) * box.width / t.cols, y: box.top + (i - b.viewportY + 0.5) * box.height / t.rows };
+      }
+    }""", url)
+    assert at, "no link to click"
+    pg.evaluate("window.kawOpened = []; window.open = (u) => { window.kawOpened.push(u); return null; }")
+    pg.mouse.move(at["x"], at["y"])
+    pg.wait_for_timeout(500)
+    pg.mouse.click(at["x"], at["y"])
+    pg.wait_for_function("(url) => window.kawOpened.includes(url)", arg=url)
+
+
+def sign_in(pg, account, size=DESKTOP):
+    tid = pg.get_by_test_id
+    if "/plugin/" not in pg.url:
+        open_screen(pg)
+    pg.set_viewport_size(size)  # the sidebar is out of the way on a phone
+    tid("kaw-accounts-demo").click()
+    # The page is loaded anew to show the terminal (client/open.ts).
+    with pg.expect_event("load", timeout=30000):
+        tid(f"kaw-signin-{account}").dblclick()
+    pg.wait_for_url(re.compile(f"/h/{re.escape(sandbox_id)}/workspace/"), timeout=30000)
+
+
+def accounts(pg, api):
+    tid = pg.get_by_test_id
+    claude, codex = "https://example.com/claude-login", "https://example.com/codex-device"
+    open_screen(pg)
+    tid("kaw-accounts-demo").click()
+    expect(pg.get_by_text("an agent working in it could read the login").first).to_be_visible()
+    shot(pg, "accounts")
+    pg.set_viewport_size(PHONE)
+    shot(pg, "phone-accounts")
+    tid("kaw-cancel").click()
+    expect(tid("kaw-signin-claude")).to_have_count(0)
+    pg.set_viewport_size(DESKTOP)
+
+    sign_in(pg, "claude")
+    on_screen(pg, f"Open {claude} to sign in")
+    shot(pg, "signin-claude")
+    click_link(pg, claude)
+    pg.mouse.click(700, 500)
+    pg.keyboard.type("ok\n")
+    on_screen(pg, "You are signed in to Claude. You can close this tab.")
+    shot(pg, "signin-claude-done")
+
+    # A second terminal comes to the front although another is open there. Ctrl+C ends the
+    # command, and what happened stays readable.
+    sign_in(pg, "codex")
+    on_screen(pg, f"Open {codex} to sign in")
+    pg.mouse.click(700, 500)
+    pg.keyboard.press("Control+c")
+    on_screen(pg, "Signing in to Codex did not work.", codex)
+    shot(pg, "signin-codex-failed")
+
+    # While it is open, "Sign in" goes to it instead of starting another.
+    sign_in(pg, "claude")
+    on_screen(pg, "You are signed in to Claude.", claude)
+    tabs = pg.locator('[data-testid^="workspace-tab-terminal_"]')
+    expect(tabs.filter(has_text="Sign in to Claude")).to_have_count(1)
+    sign_in(pg, "codex", PHONE)
+    on_screen(pg, "Signing in to Codex did not work.")
+    shot(pg, "phone-signin")
+    pg.set_viewport_size(DESKTOP)
+
+
+def kept_disks(pg, api):
+    tid = pg.get_by_test_id
+    expect(tid("kaw-kept-demo")).to_be_visible()
+    expect(tid("kaw-kept-demo")).to_contain_text("30 GB")
+    shot(pg, "kept")
+
+    tid("kaw-kept-delete-demo").click()
+    typed = tid("kaw-confirm-name").locator("input")
+    expect(pg.get_by_text("Its files are gone for good. Nobody can bring them back.")).to_be_visible()
+    expect(tid("kaw-confirm")).to_be_disabled()
+    typed.fill("dem")
+    expect(tid("kaw-confirm")).to_be_disabled()
+    shot(pg, "kept-confirm")
+    typed.fill("demo")
+    api.refusal = "the disk is in use by its workspace"
+    tid("kaw-confirm").click()
+    expect(tid("kaw-dialog-error")).to_have_text("The disk is in use by its workspace.")
+    shot(pg, "kept-refused")
+    tid("kaw-cancel").click()
+
+    pg.set_viewport_size(PHONE)
+    shot(pg, "phone-kept")
+    tid("kaw-kept-delete-demo").click()
+    shot(pg, "phone-kept-confirm")
+    typed.fill("demo")
+    tid("kaw-confirm").click()
+    expect(tid("kaw-kept-deleting-demo")).to_have_text("Deleting…")
+    expect(tid("kaw-kept-delete-demo")).to_have_count(0)
+    shot(pg, "phone-kept-deleting")
+    pg.set_viewport_size(DESKTOP)
+    expect(tid("kaw-kept")).to_have_count(0, timeout=30000)
+    assert api.sent("DELETE")[-1] == ("disks/demo", None), api.sent("DELETE")
 
 
 def first(pg, api):
@@ -209,6 +358,7 @@ def first(pg, api):
     expect(pg.get_by_text("project", exact=True).first).to_be_visible()
     expect(pg.get_by_text("demo", exact=True).first).to_be_visible()
     shot(pg, "opened")
+    accounts(pg, api)
 
     # Away from the screen, and with the tab hidden, nothing is asked.
     open_screen(pg)
@@ -232,15 +382,21 @@ def first(pg, api):
     tid("kaw-confirm").click()
     expect(tid("kaw-empty")).to_be_visible()
     assert api.sent("DELETE") == [("workspaces/demo", None)], api.sent("DELETE")
+    kept_disks(pg, api)
 
     # Without cost tracking no cost shows anywhere.
     api.cost = False
     api.workspaces = {}
+    api.disks, api.no_disks = {}, True
     api.reply("POST", "workspaces", {"name": "plain"})
     start(pg)
     open_screen(pg)
     expect(tid("kaw-workspace-plain")).to_be_visible()
     expect(pg.get_by_text("Model costs")).to_have_count(0)
+    # During an update the gateway may not know kept disks yet: the workspaces still show.
+    assert any(r[1] == "disks" for r in api.requests[-6:])
+    expect(tid("kaw-error")).to_have_count(0)
+    expect(tid("kaw-kept")).to_have_count(0)
     shot(pg, "no-cost")
 
     api.signed_out = True
@@ -267,6 +423,7 @@ with sync_playwright() as p:
         args=["--unsafely-treat-insecure-origin-as-secure=" + HOME])
     api = Api()
     context.route("**/.kaw/api/v1/**", api.handle)
+    context.add_init_script(TERMINALS)
     pg = context.pages[0] if context.pages else context.new_page()
     log = []
     pg.on("console", lambda m: log.append(f"{m.type}: {m.text}"))

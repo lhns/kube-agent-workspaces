@@ -2,7 +2,10 @@
 
 package v1alpha1
 
-import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+import (
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+)
 
 // UserSpec names a signed-in user.
 type UserSpec struct {
@@ -29,12 +32,28 @@ type UserStatus struct {
 	// Cost is this month's, across all the user's workspaces, as LiteLLM counts it.
 	// +optional
 	Cost *Cost `json:"cost,omitempty"`
+	// Disks are kept from the user's deleted workspaces. The first 100 by name.
+	// +kubebuilder:validation:MaxItems=100
+	// +listType=atomic
+	// +optional
+	Disks []Disk `json:"disks,omitempty"`
 	// +optional
 	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
 	// +listType=map
 	// +listMapKey=type
 	// +optional
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
+}
+
+// Disk is a volume that stayed when its workspace was deleted.
+type Disk struct {
+	// Name is the workspace's.
+	Name    string `json:"name"`
+	Storage string `json:"storage"`
+	// CreatedAt is the volume's.
+	CreatedAt metav1.Time `json:"createdAt"`
+	// UID is the volume's: a DiskDeletion names it.
+	UID types.UID `json:"uid"`
 }
 
 // User has a home server with its own network.

@@ -1,5 +1,5 @@
 // What the screen shows, without React, so that it can be tested.
-import type { Cost, NewWorkspace, Phase, Workspace } from "./api";
+import type { Cost, Disk, NewWorkspace, Phase, Workspace } from "./api";
 
 export const stateLabel: Record<Phase, string> = {
   Off: "Stopped",
@@ -10,8 +10,8 @@ export const stateLabel: Record<Phase, string> = {
 };
 
 // Often while something is on its way, else now and then.
-export function pollInterval(workspaces: Workspace[] | undefined): number {
-  const changing = workspaces?.some(
+export function pollInterval(workspaces: Workspace[] | undefined, deleting = false): number {
+  const changing = deleting || workspaces?.some(
     (w) =>
       w.phase === "Starting" ||
       w.phase === "Stopping" ||
@@ -45,6 +45,42 @@ export function sizeText(storage: string): string {
 export function sizeValue(input: string): string {
   const text = input.trim().replace(/\s*GB$/i, "").replace(",", ".");
   return /^[0-9]+(\.[0-9]+)?$/.test(text) ? `${text}Gi` : input.trim();
+}
+
+// The same name can be kept again later, as another disk.
+export function diskKey(disk: Disk): string {
+  return `${disk.name} ${disk.createdAt}`;
+}
+
+// Each vendor's own sign-in command, unchanged: nothing else may handle the login.
+export const accounts = [
+  { id: "claude", name: "Claude", command: "claude auth login" },
+  { id: "codex", name: "Codex", command: "codex login --device-auth" },
+] as const;
+
+export type Account = (typeof accounts)[number];
+
+export function signInTitle(account: Account): string {
+  return `Sign in to ${account.name}`;
+}
+
+// What the terminal runs. Only the command's exit code is looked at. The terminal stays when
+// the command ends, so that what it said can be read; Ctrl+C ends the command, not the terminal.
+export function signInScript(account: Account): string {
+  return `trap : INT
+# The tab's name, again afterwards in case the command changed it.
+title() { printf '\\033]0;${signInTitle(account)}\\007'; }
+title
+${account.command}
+status=$?
+title
+if [ "$status" -eq 0 ]; then
+  printf '\\nYou are signed in to ${account.name}. You can close this tab.\\n'
+else
+  printf '\\nSigning in to ${account.name} did not work. To try again, close this tab and choose "Sign in" again.\\n'
+fi
+while :; do sleep 3600; done
+`;
 }
 
 export interface CreateForm {

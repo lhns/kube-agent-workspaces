@@ -82,7 +82,7 @@ func TestUserCostGoesWithoutLiteLLM(t *testing.T) {
 	}
 	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(u).WithStatusSubresource(u).Build()
 	r := &UserReconciler{applier: applier{Client: c, APIReader: c}, Config: &config.Config{}}
-	if err := r.updateStatus(t.Context(), u, nil, "a problem"); err != nil {
+	if err := r.updateStatus(t.Context(), u.DeepCopy(), u, nil, "a problem"); err != nil {
 		t.Fatal(err)
 	}
 	got := &v1alpha1.User{}

@@ -4,7 +4,7 @@ name: paseo
 
 on:
   pull_request:
-    paths: &paths [patches/paseo/**, plugin/**, internal/render/homeplugin.js, test/c5-plugins.sh, test/plugin-ui.*, .github/workflows/paseo.yaml]
+    paths: &paths [patches/paseo/**, hack/paseo-base.sh, plugin/**, internal/render/homeplugin.js, test/c5-plugins.sh, test/plugin-ui.*, .github/workflows/paseo.yaml]
 
   push:
     branches: [main]
@@ -19,7 +19,10 @@ env:
   COMMIT: 9e2f43e3f0a61fbfe9745934d6b805b0875ccd9b # tag v0.22.2
 
 jobs:
-  paseo:
+  # The patched Paseo without the plugin (hack/paseo-base.sh), unless it is already published.
+  # From main only: no pull request gets a token that can push, or puts anything where main reads.
+  base:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -29,24 +32,50 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - run: |
+          found=$(bash hack/paseo-base.sh find)
+          if [ -z "$found" ]; then
+            bash hack/paseo-base.sh build
+            docker push "$IMAGE:$(bash hack/paseo-base.sh tag)"
+          fi
+
+  paseo:
+    needs: base
+    # Also where base is skipped.
+    if: ${{ !cancelled() && needs.base.result != 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      # First: it takes a minute, the build half an hour.
+      # First: it takes a minute, a build of the base half an hour.
       - name: check the plugin
         working-directory: plugin
         run: npm ci --ignore-scripts --no-audit --no-fund && npm run typecheck && npm test
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: getpaseo/paseo
-          ref: ${{ env.COMMIT }}
-          path: paseo-src
-          persist-credentials: false
-      - run: git -C paseo-src apply "$GITHUB_WORKSPACE"/patches/paseo/*.patch
-      # The type check needs more heap than Node takes on a small runner.
-      - run: sed -i '0,/^ENV ONNX/s//ENV NODE_OPTIONS=--max-old-space-size=6144\nENV ONNX/' paseo-src/docker/base/Dockerfile
-      - run: docker build -t "kaw-paseo-base:$VERSION" -f paseo-src/docker/base/Dockerfile --build-arg "PASEO_VERSION=$VERSION" --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" paseo-src
-      - run: docker build -t "kaw-paseo:$VERSION" --build-arg "BASE=kaw-paseo-base:$VERSION" plugin
+      - env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: the patched base, from the registry or built
+        run: |
+          base=$(bash hack/paseo-base.sh find)
+          if [ -z "$base" ]; then
+            bash hack/paseo-base.sh build
+            base="$IMAGE:$(bash hack/paseo-base.sh tag)"
+          fi
+          echo "BASE=$base" >>"$GITHUB_ENV"
+      # The tests run the images' code: without the login.
+      - run: docker build -t "kaw-paseo:$VERSION" --build-arg "BASE=$BASE" plugin
+      - run: docker logout ghcr.io
       - run: bash test/c5-plugins.sh "kaw-paseo:$VERSION"
       - run: bash test/plugin-ui.sh "kaw-paseo:$VERSION" plugin-screenshots
       - if: always()
@@ -55,10 +84,26 @@ jobs:
           name: plugin-screenshots
           path: plugin-screenshots
           if-no-files-found: ignore
-      - if: github.event_name == 'push'
-        env:
+
+  # A job of its own, so that the tests above run without a token that can push.
+  publish:
+    needs: paseo
+    if: ${{ !cancelled() && needs.paseo.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker tag "kaw-paseo:$VERSION" "$IMAGE:$VERSION-$GITHUB_SHA"
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      # The same base and plugin as tested: this only copies the plugin in again.
+      - run: |
+          base=$(bash hack/paseo-base.sh find)
+          test -n "$base"
+          docker build -t "$IMAGE:$VERSION-$GITHUB_SHA" --build-arg "BASE=$base" plugin
           docker push "$IMAGE:$VERSION-$GITHUB_SHA"

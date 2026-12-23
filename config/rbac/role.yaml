@@ -29,7 +29,9 @@ rules:
   - persistentvolumeclaims
   verbs:
   - create
+  - delete
   - get
+  - list
   - patch
 - apiGroups:
   - ""
@@ -85,6 +87,15 @@ rules:
   - create
   - get
   - patch
+- apiGroups:
+  - workspaces.lhns.github.io
+  resources:
+  - diskdeletions
+  verbs:
+  - delete
+  - get
+  - list
+  - watch
 - apiGroups:
   - workspaces.lhns.github.io
   resources:

@@ -107,6 +107,7 @@ wait_for() {
     sleep 3
   done
 }
+no_requests() { local list; list=$(k get diskdeletions -o name) && [ -z "$list" ]; }
 phase_is() { [ "$(k get ws demo -o jsonpath='{.status.phase}')" = "$1" ]; }
 gone() { [ -z "$(k get "$1" "$2" --ignore-not-found -o name)" ]; }
 
@@ -435,6 +436,38 @@ grep -q '"volume":"e2e-alice-home"' <<<"$out" || fail "delete: $out"
 wait_for 180 "host removed" no_host alice e2e-alice
 grep -q '^by-hand ' <<<"$(hosts alice)" || fail "the user's own entry was removed"
 grep -qx 202 <<<"$(change bob DELETE workspaces/e2e-bob)" || fail "delete bob's"
+
+step "gateway: kept disks"
+disks_of() { as_user "$1" "$api/disks"; }
+listed() { local list; list=$(disks_of "$1") && grep -q "\"name\":\"$2\"" <<<"$list"; }
+for user in alice bob; do
+  wait_for 60 "e2e-$user listed as $user's disk" listed "$user" "e2e-$user"
+done
+! grep -qE 'e2e-bob|"demo"|uid' <<<"$(disks_of alice)" || fail "alice's disks: $(disks_of alice)"
+grep -qx 404 <<<"$(change alice DELETE disks/e2e-bob)" || fail "another's disk"
+[ "$(status alice -X DELETE "$api/disks/e2e-alice")" = 403 ] || fail "delete without token"
+# The workspace that is still there.
+kaw create demo2 --owner alice --size 1Gi >/dev/null
+wait_for 120 "demo2's volume" k get pvc demo2-home
+grep -qx 409 <<<"$(change alice DELETE disks/demo2)" || fail "disk in use"
+kaw delete demo2
+wait_for 60 "demo2 listed" listed alice demo2
+out=$(change alice DELETE disks/e2e-alice)
+grep -qx 202 <<<"$out" || fail "delete disk: $out"
+wait_for 180 "volume gone" gone pvc e2e-alice-home
+wait_for 60 "request done" no_requests
+! listed alice e2e-alice || fail "still listed"
+k get pvc e2e-bob-home demo2-home >/dev/null || fail "another volume went"
+# The name is free again.
+out=$(change alice POST workspaces '{"name":"e2e-alice","storage":"1Gi"}')
+grep -qx 201 <<<"$out" || fail "name reused: $out"
+wait_for 300 "e2e-alice Running again" ws_is alice e2e-alice Running
+grep -qx 202 <<<"$(change alice DELETE workspaces/e2e-alice)" || fail "delete again"
+# The gateway only asks (ADR 0020).
+gateway_sa=system:serviceaccount:$NS:kaw-kube-agent-workspaces-gateway
+for verb in get list delete; do
+  [ "$(k auth can-i "$verb" persistentvolumeclaims --as="$gateway_sa" || true)" = no ] || fail "the gateway may $verb volumes"
+done
 
 step "the gateway's Role suffices"
 logs=$(k logs deploy/kaw-kube-agent-workspaces-gateway)

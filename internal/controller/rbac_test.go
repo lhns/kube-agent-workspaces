@@ -31,7 +31,8 @@ var gatewayValues = []string{
 	"--set", "gateway.trustedProxyCIDRs={10.0.0.1/32}", "--set", "config.home.image=patched:1",
 }
 
-// The chart's Roles must be the generated ones, and the controller may delete nothing. Needs helm.
+// The chart's Roles must be the generated ones. The controller may delete only volumes and the
+// requests to, and the gateway has no rights on volumes (ADR 0020). Needs helm.
 func TestChartRBAC(t *testing.T) {
 	out, err := renderChart(t, gatewayValues...)
 	if err != nil {
@@ -64,8 +65,17 @@ func TestChartRBAC(t *testing.T) {
 		}
 	}
 	for _, r := range rendered["r-kube-agent-workspaces"].Rules {
-		if slices.ContainsFunc(r.Verbs, func(v string) bool { return v == "delete" || v == "deletecollection" || v == "*" }) {
+		asked := slices.Equal(r.Resources, []string{"persistentvolumeclaims"}) || slices.Equal(r.Resources, []string{"diskdeletions"})
+		if slices.ContainsFunc(r.Verbs, func(v string) bool { return v == "delete" && !asked || v == "deletecollection" || v == "*" }) {
 			t.Errorf("may delete %v", r.Resources)
+		}
+	}
+	for _, r := range rendered["r-kube-agent-workspaces-gateway"].Rules {
+		if slices.Contains(r.Resources, "persistentvolumeclaims") || slices.Contains(r.Resources, "*") {
+			t.Errorf("the gateway may touch volumes: %v", r)
+		}
+		if slices.Contains(r.Resources, "diskdeletions") && !slices.Equal(r.Verbs, []string{"create"}) {
+			t.Errorf("the gateway may do more than ask: %v", r.Verbs)
 		}
 	}
 }
@@ -93,7 +103,7 @@ func TestChartGateway(t *testing.T) {
 
 // The chart ships a copy of the generated CRDs.
 func TestChartCRD(t *testing.T) {
-	for _, name := range []string{"workspaces.lhns.github.io_workspaces.yaml", "workspaces.lhns.github.io_users.yaml"} {
+	for _, name := range []string{"workspaces.lhns.github.io_workspaces.yaml", "workspaces.lhns.github.io_users.yaml", "workspaces.lhns.github.io_diskdeletions.yaml"} {
 		a, err := os.ReadFile("../../config/crd/" + name)
 		if err != nil {
 			t.Fatal(err)

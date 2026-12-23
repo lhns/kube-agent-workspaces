@@ -74,3 +74,14 @@ test("a broken connection or proxy is not an ended sign-in", async () => {
     assert.equal((await refused(fake(reply).api.me())).signedOut, false);
   }
 });
+
+test("kept disks: listed, and deleted by name only", async () => {
+  const disk = { name: "a b", storage: "2Gi", createdAt: "2026-01-02T03:04:05Z" };
+  const { api, calls } = fake(json(200, { disks: [disk] }), json(200, { csrf: "t" }), json(202, {}));
+  assert.deepEqual(await api.disks(), [disk]);
+  await api.deleteDisk("a b");
+  assert.deepEqual(
+    [calls[2]?.init.method, calls[2]?.url, calls[2]?.init.headers["X-Kaw-CSRF"], calls[2]?.init.body],
+    ["DELETE", "/.kaw/api/v1/disks/a%20b", "t", undefined],
+  );
+});
