@@ -179,6 +179,10 @@ def first(pg, api):
     field("kaw-name").fill("second")
     tid("kaw-more").click()
     shot(pg, "phone-create")
+    # The rest of the sheet, down to the button, can be reached.
+    tid("kaw-confirm").scroll_into_view_if_needed()
+    expect(tid("kaw-confirm")).to_be_in_viewport()
+    shot(pg, "phone-create-more")
     tid("kaw-cancel").click()
     expect(tid("kaw-confirm")).to_have_count(0)
     tid("kaw-delete-demo").click()
@@ -189,9 +193,14 @@ def first(pg, api):
     pg.set_viewport_size(DESKTOP)
 
     # Open goes to the sandbox's host, which the home server connects to.
+    api.workspaces["demo"]["repository"] = {"url": "https://github.com/someone/project.git", "ref": "main"}
+    expect(pg.get_by_text("github.com/someone/project (main)")).to_be_visible(timeout=40000)
     expect(tid("kaw-open-demo")).to_be_enabled(timeout=60000)
     tid("kaw-open-demo").click()
     pg.wait_for_url(re.compile(f"/h/{re.escape(sandbox_id)}/workspace/"), timeout=30000)
+    # The repository's folder, under the workspace's name.
+    expect(pg.get_by_text("project", exact=True).first).to_be_visible()
+    expect(pg.get_by_text("demo", exact=True).first).to_be_visible()
     shot(pg, "opened")
 
     # Away from the screen, and with the tab hidden, nothing is asked.
@@ -232,6 +241,8 @@ def first(pg, api):
     tid("kaw-confirm").click()
     expect(tid("kaw-dialog-error")).to_have_text("Your sign-in has ended. Reload the page to sign in again.")
     shot(pg, "signed-out")
+    tid("kaw-cancel").click()
+    expect(tid("kaw-error")).to_have_text("Your sign-in has ended. Reload the page to sign in again.", timeout=40000)
 
 
 def upgrade(pg, api):

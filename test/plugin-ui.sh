@@ -60,6 +60,8 @@ docker exec kaw-ui-browser mkdir /tmp/shots
 docker cp "$here/test/plugin-ui.py" kaw-ui-browser:/tmp/plugin-ui.py
 
 server ws $stock
+# As if the repository had been cloned there.
+docker exec -u paseo kaw-ui-ws mkdir /workspace/project
 id=$(docker exec -u paseo kaw-ui-ws cat /home/paseo/.paseo/server-id)
 
 # A volume from before the plugin, with a setting of the user's.

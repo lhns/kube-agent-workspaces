@@ -121,7 +121,11 @@ function Card({
     run(async () => {
       const client = getPaseoClient(workspace.serverID);
       // The repository's folder, if the clone is there.
-      const opened = await client.workspaces.open(folder(workspace)).catch(() => client.workspaces.open("/workspace"));
+      const path = folder(workspace);
+      const opened = await client.workspaces.open(path).catch(() => client.workspaces.open("/workspace"));
+      // Paseo names it after the folder, which says nothing about which workspace it is. A name
+      // the user gave stays.
+      if (opened.name === opened.directory?.split("/").pop()) await opened.setTitle(name).catch(() => {});
       navigation?.openWorkspace({ serverId: workspace.serverID, workspaceId: opened.id });
     });
   const start = () =>
