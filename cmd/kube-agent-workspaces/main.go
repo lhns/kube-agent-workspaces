@@ -94,7 +94,7 @@ func main() {
 	f.StringVar(&addr, "listen", ":8080", "listen address")
 	f.StringVar(&healthAddr, "health-addr", ":8081", "health listen address")
 	f.StringSliceVar(&g.TrustedCIDRs, "trusted-cidr", nil, "addresses of the sign-in proxy, whose identity headers count (required)")
-	f.StringVar(&g.RequiredGroup, "required-group", "", "group every user must be in")
+	f.StringSliceVar(&g.RequiredGroups, "required-group", nil, "groups of which every user must be in one")
 	f.StringVar(&g.UserHeader, "user-header", "Remote-User", "header with the user name")
 	f.StringVar(&g.GroupsHeader, "groups-header", "Remote-Groups", "header with the comma-separated groups")
 	cmd.AddCommand(gw)

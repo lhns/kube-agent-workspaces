@@ -23,6 +23,7 @@ gateway:
   # range that holds sandboxes or home servers. Required.
   trustedProxyCIDRs: []
   # Group every user must be in; empty admits everyone the sign-in proxy lets through.
+  # Several are separated by commas, without spaces: a user needs one of them.
   requiredGroup: ""
   userHeader: Remote-User
   groupsHeader: Remote-Groups   # comma-separated

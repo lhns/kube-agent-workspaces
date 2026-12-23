@@ -50,10 +50,10 @@ type Options struct {
 	Config *config.Config
 	// TrustedCIDRs are the addresses of the sign-in proxy. Only they may name a user.
 	TrustedCIDRs []string
-	// RequiredGroup, if set, is demanded of every user.
-	RequiredGroup string
-	UserHeader    string
-	GroupsHeader  string
+	// RequiredGroups, if set, are the groups of which every user must be in one.
+	RequiredGroups []string
+	UserHeader     string
+	GroupsHeader   string
 
 	// Client reads and writes past any cache.
 	Client client.Client
@@ -145,7 +145,7 @@ func (h *Handler) identity(r *http.Request) string {
 }
 
 func (h *Handler) member(r *http.Request) bool {
-	if h.o.RequiredGroup == "" {
+	if len(h.o.RequiredGroups) == 0 {
 		return true
 	}
 	v := r.Header.Values(h.o.GroupsHeader)
@@ -153,7 +153,8 @@ func (h *Handler) member(r *http.Request) bool {
 		return false
 	}
 	for g := range strings.SplitSeq(v[0], ",") {
-		if strings.TrimSpace(g) == h.o.RequiredGroup {
+		// A blank name is no group, on either side.
+		if g = strings.TrimSpace(g); g != "" && slices.Contains(h.o.RequiredGroups, g) {
 			return true
 		}
 	}
