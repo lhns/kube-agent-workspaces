@@ -34,7 +34,7 @@ Paseo, Maka and T3 Code each drive Claude Code and Codex in their own way. [ACP]
 | --- | --- |
 | [Plan](docs/plan.md) | what gets built, the tests before it, the steps and their done criteria |
 | [Design](docs/design.md) | requirements, architecture, risks, open questions |
-| [Install](docs/install-k0s-flux.md) | what to set in k0s-flux |
+| [Install](charts/kube-agent-workspaces/README.md) | the Helm chart and its settings; the values of an installation live with the cluster, not here |
 | [User API](docs/user-api.md) | the gateway's API |
 | [Decisions](docs/adr/README.md) | one ADR per decision |
 | [Roadmap](docs/roadmap.md) | the tech tree: what is ready, blocked, done or dropped |
