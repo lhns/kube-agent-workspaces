@@ -135,4 +135,8 @@ iron-proxy 0.65.0, one per client pod, in a namespace with the network rules of 
 
 **E2, life cycle: PASS.** A workspace runs about one minute after it is created. Paused, only its volume stays; resumed, it ran again after 21 seconds with its file intact. Deleting the workspaces and users removed everything except the workspace volumes, which stay on purpose. The home server listed both workspaces of its user as online. Codex's own sandbox works inside.
 
-Not covered: DNS. A sandbox can resolve public names, so a program in it could carry small amounts of data out through DNS queries. Version `0.1.0-main.15` takes DNS away from sandboxes; that is tested on a local cluster only. The gateway is off, so sign-in wasn't tested. No agent was signed in.
+**Repeated on 23 December 2026 with chart `0.1.0-main.15`: E1 PASS** (two users, 78 checks). Sandboxes no longer have DNS. Names don't resolve, and the cluster's DNS server refuses a sandbox over UDP and TCP, while a home server gets an answer; the script skips this last check when it can't read the DNS address, so it was made by hand. Without DNS, cloning from GitHub, npm, ChatGPT's site, Codex's own sandbox and the link to the home server still work.
+
+Paseo shows omp as `error` until a model is set up, because omp doesn't start without one. That is unrelated to DNS.
+
+Not covered: The gateway is off, so sign-in wasn't tested. No agent was signed in.
