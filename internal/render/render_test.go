@@ -112,6 +112,10 @@ func TestProxy(t *testing.T) {
 	}
 
 	// A grant's secret must not leave over plain HTTP.
+	// A model may think for minutes before a call that doesn't stream answers.
+	if !strings.Contains(files[configFileTLS], "upstream_response_header_timeout: 10m\n") {
+		t.Error("response header timeout", files[configFileTLS])
+	}
 	if !strings.Contains(files[configFileTLS], "require_tls: true") {
 		t.Error("require_tls", files[configFileTLS])
 	}
