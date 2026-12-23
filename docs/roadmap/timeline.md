@@ -27,6 +27,7 @@ gantt
     Sign in and reach the UI :active, frontend_gateway, 2026-12-22, 2026-12-23
     Manage workspaces and costs in the UI :active, frontend_plugin, 2026-12-23, 2026-12-23
     Block plugins that come from sandboxes :frontend_plugin_patch, 2026-12-22, 2026-12-22
+    Sign in to Claude and Codex in the UI :active, frontend_account_login, 2026-12-23, 2026-12-23
     section harness - harnesses
     Compare OpenCode and omp :active, harness_open_model_test, 2026-12-22, 2026-12-23
     section guard - guard
@@ -48,5 +49,5 @@ gantt
     Give access to a test namespace :ops_cluster_access, 2026-12-22, 2026-12-22
 ```
 
-Not shown (no `start`): `sandbox-openshell`, `sandbox-remote-codex`, `frontend-t3-test`, `frontend-maka-test`, `frontend-choice`, `frontend-browser-first`, `frontend-api-keys`, `frontend-account-login`, `harness-open-model-choice`, `harness-acp-layer`, `guard-locked-config`, `secrets-github`, `secrets-services`, `secrets-ssh-issuer`, `secrets-ssh`, `spawn-switchboard`, `ops-accept-design`
+Not shown (no `start`): `sandbox-openshell`, `sandbox-remote-codex`, `frontend-t3-test`, `frontend-maka-test`, `frontend-choice`, `frontend-browser-first`, `frontend-api-keys`, `harness-open-model-choice`, `harness-acp-layer`, `guard-locked-config`, `secrets-github`, `secrets-services`, `secrets-ssh-issuer`, `secrets-ssh`, `spawn-switchboard`, `ops-accept-design`
 <!-- END GENERATED: timeline -->

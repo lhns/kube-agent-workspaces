@@ -901,7 +901,8 @@
   lane: local
   plain: Users create a key for a tool outside the platform, with an expiry, a budget and chosen models. Paid models
     only, never a subscription.
-  notes: 'Done when: an IDE works with a key, and stops when it expires or its budget is used up.'
+  notes: 'Design: docs/adr/0021, proposed. Open: whether the address may be reachable from the internet. Done when:
+    an IDE works with a key, and stops when it expires, is deleted or its budget is used up.'
 - outcome: unrated
   evidence:
   - docs/test-results.md
@@ -929,7 +930,7 @@
   verdict_quote: ''
   headline: ''
   replaced_by: *id005
-  start: ''
+  start: '2026-12-23'
   end: ''
   folded: *id006
   overview: false
@@ -937,12 +938,12 @@
   title: Sign in to Claude and Codex in the UI
   track: frontend
   kind: feature
-  state: next
+  state: in-progress
   depends_on:
   - sandbox-image
   lane: local
   plain: Users connect their own accounts from the UI instead of a terminal. The login is the vendor's own, and
     stays in the workspace.
-  notes: 'Paseo has an interface for sign-in plugins that run on the server. Open: whether it can be linked to Paseo''s
-    built-in Claude and Codex, and whether one login can serve several workspaces. Done when: a new user signs in
-    to both without a terminal.'
+  notes: 'A button starts the vendor''s own sign-in command in a terminal of the workspace; our code never handles
+    the login, which Anthropic''s terms require. Each workspace has its own login. Done when: a new user signs in
+    to both without typing a command.'

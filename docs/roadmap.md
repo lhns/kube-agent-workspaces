@@ -216,7 +216,7 @@ flowchart TB
 | Sign in and reach the UI | ⏳ waiting | A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes. |
 | Manage workspaces and costs in the UI | ⏳ waiting | One page in Paseo where users create, open, stop and delete their workspaces and see what their models cost. |
 | API keys for IDEs | ⛔ blocked | Users create a key for a tool outside the platform, with an expiry, a budget and chosen models. Paid models only, never a subscription. |
-| Sign in to Claude and Codex in the UI | ○ next | Users connect their own accounts from the UI instead of a terminal. The login is the vendor's own, and stays in the workspace. |
+| Sign in to Claude and Codex in the UI | ▶ in progress | Users connect their own accounts from the UI instead of a terminal. The login is the vendor's own, and stays in the workspace. |
 | Compare OpenCode and omp | ▶ in progress | Give both harnesses the same task on the same open model, including the /goal command. |
 | Choose the open-model harness | ⛔ blocked | OpenCode or omp. Pi was left out because it has no permissions or subagents. |
 | One interface to every harness | ⏸ parked | ACP is an open standard between a frontend and a coding agent. With it, any frontend could be put on top of any agent, instead of each frontend having its own way to drive each agent. |
@@ -241,9 +241,7 @@ flowchart TB
 ## Ready now
 
 <!-- BEGIN GENERATED: ready-now -->
-**local**
-
-- `frontend-account-login`: Sign in to Claude and Codex in the UI
+_None._
 <!-- END GENERATED: ready-now -->
 
 ## Running
@@ -260,6 +258,7 @@ flowchart TB
 **local**
 
 - `spawn-cli`: Command line tool for sandboxes
+- `frontend-account-login`: Sign in to Claude and Codex in the UI
 <!-- END GENERATED: running -->
 
 ## Built, waiting
@@ -337,7 +336,7 @@ Generated on 2026-12-23.
 Each track has its own page with its tree, node table and per-node details.
 
 - [sandbox - sandbox](roadmap/tracks/sandbox.md): 9 nodes (6 done, 1 in progress, 2 parked)
-- [frontend - frontend](roadmap/tracks/frontend.md): 13 nodes (2 done, 4 in progress, 2 next, 2 blocked, 2 parked, 1 abandoned)
+- [frontend - frontend](roadmap/tracks/frontend.md): 13 nodes (2 done, 5 in progress, 1 next, 2 blocked, 2 parked, 1 abandoned)
 - [harness - harnesses](roadmap/tracks/harness.md): 3 nodes (1 in progress, 1 blocked, 1 parked)
 - [guard - guard](roadmap/tracks/guard.md): 2 nodes (1 in progress, 1 blocked)
 - [secrets - secrets](roadmap/tracks/secrets.md): 8 nodes (2 done, 2 in progress, 1 next, 3 blocked)
