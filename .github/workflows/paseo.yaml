@@ -1,10 +1,10 @@
-# Our Paseo build for the home servers: the upstream release plus patches/paseo.
-# Published only from main, after the plugin test.
+# Our Paseo build for the home servers: the upstream release plus patches/paseo and our plugin.
+# Published only from main, after the plugin tests.
 name: paseo
 
 on:
   pull_request:
-    paths: &paths [patches/paseo/**, test/c5-plugins.sh, .github/workflows/paseo.yaml]
+    paths: &paths [patches/paseo/**, plugin/**, internal/render/homeplugin.js, test/c5-plugins.sh, test/plugin-ui.*, .github/workflows/paseo.yaml]
 
   push:
     branches: [main]
@@ -29,6 +29,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # First: it takes a minute, the build half an hour.
+      - name: check the plugin
+        working-directory: plugin
+        run: npm ci --ignore-scripts --no-audit --no-fund && npm run typecheck && npm test
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: getpaseo/paseo
@@ -38,8 +45,16 @@ jobs:
       - run: git -C paseo-src apply "$GITHUB_WORKSPACE"/patches/paseo/*.patch
       # The type check needs more heap than Node takes on a small runner.
       - run: sed -i '0,/^ENV ONNX/s//ENV NODE_OPTIONS=--max-old-space-size=6144\nENV ONNX/' paseo-src/docker/base/Dockerfile
-      - run: docker build -t "kaw-paseo:$VERSION" -f paseo-src/docker/base/Dockerfile --build-arg "PASEO_VERSION=$VERSION" --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" paseo-src
+      - run: docker build -t "kaw-paseo-base:$VERSION" -f paseo-src/docker/base/Dockerfile --build-arg "PASEO_VERSION=$VERSION" --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" paseo-src
+      - run: docker build -t "kaw-paseo:$VERSION" --build-arg "BASE=kaw-paseo-base:$VERSION" plugin
       - run: bash test/c5-plugins.sh "kaw-paseo:$VERSION"
+      - run: bash test/plugin-ui.sh "kaw-paseo:$VERSION" plugin-screenshots
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plugin-screenshots
+          path: plugin-screenshots
+          if-no-files-found: ignore
       - if: github.event_name == 'push'
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -26,6 +26,9 @@ type UserStatus struct {
 	Phase Phase `json:"phase,omitempty"`
 	// +optional
 	Message string `json:"message,omitempty"`
+	// Cost is this month's, across all the user's workspaces, as LiteLLM counts it.
+	// +optional
+	Cost *Cost `json:"cost,omitempty"`
 	// +optional
 	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
 	// +listType=map

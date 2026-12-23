@@ -69,6 +69,7 @@ func (f *fakeLLM) setUser(id string, u llm.User) error {
 		return err
 	}
 	defer unlock()
+	u.Spend = f.users[id].Spend // as in LiteLLM, settings leave the spend alone
 	f.users[id] = u
 	return nil
 }
@@ -216,6 +217,17 @@ func TestKey(t *testing.T) {
 	eventually(t, "user updated", func() (ok bool) {
 		suite.llm.change(func() { ok = suite.llm.users[user].MaxBudget == 30 })
 		return ok
+	})
+
+	// The user's month, also with a changed budget.
+	suite.llm.change(func() {
+		u := suite.llm.users[user]
+		u.Spend = 1.25
+		suite.llm.users[user] = u
+	})
+	eventually(t, "user cost", func() bool {
+		return suite.c.Get(ctx, key(user), owner) == nil && owner.Status.Cost != nil &&
+			*owner.Status.Cost == v1alpha1.Cost{Spend: "1.25", Budget: "30"}
 	})
 
 	// Drift is put right; nothing else is written.

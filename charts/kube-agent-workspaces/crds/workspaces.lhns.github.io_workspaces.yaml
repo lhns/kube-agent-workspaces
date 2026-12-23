@@ -186,8 +186,8 @@ spec:
                 - type
                 x-kubernetes-list-type: map
               cost:
-                description: Cost is what a workspace has spent on models and may
-                  spend, in dollars.
+                description: Cost is what has been spent on models and may be spent,
+                  in dollars.
                 properties:
                   budget:
                     type: string

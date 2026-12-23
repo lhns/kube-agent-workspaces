@@ -43,7 +43,17 @@ config:
     image: ghcr.io/lhns/kube-agent-workspaces/paseo:0.22.2-34471dfa94531bf7282956c96dc618b1d44b5b19
 ```
 
-The administrator provides:
+### The Workspaces plugin
+
+Users manage their workspaces and see model costs in Paseo, under **Manage workspaces** in the sidebar.
+The [plugin](../../plugin) is built into our Paseo image and calls the user API from the browser.
+The controller lists it in every home server's `config.json` before Paseo starts, and keeps the
+user's other settings. With another image nothing changes.
+
+Paseo asks each user to allow the plugin once per browser and home server, not again for new
+versions. A user who blocks it can change that under Settings → Plugins.
+
+### What you provide
 
 - A Paseo image with [`patches/paseo`](../../patches/paseo) applied, as `config.home.image`:
   `ghcr.io/lhns/kube-agent-workspaces/paseo:0.22.2-34471dfa94531bf7282956c96dc618b1d44b5b19`.

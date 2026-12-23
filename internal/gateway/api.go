@@ -86,6 +86,13 @@ type Workspace struct {
 	Cost *v1alpha1.Cost `json:"cost,omitempty"`
 }
 
+type me struct {
+	Name string `json:"name"`
+	CSRF string `json:"csrf"`
+	// Cost is the user's this month.
+	Cost *v1alpha1.Cost `json:"cost,omitempty"`
+}
+
 type createRequest struct {
 	Name       string      `json:"name"`
 	Repository *Repository `json:"repository"`
@@ -126,7 +133,8 @@ func (h *Handler) view(ws *v1alpha1.Workspace) Workspace {
 }
 
 // api serves one request below apiPrefix. No request names an owner: it is always user.
-func (h *Handler) api(w http.ResponseWriter, r *http.Request, user, path string) {
+func (h *Handler) api(w http.ResponseWriter, r *http.Request, u *v1alpha1.User, path string) {
+	user := u.Spec.Name
 	name, sub := "", false
 	if path != "workspaces" {
 		name, sub = strings.CutPrefix(path, "workspaces/")
@@ -165,7 +173,7 @@ func (h *Handler) api(w http.ResponseWriter, r *http.Request, user, path string)
 			Name: csrfCookie, Value: token, Path: "/" + reserved + "/",
 			HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode,
 		})
-		status, body = http.StatusOK, map[string]string{"name": user, "csrf": token}
+		status, body = http.StatusOK, me{Name: user, CSRF: token, Cost: u.Status.Cost}
 	case path == "options":
 		status, body = http.StatusOK, h.options()
 	case path == "workspaces" && r.Method == http.MethodGet:
@@ -342,6 +350,10 @@ func (h *Handler) patch(r *http.Request, ws *v1alpha1.Workspace) (int, any, erro
 	if s := req.Storage; s != nil {
 		if err := checkStorage(*s); err != nil {
 			return 0, nil, err
+		}
+		// The CRD refuses it too, in words for administrators.
+		if cur, err := resource.ParseQuantity(h.view(ws).Storage); err == nil && cur.Cmp(resource.MustParse(*s)) > 0 {
+			return 0, nil, invalid("storage can only grow")
 		}
 		spec["storage"] = *s
 	}

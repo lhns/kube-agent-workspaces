@@ -47,6 +47,11 @@ func TestHome(t *testing.T) {
 			t.Error("a home server has no secret")
 		}
 	}
+	// The config is written before the session server reads it.
+	if i := s.InitContainers; len(i) != 1 || i[0].Image != "home:1" || i[0].Command[1] != "/sync/homeplugin.js" ||
+		i[0].VolumeMounts[0].MountPath != "/home/paseo" || *i[0].SecurityContext.AllowPrivilegeEscalation {
+		t.Error("init", s.InitContainers)
+	}
 	env := envOf(s.Containers[0])
 	if env["PASEO_HOSTNAMES"] != "kaw.example.com" || env["PASEO_TRUSTED_PROXIES"] != "true" || env["PASEO_RELAY_ENABLED"] != "false" || env["PASEO_SERVER_ID"] != names.ServerID("uid-u") {
 		t.Error(env)

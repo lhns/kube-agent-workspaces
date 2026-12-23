@@ -255,6 +255,44 @@ func (r *KeyReconciler) userBudget(ctx context.Context, ws *v1alpha1.Workspace) 
 	return budgetOr(user.Spec.Budget, r.Config.UserBudget)
 }
 
+// UserCostReconciler copies what LiteLLM counted for a user this month. It goes by User and
+// not by workspace: what deleted workspaces spent still counts.
+type UserCostReconciler struct {
+	client.Client
+	LLM llm.API
+}
+
+func (r *UserCostReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	return ctrl.NewControllerManagedBy(mgr).
+		Named("usercost").
+		For(&v1alpha1.User{}, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
+		Complete(r)
+}
+
+func (r *UserCostReconciler) Reconcile(ctx context.Context, req reconcile.Request) (reconcile.Result, error) {
+	user := &v1alpha1.User{}
+	if err := r.Get(ctx, req.NamespacedName, user); err != nil {
+		return reconcile.Result{}, client.IgnoreNotFound(err)
+	}
+	got, err := r.LLM.User(ctx, user.Name)
+	if err != nil {
+		// The last figure stays.
+		slog.Debug("user cost not read", "user", user.Name, "error", err)
+		return reconcile.Result{RequeueAfter: keyRetry}, nil
+	}
+	base := user.DeepCopy()
+	user.Status.Cost = nil
+	if got != nil {
+		user.Status.Cost = &v1alpha1.Cost{Spend: llm.Dollars(got.Spend), Budget: llm.Dollars(got.MaxBudget)}
+	}
+	result := reconcile.Result{RequeueAfter: costInterval}
+	if equality.Semantic.DeepEqual(&user.Status, &base.Status) {
+		return result, nil
+	}
+	// Only the cost is in the patch: the home server's controller writes the rest.
+	return result, client.IgnoreNotFound(r.Status().Patch(ctx, user, client.MergeFrom(base)))
+}
+
 // budgetOr fails closed: without a budget there is no key.
 func budgetOr(own, fallback string) (float64, error) {
 	if own == "" {

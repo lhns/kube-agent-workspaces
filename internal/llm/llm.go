@@ -14,6 +14,8 @@ type User struct {
 	MaxBudget float64
 	// BudgetDuration is how often the spend starts over, such as "30d".
 	BudgetDuration string
+	// Spend is what LiteLLM counted since the budget last started over. It is only read.
+	Spend float64
 }
 
 // Key is a virtual key without its value.
