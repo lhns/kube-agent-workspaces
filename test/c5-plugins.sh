@@ -50,21 +50,30 @@ docker run -d --name kaw-c5-ui --network $net --memory 3g $browser sleep 3600 >/
 docker exec kaw-c5-ui pip install -q --break-system-packages playwright==1.55.0 2>&1 | grep -v -i warn || true
 script=$(cat <<'P'
 import sys, time
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import TimeoutError, sync_playwright
 with sync_playwright() as p:
     c = p.chromium.launch_persistent_context("/tmp/profile", headless=True, viewport={"width": 1300, "height": 850},
         args=["--unsafely-treat-insecure-origin-as-secure=http://home:6767"])
     pg = c.pages[0] if c.pages else c.new_page()
     pg.goto("http://home:6767/", wait_until="domcontentloaded")
-    try: pg.get_by_text("Skip setup").click(timeout=8000)
-    except Exception: pass
-    asked, end = [], time.time() + 35
+    allow = pg.get_by_test_id("plugin-execution-approval-allow").first
+    # Paseo's welcome dialog comes before, after or on top of the approval. Whichever is covered
+    # can't be clicked and gets its turn later.
+    skip = pg.get_by_test_id("onboarding-modal").get_by_text("Skip setup").first
+    asked, end = [], time.time() + 45
     while time.time() < end:
-        sheet = pg.get_by_test_id("plugin-execution-approval-allow")
-        if sheet.count() and sheet.first.is_visible():
-            asked.append(pg.get_by_test_id("plugin-execution-approval-plugin").first.inner_text().replace("\n", " "))
-            sheet.first.click()
-        time.sleep(1)
+        for button in (skip, allow):
+            if not button.is_visible():
+                continue
+            if button is allow:
+                plugin = pg.get_by_test_id("plugin-execution-approval-plugin").first.inner_text().replace("\n", " ")
+            try:
+                button.click(timeout=2000)
+            except TimeoutError:
+                continue
+            if button is allow:
+                asked.append(plugin)
+        pg.wait_for_timeout(500)
     ran = pg.evaluate("Object.keys(globalThis).filter(k => k.startsWith('__ran_')).sort().join(' ')")
     pg.screenshot(path=f"/tmp/{sys.argv[1]}.png")
     # Without a connection to the sandbox, its plugin not running would prove nothing.
