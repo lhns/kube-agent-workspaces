@@ -108,7 +108,7 @@ def start(pg):
 
 
 def open_screen(pg):
-    pg.get_by_role("button", name="Workspaces", exact=True).first.click()
+    pg.get_by_role("button", name="Manage workspaces", exact=True).first.click()
     expect(pg.get_by_test_id("kaw-new")).to_be_visible()
 
 

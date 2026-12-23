@@ -45,7 +45,7 @@ config:
 
 ### The Workspaces plugin
 
-Users manage their workspaces and see model costs in Paseo, under **Workspaces** in the sidebar.
+Users manage their workspaces and see model costs in Paseo, under **Manage workspaces** in the sidebar.
 The [plugin](../../plugin) is built into our Paseo image and calls the user API from the browser.
 The controller lists it in every home server's `config.json` before Paseo starts, and keeps the
 user's other settings. With another image nothing changes.
