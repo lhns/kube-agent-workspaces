@@ -86,7 +86,7 @@ function Workspaces({ theme, navigation }: { theme: Theme; navigation: Navigatio
         />
       ))}
       {disks.length ? <KeptDisks theme={theme} disks={disks} deleting={deleting} ask={(disk) => setAsked({ what: "kept", disk })} /> : null}
-      {asked?.what === "accounts" && navigation ? <AccountsDialog theme={theme} workspace={asked.workspace} navigation={navigation} onClose={close} /> : null}
+      {asked?.what === "accounts" ? <AccountsDialog theme={theme} workspace={asked.workspace} onClose={close} /> : null}
       {asked?.what === "kept" ? (
         <DeleteKeptDialog theme={theme} disk={asked.disk} onDeleted={() => setDeleting((keys) => new Set(keys).add(diskKey(asked.disk)))} onClose={close} />
       ) : null}
@@ -166,7 +166,7 @@ function Card({
               onPress={() => run(() => open(workspace, navigation))}
             />
           ) : null}
-          {navigation && running ? (
+          {running ? (
             <Button theme={theme} testID={id("accounts")} label="Accounts" disabled={busy || host?.status !== "online"} onPress={() => ask("accounts")} />
           ) : null}
           {workspace.powerState === "On" ? (

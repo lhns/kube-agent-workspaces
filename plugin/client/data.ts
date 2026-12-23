@@ -11,7 +11,9 @@ export function useOverview(deleting: ReadonlySet<string>) {
   return useQuery({
     queryKey: ["overview"],
     queryFn: async () => {
-      const [me, workspaces, disks] = await Promise.all([api.me(), api.workspaces(), api.disks()]);
+      // Without the disks rather than without the page: during an update the gateway may not
+      // know them yet.
+      const [me, workspaces, disks] = await Promise.all([api.me(), api.workspaces(), api.disks().catch(() => [])]);
       return { me, workspaces, disks };
     },
     refetchInterval: (query) =>

@@ -17,6 +17,7 @@ class Api:
     def __init__(self):
         self.workspaces, self.requests = {}, []
         self.disks, self.refusal = {}, None
+        self.no_disks = False  # a gateway from before kept disks
         self.cost, self.signed_out = True, False
 
     def view(self, w):
@@ -42,6 +43,8 @@ class Api:
         if path == "options":
             return 200, {"profiles": [{"name": "default", "storage": "10Gi"}, {"name": "large", "storage": "50Gi"}],
                          "grants": [{"name": "deepseek", "hosts": ["api.deepseek.com"]}]}
+        if path == "disks" and self.no_disks:
+            return 404, {"error": {"code": "not_found", "message": "there is nothing here"}}
         if path == "disks":
             # A disk goes a few seconds after it was asked to.
             self.disks = {n: d for n, d in self.disks.items() if not d["until"] or time.time() < d["until"]}
@@ -177,10 +180,11 @@ def click_link(pg, url):
     pg.wait_for_function("(url) => window.kawOpened.includes(url)", arg=url)
 
 
-def sign_in(pg, account):
+def sign_in(pg, account, size=DESKTOP):
     tid = pg.get_by_test_id
     if "/plugin/" not in pg.url:
         open_screen(pg)
+    pg.set_viewport_size(size)  # the sidebar is out of the way on a phone
     tid("kaw-accounts-demo").click()
     # The page is loaded anew to show the terminal (client/open.ts).
     with pg.expect_event("load", timeout=30000):
@@ -222,9 +226,9 @@ def accounts(pg, api):
     # While it is open, "Sign in" goes to it instead of starting another.
     sign_in(pg, "claude")
     on_screen(pg, "You are signed in to Claude.", claude)
-    expect(pg.get_by_text("Sign in to Claude", exact=True).filter(visible=True)).to_have_count(1)
-    pg.set_viewport_size(PHONE)
-    sign_in(pg, "codex")
+    tabs = pg.locator('[data-testid^="workspace-tab-terminal_"]')
+    expect(tabs.filter(has_text="Sign in to Claude")).to_have_count(1)
+    sign_in(pg, "codex", PHONE)
     on_screen(pg, "Signing in to Codex did not work.")
     shot(pg, "phone-signin")
     pg.set_viewport_size(DESKTOP)
@@ -383,12 +387,16 @@ def first(pg, api):
     # Without cost tracking no cost shows anywhere.
     api.cost = False
     api.workspaces = {}
-    api.disks = {}
+    api.disks, api.no_disks = {}, True
     api.reply("POST", "workspaces", {"name": "plain"})
     start(pg)
     open_screen(pg)
     expect(tid("kaw-workspace-plain")).to_be_visible()
     expect(pg.get_by_text("Model costs")).to_have_count(0)
+    # During an update the gateway may not know kept disks yet: the workspaces still show.
+    assert any(r[1] == "disks" for r in api.requests[-6:])
+    expect(tid("kaw-error")).to_have_count(0)
+    expect(tid("kaw-kept")).to_have_count(0)
     shot(pg, "no-cost")
 
     api.signed_out = True

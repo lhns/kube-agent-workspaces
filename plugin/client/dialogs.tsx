@@ -1,6 +1,5 @@
 import { Modal, SettingsCard, SettingsInput, SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import { useState, type ReactNode } from "react";
-import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { View } from "react-native";
 import type { Disk, Options, Workspace } from "./api";
 import { Button, message, Note, useAction, type Theme } from "./controls";
@@ -218,12 +217,10 @@ export function DeleteKeptDialog({ theme, disk, onDeleted, onClose }: { theme: T
 export function AccountsDialog({
   theme,
   workspace,
-  navigation,
   onClose,
 }: {
   theme: Theme;
   workspace: Workspace;
-  navigation: NonNullable<PluginScreenProps["navigation"]>;
   onClose(): void;
 }) {
   const { busy, error, run } = useAction();
@@ -248,7 +245,7 @@ export function AccountsDialog({
                 disabled={busy}
                 onPress={() =>
                   run(async () => {
-                    await signIn(workspace, account, navigation);
+                    await signIn(workspace, account);
                     onClose();
                   })
                 }

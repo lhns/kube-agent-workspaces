@@ -20,31 +20,20 @@ export async function open(workspace: Workspace, navigation: Navigation): Promis
   navigation.openWorkspace({ serverId: workspace.serverID, workspaceId: opened.id });
 }
 
+// What Paseo's web app has on top of the plugin SDK's types, which leave the DOM out.
+declare const window: { location: { assign(url: string): void } };
+
 // Runs the vendor's sign-in in a terminal of the workspace, or goes to the one still open.
-export async function signIn(workspace: Workspace, account: Account, navigation: Navigation): Promise<void> {
+export async function signIn(workspace: Workspace, account: Account): Promise<void> {
   const opened = await openFolder(workspace);
   const title = signInTitle(account);
   const { entries } = await opened.terminals.list();
   const id =
     entries.find((terminal) => terminal.name === title)?.id ??
     (await opened.terminals.create({ name: title, command: "sh", args: ["-c", signInScript(account)] })).id;
-  navigation.openWorkspace({ serverId: workspace.serverID, workspaceId: opened.id });
-  await showTerminal(workspace.serverID, id);
-}
-
-// What Paseo's web app has on top of the plugin SDK's types, which leave the DOM out.
-declare const window: { location?: { pathname: string; assign(url: string): void } };
-
-// Brings the terminal's tab to the front. A plugin's workspace layout only reaches workspaces of
-// the plugin's own host, the home server, so this loads the workspace's page with
-// "?open=terminal:<id>", which fetches its terminals anew. The native apps have no URL: there
-// the tab is only added.
-async function showTerminal(serverID: string, terminalID: string): Promise<void> {
-  const location = window.location;
-  if (!location) return;
-  const page = `/h/${encodeURIComponent(serverID)}/workspace/`;
-  for (let tries = 0; tries < 50 && !location.pathname.startsWith(page); tries++) {
-    await new Promise((done) => setTimeout(done, 100));
-  }
-  if (location.pathname.startsWith(page)) location.assign(`${location.pathname}?open=terminal:${encodeURIComponent(terminalID)}`);
+  // By loading the workspace's page, as a link to the terminal would. Asking the running app
+  // doesn't do: a workspace it has shown before doesn't get a tab for a new terminal, and a
+  // plugin's workspace layout only reaches workspaces of the home server.
+  const page = `/h/${encodeURIComponent(workspace.serverID)}/workspace/${encodeURIComponent(opened.id)}`;
+  window.location.assign(`${page}?open=terminal:${encodeURIComponent(id)}`);
 }
