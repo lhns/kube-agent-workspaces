@@ -113,7 +113,7 @@ timeout = 15
 onFailure = "block"
 ```
 
-`callguard hook codex` doesn't exist yet. OpenAI itself calls hooks an incomplete enforcement boundary, so the pod stays the real limit.
+`callguard hook codex` is in an open pull request. OpenAI itself calls hooks an incomplete enforcement boundary, so the pod stays the real limit.
 
 ### In the pod
 

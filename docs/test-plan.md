@@ -6,7 +6,7 @@ The [results](test-results.md) show what has been run. Manifests are in [`test/m
 
 ## Test A: harnesses in gVisor
 
-Question: do the three harnesses work in the locked-down pod, and does Codex's own sandbox work inside gVisor?
+Question: do the harnesses work in the locked-down pod, and does Codex's own sandbox work inside gVisor?
 
 The pod uses the same settings as `gvisor-default` (uid 65534, all capabilities dropped, `emptyDir`), but without its seccomp profile and with a Node image and more memory. 
 
@@ -114,7 +114,7 @@ kubectl -n agent-test patch sandbox ws-test --type merge -p '{"spec":{"operating
 kubectl -n agent-test patch sandbox ws-test --type merge -p '{"spec":{"operatingMode":"Running"}}'
 ```
 
-Then repeat B1 to B9 with T3 Code: `t3 serve --host 0.0.0.0`, port 3773, `T3CODE_HOME` on the volume, and pairing from inside the pod.
+Only if Paseo fails, repeat B1 to B9 with T3 Code: `t3 serve --host 0.0.0.0`, port 3773, `T3CODE_HOME` on the volume, and pairing from inside the pod.
 
 Also note how each one feels to use. That matters as much as the checklist.
 
@@ -122,7 +122,7 @@ Also note how each one feels to use. That matters as much as the checklist.
 
 Question: does one Paseo UI work for several sandboxes, without a login or pairing for each?
 
-Setup: one Paseo pod without harnesses as the home server, joined to the vnet `sessions` with direction `egress`, and two sandboxes joined with `ingress`. The relay is off everywhere. Paseo has no password, so only the vnet protects the sandboxes. Each sandbox gets a fixed `PASEO_SERVER_ID`.
+Setup: one Paseo pod without harnesses as the home server, joined to the vnet `sessions` with direction `both`, and two sandboxes joined with `ingress`. The relay is off everywhere. Paseo has no password, so only the vnet protects the sandboxes. Each sandbox gets a fixed `PASEO_SERVER_ID`.
 
 | Check | Pass when |
 | --- | --- |

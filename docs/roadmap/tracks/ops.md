@@ -44,7 +44,7 @@ flowchart TB
 |---|---|---|---|---|---|---|---|---|---|
 | `ops-survey` | Survey of existing projects |  |  | Looked for ready-made parts for every layer, so that little has to be built. Read from source, nothing run. |  |  |  |  |  |
 | `ops-name` | Name the project |  |  | kube-agent-workspaces, a plain name in line with the owner's kube-webtop-workspaces. |  |  |  |  |  |
-| `ops-accept-design` | Confirm the proposed decisions |  |  | All decision records except the one on iron-proxy are proposals until the owner confirms them. | Done when: each file in docs/adr is accepted, changed or rejected. The tests can start before that. |  |  |  |  |
+| `ops-accept-design` | Confirm the proposed decisions |  |  | ADRs 0001–0006, 0008, 0009, 0011, 0013 and 0015 are proposals until the owner confirms them. | Done when: each file in docs/adr is accepted, changed or rejected. The tests can start before that. |  |  |  |  |
 | `ops-cluster-access` | Give access to a test namespace |  |  | One namespace and one limited account, so that the tests can run on the cluster. | Done when: test/manifests/access.yaml is applied and the tester account works. |  |  |  |  |
 
 ### Folded items per node

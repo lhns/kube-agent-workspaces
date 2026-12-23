@@ -14,25 +14,24 @@ flowchart TB
     frontend_home_test[/"▶ Test one UI for two<br/>sandboxes"/]
     frontend_home_server["✔ A home server for<br/>each user"]
     frontend_plugin_patch["✔ Block plugins that<br/>come from sandboxes"]
+    frontend_gateway["⏳ Sign in and reach<br/>the UI"]
     frontend_t3_test[/"⏸ Test T3 Code in a<br/>pod"/]
     frontend_maka_test[/"⏸ Test Apache Maka in<br/>a pod"/]
-    frontend_gateway["⛔ Sign in and reach<br/>the UI"]
     frontend_plugin["⛔ Manage workspaces<br/>and costs in the UI"]
     frontend_api_keys["⛔ API keys for IDEs"]
-    frontend_account_login["⛔ Sign in to Claude<br/>and Codex in the UI"]
+    frontend_account_login["○ Sign in to Claude<br/>and Codex in the UI"]
     frontend_openagents ~~~ frontend_home_test
     frontend_paseo_test ~~~ frontend_home_server
     frontend_paseo_test ~~~ frontend_plugin_patch
-    frontend_home_test ~~~ frontend_t3_test
-    frontend_home_server ~~~ frontend_maka_test
-    frontend_plugin_patch ~~~ frontend_gateway
+    frontend_home_test ~~~ frontend_gateway
+    frontend_home_server ~~~ frontend_t3_test
+    frontend_plugin_patch ~~~ frontend_maka_test
+    frontend_gateway ~~~ frontend_plugin
     frontend_t3_test ~~~ frontend_plugin
     frontend_maka_test ~~~ frontend_plugin
-    frontend_gateway ~~~ frontend_plugin
     frontend_plugin ~~~ frontend_api_keys
     frontend_plugin ~~~ frontend_account_login
     frontend_paseo_test --> frontend_home_test
-    frontend_home_test --> frontend_gateway
     frontend_plugin_patch --> frontend_gateway
     frontend_home_server --> frontend_gateway
     frontend_gateway --> frontend_plugin
@@ -54,8 +53,10 @@ flowchart TB
     class frontend_openagents dead
     class frontend_paseo_test,frontend_home_test inprog
     class frontend_home_server,frontend_plugin_patch unrated
+    class frontend_gateway waiting
     class frontend_t3_test,frontend_maka_test parked
-    class frontend_gateway,frontend_plugin,frontend_api_keys,frontend_account_login blocked
+    class frontend_plugin,frontend_api_keys blocked
+    class frontend_account_login next
 ```
 <!-- END GENERATED: track-frontend -->
 
@@ -72,11 +73,11 @@ flowchart TB
 | `frontend-home-test` | Test one UI for two sandboxes | experiment | cluster | in-progress | unrated | 2026-12-22 |  | frontend-paseo-test |  |  |  | docs/test-results.md |
 | `frontend-browser-first` | Browser before native apps | owner-decision | owner | next | n/a |  |  | ops-survey |  |  |  |  |
 | `frontend-home-server` | A home server for each user | feature | local | done | unrated | 2026-12-22 | 2026-12-22 | spawn-controller |  |  |  | docs/adr/0019-a-user-resource-with-a-home-server.md; docs/test-results.md |
-| `frontend-gateway` | Sign in and reach the UI | feature | local | blocked | unrated |  |  | frontend-choice, ops-accept-design, spawn-controller, frontend-plugin-patch, frontend-home-server |  |  |  |  |
+| `frontend-gateway` | Sign in and reach the UI | feature | local | in-progress | unrated | 2026-12-22 |  | spawn-controller, frontend-plugin-patch, frontend-home-server |  |  |  |  |
 | `frontend-plugin` | Manage workspaces and costs in the UI | feature | local | blocked | unrated |  |  | frontend-gateway |  |  |  |  |
 | `frontend-api-keys` | API keys for IDEs | feature | local | blocked | unrated |  |  | spawn-cost, frontend-gateway, frontend-plugin |  |  |  |  |
 | `frontend-plugin-patch` | Block plugins that come from sandboxes | feature | local | done | unrated | 2026-12-22 | 2026-12-22 |  |  |  |  | docs/test-results.md; patches/paseo |
-| `frontend-account-login` | Sign in to Claude and Codex in the UI | feature | local | blocked | unrated |  |  | sandbox-image |  |  |  |  |
+| `frontend-account-login` | Sign in to Claude and Codex in the UI | feature | local | next | unrated |  |  | sandbox-image |  |  |  |  |
 
 ### Details per node
 
@@ -87,10 +88,10 @@ flowchart TB
 | `frontend-t3-test` | Test T3 Code in a pod |  |  | The alternative frontend. It would need a fork to show several sandboxes in one place. | Look again when it can show sandboxes from an outside list and answer permission prompts after a restart, or if Paseo fails. |  |  |  |  |
 | `frontend-maka-test` | Test Apache Maka in a pod |  |  | A young competitor of Paseo with its own agent, a web page and a phone app. Today it turns off the permission prompts of Claude Code and Codex. | Look again when it passes on the vendors' permission prompts, or gets sign-in for several users. |  |  |  |  |
 | `frontend-choice` | Choose the frontend |  |  | Paseo unmodified, patched or forked, or T3 Code, after using it. | The owner prefers Paseo so far (2026-12-22). Done when: ADR 0004 is accepted or replaced. |  |  |  |  |
-| `frontend-home-test` | Test one UI for two sandboxes |  |  | One small Paseo server per user shows all of that user's sandboxes, without a login for each. | Done when: checks C1 to C8 in docs/test-plan.md have recorded results. C5 failed and needs a patch. |  |  |  |  |
+| `frontend-home-test` | Test one UI for two sandboxes |  |  | One small Paseo server per user shows all of that user's sandboxes, without a login for each. | Done when: checks C1 to C8 in docs/test-plan.md have recorded results. C5 passes with our patch. |  |  |  |  |
 | `frontend-browser-first` | Browser before native apps |  |  | The browser works with the Authelia login. Desktop and phone apps would need pairing for each device. | Done when: decided for version 1. |  |  |  |  |
 | `frontend-home-server` | A home server for each user |  |  | Each user gets their own Paseo server that lists only their workspaces, on a private network. | Tested on the cluster (test E): a home server reaches only its own user's workspaces. |  |  |  |  |
-| `frontend-gateway` | Sign in and reach the UI |  |  | A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes. | Built in pull request 2, off by default. Done when: two users each see only their own sandboxes, and no login cookie arrives in a sandbox. Open: the limit of grants per user, and what happens to open connections when a user loses access. |  |  |  |  |
+| `frontend-gateway` | Sign in and reach the UI |  |  | A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes. | Built in pull request 2, off by default. Done when: two users each see only their own sandboxes, and no login cookie arrives in a sandbox. Open: the limit of grants per user, and what happens to open connections when a user loses access. |  | switching it on (public host, sign-in proxy, route) |  |  |
 | `frontend-plugin` | Manage workspaces and costs in the UI |  |  | One Paseo plugin with pages for workspaces, usage and API keys. | Done when: all four work for the signed-in user. |  |  |  |  |
 | `frontend-api-keys` | API keys for IDEs |  |  | Users create a key for a tool outside the platform, with an expiry, a budget and chosen models. Paid models only, never a subscription. | Done when: an IDE works with a key, and stops when it expires or its budget is used up. |  |  |  |  |
 | `frontend-plugin-patch` | Block plugins that come from sandboxes |  |  | An agent can change a plugin after the user approved it once, and the new code then runs in the user's browser. A small change to Paseo's web app would accept plugins only from the user's own home server. | Found in test C5. Offer the change to Paseo as well. Done when: the C5 test plugin is neither offered nor run, and a plugin on the home server still works. |  |  |  |  |

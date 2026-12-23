@@ -1,6 +1,6 @@
 # Test results
 
-Run on 2026-12-22 in the namespace `agent-test`, on `kube-worker-02`, with gVisor. The checks are described in the [test plan](test-plan.md).
+Run on 2026-12-22. Tests A to D ran in the namespace `agent-test`, on `kube-worker-02`, with gVisor, and are described in the [test plan](test-plan.md). Test E ran on the installed chart.
 
 ## Test A: harnesses in gVisor
 
@@ -107,18 +107,18 @@ iron-proxy 0.65.0, one per client pod, in a namespace with the network rules of 
 | Check | Result |
 | --- | --- |
 | D1 | pass, run by the owner with `test/d1-credentials.sh`: each proxy swaps only its own placeholder, and the real value appears neither in the pod nor in the proxy's log |
-| D2 | pass: Claude Code, Codex, OpenCode and omp each ran a command and answered through Paseo, in a sandbox without internet access and with only a placeholder for the DeepSeek key |
+| D2 | pass: Claude Code, Codex, OpenCode and omp each ran a command and answered through Paseo, in a sandbox without internet access and with only a placeholder for the DeepSeek key (`test/d2-model-key.sh` gave the proxy the key) |
 | D3 | pass: a host that isn't on the list and direct connections, by name and by address, all fail |
 | D4 | pass: client a can't reach proxy b, by name or by address |
-| D5 | pass: access works before proxy a is deleted and fails after |
+| D5 | pass: access works before proxy a is deleted and fails after (`test/d5-d7-proxy.sh`) |
 | D6 | works, not proven in detail: Codex's log shows its WebSocket client in use during the D2 run, and no fallback |
-| D7 | pass: through a second proxy in `sni-only` mode, `api.anthropic.com` and `chatgpt.com` show their public certificates, and a host that isn't on the list is refused |
+| D7 | pass: through a second proxy in `sni-only` mode, `api.anthropic.com` and `chatgpt.com` show their public certificates, and a host that isn't on the list is refused (`test/d5-d7-proxy.sh`) |
 | D8 | partly: 8 MiB idle, 20 MiB during an npm install |
 
 **Two proxies, one sandbox (D2).** `HTTPS_PROXY` leads to the proxy that opens TLS and holds the secrets. The vendor names are in `NO_PROXY`, and `hostAliases` point them at the second proxy, which only checks host names. No harness needs settings of its own. See `ws-test` in [`b-paseo.yaml`](../test/manifests/b-paseo.yaml). Datadog, `mcp-proxy.anthropic.com` and `catalog.stencil.so` were refused without visible effect.
 
 - One proxy per sandbox costs next to nothing, so tenancy mode isn't needed.
-- The proxy's metrics port is reachable from its sandbox. It should listen on loopback only.
+- The proxy's metrics port is reachable from its sandbox. It should listen on loopback only. The controller's proxies now do (`internal/render/proxy.go`).
 
 **A service inside the cluster (22 December): works.** With one Service address cut out of `upstream_deny_cidrs`, a sandbox reached a plain-HTTP dummy through its proxy: the dummy saw the real value instead of the placeholder, and a streamed reply arrived piece by piece, both as a normal proxy request and through a tunnel. A second Service of the same dummy, on the host list but in a denied range, gave 502; the address instead of the name and the Kubernetes API gave 403. This is the way to LiteLLM ([ADR 0018](adr/0018-litellm-for-paid-models.md)).
 

@@ -35,4 +35,4 @@ The [test](../test-results-litellm.md) with a fake provider confirms the decisio
 - A limit is soft: a crash or database outage loses calls. It also refuses parallel calls early, so limits should be several dollars.
 - LiteLLM needs about 1 GiB of memory and several minutes to start.
 
-Still open: real providers, the interfaces Claude Code and Codex use, and the path through the workspace's proxy.
+Still open: real providers and the interfaces Claude Code and Codex use. The path through the workspace's proxy is tested by `test/litellm/q9-workspace.sh`.

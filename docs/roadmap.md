@@ -120,13 +120,13 @@ flowchart TB
         frontend_paseo_test[/"frontend · ▶ Test one<br/>Paseo sandbox"/]
         frontend_home_test[/"frontend · ▶ Test one<br/>UI for two sandboxes"/]
         secrets_proxy_test[/"secrets · ▶ Test<br/>credentials through<br/>iron-proxy"/]
+        secrets_proxy["secrets · ▶ One proxy<br/>for each sandbox"]
+        frontend_gateway["frontend · ⏳ Sign in<br/>and reach the UI"]
     end
     subgraph bd_4["Later (blocked or parked)"]
         sandbox_openshell[/"sandbox · ⏸ OpenShell<br/>as the sandbox layer"/]
         harness_acp_layer["harness · ⏸ One<br/>interface to every<br/>harness"]
-        secrets_proxy["secrets · ⛔ One proxy<br/>for each sandbox"]
         spawn_switchboard["spawn · ⏸ switchboard<br/>on top"]
-        frontend_gateway["frontend · ⛔ Sign in<br/>and reach the UI"]
         secrets_ssh["secrets · ⛔ SSH login<br/>for sandboxes"]
     end
     sandbox_loopback_bug ~~~ sandbox_parallel_bug
@@ -143,12 +143,16 @@ flowchart TB
     sandbox_gvisor_build ~~~ frontend_paseo_test
     guard_codex_adapter ~~~ frontend_home_test
     frontend_paseo_test ~~~ secrets_proxy_test
-    frontend_home_test ~~~ sandbox_openshell
-    secrets_proxy_test ~~~ harness_acp_layer
-    secrets_proxy_test ~~~ secrets_proxy
-    sandbox_openshell ~~~ spawn_switchboard
-    harness_acp_layer ~~~ frontend_gateway
-    secrets_proxy ~~~ secrets_ssh
+    frontend_paseo_test ~~~ secrets_proxy
+    frontend_home_test ~~~ frontend_gateway
+    secrets_proxy_test ~~~ frontend_gateway
+    secrets_proxy ~~~ frontend_gateway
+    frontend_gateway ~~~ sandbox_openshell
+    frontend_gateway ~~~ harness_acp_layer
+    frontend_gateway ~~~ spawn_switchboard
+    sandbox_openshell ~~~ secrets_ssh
+    harness_acp_layer ~~~ secrets_ssh
+    spawn_switchboard ~~~ secrets_ssh
     ops_survey --> secrets_proxy_choice
     ops_survey --> ops_cluster_access
     ops_cluster_access --> sandbox_harness_test
@@ -160,12 +164,10 @@ flowchart TB
     frontend_paseo_test --> frontend_home_test
     secrets_proxy_choice --> secrets_proxy_test
     sandbox_harness_test --> secrets_proxy_test
-    sandbox_image --> harness_acp_layer
-    secrets_proxy_test --> secrets_proxy
     spawn_controller --> secrets_proxy
-    spawn_controller --> spawn_switchboard
-    frontend_home_test --> frontend_gateway
     frontend_home_server --> frontend_gateway
+    sandbox_image --> harness_acp_layer
+    spawn_controller --> spawn_switchboard
     secrets_proxy --> secrets_ssh
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
@@ -185,10 +187,10 @@ flowchart TB
     class sandbox_loopback_bug,sandbox_harness_test,sandbox_gvisor_build succ
     class sandbox_parallel_bug finding
     class sandbox_openshell,harness_acp_layer,spawn_switchboard parked
-    class frontend_paseo_test,frontend_home_test,secrets_proxy_test inprog
-    class guard_codex_adapter waiting
+    class frontend_paseo_test,secrets_proxy,frontend_home_test,secrets_proxy_test inprog
+    class guard_codex_adapter,frontend_gateway waiting
     class secrets_proxy_choice,ops_cluster_access decided
-    class secrets_proxy,frontend_gateway,secrets_ssh blocked
+    class secrets_ssh blocked
 ```
 <!-- END GENERATED: overview -->
 
@@ -198,11 +200,10 @@ flowchart TB
 | title | status | in plain words |
 |---|---|---|
 | Codex sandbox failed in gVisor | ✔ fixed | gVisor set up new networks differently from Linux, which stopped Codex's command sandbox. Fixed upstream and in the cluster's release. |
-| Parallel Codex commands can fail | ⚠ open | gVisor shares an internal ID between sandboxed commands, so commands that start at the same moment can collide. Measured: 0 of 60 one by one, 6 to 37 failures per run in parallel. |
+| Parallel Codex commands can fail | ⚠ open | gVisor shares an internal ID between sandboxed commands, so commands that start at the same moment can collide. Measured: 0 of 60 one by one, 6 to 37 failures per run in parallel. Fixed on the cluster by our patched build. |
 | Test the harnesses in gVisor | ✔ done · successful | Every harness runs, once a seccomp profile is left out of the pod. The parallel failures seen here are fixed by the patched gVisor. |
 | OpenShell as the sandbox layer | ⏸ parked | NVIDIA's project brings secret injection and a spawn API, but needs Landlock, a Linux security feature that gVisor only has for testing so far. |
-| Namespace for long-lived workspaces | ⛔ blocked | A place in the cluster where agent pods may keep a volume, with its own outbound network rules. |
-| Workspace container image | ✔ done · unrated | One image with the harnesses, the frontend's server and the ACP adapters at fixed versions. |
+| Workspace container image | ✔ done · unrated | One image with the harnesses and the frontend's server at fixed versions. The ACP adapters and callguard are not in it yet. |
 | Codex outside, its commands inside | ⏸ parked | Keep Codex and its login on a trusted machine and run only its commands in a pod. |
 | Build and roll out patched gVisor | ✔ done · successful | The cluster's own gVisor release plus this one fix, built as the same kind of archive that the workers already download. |
 | Test one Paseo sandbox | ▶ in progress | Paseo is an app that controls several coding agents. Check that it works in a pod and that sessions survive a restart. |
@@ -212,37 +213,37 @@ flowchart TB
 | Test one UI for two sandboxes | ▶ in progress | One small Paseo server per user shows all of that user's sandboxes, without a login for each. |
 | Browser before native apps | ○ next | The browser works with the Authelia login. Desktop and phone apps would need pairing for each device. |
 | A home server for each user | ✔ done · unrated | Each user gets their own Paseo server that lists only their workspaces, on a private network. |
-| Sign in and reach the UI | ⛔ blocked | A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes. |
+| Sign in and reach the UI | ⏳ waiting | A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes. |
 | Manage workspaces and costs in the UI | ⛔ blocked | One Paseo plugin with pages for workspaces, usage and API keys. |
 | API keys for IDEs | ⛔ blocked | Users create a key for a tool outside the platform, with an expiry, a budget and chosen models. Paid models only, never a subscription. |
-| Sign in to Claude and Codex in the UI | ⛔ blocked | Users connect their own accounts from the UI instead of a terminal. The login is the vendor's own, and stays in the workspace. |
+| Sign in to Claude and Codex in the UI | ○ next | Users connect their own accounts from the UI instead of a terminal. The login is the vendor's own, and stays in the workspace. |
 | Compare OpenCode and omp | ▶ in progress | Give both harnesses the same task on the same open model, including the /goal command. |
 | Choose the open-model harness | ⛔ blocked | OpenCode or omp. Pi was left out because it has no permissions or subagents. |
 | One interface to every harness | ⏸ parked | ACP is an open standard between a frontend and a coding agent. With it, any frontend could be put on top of any agent, instead of each frontend having its own way to drive each agent. |
 | callguard support for Codex | ⏳ waiting | callguard checks each command before an agent runs it. Codex is the one harness here it doesn't cover yet. |
 | Guard settings agents can't change | ⛔ blocked | Put callguard, its policy and the hook settings into the image, owned by root. |
 | iron-proxy handles the secrets | ✔ done · n/a | An existing proxy adds the real credentials outside the pod, instead of building one for switchboard now. |
-| One proxy for each sandbox | ⛔ blocked | Every sandbox has its own identity and its own proxy that holds its credentials. |
+| One proxy for each sandbox | ▶ in progress | Every sandbox has its own identity and its own proxy that holds its credentials. |
 | Short-lived GitHub tokens | ⛔ blocked | Each sandbox can push only to its own repositories, with tokens that expire. |
 | Test credentials through iron-proxy | ▶ in progress | The proxy adds real credentials outside the sandbox. Check that every harness works through it and that nothing gets around it. |
-| Keep Claude and ChatGPT traffic encrypted | ○ next | The proxy opens all traffic or none. A second proxy that only checks host names would leave this traffic closed. |
 | Reach Kubernetes and own services | ⛔ blocked | Services check the sandbox's identity and see which user owns it. |
 | OpenBao for SSH certificates | ○ next | OpenBao is a secrets server that could issue SSH certificates valid for minutes. It would be one more sensitive service to run. |
 | SSH login for sandboxes | ⛔ blocked | A sandbox logs in to other machines with a certificate that names it and its owner. |
 | switchboard on top | ⏸ parked | switchboard, the control plane for many agent sessions, creates sandboxes for its own tasks. |
 | Controller that creates sandboxes | ✔ done · unrated | Turns a short description with an owner into a sandbox, its identity, its proxy and its network rules. |
-| Command line tool for sandboxes | ⏳ waiting | Creates, pauses, resumes, opens and deletes sandboxes from a terminal. |
-| Helm chart | ⛔ blocked | Installs the gateway and the controller. |
+| Command line tool for sandboxes | ▶ in progress | Creates, pauses, resumes and deletes sandboxes from a terminal. Opening isn't built. |
 | Track cost per workspace | ⏳ waiting | Every workspace gets its own LiteLLM key, so LiteLLM counts what it spends on paid models and can stop it at a limit. |
 | Survey of existing projects | ✔ done · unrated | Looked for ready-made parts for every layer, so that little has to be built. Read from source, nothing run. |
-| Confirm the proposed decisions | ○ next | All decision records except the one on iron-proxy are proposals until the owner confirms them. |
+| Confirm the proposed decisions | ○ next | ADRs 0001–0006, 0008, 0009, 0011, 0013 and 0015 are proposals until the owner confirms them. |
 | Give access to a test namespace | ✔ done · n/a | One namespace and one limited account, so that the tests can run on the cluster. |
 <!-- END GENERATED: plain-words -->
 
 ## Ready now
 
 <!-- BEGIN GENERATED: ready-now -->
-_None._
+**local**
+
+- `frontend-account-login`: Sign in to Claude and Codex in the UI
 <!-- END GENERATED: ready-now -->
 
 ## Running
@@ -252,8 +253,13 @@ _None._
 
 - `frontend-paseo-test`: Test one Paseo sandbox
 - `harness-open-model-test`: Compare OpenCode and omp
+- `secrets-proxy`: One proxy for each sandbox
 - `frontend-home-test`: Test one UI for two sandboxes
 - `secrets-proxy-test`: Test credentials through iron-proxy
+
+**local**
+
+- `spawn-cli`: Command line tool for sandboxes
 <!-- END GENERATED: running -->
 
 ## Built, waiting
@@ -263,9 +269,9 @@ _None._
 
 - `guard-codex-adapter`: callguard support for Codex
 
-**the controller on the cluster**
+**switching it on (public host, sign-in proxy, route)**
 
-- `spawn-cli`: Command line tool for sandboxes
+- `frontend-gateway`: Sign in and reach the UI
 
 **the limits and a provider key**
 
@@ -279,7 +285,6 @@ _None._
 - `frontend-choice`: Choose the frontend
 - `harness-open-model-choice`: Choose the open-model harness
 - `frontend-browser-first`: Browser before native apps
-- `secrets-vendor-traffic`: Keep Claude and ChatGPT traffic encrypted
 - `secrets-ssh-issuer`: OpenBao for SSH certificates
 <!-- END GENERATED: waiting-on-owner -->
 
@@ -288,13 +293,13 @@ _None._
 <!-- BEGIN GENERATED: timeline -->
 [The timeline](roadmap/timeline.md) shows every dated node as a bar from its start to its end.
 
-Generated on 2026-12-22.
+Generated on 2026-12-23.
 <!-- END GENERATED: timeline -->
 
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 12 done, 1 abandoned</summary>
+<details><summary><b>Dec 2026</b>: 15 done, 1 abandoned</summary>
 
 - `frontend-home-server`: A home server for each user (✔ done · unrated). Each user gets their own Paseo server that lists only their workspaces, on a private network.
 - `frontend-openagents`: OpenAgents as the frontend (✖ dead end). Its license now excludes Claude, and its main product is its own agent.
@@ -304,9 +309,12 @@ Generated on 2026-12-22.
 - `ops-survey`: Survey of existing projects (✔ done · unrated). Looked for ready-made parts for every layer, so that little has to be built. Read from source, nothing run.
 - `sandbox-gvisor-build`: Build and roll out patched gVisor (✔ done · successful). The cluster's own gVisor release plus this one fix, built as the same kind of archive that the workers already download.
 - `sandbox-harness-test`: Test the harnesses in gVisor (✔ done · successful). Every harness runs, once a seccomp profile is left out of the pod. The parallel failures seen here are fixed by the patched gVisor.
-- `sandbox-image`: Workspace container image (✔ done · unrated). One image with the harnesses, the frontend's server and the ACP adapters at fixed versions.
+- `sandbox-image`: Workspace container image (✔ done · unrated). One image with the harnesses and the frontend's server at fixed versions. The ACP adapters and callguard are not in it yet.
+- `sandbox-namespace`: Namespace for long-lived workspaces (✔ done · unrated). A place in the cluster where agent pods may keep a volume, with its own outbound network rules.
 - `sandbox-patch-gvisor`: Patch gVisor on the workers (✔ done · n/a). A pending upstream change fixes the failures of parallel Codex commands. The owner decided to run it before its release.
 - `secrets-proxy-choice`: iron-proxy handles the secrets (✔ done · n/a). An existing proxy adds the real credentials outside the pod, instead of building one for switchboard now.
+- `secrets-vendor-traffic`: Keep Claude and ChatGPT traffic encrypted (✔ done · n/a). The proxy opens all traffic or none. A second proxy that only checks host names would leave this traffic closed.
+- `spawn-chart`: Helm chart (✔ done · unrated). Installs the gateway and the controller.
 - `spawn-controller`: Controller that creates sandboxes (✔ done · unrated). Turns a short description with an owner into a sandbox, its identity, its proxy and its network rules.
 - `spawn-cost-test`: Test LiteLLM keys and budgets (✔ done · unrated). LiteLLM is the server that would hold the paid model keys and count costs. It counts the agents' calls and stops at a limit, but only with locked-down keys, a fixed address for every model and a filter for request fields.
 
@@ -324,11 +332,11 @@ Generated on 2026-12-22.
 <!-- BEGIN GENERATED: tracks -->
 Each track has its own page with its tree, node table and per-node details.
 
-- [sandbox - sandbox](roadmap/tracks/sandbox.md): 9 nodes (5 done, 1 in progress, 1 blocked, 2 parked)
-- [frontend - frontend](roadmap/tracks/frontend.md): 13 nodes (2 done, 2 in progress, 1 next, 5 blocked, 2 parked, 1 abandoned)
+- [sandbox - sandbox](roadmap/tracks/sandbox.md): 9 nodes (6 done, 1 in progress, 2 parked)
+- [frontend - frontend](roadmap/tracks/frontend.md): 13 nodes (2 done, 3 in progress, 2 next, 3 blocked, 2 parked, 1 abandoned)
 - [harness - harnesses](roadmap/tracks/harness.md): 3 nodes (1 in progress, 1 blocked, 1 parked)
 - [guard - guard](roadmap/tracks/guard.md): 2 nodes (1 in progress, 1 blocked)
-- [secrets - secrets](roadmap/tracks/secrets.md): 8 nodes (1 done, 1 in progress, 2 next, 4 blocked)
-- [spawn - spawning](roadmap/tracks/spawn.md): 6 nodes (2 done, 2 in progress, 1 blocked, 1 parked)
+- [secrets - secrets](roadmap/tracks/secrets.md): 8 nodes (2 done, 2 in progress, 1 next, 3 blocked)
+- [spawn - spawning](roadmap/tracks/spawn.md): 6 nodes (3 done, 2 in progress, 1 parked)
 - [ops - project](roadmap/tracks/ops.md): 4 nodes (3 done, 1 next)
 <!-- END GENERATED: tracks -->

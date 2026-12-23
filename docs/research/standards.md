@@ -6,7 +6,7 @@ Judged by whether Claude Code, Codex and OpenCode support them. A standard none 
 
 | Standard | Purpose | Support |
 | --- | --- | --- |
-| [ACP](https://agentclientprotocol.com) | client to harness | adapters for Claude Code and Codex, built into OpenCode |
+| [ACP](https://agentclientprotocol.com) | client to harness | adapters for Claude Code and Codex, built into OpenCode; not used here yet ([ADR 0005](../adr/0005-acp-as-the-exit-door.md)) |
 | [AGENTS.md](https://agents.md) | shared instructions | Codex and OpenCode natively; Claude Code since 2.1.277, by default only if the project has no `CLAUDE.md` |
 | [Agent Skills](https://agentskills.io) | shared skills | all three, in different folders |
 | [MCP](https://modelcontextprotocol.io/specification/2026-07-28/changelog) | tools | all three, with gaps in newer features |
