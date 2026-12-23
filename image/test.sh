@@ -115,6 +115,10 @@ for p in claude codex opencode omp; do
   grep -qE "^$p .* available +Enabled " <<<"$providers" || fail "provider $p isn't available"
 done
 ok "providers claude, codex, opencode, omp available"
+for p in copilot pi antigravity mistral-vibe muse; do
+  ! grep -qE "^$p .* +Enabled " <<<"$providers" || fail "provider $p is offered, and the image doesn't have it"
+done
+ok "no providers the image doesn't have"
 
 # The daemon's own view, not the environment variable. The CLI gives the daemon 1.5 s to
 # answer and leaves the details out if it doesn't, so ask until they are there.
@@ -199,6 +203,27 @@ grep -q '"omp"' <<<"$before" && ! grep -q '"enabled": true' <<<"$before" || fail
 start
 [ "$(run cat "$config")" = "$before" ] || fail "the second start changed an existing config.json"
 ok "second start keeps the existing config.json"
+
+# A volume from before the terminal profiles were switched off, and one with the user's own.
+setting() { run node -p "JSON.stringify(require('$config').daemon.terminalProfiles)"; }
+edit() { run node -e "const fs=require('fs'),c=require('$config');$1;fs.writeFileSync('$config',JSON.stringify(c))"; }
+[ "$(setting)" = '[]' ] || fail "new config has terminal profiles: $(setting)"
+edit 'delete c.daemon.terminalProfiles'
+start
+[ "$(setting)" = '[]' ] || fail "an older config didn't get the setting: $(setting)"
+[ "$(run stat -c '%u %a' "$config")" = "1000 600" ] || fail "changed config has the wrong owner or mode"
+own='[{"id":"mine","name":"Mine","command":"sh"}]'
+edit "c.daemon.terminalProfiles=$own"
+start
+[ "$(setting)" = "$own" ] || fail "the user's terminal profiles changed: $(setting)"
+ok "terminal profiles: off unless the user has their own"
+
+# The same for the providers the image doesn't have.
+switches() { run node -p "const p=require('$config').agents.providers;[p.pi?.enabled,p.muse?.enabled].join()"; }
+edit 'delete c.agents.providers.pi;c.agents.providers.muse={enabled:true}'
+start
+[ "$(switches)" = false,true ] || fail "providers in an older config: $(switches)"
+ok "absent providers: off unless the user switched them"
 
 # The LiteLLM provider from the variables the controller sets.
 ours='/home/paseo/.kaw/opencode.json /home/paseo/.omp/agent/extensions/kaw-litellm.js'

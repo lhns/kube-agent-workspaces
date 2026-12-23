@@ -50,7 +50,7 @@ func invalid(message string) apiError {
 
 var errRepositoryHost = invalid("the repository's host is not allowed by the profile or a grant")
 
-var errNotFound = apiError{http.StatusNotFound, codeNotFound, "there is no such workspace"}
+var errNotFound = apiError{http.StatusNotFound, codeNotFound, "there is no such sandbox"}
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	h := w.Header()

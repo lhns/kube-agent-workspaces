@@ -9,7 +9,7 @@ function WorkspacesItem({ currentScreen, openScreen }: PluginSidebarItemProps) {
 }
 
 export default function contribute(client: PluginClientContext) {
-  client.addScreen({ id: "workspaces", title: "Manage workspaces", Component: WorkspacesScreen });
-  client.addSidebarHeaderItem({ id: "workspaces", title: "Manage workspaces", Component: WorkspacesItem });
+  client.addScreen({ id: "workspaces", title: "Sandboxes", Component: WorkspacesScreen });
+  client.addSidebarHeaderItem({ id: "workspaces", title: "Sandboxes", Component: WorkspacesItem });
   return () => {};
 }

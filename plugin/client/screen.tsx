@@ -1,44 +1,50 @@
 import { useHosts, type PluginScreenProps } from "@getpaseo/plugin/client";
 import { Loading, ScrollView, SettingsCard } from "@getpaseo/plugin/client/ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { ApiError, type Disk, type Options, type Workspace } from "./api";
 import { Button, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useOverview, useRefresh } from "./data";
-import { AccessDialog, AccountsDialog, CreateDialog, DeleteDialog, DeleteKeptDialog, DiskDialog, StopDialog } from "./dialogs";
-import { costText, diskKey, sizeText, stateLabel } from "./model";
+import { AccessDialog, CreateDialog, DeleteDialog, DeleteKeptDialog, DiskDialog, SignInDialog, StopDialog } from "./dialogs";
+import { accounts, costText, diskKey, nextStep, sizeText, stateLabel, type Account } from "./model";
 import { open } from "./open";
 
 type Navigation = PluginScreenProps["navigation"];
-type Action = "accounts" | "access" | "disk" | "stop" | "delete";
-type Asked = { what: Action; workspace: Workspace } | { what: "create" } | { what: "kept"; disk: Disk } | null;
+type Action = "access" | "disk" | "stop" | "delete";
+type Asked = { what: Action; workspace: Workspace } | { what: "signin"; account: Account; workspace: Workspace } | { what: "create" } | { what: "kept"; disk: Disk } | null;
 
-export function WorkspacesScreen({ theme, layout, navigation }: PluginScreenProps) {
+export function WorkspacesScreen({ theme, layout, navigation, params }: PluginScreenProps) {
   const page = { flex: 1, backgroundColor: theme.colors.surface0 };
   // The API is on the origin of the web app; the desktop and phone apps have none.
   if (layout.platform !== "web") {
     return (
       <View style={[page, { padding: 16 }]}>
-        <Note theme={theme}>Open Paseo in your web browser to manage your workspaces.</Note>
+        <Note theme={theme}>Open Paseo in your web browser to manage your sandboxes.</Note>
       </View>
     );
   }
   return (
     <ScrollView style={page} contentContainerStyle={{ padding: layout.compact ? 12 : 24, alignItems: "center" }} testID="kaw-screen">
       <View style={{ width: "100%", maxWidth: 720, gap: 16 }}>
-        <Workspaces theme={theme} navigation={navigation} />
+        <Workspaces theme={theme} navigation={navigation} create={params.new} />
       </View>
     </ScrollView>
   );
 }
 
-function Workspaces({ theme, navigation }: { theme: Theme; navigation: Navigation }) {
+// `create` changes each time something else in Paseo asks for a new sandbox.
+function Workspaces({ theme, navigation, create }: { theme: Theme; navigation: Navigation; create: string | undefined }) {
   // Disks asked to be deleted: they stay listed until they are gone.
   const [deleting, setDeleting] = useState<ReadonlySet<string>>(new Set());
   const overview = useOverview(deleting);
   const options = useOptions();
   const [asked, setAsked] = useState<Asked>(null);
   const close = () => setAsked(null);
+  useEffect(() => {
+    if (create) setAsked({ what: "create" });
+  }, [create]);
+  // Created here, and so not signed in to anything yet.
+  const [created, setCreated] = useState<ReadonlySet<string>>(new Set());
   const signedOut = overview.error instanceof ApiError && overview.error.signedOut;
   const problem = overview.error ? (
     <Note theme={theme} tone="danger" testID="kaw-error">
@@ -68,11 +74,14 @@ function Workspaces({ theme, navigation }: { theme: Theme; navigation: Navigatio
             </Note>
           ) : null}
         </View>
-        <Button theme={theme} testID="kaw-new" kind="primary" label="New workspace" onPress={() => setAsked({ what: "create" })} />
+        <Button theme={theme} testID="kaw-new" kind="primary" label="New sandbox" onPress={() => setAsked({ what: "create" })} />
       </View>
+      <Note theme={theme} testID="kaw-about">
+        A sandbox is an isolated machine for one project. Its sign-ins, files and costs are its own.
+      </Note>
       {workspaces.length === 0 ? (
         <Note theme={theme} testID="kaw-empty">
-          You have no workspaces yet. A workspace is a place of its own where coding agents work on your files.
+          You have no sandboxes yet.
         </Note>
       ) : null}
       {workspaces.map((workspace) => (
@@ -82,15 +91,17 @@ function Workspaces({ theme, navigation }: { theme: Theme; navigation: Navigatio
           workspace={workspace}
           options={options.data}
           navigation={navigation}
+          next={created.has(workspace.name) ? nextStep(workspace.phase === "Running", Boolean(me.cost)) : ""}
           ask={(what) => setAsked({ what, workspace })}
+          signIn={(account) => setAsked({ what: "signin", account, workspace })}
         />
       ))}
       {disks.length ? <KeptDisks theme={theme} disks={disks} deleting={deleting} ask={(disk) => setAsked({ what: "kept", disk })} /> : null}
-      {asked?.what === "accounts" ? <AccountsDialog theme={theme} workspace={asked.workspace} onClose={close} /> : null}
+      {asked?.what === "signin" ? <SignInDialog theme={theme} workspace={asked.workspace} account={asked.account} onClose={close} /> : null}
       {asked?.what === "kept" ? (
         <DeleteKeptDialog theme={theme} disk={asked.disk} onDeleted={() => setDeleting((keys) => new Set(keys).add(diskKey(asked.disk)))} onClose={close} />
       ) : null}
-      {asked?.what === "create" ? <CreateDialog theme={theme} onClose={close} /> : null}
+      {asked?.what === "create" ? <CreateDialog theme={theme} onCreated={(name) => setCreated((names) => new Set(names).add(name))} onClose={close} /> : null}
       {asked?.what === "access" && options.data ? <AccessDialog theme={theme} workspace={asked.workspace} options={options.data} onClose={close} /> : null}
       {asked?.what === "disk" ? <DiskDialog theme={theme} workspace={asked.workspace} onClose={close} /> : null}
       {asked?.what === "stop" ? <StopDialog theme={theme} workspace={asked.workspace} onClose={close} /> : null}
@@ -104,13 +115,17 @@ function Card({
   workspace,
   options,
   navigation,
+  next,
   ask,
+  signIn,
 }: {
   theme: Theme;
   workspace: Workspace;
   options: Options | undefined;
   navigation: Navigation;
+  next: string;
   ask(what: Action): void;
+  signIn(account: Account): void;
 }) {
   const refresh = useRefresh();
   const { busy, error, run } = useAction();
@@ -150,6 +165,11 @@ function Card({
         <Note theme={theme} testID={id("details")}>
           {[cost ? `Model costs: ${costText(cost)}` : "", `Disk: ${sizeText(workspace.storage)}`].filter(Boolean).join(" · ")}
         </Note>
+        {next ? (
+          <Note theme={theme} tone="normal" testID={id("next")}>
+            {next}
+          </Note>
+        ) : null}
         {error ? (
           <Note theme={theme} tone="danger" testID={id("error")}>
             {error}
@@ -166,9 +186,18 @@ function Card({
               onPress={() => run(() => open(workspace, navigation))}
             />
           ) : null}
-          {running ? (
-            <Button theme={theme} testID={id("accounts")} label="Accounts" disabled={busy || host?.status !== "online"} onPress={() => ask("accounts")} />
-          ) : null}
+          {running && navigation
+            ? accounts.map((account) => (
+                <Button
+                  key={account.id}
+                  theme={theme}
+                  testID={id(`signin-${account.id}`)}
+                  label={`Sign in to ${account.label}`}
+                  disabled={busy || host?.status !== "online"}
+                  onPress={() => signIn(account)}
+                />
+              ))
+            : null}
           {workspace.powerState === "On" ? (
             <Button theme={theme} testID={id("stop")} label="Stop" disabled={busy} onPress={() => ask("stop")} />
           ) : (
@@ -189,7 +218,7 @@ function KeptDisks({ theme, disks, deleting, ask }: { theme: Theme; disks: Disk[
   return (
     <View testID="kaw-kept" style={{ gap: 8, marginTop: 8 }}>
       <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.lg ?? 16, fontWeight: "600" }}>Kept disks</Text>
-      <Note theme={theme}>The files of deleted workspaces.</Note>
+      <Note theme={theme}>The files of deleted sandboxes.</Note>
       <SettingsCard>
         {disks.map((disk) => (
           <View

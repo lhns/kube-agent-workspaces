@@ -54,11 +54,18 @@ export function diskKey(disk: Disk): string {
 
 // Each vendor's own sign-in command, unchanged: nothing else may handle the login.
 export const accounts = [
-  { id: "claude", name: "Claude", command: "claude auth login" },
-  { id: "codex", name: "Codex", command: "codex login --device-auth" },
+  { id: "claude", name: "Claude", label: "Claude", command: "claude auth login" },
+  { id: "codex", name: "Codex", label: "Codex (ChatGPT)", command: "codex login --device-auth" },
 ] as const;
 
 export type Account = (typeof accounts)[number];
+
+// What a sandbox created just now needs before an agent can work in it. With model costs there
+// are models that need no sign-in.
+export function nextStep(running: boolean, models: boolean): string {
+  const next = running ? "Next: sign in." : "Next: sign in, once it is running.";
+  return models ? `${next} OpenCode also works without signing in.` : next;
+}
 
 export function signInTitle(account: Account): string {
   return `Sign in to ${account.name}`;
@@ -107,11 +114,12 @@ export function newWorkspace(form: CreateForm): NewWorkspace {
   };
 }
 
-// Where the sandbox cloned the repository (internal/names), else the workspace folder.
+// Where the sandbox cloned the repository (internal/names), else the folder named after the
+// sandbox (internal/render).
 export function folder(workspace: Workspace): string {
   const path = workspace.repository?.url.replace(/\/+$/, "");
   const dir = path?.slice(path.lastIndexOf("/") + 1).replace(/\.git$/, "");
-  return dir ? `/workspace/${dir}` : "/workspace";
+  return `/workspace/${dir || workspace.name}`;
 }
 
 export function toggle(list: string[], name: string, on: boolean): string[] {

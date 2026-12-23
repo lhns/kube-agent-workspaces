@@ -33,6 +33,7 @@ case ${1:?tag, find or build} in
     # The type check needs more heap than Node takes on a small runner.
     sed -i '0,/^ENV ONNX/s//ENV NODE_OPTIONS=--max-old-space-size=6144\nENV ONNX/' "$src/docker/base/Dockerfile"
     docker build -t "$IMAGE:$(tag)" -f "$src/docker/base/Dockerfile" --build-arg "PASEO_VERSION=$VERSION" \
-      --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" "$src"
+      --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+      --label dev.kube-agent-workspaces.patched=true "$src"
     ;;
 esac

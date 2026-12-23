@@ -168,7 +168,7 @@ func (r *Reconciler) updateStatus(ctx context.Context, ws *v1alpha1.Workspace, o
 	}
 	if in.problem == "" && !in.off && in.sandbox != nil && obs.sandbox != nil {
 		if m := missingVariables(obs.sandbox, in.sandbox); len(m) > 0 {
-			st.Message = fmt.Sprintf("stop and start the workspace to set %s", strings.Join(m, ", "))
+			st.Message = fmt.Sprintf("stop and start the sandbox to set %s", strings.Join(m, ", "))
 		}
 	}
 	st.ServerID = names.ServerID(string(ws.UID))

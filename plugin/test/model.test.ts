@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Workspace } from "../client/api.ts";
-import { accounts, costText, diskKey, dollars, emptyForm, folder, guard, newWorkspace, pollInterval, sizeText, signInScript, sizeValue, toggle } from "../client/model.ts";
+import { nextStep, accounts, costText, diskKey, dollars, emptyForm, folder, guard, newWorkspace, pollInterval, sizeText, signInScript, sizeValue, toggle } from "../client/model.ts";
 
 const ws = (w: Partial<Workspace>): Workspace => ({
   name: "a",
@@ -50,7 +50,7 @@ test("a new workspace leaves out what the server decides", () => {
 });
 
 test("the folder to open", () => {
-  assert.equal(folder(ws({})), "/workspace");
+  assert.equal(folder(ws({})), "/workspace/a");
   assert.equal(folder(ws({ repository: { url: "https://github.com/o/Hello-World.git" } })), "/workspace/Hello-World");
   assert.equal(folder(ws({ repository: { url: "https://github.com/o/repo/" } })), "/workspace/repo");
 });
@@ -95,4 +95,9 @@ test("signing in runs the vendor's own command and keeps the terminal", () => {
     accounts.map((a) => a.command),
     ["claude auth login", "codex login --device-auth"],
   );
+});
+
+test("what a new sandbox needs next", () => {
+  assert.equal(nextStep(false, false), "Next: sign in, once it is running.");
+  assert.equal(nextStep(true, true), "Next: sign in. OpenCode also works without signing in.");
 });

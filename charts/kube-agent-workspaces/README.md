@@ -44,15 +44,22 @@ config:
     image: ghcr.io/lhns/kube-agent-workspaces/paseo:0.22.2-<commit>
 ```
 
-### The Workspaces plugin
+### The Sandboxes plugin
 
-Users manage their workspaces and see model costs in Paseo, under **Manage workspaces** in the sidebar.
+Users manage their sandboxes (the `Workspace` resources) and see model costs in Paseo, under
+**Sandboxes** in the sidebar.
 The [plugin](../../plugin) is built into our Paseo image and calls the user API from the browser.
 The controller lists it in every home server's `config.json` before Paseo starts, and keeps the
 user's other settings. With another image nothing changes.
 
-Paseo asks each user to allow the plugin once per browser and home server, not again for new
-versions. A user who blocks it can change that under Settings → Plugins.
+Our Paseo build doesn't ask before it runs this plugin from the home server that served the page;
+it does for every other plugin, and never runs a sandbox's. Stock Paseo asks each user to allow it
+once per browser and home server, not again for new versions. Either way a user can block or allow
+it under Settings → Plugins.
+
+Work happens only in sandboxes: our Paseo build doesn't offer the home server for projects, agents
+or terminals and leads to the Sandboxes screen instead, and the plugin refuses them there
+([ADR 0023](../../docs/adr/0023-the-home-server-holds-no-work.md)).
 
 ### What you provide
 

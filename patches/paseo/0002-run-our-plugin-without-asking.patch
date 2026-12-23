@@ -1,0 +1,222 @@
+Run our own plugin from the server that served the page without asking.
+
+Base: Paseo v0.22.2, on top of 0001. Reason: the controller writes that server's config and sandboxes
+can't reach it, so the question adds nothing, and every new browser asked it. A stored decision wins.
+Apply with: git apply
+
+diff --git a/packages/app/src/plugins/bundled.ts b/packages/app/src/plugins/bundled.ts
+new file mode 100644
+index 0000000..d7d7c56
+--- /dev/null
++++ b/packages/app/src/plugins/bundled.ts
+@@ -0,0 +1,19 @@
++import { normalizeLoopbackToLocalhost } from "@getpaseo/protocol/daemon-endpoints";
++
++// The plugin of kube-agent-workspaces' home server image, which also serves this page. Its config is
++// written by the controller, so asking the user adds nothing.
++export const BUNDLED_PLUGIN_ID = "kube-agent-workspaces";
++
++/** Whether `endpoint` is where this page came from, with or without the scheme's default port. */
++export function servedThisPage(endpoint: string): boolean {
++  // Web only: native has no location, and the desktop app's page comes from no host.
++  const page: { protocol: string; host: string } | undefined = globalThis.location;
++  if (page?.protocol !== "http:" && page?.protocol !== "https:") return false;
++  const defaultPort = page.protocol === "https:" ? 443 : 80;
++  const canonical = (address: string) => {
++    const bare = address.toLowerCase();
++    const full = /:\d+$/.test(bare) ? bare : `${bare}:${defaultPort}`;
++    return normalizeLoopbackToLocalhost(full);
++  };
++  return canonical(endpoint) === canonical(page.host);
++}
+diff --git a/packages/app/src/plugins/catalog-sync.test.ts b/packages/app/src/plugins/catalog-sync.test.ts
+index 0f859c7..aeefd72 100644
+--- a/packages/app/src/plugins/catalog-sync.test.ts
++++ b/packages/app/src/plugins/catalog-sync.test.ts
+@@ -1,5 +1,5 @@
+ import appPackage from "../../package.json";
+-import { afterEach, expect, it } from "vitest";
++import { afterEach, expect, it, vi } from "vitest";
+ import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
+ import type { HostRuntimeSnapshot } from "@/runtime/host-runtime";
+ import type { DaemonServerInfo } from "@/stores/session-store";
+@@ -768,3 +768,99 @@ it("keeps blocking a routed host while its connection drops and returns", async
+   expect(client.fetches).toBe(0);
+   expect(h.registry.getSnapshot()).toEqual([]);
+ });
++
++const bundled = "kube-agent-workspaces";
++
++async function connectFrom(input: {
++  page: string;
++  endpoint: string;
++  pluginId?: string;
++  type?: "directTcp" | "routed";
++  stored?: "approved" | "declined";
++}) {
++  const url = new URL(input.page);
++  vi.stubGlobal("location", { protocol: url.protocol, host: url.host });
++  cleanups.push(() => vi.unstubAllGlobals());
++  const pluginId = input.pluginId ?? bundled;
++  const h = createHarness(input.stored ? { "host-a": { [pluginId]: input.stored } } : undefined);
++  const client = new FakeDaemonClient("a");
++  client.catalog = probeCatalog(pluginId);
++  const connection = {
++    type: input.type ?? ("directTcp" as const),
++    endpoint: input.endpoint,
++    display: input.endpoint,
++  };
++  h.hosts.setHost("host-a", { client, connected: true, connection });
++  h.features.setServerInfo("host-a", serverInfo("host-a", true));
++  h.start();
++  await expect.poll(() => h.registry.getCatalogStatus("host-a")).toBe("ready");
++  return {
++    ...h,
++    client,
++    asked: () => h.approvals.getQueueState().current?.pluginId ?? null,
++    running: () => h.registry.getSnapshot().map((item) => item.id),
++  };
++}
++
++it.each([
++  ["http://home:6767/", "home:6767"],
++  ["https://agents.example.com/", "agents.example.com:443"],
++  ["https://agents.example.com/", "agents.example.com"],
++  ["https://agents.example.com:443/", "agents.example.com:443"],
++  ["https://Agents.Example.com/", "agents.example.com:443"],
++  ["http://agents.example.com/", "agents.example.com:80"],
++  ["http://127.0.0.1:6767/", "localhost:6767"],
++])("runs the bundled plugin without asking: page %s, endpoint %s", async (page, endpoint) => {
++  const h = await connectFrom({ page, endpoint });
++  expect(h.running()).toEqual([bundled]);
++  expect(h.asked()).toBeNull();
++});
++
++it.each([
++  ["https://agents.example.com/", "other.example.com:443"],
++  ["https://agents.example.com/", "agents.example.com:6767"],
++  ["http://home:6767/", "ws:6767"],
++  ["file:///app/index.html", "localhost:6767"],
++])("asks for the bundled plugin of another host: page %s, endpoint %s", async (page, endpoint) => {
++  const h = await connectFrom({ page, endpoint });
++  expect(h.running()).toEqual([]);
++  expect(h.asked()).toBe(bundled);
++});
++
++it("asks for any other plugin of the serving host", async () => {
++  const h = await connectFrom({ page: "http://home:6767/", endpoint: "home:6767", pluginId: "x" });
++  expect(h.running()).toEqual([]);
++  expect(h.asked()).toBe("x");
++});
++
++it("never runs the bundled plugin of a routed host", async () => {
++  const page = "http://home:6767/";
++  const h = await connectFrom({ page, endpoint: "home:6767", type: "routed" });
++  expect(h.client.fetches).toBe(0);
++  expect(h.running()).toEqual([]);
++  expect(h.asked()).toBeNull();
++});
++
++it("keeps the bundled plugin blocked where the user blocked it, and lets them block it", async () => {
++  const page = "http://home:6767/";
++  const blocked = await connectFrom({ page, endpoint: "home:6767", stored: "declined" });
++  expect(blocked.running()).toEqual([]);
++  expect(blocked.asked()).toBeNull();
++
++  cleanups
++    .splice(0)
++    .toReversed()
++    .forEach((cleanup) => cleanup());
++  const h = await connectFrom({ page, endpoint: "home:6767" });
++  expect(h.running()).toEqual([bundled]);
++  h.approvals.setDecision("host-a", bundled, "declined");
++  await expect.poll(() => h.running()).toEqual([]);
++});
++
++it("ends the trust when the host is reached at another address", async () => {
++  const h = await connectFrom({ page: "http://home:6767/", endpoint: "home:6767" });
++  const connection = { type: "directTcp" as const, endpoint: "lan:6767", display: "lan:6767" };
++  h.hosts.setHost("host-a", { client: h.client, connected: true, connection });
++  await expect.poll(() => h.running()).toEqual([]);
++  expect(h.approvals.isApproved("host-a", bundled)).toBe(false);
++});
+diff --git a/packages/app/src/plugins/catalog-sync.ts b/packages/app/src/plugins/catalog-sync.ts
+index e2d41a2..d9105ed 100644
+--- a/packages/app/src/plugins/catalog-sync.ts
++++ b/packages/app/src/plugins/catalog-sync.ts
+@@ -3,6 +3,7 @@ import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
+ import { hostSupportsFeature } from "@/runtime/host-features";
+ import { isHostRuntimeConnected, type HostRuntimeSnapshot } from "@/runtime/host-runtime";
+ import type { DaemonServerInfo } from "@/stores/session-store";
++import { BUNDLED_PLUGIN_ID, servedThisPage } from "./bundled";
+ import { syncPluginCatalog } from "./catalog-sync-model";
+ import type { PluginExecutionApprovals } from "./execution-approval/store";
+ import type { PluginRegistry } from "./registry";
+@@ -30,7 +31,9 @@ export interface PluginCatalogSyncDeps {
+     PluginExecutionApprovals,
+     "load" | "reconcileHostPlugins" | "clearHostPending" | "subscribe"
+   > &
+-    Partial<Pick<PluginExecutionApprovals, "getDecidedPluginIds" | "pruneHostPlugins">>;
++    Partial<
++      Pick<PluginExecutionApprovals, "getDecidedPluginIds" | "pruneHostPlugins" | "setTrusted">
++    >;
+   onCatalogChanged(serverId: string): void;
+ }
+ 
+@@ -120,8 +123,15 @@ export function startPluginCatalogSync(deps: PluginCatalogSyncDeps): () => void
+ 
+     // Hosts reached through another daemon are sandboxes whose agents can edit their plugins, and an
+     // approval doesn't cover later changes. Their client code never runs here.
+-    const connectionType = deps.hosts.getSnapshot(serverId)?.activeConnection?.type;
+-    if (connectionType) entry.routed = connectionType === "routed";
++    const connection = deps.hosts.getSnapshot(serverId)?.activeConnection;
++    if (connection) {
++      entry.routed = connection.type === "routed";
++      deps.approvals?.setTrusted?.(
++        serverId,
++        BUNDLED_PLUGIN_ID,
++        connection.type === "directTcp" && servedThisPage(connection.endpoint),
++      );
++    }
+     let supported = serverInfo ? hostSupportsFeature(serverInfo, "plugins") : null;
+     if (entry.routed) supported = false;
+     else if (entry.routed === null && client) supported = null;
+diff --git a/packages/app/src/plugins/execution-approval/store.ts b/packages/app/src/plugins/execution-approval/store.ts
+index 05e9f66..3145013 100644
+--- a/packages/app/src/plugins/execution-approval/store.ts
++++ b/packages/app/src/plugins/execution-approval/store.ts
+@@ -48,6 +48,7 @@ export class PluginExecutionApprovals {
+   private readonly decisions = new Map<string, Map<string, PluginExecutionDecision>>();
+   private readonly queue: PluginExecutionApprovalRequest[] = [];
+   private readonly listeners = new Set<() => void>();
++  private readonly trusted = new Set<string>();
+   private queueState: PluginExecutionApprovalQueueState = IDLE_QUEUE_STATE;
+   private nextRequestId = 1;
+   private completedInBatch = 0;
+@@ -146,7 +147,25 @@ export class PluginExecutionApprovals {
+   }
+ 
+   getDecision(serverId: string, pluginId: string): PluginExecutionDecision | null {
+-    return this.decisions.get(serverId)?.get(pluginId) ?? null;
++    const stored = this.decisions.get(serverId)?.get(pluginId);
++    if (stored) return stored;
++    return this.trusted.has(pluginKey(serverId, pluginId)) ? "approved" : null;
++  }
++
++  /**
++   * While trusted, a plugin the user has not decided about counts as approved. Never stored, so it
++   * ends with the trust, and a stored decision wins.
++   */
++  setTrusted(serverId: string, pluginId: string, trusted: boolean): void {
++    const key = pluginKey(serverId, pluginId);
++    if (trusted === this.trusted.has(key)) return;
++    if (trusted) {
++      this.trusted.add(key);
++      this.pruneQueue((item) => item.serverId === serverId && item.pluginId === pluginId);
++    } else {
++      this.trusted.delete(key);
++    }
++    this.publish();
+   }
+ 
+   getEffectiveDecision(serverId: string, pluginId: string): PluginExecutionDecision | null {

@@ -188,7 +188,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !h.member(r) {
-		writeError(w, http.StatusForbidden, codeForbidden, "your account may not use workspaces")
+		writeError(w, http.StatusForbidden, codeForbidden, "your account may not use sandboxes")
 		return
 	}
 	if !strings.HasPrefix(r.URL.Path, "/") {
