@@ -7,13 +7,15 @@ kind: NetworkPolicy
 metadata:
   name: {{ include "kaw.name" $ }}-{{ $role }}-egress
   labels:
-    {{- include "kaw.labels" $ | nindent 4 }}
+    {{- include "kaw.labels" (list $ "") | nindent 4 }}
 spec:
   podSelector:
     matchLabels:
       workspaces.lhns.github.io/role: {{ $role }}
   policyTypes: [Egress]
   egress:
+    {{- /* No DNS for sandboxes: queries would carry data out past the proxy. */}}
+    {{- if ne $role "sandbox" }}
     - to:
         - namespaceSelector:
             {{- toYaml $dns.namespaceSelector | nindent 12 }}
@@ -26,6 +28,7 @@ spec:
       ports:
         - {protocol: UDP, port: 53}
         - {protocol: TCP, port: 53}
+    {{- end }}
     {{- if eq $role "sandbox" }}
     # Its own proxy, which kube-vnet singles out among the proxies.
     - to:
@@ -41,11 +44,13 @@ spec:
       ports:
         - {protocol: TCP, port: 6767}
     {{- else }}
-    # The public internet and nothing private.
+    # The public internet and nothing private, over TLS only.
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0
             except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16]
+      ports:
+        - {protocol: TCP, port: 443}
     {{- end }}
 {{- end }}
 ---
@@ -54,7 +59,7 @@ kind: NetworkPolicy
 metadata:
   name: {{ include "kaw.name" . }}-home-ingress
   labels:
-    {{- include "kaw.labels" . | nindent 4 }}
+    {{- include "kaw.labels" (list . "") | nindent 4 }}
 spec:
   podSelector:
     matchLabels:
@@ -64,7 +69,7 @@ spec:
     - from:
         - podSelector:
             matchLabels:
-              {{- include "kaw.gateway.selector" . | nindent 14 }}
+              {{- include "kaw.selector" (list . "-gateway") | nindent 14 }}
       ports:
         - {protocol: TCP, port: 6767}
 {{- if .Values.litellm.enabled }}
@@ -75,7 +80,7 @@ kind: NetworkPolicy
 metadata:
   name: {{ include "kaw.name" . }}-proxy-litellm
   labels:
-    {{- include "kaw.labels" . | nindent 4 }}
+    {{- include "kaw.labels" (list . "") | nindent 4 }}
 spec:
   podSelector:
     matchLabels:
@@ -85,7 +90,7 @@ spec:
     - to:
         - podSelector:
             matchLabels:
-              {{- include "kaw.litellm.selector" . | nindent 14 }}
+              {{- include "kaw.selector" (list . "-litellm") | nindent 14 }}
       ports:
         - {protocol: TCP, port: 4000}
 ---
@@ -95,11 +100,11 @@ kind: NetworkPolicy
 metadata:
   name: {{ include "kaw.litellm.name" . }}
   labels:
-    {{- include "kaw.litellm.labels" . | nindent 4 }}
+    {{- include "kaw.labels" (list . "-litellm") | nindent 4 }}
 spec:
   podSelector:
     matchLabels:
-      {{- include "kaw.litellm.selector" . | nindent 6 }}
+      {{- include "kaw.selector" (list . "-litellm") | nindent 6 }}
   policyTypes: [Ingress, Egress]
   ingress:
     - from:
@@ -108,7 +113,7 @@ spec:
               workspaces.lhns.github.io/role: proxy
         - podSelector:
             matchLabels:
-              {{- include "kaw.selector" . | nindent 14 }}
+              {{- include "kaw.selector" (list . "") | nindent 14 }}
       ports:
         - {protocol: TCP, port: 4000}
   egress:
@@ -127,7 +132,7 @@ spec:
     - to:
         - podSelector:
             matchLabels:
-              {{- include "kaw.litellm.db.selector" . | nindent 14 }}
+              {{- include "kaw.selector" (list . "-litellm-db") | nindent 14 }}
       ports:
         - {protocol: TCP, port: 5432}
     - to:
@@ -141,17 +146,17 @@ kind: NetworkPolicy
 metadata:
   name: {{ include "kaw.litellm.db.name" . }}
   labels:
-    {{- include "kaw.litellm.db.labels" . | nindent 4 }}
+    {{- include "kaw.labels" (list . "-litellm-db") | nindent 4 }}
 spec:
   podSelector:
     matchLabels:
-      {{- include "kaw.litellm.db.selector" . | nindent 6 }}
+      {{- include "kaw.selector" (list . "-litellm-db") | nindent 6 }}
   policyTypes: [Ingress, Egress]
   ingress:
     - from:
         - podSelector:
             matchLabels:
-              {{- include "kaw.litellm.selector" . | nindent 14 }}
+              {{- include "kaw.selector" (list . "-litellm") | nindent 14 }}
       ports:
         - {protocol: TCP, port: 5432}
 {{- end }}

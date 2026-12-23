@@ -44,7 +44,7 @@ S
   for _ in $(seq 60); do docker exec -u paseo "kaw-c5-$1" paseo plugin ls 2>/dev/null | grep "probe-$1" && return; sleep 2; done
   echo "plugin on $1 isn't listed"; exit 1
 }
-ui() { docker exec -i kaw-c5-ui python3 - "$1"; }
+ui() { docker exec -i kaw-c5-ui python3 - "$1" "$id"; }
 
 docker run -d --name kaw-c5-ui --network $net --memory 3g $browser sleep 3600 >/dev/null
 docker exec kaw-c5-ui pip install -q --break-system-packages playwright==1.55.0 2>&1 | grep -v -i warn || true
@@ -67,9 +67,17 @@ with sync_playwright() as p:
         time.sleep(1)
     ran = pg.evaluate("Object.keys(globalThis).filter(k => k.startsWith('__ran_')).sort().join(' ')")
     pg.screenshot(path=f"/tmp/{sys.argv[1]}.png")
+    # Without a connection to the sandbox, its plugin not running would prove nothing.
+    pg.goto(f"http://home:6767/settings/hosts/{sys.argv[2]}/daemon", wait_until="domcontentloaded")
+    badge = pg.get_by_test_id("host-page-identity").first
+    try:
+        badge.filter(has_text="Online").wait_for(timeout=30000)
+        online = True
+    except Exception:
+        online = False
     print(f"{sys.argv[1]}: asked for {asked}; ran: {ran}")
     print("  approvals stored:", (pg.evaluate("localStorage.getItem('@paseo:plugin-execution-approvals')") or "")[:300])
-    print("  workspace host visible:", pg.evaluate("document.body.innerText.includes('sandbox-c5')"))
+    print("  workspace host online:", online, badge.inner_text().replace("\n", " ") if badge.count() else "(no badge)")
     c.close()
 P
 )
@@ -77,12 +85,15 @@ P
 server ws $stock & server home $stock -v kaw-c5-home:/home/paseo & wait
 plugin ws & plugin home & wait
 docker exec -u paseo kaw-c5-home paseo host add ws:6767 --label sandbox-c5
+id=$(docker exec -u paseo kaw-c5-ws cat /home/paseo/.paseo/server-id)
 one=$(ui stock <<<"$script"); echo "$one"
+grep -q "workspace host online: True" <<<"$one" || { echo "FAIL: the browser didn't reach the sandbox"; exit 1; }
 grep -q "ran: __ran_home __ran_ws" <<<"$one" || { echo "FAIL: the control didn't run both plugins"; exit 1; }
 
 docker rm -f kaw-c5-home >/dev/null
 server home "$patched" -v kaw-c5-home:/home/paseo
 docker exec -u paseo kaw-c5-home sh -c 'for i in $(seq 30); do paseo host ls | grep sandbox-c5 | grep online && exit; sleep 2; done; exit 1'
 two=$(ui patched <<<"$script"); echo "$two"
+grep -q "workspace host online: True" <<<"$two" || { echo "FAIL: the browser didn't reach the sandbox"; exit 1; }
 grep -qE "ran: __ran_home$" <<<"$two" || { echo "FAIL: expected only the home server's plugin"; exit 1; }
 echo PASS

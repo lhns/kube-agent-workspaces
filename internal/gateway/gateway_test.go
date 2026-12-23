@@ -22,7 +22,6 @@ import (
 
 	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
 	"github.com/lhns/kube-agent-workspaces/internal/config"
-	"github.com/lhns/kube-agent-workspaces/internal/controller"
 	"github.com/lhns/kube-agent-workspaces/internal/names"
 )
 
@@ -112,7 +111,7 @@ func newEnv(t *testing.T, mod func(*Options), objs ...client.Object) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	scheme, err := controller.Scheme()
+	scheme, err := v1alpha1.Scheme()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -523,6 +522,14 @@ func TestRequestBodies(t *testing.T) {
 	if err := e.c.List(t.Context(), &all); err != nil || len(all.Items) != 1 || all.Items[0].Spec.Owner != "alice" {
 		t.Fatal(all.Items, err)
 	}
+}
+
+// As at create: without the repository's host the workspace would be stuck in Error.
+func TestPatchKeepsRepositoryHost(t *testing.T) {
+	e := newEnv(t, nil, homeUser("alice", true))
+	expect(t, e.change("POST", "workspaces", `{"name":"demo","repository":{"url":"https://api.deepseek.com/a/b"},"grants":["deepseek"]}`), 201)
+	expect(t, e.change("PATCH", "workspaces/demo", `{"grants":[]}`), 400, codeInvalid, "repository")
+	expect(t, e.change("PATCH", "workspaces/demo", `{"grants":["deepseek"]}`), 200)
 }
 
 // Budgets are the administrator's: a user sees cost and budget and sets neither.

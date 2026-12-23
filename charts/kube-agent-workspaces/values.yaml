@@ -80,8 +80,8 @@ config:
 gatewayNetwork:
   create: true
 
-# Sandboxes may reach DNS and proxies, proxies DNS and the public internet, home servers DNS
-# and sandboxes; home servers accept the gateway only.
+# Sandboxes may reach proxies only, proxies DNS and the public internet on port 443, home
+# servers DNS and sandboxes; home servers accept the gateway only.
 # Which pods accept a connection is up to kube-vnet.
 networkPolicy:
   enabled: true

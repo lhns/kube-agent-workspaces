@@ -3,18 +3,18 @@ kind: Deployment
 metadata:
   name: {{ include "kaw.name" . }}
   labels:
-    {{- include "kaw.labels" . | nindent 4 }}
+    {{- include "kaw.labels" (list . "") | nindent 4 }}
 spec:
   replicas: {{ .Values.replicas }}
   selector:
     matchLabels:
-      {{- include "kaw.selector" . | nindent 6 }}
+      {{- include "kaw.selector" (list . "") | nindent 6 }}
   template:
     metadata:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
       labels:
-        {{- include "kaw.labels" . | nindent 8 }}
+        {{- include "kaw.labels" (list . "") | nindent 8 }}
         {{- if .Values.litellm.enabled }}
         kube-vnet/net.litellm: egress
         {{- end }}
@@ -69,15 +69,6 @@ spec:
         - name: config
           configMap:
             name: {{ include "kaw.name" . }}
-      {{- with .Values.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.tolerations }}
-      tolerations:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.affinity }}
-      affinity:
-        {{- toYaml . | nindent 8 }}
+      {{- with include "kaw.placement" . | trim }}
+        {{- . | nindent 6 }}
       {{- end }}

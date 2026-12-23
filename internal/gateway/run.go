@@ -15,12 +15,11 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
-	"github.com/lhns/kube-agent-workspaces/internal/controller"
 )
 
 // Clients returns the two clients of a gateway and starts the cache of Users behind the second.
 func Clients(ctx context.Context, restCfg *rest.Config, namespace string) (client.Client, client.Reader, error) {
-	scheme, err := controller.Scheme()
+	scheme, err := v1alpha1.Scheme()
 	if err != nil {
 		return nil, nil, err
 	}

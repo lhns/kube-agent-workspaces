@@ -117,7 +117,8 @@ func ProxyConfigs(p config.Profile, grants []config.Grant, llm *LLM) map[string]
 		}
 		var rules []m
 		for _, h := range g.Hosts {
-			rules = append(rules, m{"host": h})
+			// Over plain HTTP the secret would leave the proxy in clear text.
+			rules = append(rules, m{"host": h, "require_tls": true})
 		}
 		secrets = append(secrets, m{
 			"source":  m{"type": "env", "var": proxyEnv(g)},

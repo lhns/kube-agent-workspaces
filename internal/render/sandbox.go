@@ -130,7 +130,8 @@ func (w Workspace) proxyEnv() []corev1.EnvVar {
 	return env
 }
 
-// PodTemplate is the sandbox pod.
+// PodTemplate is the sandbox pod. It has no DNS, through which data could leave past the
+// proxy: the names it needs are in its hosts file and the proxy resolves the rest.
 func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 	env := append(w.proxyEnv(),
 		corev1.EnvVar{Name: "PASEO_SERVER_ID", Value: names.ServerID(w.UID)},
@@ -215,6 +216,10 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 		},
 		InitContainers: init,
 		Containers:     []corev1.Container{session},
+		HostAliases:    []corev1.HostAlias{{IP: proxyIP, Hostnames: append([]string{names.Proxy(w.Name)}, w.Profile.VendorHosts...)}},
+		DNSPolicy:      corev1.DNSNone,
+		// Nothing listens there, so a lookup fails at once instead of timing out.
+		DNSConfig: &corev1.PodDNSConfig{Nameservers: []string{"127.0.0.1"}},
 		Volumes: []corev1.Volume{
 			{Name: "data", VolumeSource: corev1.VolumeSource{PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: names.Volume(w.Name)}}},
 			// The certificate only: the key stays with the proxy.
@@ -226,9 +231,6 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 	}
 	if c := w.Profile.RuntimeClassName; c != "" {
 		spec.RuntimeClassName = &c
-	}
-	if len(w.Profile.VendorHosts) > 0 {
-		spec.HostAliases = []corev1.HostAlias{{IP: proxyIP, Hostnames: w.Profile.VendorHosts}}
 	}
 	return corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: labels}, Spec: spec}
 }

@@ -4,7 +4,7 @@ kind: Role
 metadata:
   name: {{ include "kaw.name" . }}
   labels:
-    {{- include "kaw.labels" . | nindent 4 }}
+    {{- include "kaw.labels" (list . "") | nindent 4 }}
 rules:
   - {apiGroups: [""], resources: [configmaps, serviceaccounts, services], verbs: [create, get, list, patch, watch]}
   - {apiGroups: [""], resources: [events], verbs: [create, patch]}
@@ -24,7 +24,7 @@ kind: RoleBinding
 metadata:
   name: {{ include "kaw.name" . }}
   labels:
-    {{- include "kaw.labels" . | nindent 4 }}
+    {{- include "kaw.labels" (list . "") | nindent 4 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
@@ -39,4 +39,4 @@ kind: ServiceAccount
 metadata:
   name: {{ include "kaw.name" . }}
   labels:
-    {{- include "kaw.labels" . | nindent 4 }}
+    {{- include "kaw.labels" (list . "") | nindent 4 }}

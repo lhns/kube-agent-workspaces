@@ -52,6 +52,9 @@ const (
 	retry = 30 * time.Second
 )
 
+// resync brings back what was deleted unseen: Secrets are not watched.
+var resync = 5 * time.Minute
+
 var sandboxGVK = schema.GroupVersionKind{Group: "agents.x-k8s.io", Version: "v1beta1", Kind: "Sandbox"}
 
 type Reconciler struct {
@@ -129,7 +132,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (reco
 		obs.warning = err.Error()
 		return reconcile.Result{}, errors.Join(err, r.updateStatus(ctx, ws, obs, ""))
 	}
-	var result reconcile.Result
+	result := reconcile.Result{RequeueAfter: resync}
 	if b.msg != "" || obs.warning != "" {
 		result.RequeueAfter = retry
 	}
@@ -159,7 +162,7 @@ func (r *Reconciler) workspace(ws *v1alpha1.Workspace) (render.Workspace, error)
 		if err != nil {
 			return w, blocked{err.Error()}
 		}
-		if !config.MatchHost(config.TLSHosts(w.Profile, w.Grants), host) && !config.MatchHost(w.Profile.VendorHosts, host) {
+		if !config.AllowsRepository(w.Profile, w.Grants, host) {
 			return w, blockedf("repository host %s is not allowed by profile %q or a grant", host, ws.Spec.Profile)
 		}
 		w.RepoURL, w.RepoRef, w.RepoDir = repo.URL, repo.Ref, dir
@@ -180,6 +183,10 @@ func (r *Reconciler) sync(ctx context.Context, ws *v1alpha1.Workspace) (observed
 		return obs, err
 	}
 
+	// Before anything is made, a kept volume least of all.
+	if err := r.ensureNameFree(ctx, ws); err != nil {
+		return obs, err
+	}
 	if obs.warning, err = r.ensureVolume(ctx, ws, w); err != nil {
 		return obs, err
 	}
@@ -231,6 +238,19 @@ func (r *Reconciler) sync(ctx context.Context, ws *v1alpha1.Workspace) (observed
 	}
 	obs.sandbox, err = r.apply(ctx, ws, sandbox)
 	return obs, err
+}
+
+// ensureNameFree refuses a name whose Service is someone else's: agent-sandbox gives the
+// Sandbox a Service of its own name and would never get it.
+func (r *Reconciler) ensureNameFree(ctx context.Context, ws *v1alpha1.Workspace) error {
+	svc := &corev1.Service{}
+	if err := r.Get(ctx, client.ObjectKeyFromObject(ws), svc); err != nil {
+		return client.IgnoreNotFound(err)
+	}
+	if ref := metav1.GetControllerOf(svc); ref == nil || ref.Kind != sandboxGVK.Kind || ref.Name != ws.Name {
+		return blockedf("Service %s exists and is not this workspace's: use another name", ws.Name)
+	}
+	return nil
 }
 
 // addLLM gives the workspace its model key. It needs no answer from LiteLLM, only the

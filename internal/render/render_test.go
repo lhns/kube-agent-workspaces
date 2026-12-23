@@ -65,8 +65,12 @@ func TestSandboxPod(t *testing.T) {
 			t.Errorf("%s = %q, want %q", k, env[k], v)
 		}
 	}
-	if s.HostAliases[0].IP != "10.0.0.9" || s.HostAliases[0].Hostnames[0] != "api.anthropic.com" {
-		t.Error("hostAliases")
+	// No DNS: the two names a sandbox needs are in hosts, and lookups fail at once.
+	if s.HostAliases[0].IP != "10.0.0.9" || !slices.Equal(s.HostAliases[0].Hostnames, []string{"demo-proxy", "api.anthropic.com"}) {
+		t.Error("hostAliases", s.HostAliases)
+	}
+	if s.DNSPolicy != corev1.DNSNone || !slices.Equal(s.DNSConfig.Nameservers, []string{"127.0.0.1"}) {
+		t.Error("DNS", s.DNSPolicy, s.DNSConfig)
 	}
 	if p.Labels["kube-vnet/net.demo-proxy"] != "egress" || p.Labels["kube-vnet/net.home-alice-12345678"] != "ingress" {
 		t.Error(p.Labels)
@@ -89,7 +93,7 @@ func TestSandboxPod(t *testing.T) {
 	w := testWorkspace()
 	w.Profile.VendorHosts, w.RepoURL = nil, ""
 	s = w.PodTemplate("10.0.0.9").Spec
-	if s.HostAliases != nil || len(s.InitContainers) != 1 {
+	if !slices.Equal(s.HostAliases[0].Hostnames, []string{"demo-proxy"}) || len(s.InitContainers) != 1 {
 		t.Error("no vendor hosts and no repository")
 	}
 }
@@ -105,6 +109,15 @@ func TestProxy(t *testing.T) {
 	sni := files[configFileSNI]
 	if !strings.Contains(sni, "192.168.0.0/16") || strings.Contains(sni, "GRANT_") || strings.Contains(sni, "ca_key") || strings.Contains(sni, "github.com") {
 		t.Error(sni)
+	}
+
+	// A grant's secret must not leave over plain HTTP.
+	if !strings.Contains(files[configFileTLS], "require_tls: true") {
+		t.Error("require_tls", files[configFileTLS])
+	}
+	// LiteLLM is plain HTTP inside the cluster.
+	if llm := ProxyConfigs(w.Profile, nil, &LLM{Host: "llm.ns.svc"}); strings.Contains(llm[configFileTLS], "require_tls") {
+		t.Error("require_tls on LiteLLM", llm[configFileTLS])
 	}
 
 	d := w.Deployment(1, "h")

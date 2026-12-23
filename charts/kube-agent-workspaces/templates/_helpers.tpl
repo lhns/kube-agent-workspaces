@@ -6,63 +6,45 @@
 {{- end -}}
 {{- end }}
 
+{{- /* Selector and labels take (list . suffix): "" for the controller, else "-gateway" and so on. */ -}}
 {{- define "kaw.selector" -}}
-app.kubernetes.io/name: {{ .Chart.Name }}
-app.kubernetes.io/instance: {{ .Release.Name }}
+{{- $root := index . 0 -}}
+app.kubernetes.io/name: {{ $root.Chart.Name }}{{ index . 1 }}
+app.kubernetes.io/instance: {{ $root.Release.Name }}
 {{- end }}
 
 {{- define "kaw.labels" -}}
-helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
+{{- $root := index . 0 -}}
+helm.sh/chart: {{ printf "%s-%s" $root.Chart.Name $root.Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
 {{ include "kaw.selector" . }}
-app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
-app.kubernetes.io/managed-by: {{ .Release.Service }}
+app.kubernetes.io/version: {{ $root.Chart.AppVersion | quote }}
+app.kubernetes.io/managed-by: {{ $root.Release.Service }}
+{{- end }}
+
+{{- /* Where the pods may run: the same for all of the chart's Deployments. */ -}}
+{{- define "kaw.placement" -}}
+{{- with .Values.nodeSelector }}
+nodeSelector:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with .Values.tolerations }}
+tolerations:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with .Values.affinity }}
+affinity:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
 {{- end }}
 
 {{- define "kaw.gateway.name" -}}
 {{- printf "%s-gateway" (include "kaw.name" . | trunc 55 | trimSuffix "-") -}}
 {{- end }}
 
-{{- /* Not the controller's labels: its Deployment would select these pods. */ -}}
-{{- define "kaw.gateway.selector" -}}
-app.kubernetes.io/name: {{ .Chart.Name }}-gateway
-app.kubernetes.io/instance: {{ .Release.Name }}
-{{- end }}
-
-{{- define "kaw.gateway.labels" -}}
-helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
-{{ include "kaw.gateway.selector" . }}
-app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
-app.kubernetes.io/managed-by: {{ .Release.Service }}
-{{- end }}
-
 {{- define "kaw.litellm.name" -}}
 {{- printf "%s-litellm" (include "kaw.name" . | trunc 55 | trimSuffix "-") -}}
 {{- end }}
 
-{{- define "kaw.litellm.selector" -}}
-app.kubernetes.io/name: {{ .Chart.Name }}-litellm
-app.kubernetes.io/instance: {{ .Release.Name }}
-{{- end }}
-
-{{- define "kaw.litellm.labels" -}}
-helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
-{{ include "kaw.litellm.selector" . }}
-app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
-app.kubernetes.io/managed-by: {{ .Release.Service }}
-{{- end }}
-
 {{- define "kaw.litellm.db.name" -}}
 {{- printf "%s-litellm-db" (include "kaw.name" . | trunc 52 | trimSuffix "-") -}}
-{{- end }}
-
-{{- define "kaw.litellm.db.selector" -}}
-app.kubernetes.io/name: {{ .Chart.Name }}-litellm-db
-app.kubernetes.io/instance: {{ .Release.Name }}
-{{- end }}
-
-{{- define "kaw.litellm.db.labels" -}}
-helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
-{{ include "kaw.litellm.db.selector" . }}
-app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
-app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}

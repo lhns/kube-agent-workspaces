@@ -342,6 +342,11 @@ func MatchHost(patterns []string, host string) bool {
 	return false
 }
 
+// AllowsRepository reports whether a clone from host gets through one of the proxies.
+func AllowsRepository(p Profile, grants []Grant, host string) bool {
+	return MatchHost(TLSHosts(p, grants), host) || MatchHost(p.VendorHosts, host)
+}
+
 // Resolve looks up what a workspace asks for. Grants come back in a stable order.
 func (c *Config) Resolve(profile string, grants []string) (Profile, []Grant, error) {
 	p, ok := c.Profiles[profile]

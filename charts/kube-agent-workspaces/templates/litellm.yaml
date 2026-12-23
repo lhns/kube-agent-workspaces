@@ -12,10 +12,10 @@ kind: Service
 metadata:
   name: {{ $name }}
   labels:
-    {{- include "kaw.litellm.labels" . | nindent 4 }}
+    {{- include "kaw.labels" (list . "-litellm") | nindent 4 }}
 spec:
   selector:
-    {{- include "kaw.litellm.selector" . | nindent 4 }}
+    {{- include "kaw.selector" (list . "-litellm") | nindent 4 }}
   ports:
     - {name: http, port: 4000, targetPort: http}
 ---
@@ -24,18 +24,18 @@ kind: Deployment
 metadata:
   name: {{ $name }}
   labels:
-    {{- include "kaw.litellm.labels" . | nindent 4 }}
+    {{- include "kaw.labels" (list . "-litellm") | nindent 4 }}
 spec:
   replicas: 1
   selector:
     matchLabels:
-      {{- include "kaw.litellm.selector" . | nindent 6 }}
+      {{- include "kaw.selector" (list . "-litellm") | nindent 6 }}
   template:
     metadata:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/litellm-config.yaml") . | sha256sum }}
       labels:
-        {{- include "kaw.litellm.labels" . | nindent 8 }}
+        {{- include "kaw.labels" (list . "-litellm") | nindent 8 }}
         kube-vnet/net.litellm: ingress
         kube-vnet/net.litellm-db: egress
     spec:
@@ -101,17 +101,8 @@ spec:
         - name: config
           configMap:
             name: {{ $name }}
-      {{- with .Values.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.tolerations }}
-      tolerations:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.affinity }}
-      affinity:
-        {{- toYaml . | nindent 8 }}
+      {{- with include "kaw.placement" . | trim }}
+        {{- . | nindent 6 }}
       {{- end }}
 ---
 apiVersion: v1
@@ -119,7 +110,7 @@ kind: PersistentVolumeClaim
 metadata:
   name: {{ $db }}
   labels:
-    {{- include "kaw.litellm.db.labels" . | nindent 4 }}
+    {{- include "kaw.labels" (list . "-litellm-db") | nindent 4 }}
   annotations:
     # The spend and the keys outlive the release.
     helm.sh/resource-policy: keep
@@ -137,10 +128,10 @@ kind: Service
 metadata:
   name: {{ $db }}
   labels:
-    {{- include "kaw.litellm.db.labels" . | nindent 4 }}
+    {{- include "kaw.labels" (list . "-litellm-db") | nindent 4 }}
 spec:
   selector:
-    {{- include "kaw.litellm.db.selector" . | nindent 4 }}
+    {{- include "kaw.selector" (list . "-litellm-db") | nindent 4 }}
   ports:
     - {name: postgres, port: 5432, targetPort: postgres}
 ---
@@ -149,7 +140,7 @@ kind: Deployment
 metadata:
   name: {{ $db }}
   labels:
-    {{- include "kaw.litellm.db.labels" . | nindent 4 }}
+    {{- include "kaw.labels" (list . "-litellm-db") | nindent 4 }}
 spec:
   replicas: 1
   # The volume takes one pod.
@@ -157,11 +148,11 @@ spec:
     type: Recreate
   selector:
     matchLabels:
-      {{- include "kaw.litellm.db.selector" . | nindent 6 }}
+      {{- include "kaw.selector" (list . "-litellm-db") | nindent 6 }}
   template:
     metadata:
       labels:
-        {{- include "kaw.litellm.db.labels" . | nindent 8 }}
+        {{- include "kaw.labels" (list . "-litellm-db") | nindent 8 }}
         kube-vnet/net.litellm-db: ingress
     spec:
       automountServiceAccountToken: false
@@ -209,16 +200,7 @@ spec:
             claimName: {{ $db }}
         - {name: run, emptyDir: {}}
         - {name: tmp, emptyDir: {}}
-      {{- with .Values.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.tolerations }}
-      tolerations:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.affinity }}
-      affinity:
-        {{- toYaml . | nindent 8 }}
+      {{- with include "kaw.placement" . | trim }}
+        {{- . | nindent 6 }}
       {{- end }}
 {{- end }}

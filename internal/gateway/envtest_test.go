@@ -26,7 +26,6 @@ import (
 
 	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
 	"github.com/lhns/kube-agent-workspaces/internal/config"
-	"github.com/lhns/kube-agent-workspaces/internal/controller"
 	"github.com/lhns/kube-agent-workspaces/internal/names"
 )
 
@@ -40,7 +39,7 @@ func TestAgainstAPIServer(t *testing.T) {
 	restCfg, err := api.Start()
 	must(t, err)
 	t.Cleanup(func() { _ = api.Stop() })
-	scheme, err := controller.Scheme()
+	scheme, err := v1alpha1.Scheme()
 	must(t, err)
 	admin, err := client.New(restCfg, client.Options{Scheme: scheme})
 	must(t, err)

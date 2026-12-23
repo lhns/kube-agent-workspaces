@@ -6,7 +6,7 @@ kind: ServiceAccount
 metadata:
   name: {{ $name }}
   labels:
-    {{- include "kaw.gateway.labels" . | nindent 4 }}
+    {{- include "kaw.labels" (list . "-gateway") | nindent 4 }}
 ---
 {{- /* The rules mirror config/rbac/gateway/role.yaml; a test compares them. */}}
 apiVersion: rbac.authorization.k8s.io/v1
@@ -14,7 +14,7 @@ kind: Role
 metadata:
   name: {{ $name }}
   labels:
-    {{- include "kaw.gateway.labels" . | nindent 4 }}
+    {{- include "kaw.labels" (list . "-gateway") | nindent 4 }}
 rules:
   - {apiGroups: [workspaces.lhns.github.io], resources: [users], verbs: [create, get, list, watch]}
   - {apiGroups: [workspaces.lhns.github.io], resources: [workspaces], verbs: [create, delete, get, list, patch]}
@@ -24,7 +24,7 @@ kind: RoleBinding
 metadata:
   name: {{ $name }}
   labels:
-    {{- include "kaw.gateway.labels" . | nindent 4 }}
+    {{- include "kaw.labels" (list . "-gateway") | nindent 4 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
@@ -39,10 +39,10 @@ kind: Service
 metadata:
   name: {{ $name }}
   labels:
-    {{- include "kaw.gateway.labels" . | nindent 4 }}
+    {{- include "kaw.labels" (list . "-gateway") | nindent 4 }}
 spec:
   selector:
-    {{- include "kaw.gateway.selector" . | nindent 4 }}
+    {{- include "kaw.selector" (list . "-gateway") | nindent 4 }}
   ports:
     - {name: http, port: 8080, targetPort: http}
 ---
@@ -51,18 +51,18 @@ kind: Deployment
 metadata:
   name: {{ $name }}
   labels:
-    {{- include "kaw.gateway.labels" . | nindent 4 }}
+    {{- include "kaw.labels" (list . "-gateway") | nindent 4 }}
 spec:
   replicas: {{ $g.replicas }}
   selector:
     matchLabels:
-      {{- include "kaw.gateway.selector" . | nindent 6 }}
+      {{- include "kaw.selector" (list . "-gateway") | nindent 6 }}
   template:
     metadata:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
       labels:
-        {{- include "kaw.gateway.labels" . | nindent 8 }}
+        {{- include "kaw.labels" (list . "-gateway") | nindent 8 }}
         kube-vnet/net.{{ .Values.config.home.gatewayNetwork }}: egress
         {{- with $g.podLabels }}
         {{- toYaml . | nindent 8 }}
@@ -120,16 +120,7 @@ spec:
         - name: config
           configMap:
             name: {{ include "kaw.name" . }}
-      {{- with .Values.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.tolerations }}
-      tolerations:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.affinity }}
-      affinity:
-        {{- toYaml . | nindent 8 }}
+      {{- with include "kaw.placement" . | trim }}
+        {{- . | nindent 6 }}
       {{- end }}
 {{- end }}

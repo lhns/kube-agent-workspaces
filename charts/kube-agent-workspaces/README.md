@@ -115,6 +115,10 @@ workspace.
 
 - The volume `<name>-home` is never deleted, also not by uninstalling. A new workspace of the same
   name is refused until the volume is removed by hand.
+- Sandboxes have no DNS; their proxy resolves names. After an update from a version with DNS,
+  stop and start running workspaces: they can't find their proxy until then.
+- Proxies reach the internet on port 443 only, and put a grant's secret into HTTPS requests only.
+- A workspace can't take the name of a Service in the namespace.
 - A changed grant restarts the proxy. A grant that adds a variable, and a changed profile, reach the
   sandbox at its next start; the status says so for variables.
 - A changed value inside a grant's Secret needs a restart of `deployment/<name>-proxy`.
