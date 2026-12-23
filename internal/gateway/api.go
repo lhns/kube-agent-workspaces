@@ -48,6 +48,8 @@ func invalid(message string) apiError {
 	return apiError{http.StatusBadRequest, codeInvalid, message}
 }
 
+var errRepositoryHost = invalid("the repository's host is not allowed by the profile or a grant")
+
 var errNotFound = apiError{http.StatusNotFound, codeNotFound, "there is no such workspace"}
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -278,8 +280,8 @@ func (h *Handler) create(r *http.Request, user string) (int, any, error) {
 		if err != nil {
 			return 0, nil, invalid(err.Error())
 		}
-		if !config.MatchHost(config.TLSHosts(p, grants), host) && !config.MatchHost(p.VendorHosts, host) {
-			return 0, nil, invalid("the repository's host is not allowed by the profile or a grant")
+		if !config.AllowsRepository(p, grants, host) {
+			return 0, nil, errRepositoryHost
 		}
 		ws.Spec.Repository = &v1alpha1.Repository{URL: repo.URL, Ref: repo.Ref}
 	}
@@ -344,8 +346,16 @@ func (h *Handler) patch(r *http.Request, ws *v1alpha1.Workspace) (int, any, erro
 		spec["storage"] = *s
 	}
 	if g := req.Grants; g != nil {
-		if _, _, err := h.o.Config.Resolve(ws.Spec.Profile, *g); err != nil {
+		p, grants, err := h.o.Config.Resolve(ws.Spec.Profile, *g)
+		if err != nil {
 			return 0, nil, invalid(err.Error())
+		}
+		if repo := ws.Spec.Repository; repo != nil {
+			// The controller checks this on every change, long after the clone.
+			host, _, err := names.Repository(repo.URL)
+			if err != nil || !config.AllowsRepository(p, grants, host) {
+				return 0, nil, errRepositoryHost
+			}
 		}
 		spec["grants"] = *g
 	}

@@ -2,21 +2,21 @@
 
 Coding-agent workspaces on Kubernetes: Claude Code, Codex and open models behind one replaceable frontend, each in its own sandbox with its own identity.
 
-**Status (2026-12-22): installed on the cluster, and workspaces are isolated from each other.** The gateway with sign-in is built but switched off. See the [test results](docs/test-results.md) for what is proven and the [plan](docs/plan.md) for what comes next.
+**Status (2026-12-23): installed on the cluster, and workspaces are isolated from each other.** The gateway with sign-in and cost tracking with LiteLLM are built but switched off. See the [test results](docs/test-results.md) for what is proven and the [plan](docs/plan.md) for what comes next.
 
 ## The recommendation
 
 Run each harness whole, inside a gVisor pod managed by agent-sandbox, and use Paseo as the frontend. Users sign in through Authelia and own any number of sandboxes. Each sandbox has its own identity and its own proxy that holds its credentials.
 
-| Layer | Choice | To build |
+| Layer | Choice | Still to build |
 | --- | --- | --- |
-| Frontend | Paseo with one small patch, one home server per user | a plugin |
-| Sign-in | Authelia, through a gateway | gateway, copied from kube-webtop-workspaces |
-| Harnesses | Claude Code and Codex on their subscriptions, OpenCode or omp for open models, chosen by test | one container image |
+| Frontend | Paseo with one small patch, one home server per user | the plugin |
+| Sign-in | Authelia, through a gateway | switching the gateway on |
+| Harnesses | Claude Code and Codex on their subscriptions, OpenCode or omp for open models, chosen by test | choosing the open-model harness, ACP adapters |
 | Sandbox | agent-sandbox with gVisor, long-lived pods, each with its own volume | nothing |
-| Spawn API | a `Workspace` resource for UI, CLI and switchboard | controller, CLI, Helm chart |
-| Tool-call guard | callguard as a hook in every harness | a Codex adapter |
-| Secrets | subscription logins stay in the pod; everything else goes through one iron-proxy per sandbox | proxy configuration |
+| Spawn API | a `Workspace` resource for UI, CLI and switchboard | the UI plugin (it calls the gateway, ADR 0017) |
+| Tool-call guard | callguard as a hook in every harness | release of the Codex adapter, callguard in the image |
+| Secrets | subscription logins stay in the pod; everything else goes through one iron-proxy per sandbox | GitHub tokens |
 | Control plane | switchboard, later, on top of the `Workspace` resource | later |
 
 ## Later: other frontends and one common interface
@@ -34,6 +34,8 @@ Paseo, Maka and T3 Code each drive Claude Code and Codex in their own way. [ACP]
 | --- | --- |
 | [Plan](docs/plan.md) | what gets built, the tests before it, the steps and their done criteria |
 | [Design](docs/design.md) | requirements, architecture, risks, open questions |
+| [Install](docs/install-k0s-flux.md) | what to set in k0s-flux |
+| [User API](docs/user-api.md) | the gateway's API |
 | [Decisions](docs/adr/README.md) | one ADR per decision |
 | [Roadmap](docs/roadmap.md) | the tech tree: what is ready, blocked, done or dropped |
 | [Test plan](docs/test-plan.md) | the tests that could prove the design wrong, with commands |

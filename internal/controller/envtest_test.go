@@ -78,7 +78,7 @@ func TestMain(m *testing.M) {
 	}
 	admin, err := env.Start()
 	check(err)
-	scheme, err := Scheme()
+	scheme, err := v1alpha1.Scheme()
 	check(err)
 	suite.c, err = client.New(admin, client.Options{Scheme: scheme})
 	check(err)
@@ -92,6 +92,7 @@ func TestMain(m *testing.M) {
 	as.Impersonate = rest.ImpersonationConfig{UserName: "controller"}
 	suite.llm = newFakeLLM()
 	costInterval, keyRetry, sweepInterval = 200*time.Millisecond, 100*time.Millisecond, 200*time.Millisecond
+	resync = time.Second
 	mgr, err := NewManager(as, cfg, Options{Namespace: testNS, MetricsAddr: "0", HealthAddr: "0", LLM: suite.llm})
 	check(err)
 	done := make(chan struct{})
@@ -382,6 +383,23 @@ func TestForeignChild(t *testing.T) {
 	get(t, "taken-proxy", cm)
 	if cm.Data["keep"] != "me" || len(cm.OwnerReferences) != 0 {
 		t.Error("overwritten", cm)
+	}
+}
+
+// agent-sandbox gives the Sandbox a Service of its name, so a taken one can't work.
+func TestTakenServiceName(t *testing.T) {
+	ctx := need(t)
+	svc := &corev1.Service{
+		ObjectMeta: metav1.ObjectMeta{Name: "release-gateway", Namespace: testNS},
+		Spec:       corev1.ServiceSpec{Ports: []corev1.ServicePort{{Port: 8080}}},
+	}
+	check(suite.c.Create(ctx, svc))
+	check(suite.c.Create(ctx, newWS("release-gateway")))
+	waitPhase(t, "release-gateway", v1alpha1.PhaseError, "Service release-gateway exists")
+	for name, obj := range map[string]client.Object{"release-gateway": sandbox(), "release-gateway-home": &corev1.PersistentVolumeClaim{}} {
+		if err := suite.c.Get(ctx, key(name), obj); !apierrors.IsNotFound(err) {
+			t.Error(name, "was made", err)
+		}
 	}
 }
 

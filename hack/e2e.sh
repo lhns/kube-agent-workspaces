@@ -269,7 +269,8 @@ kaw list
 step "session server"
 in_sandbox curl -fsS --noproxy '*' http://127.0.0.1:6767/api/health
 echo
-in_sandbox curl -fsS --noproxy '*' "$(k get ws demo -o jsonpath='{.status.url}')/api/health"
+# From another pod: the sandbox itself resolves no cluster names.
+k exec front -- curl -fsS "$(k get ws demo -o jsonpath='{.status.url}')/api/health"
 echo
 
 step "the repository is cloned at the ref"
@@ -285,6 +286,11 @@ case $refused in 000 | 403) echo "refused host: $refused" ;; *) fail "host outsi
 vendor=$(in_sandbox curl -sv -o /dev/null --max-time 30 https://api.anthropic.com/ 2>&1) || fail "vendor host: $vendor"
 grep -E 'issuer:|< HTTP' <<<"$vendor"
 ! grep -q 'proxy CA' <<<"$vendor" || fail "vendor TLS was opened"
+
+step "no DNS in the sandbox"
+in_sandbox getent hosts demo-proxy api.anthropic.com || fail "hosts file"
+! in_sandbox getent hosts example.com || fail "a public name resolves"
+! in_sandbox getent hosts kubernetes.default.svc.cluster.local || fail "a cluster name resolves"
 
 step "the secret stays in the proxy"
 [ "$(in_sandbox printenv DUMMY_TOKEN)" = placeholder-dummy ] || fail "placeholder"
@@ -303,9 +309,31 @@ elif grep -qF placeholder-dummy <<<"$echoed"; then
 else
   echo "NOT PROVEN: httpbin.org did not answer: $echoed"
 fi
+# Over plain HTTP the placeholder must stay. The policy lets only 443 out, so port 80 is opened
+# for this check: the rule of the proxy itself is on trial here.
+plain() { in_sandbox sh -c 'curl -s -x "$HTTP_PROXY" --max-time 30 -H "Authorization: Bearer $DUMMY_TOKEN" http://httpbin.org/headers' || true; }
+! grep -qF -- "$SECRET" <<<"$(plain)" || fail "the secret went out over plain HTTP"
+docker exec -i "$NODE" kubectl --kubeconfig /etc/kubernetes/admin.conf -n "$NS" apply -f - <<EOF
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: proxy-port-80}
+spec:
+  podSelector: {matchLabels: {workspaces.lhns.github.io/role: proxy}}
+  policyTypes: [Egress]
+  egress: [{to: [{ipBlock: {cidr: 0.0.0.0/0}}], ports: [{port: 80}]}]
+EOF
+sleep 5 # until the rule is in place
+echoed=$(plain)
+k delete networkpolicy proxy-port-80
+! grep -qF -- "$SECRET" <<<"$echoed" || fail "the secret went out over plain HTTP"
+if grep -qF placeholder-dummy <<<"$echoed"; then
+  echo "over plain HTTP the placeholder stays"
+else
+  echo "NOT PROVEN: httpbin.org did not answer over HTTP: $echoed"
+fi
 
 step "network policy (kind's own, informational)"
-direct=$(code --noproxy '*' https://example.com/)
+direct=$(code -k --noproxy '*' https://1.1.1.1/)
 if [ "$direct" = 000 ]; then echo "enforced: no direct way out"; else echo "NOT enforced: direct request answered $direct"; fi
 
 step "stop and start keep the volume"
@@ -459,13 +487,16 @@ log = json.load(urllib.request.urlopen("http://127.0.0.1:8000/_log"))
 bad = {f for e in log for f in e["fields"]} - {"model", "messages", "stream", "stream_options", "max_tokens", "max_completion_tokens", "tools", "store"}
 auth = {e["auth"] for e in log}
 sys.exit(f"fields {bad}, credentials {len(auth)}" if bad or auth != {"Bearer " + sys.argv[1]} else 0)' "$provider_key" || fail "the provider saw more"
-direct=$(in_ws cost-a 'curl -s -o /dev/null -w "%{http_code}" --noproxy "*" --max-time 10 "$LITELLM_BASE_URL/models" || true')
+# By address: the sandbox can't resolve the name.
+address=$(k get service "${litellm#deploy/}" -o jsonpath='{.spec.clusterIP}')
+direct=$(in_ws cost-a "curl -s -o /dev/null -w '%{http_code}' --noproxy '*' --max-time 10 http://$address:4000/v1/models || true")
 if [ "$direct" = 000 ]; then echo "enforced: no direct way to LiteLLM"; else echo "NOT enforced: LiteLLM answered $direct directly"; fi
 
 step "costs: OpenCode and omp answer through the workspace proxy"
 if in_ws cost-a 'command -v opencode && command -v omp' >/dev/null; then
   for run in 'opencode run -m litellm/mock' 'omp -p --model litellm/mock'; do
-    out=$(in_ws cost-a "cd /workspace && timeout 240 $run 'say hi' </dev/null 2>&1") || fail "$run: $out"
+    # With the pod's own variables only, as a session has them.
+    out=$(k exec cost-a -c session-server -- sh -c "cd /workspace && timeout 240 $run 'say hi' </dev/null 2>&1") || fail "$run: $out"
     echo "$out" | tail -n 5
     # The mock streams these words.
     grep -q 'word0 word1' <<<"$out" || fail "$run: no reply of the model"

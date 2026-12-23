@@ -1,6 +1,6 @@
 # Plan
 
-Status: proposed, 2026-12-22. It has two parts: tests that could prove the design wrong, then the build. The [roadmap](roadmap.md) tracks progress, and the [decisions](adr/README.md) hold the reasons.
+Status: 23 December 2026, mostly carried out. It has two parts: tests that could prove the design wrong, then the build. The [roadmap](roadmap.md) tracks progress, and the [decisions](adr/README.md) hold the reasons.
 
 ## What a user can do
 
@@ -13,7 +13,7 @@ One platform with one address and one sign-in. Everything a user owns, whether a
 | create, pause and delete workspaces, one per project | plugin, controller | 6, 9 |
 | chat with Claude, Codex or an open model, and switch between them | Paseo, image | 7 |
 | give a workspace access to repositories and services | grants, its proxy | 11 to 13 |
-| see costs per workspace, project and in total, and set budgets | LiteLLM, controller, plugin | 9, 11 |
+| see costs per workspace, project and in total (an administrator sets the budgets) | LiteLLM, controller, plugin | 9, 11 |
 | get an API key for an IDE | LiteLLM, gateway, plugin | 15 |
 
 The subscriptions for Claude and ChatGPT stay the user's own, one login per workspace, and never become an API key.
@@ -36,7 +36,7 @@ The subscriptions for Claude and ChatGPT stay the user's own, one login per work
 
 | Part | Own code? |
 | --- | --- |
-| Paseo as UI and session server | no, unmodified |
+| Paseo as UI and session server | no, one small patch (`patches/paseo`) |
 | Paseo plugin with the pages Workspaces, Usage and API keys | yes, small |
 | Gateway: login headers, one home server per user, the user API | yes, copied from kube-webtop-workspaces |
 | Controller and `Workspace` resource | yes |
@@ -52,7 +52,7 @@ Rules that hold everywhere:
 2. A sandbox has one owner and one identity, and never more rights than its owner.
 3. Only the gateway reaches a home server, only that home server reaches its user's sandboxes, and only a sandbox reaches its own proxy.
 4. The browser loads the UI from the home server, never from a sandbox.
-5. Volumes are kept on delete, and sandbox names are never reused. Otherwise a new sandbox could get an old one's volume and logins.
+5. Volumes are kept on delete, and a name is refused while its volume exists. Otherwise a new sandbox could get an old one's volume and logins.
 6. Paseo's relay is off.
 
 ## Part 1: tests
@@ -99,7 +99,7 @@ The same task on the same open model, including `/goal`. **You** choose. Needs a
 
 ### Gate
 
-You confirm or change the proposed ADRs. Building starts after that.
+Building started before this gate. ADRs 0001–0006, 0008, 0009, 0011, 0013 and 0015 are still proposed.
 
 ## Part 2: build
 
@@ -126,7 +126,6 @@ callguard's Codex adapter doesn't depend on the tests and can be built at any ti
 
 ## Decisions still needed
 
-1. Should Claude and ChatGPT traffic stay encrypted through the proxy? Suggested: yes, through a second proxy that only checks host names.
-2. OpenBao as the issuer of SSH certificates? Suggested: yes, at step 13.
-3. Browser first? Suggested: yes.
-4. Who will the users be? Anthropic allows people to sign in with their own plan to the unmodified Claude Code. For a company, API or team plans are the safer basis.
+1. OpenBao as the issuer of SSH certificates? Suggested: yes, at step 13.
+2. Browser first? Suggested: yes.
+3. Who will the users be? Anthropic allows people to sign in with their own plan to the unmodified Claude Code. For a company, API or team plans are the safer basis.

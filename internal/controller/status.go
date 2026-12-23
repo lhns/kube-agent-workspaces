@@ -42,9 +42,7 @@ func phase(in phaseInput) (v1alpha1.Phase, string) {
 		}
 		return v1alpha1.PhaseOff, ""
 	}
-	proxyReady := in.proxy != nil && in.proxy.Status.ObservedGeneration >= in.proxy.Generation &&
-		in.proxy.Status.UpdatedReplicas == 1 && in.proxy.Status.AvailableReplicas >= 1 && in.proxy.Status.Replicas == 1
-	if proxyReady && in.sandbox != nil && podReady(in.sandbox) {
+	if deploymentReady(in.proxy) && in.sandbox != nil && podReady(in.sandbox) {
 		return v1alpha1.PhaseRunning, ""
 	}
 	// The proxy comes first: a sandbox that cannot clone is usually its consequence.
@@ -59,6 +57,12 @@ func phase(in phaseInput) (v1alpha1.Phase, string) {
 	}
 	msgs = slices.DeleteFunc(msgs, func(m string) bool { return m == "" })
 	return v1alpha1.PhaseStarting, strings.Join(msgs, "; ")
+}
+
+// deploymentReady reports whether the one replica of the current template is available.
+func deploymentReady(d *appsv1.Deployment) bool {
+	return d != nil && d.Status.ObservedGeneration >= d.Generation &&
+		d.Status.UpdatedReplicas == 1 && d.Status.AvailableReplicas >= 1 && d.Status.Replicas == 1
 }
 
 func podReady(p *corev1.Pod) bool {

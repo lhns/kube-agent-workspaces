@@ -13,5 +13,5 @@ Workspaces run under the existing `RuntimeClass gvisor`, with Codex's own sandbo
 ## Consequences
 
 - Pods must not set the `RuntimeDefault` seccomp profile, because it blocks the user namespaces Codex needs. gVisor stays the boundary to the node.
-- Codex commands started in parallel fail in about 8 to 14% of cases until gVisor PR 17815 is in the build ([results](../test-results.md)).
+- Codex commands started in parallel fail in about 8 to 14% of cases until gVisor PR 17815 is in the build ([results](../test-results.md)). The cluster now runs a build with the fix.
 - OpenShell is worth another look once gVisor's Landlock support is official. Research: [gVisor and Codex](../research/gvisor-and-codex.md).

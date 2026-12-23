@@ -10,17 +10,19 @@ Scope: controller, CLI and chart, later switchboard.
 ```mermaid
 flowchart TB
     spawn_controller["✔ Controller that<br/>creates sandboxes"]
-    spawn_cli["⏳ Command line tool<br/>for sandboxes"]
+    spawn_cli["▶ Command line tool<br/>for sandboxes"]
+    spawn_chart["✔ Helm chart"]
     spawn_cost_test[/"✔ Test LiteLLM keys<br/>and budgets"/]
     spawn_cost["⏳ Track cost per<br/>workspace"]
     spawn_switchboard["⏸ switchboard on top"]
-    spawn_chart["⛔ Helm chart"]
     spawn_controller ~~~ spawn_cli
+    spawn_controller ~~~ spawn_chart
     spawn_controller ~~~ spawn_cost_test
     spawn_cli ~~~ spawn_cost
+    spawn_chart ~~~ spawn_switchboard
     spawn_cost_test ~~~ spawn_switchboard
-    spawn_cost_test ~~~ spawn_chart
     spawn_controller --> spawn_cli
+    spawn_controller --> spawn_chart
     spawn_controller --> spawn_cost
     spawn_cost_test --> spawn_cost
     spawn_controller --> spawn_switchboard
@@ -38,10 +40,10 @@ flowchart TB
     classDef decided fill:#ece0f7,stroke:#7b3fb5,stroke-dasharray:2 2,color:#111
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
-    class spawn_controller,spawn_cost_test unrated
-    class spawn_cli,spawn_cost waiting
+    class spawn_controller,spawn_chart,spawn_cost_test unrated
+    class spawn_cli inprog
+    class spawn_cost waiting
     class spawn_switchboard parked
-    class spawn_chart blocked
 ```
 <!-- END GENERATED: track-spawn -->
 
@@ -53,7 +55,7 @@ flowchart TB
 | `spawn-switchboard` | switchboard on top | feature | local | parked | unrated |  |  | spawn-controller |  |  |  | docs/design.md |
 | `spawn-controller` | Controller that creates sandboxes | feature | local | done | unrated | 2026-12-22 | 2026-12-22 | secrets-proxy-choice |  |  |  | hack/e2e.sh; docs/test-results.md |
 | `spawn-cli` | Command line tool for sandboxes | feature | local | in-progress | unrated | 2026-12-22 |  | spawn-controller |  |  |  |  |
-| `spawn-chart` | Helm chart | feature | local | blocked | unrated |  |  | frontend-gateway, spawn-controller |  |  |  |  |
+| `spawn-chart` | Helm chart | feature | local | done | unrated | 2026-12-22 | 2026-12-22 | spawn-controller |  |  |  | docs/test-results.md |
 | `spawn-cost` | Track cost per workspace | feature | local | in-progress | unrated | 2026-12-22 |  | spawn-controller, spawn-cost-test |  |  |  | docs/adr/0018-litellm-for-paid-models.md; hack/e2e.sh |
 | `spawn-cost-test` | Test LiteLLM keys and budgets | experiment | local | done | unrated | 2026-12-22 | 2026-12-22 | secrets-proxy-choice |  |  |  | docs/test-results-litellm.md |
 
@@ -63,8 +65,8 @@ flowchart TB
 |---|---|---|---|---|---|---|---|---|---|
 | `spawn-switchboard` | switchboard on top |  |  | switchboard, the control plane for many agent sessions, creates sandboxes for its own tasks. | Look again when sandboxes are in daily use. |  |  |  |  |
 | `spawn-controller` | Controller that creates sandboxes |  |  | Turns a short description with an owner into a sandbox, its identity, its proxy and its network rules. | Tested on the cluster with gVisor and kube-vnet (test E). A sandbox can still send data out through DNS queries. |  |  |  |  |
-| `spawn-cli` | Command line tool for sandboxes |  |  | Creates, pauses, resumes, opens and deletes sandboxes from a terminal. | Done when: every operation of the spawn contract in docs/design.md passes a test against a cluster. Shows costs and sets a budget since pull request 3. |  | the controller on the cluster |  |  |
+| `spawn-cli` | Command line tool for sandboxes |  |  | Creates, pauses, resumes and deletes sandboxes from a terminal. Opening isn't built. | Done when: every operation of the spawn contract in docs/design.md passes a test against a cluster. Shows costs and sets a budget since pull request 3. |  |  |  |  |
 | `spawn-chart` | Helm chart |  |  | Installs the gateway and the controller. | Done when: a fresh install works from the chart alone. |  |  |  |  |
 | `spawn-cost` | Track cost per workspace |  |  | Every workspace gets its own LiteLLM key, so LiteLLM counts what it spends on paid models and can stop it at a limit. | Built in pull request 3, off by default. On a local cluster with a fake provider, two workspaces show separate costs and one with a used-up budget is refused. Done when: the same holds on the real cluster with a real provider, and test/e1-isolation.sh passes with LiteLLM on. |  | the limits and a provider key |  |  |
-| `spawn-cost-test` | Test LiteLLM keys and budgets |  |  | LiteLLM is the server that would hold the paid model keys and count costs. It counts the agents' calls and stops at a limit, but only with locked-down keys, a fixed address for every model and a filter for request fields. | Run with a fake provider, not yet through a workspace proxy. |  |  |  |  |
+| `spawn-cost-test` | Test LiteLLM keys and budgets |  |  | LiteLLM is the server that would hold the paid model keys and count costs. It counts the agents' calls and stops at a limit, but only with locked-down keys, a fixed address for every model and a filter for request fields. | Run with a fake provider. The path through a workspace proxy is checked by hack/e2e.sh since pull request 3. |  |  |  |  |
 <!-- END GENERATED: table-spawn -->

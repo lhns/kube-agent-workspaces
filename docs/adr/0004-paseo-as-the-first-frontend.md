@@ -8,14 +8,14 @@ Paseo and T3 Code both drive the real Claude Code and Codex. Each user needs one
 
 ## Decision
 
-Use Paseo unmodified. Each user gets one home server without agents, which serves the UI and lists that user's sandboxes. A plugin adds create, pause and delete. T3 Code is tested only if Paseo fails.
+Use Paseo with one small patch (`patches/paseo`). Each user gets one home server without agents, which serves the UI and lists that user's sandboxes. A plugin adds create, pause and delete. T3 Code is tested only if Paseo fails.
 
-The owner prefers Paseo after first use (2026-12-22). The plugin risk below is still open.
+The owner prefers Paseo after first use (2026-12-22). The plugin risk below is closed by the patch.
 
 ## Consequences
 
-- Plugins offered by a sandbox could run in the UI once approved. The UI should accept plugins from the home server only, which probably needs a patch ([results](../test-results.md)).
-- No fork for now. A small patch may be needed, because deleted sandboxes stay in the app's list.
+- Plugins offered by a sandbox could run in the UI once approved. The UI should accept plugins from the home server only, which our patch does ([results](../test-results.md)).
+- No fork. The home server removes deleted sandboxes with `paseo host rm`.
 - Without a password, Paseo treats every direct client as the owner, so network rules are the only protection.
 - Paseo's relay is on by default and must be off.
 - Desktop and phone apps can't sign in through Authelia; each device would need pairing.

@@ -1,6 +1,6 @@
 # gVisor and Codex
 
-Codex's command sandbox failed inside gVisor. The cause was a gVisor bug that is fixed in the release the cluster runs. A second bug, which affects commands started in parallel, is still open. All of this is read from source and issue reports, not reproduced here.
+Codex's command sandbox failed inside gVisor. The cause was a gVisor bug that is fixed in the release the cluster runs. A second bug affects commands started in parallel. Both were later run on the cluster ([test results](../test-results.md#test-a-harnesses-in-gvisor)). The second is still open upstream; the cluster runs gVisor with the fix (option 3 below).
 
 ## Background
 

@@ -54,6 +54,8 @@ With their own pods:
 
 ## 4. What is left to build
 
+Written before the build. The image, the namespace and a controller with a `Workspace` resource (ADR 0007), not a library, exist now.
+
 1. One image with the harnesses and the session server.
 2. A namespace with an egress policy.
 3. A small library and CLI around the `Sandbox` API; see the [spawn contract](../design.md#spawn-contract).

@@ -29,7 +29,7 @@ kind: ConfigMap
 metadata:
   name: {{ $name }}
   labels:
-    {{- include "kaw.litellm.labels" . | nindent 4 }}
+    {{- include "kaw.labels" (list . "-litellm") | nindent 4 }}
 data:
   config.yaml: |
     model_list:

@@ -14,10 +14,15 @@ a home server: a session server that lists their workspaces
 - A CNI that enforces NetworkPolicy.
 - The runtime class of the profiles (`gvisor` by default).
 
+The default profile runs plain Paseo without the harnesses; set `config.profiles.default.image` to
+`ghcr.io/lhns/kube-agent-workspaces/workspace:<commit>`.
+
 ```sh
-helm install agent-workspaces charts/kube-agent-workspaces -n agent-workspaces
+helm install agent-workspaces oci://ghcr.io/lhns/kube-agent-workspaces/charts/kube-agent-workspaces --version 0.1.0-main.13 -n agent-workspaces
 kubectl get workspaces -n agent-workspaces
 ```
+
+From a checkout, set `image.tag` to a published commit.
 
 Helm does not upgrade the files in `crds/`; apply them when upgrading.
 
@@ -35,12 +40,13 @@ gateway:
   requiredGroup: agents
 config:
   home:
-    image: registry.example.com/paseo-patched:0.22.2
+    image: ghcr.io/lhns/kube-agent-workspaces/paseo:0.22.2-34471dfa94531bf7282956c96dc618b1d44b5b19
 ```
 
 The administrator provides:
 
-- A Paseo image built with [`patches/paseo`](../../patches/paseo) applied, as `config.home.image`.
+- A Paseo image with [`patches/paseo`](../../patches/paseo) applied, as `config.home.image`:
+  `ghcr.io/lhns/kube-agent-workspaces/paseo:0.22.2-34471dfa94531bf7282956c96dc618b1d44b5b19`.
   Without the patch a sandbox can run code in the user's browser and so use the user API.
 - A route (Ingress or HTTPRoute, not part of this chart) to the Service `<release>-gateway`, port
   8080, with TLS, sign-in and WebSockets. It must pass on `Host` and `X-Forwarded-Proto`, and
@@ -109,6 +115,10 @@ workspace.
 
 - The volume `<name>-home` is never deleted, also not by uninstalling. A new workspace of the same
   name is refused until the volume is removed by hand.
+- Sandboxes have no DNS; their proxy resolves names. After an update from a version with DNS,
+  stop and start running workspaces: they can't find their proxy until then.
+- Proxies reach the internet on port 443 only, and put a grant's secret into HTTPS requests only.
+- A workspace can't take the name of a Service in the namespace.
 - A changed grant restarts the proxy. A grant that adds a variable, and a changed profile, reach the
   sandbox at its next start; the status says so for variables.
 - A changed value inside a grant's Secret needs a restart of `deployment/<name>-proxy`.
@@ -116,7 +126,4 @@ workspace.
   go through the gateway.
 - A home server and its small volume exist per workspace owner, also without the gateway.
   Deleting a `User` removes them; it comes back while the user has workspaces.
-- `sessionsNetwork` is gone from the values: each user has a network `home-<user>` instead.
-  Remove it from your values. A running workspace joins the new network at its next start, so
-  stop and start workspaces made before.
 - Workspace names must not start with `home-`.

@@ -172,8 +172,7 @@ func (r *UserReconciler) updateStatus(ctx context.Context, user *v1alpha1.User, 
 	switch {
 	case problem != "":
 		st.Phase, st.Message = v1alpha1.PhaseError, problem
-	case dep != nil && dep.Status.ObservedGeneration >= dep.Generation && dep.Status.UpdatedReplicas == 1 &&
-		dep.Status.AvailableReplicas >= 1 && dep.Status.Replicas == 1:
+	case deploymentReady(dep):
 		st.Phase = v1alpha1.PhaseRunning
 	}
 	st.ObservedGeneration = user.Generation

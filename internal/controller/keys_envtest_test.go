@@ -239,9 +239,8 @@ func TestNewKeyKeepsSpend(t *testing.T) {
 		suite.llm.keys[old] = k
 	})
 	check(suite.c.Delete(ctx, &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "renewed-llm", Namespace: testNS}}))
-	// Nothing watches Secrets: a change of the workspace brings the controllers back.
-	check(update(t, "renewed", func(w *v1alpha1.Workspace) { w.Spec.Budget = "6" }))
-	waitCost(t, "renewed", "3", "6")
+	// Nothing watches Secrets: the resync brings it back.
+	waitCost(t, "renewed", "3", "5")
 	value := keyOf(t, "renewed")
 	if _, ok := suite.llm.key(old); ok || value == old {
 		t.Error("the old key stayed")

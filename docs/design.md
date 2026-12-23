@@ -1,6 +1,6 @@
 # Design
 
-Status: proposed, 2026-12-22. The [test results](test-results.md) show what has been tried on the cluster. Evidence labels are explained in the [README](../README.md#evidence-labels).
+Status: mostly built, 2026-12-23. Several decisions are still [proposed](adr/README.md). The [test results](test-results.md) show what has been tried on the cluster. Evidence labels are explained in the [README](../README.md#evidence-labels).
 
 ## 1. Goal
 
@@ -24,9 +24,9 @@ Requirements:
 | Piece | State |
 | --- | --- |
 | agent-sandbox | v1.0.15 in k0s-flux, with the extensions, API `v1beta1` ([S]) |
-| gVisor | `release-20261207.4`, official build, available on every worker (ADR 0081) ([S]) |
+| gVisor | `release-20261207.4` plus PR 17815, built by us, on all workers ([results](test-results.md#test-a-harnesses-in-gvisor)) |
 | Sandbox namespace | `sandboxes`: egress to DNS and the public internet only, ingress denied by default, `emptyDir` workspaces, no PVCs in templates (ADR 0082) ([S]) |
-| callguard | adapters for Claude Code, Hermes, opencode 2.x and pi; only Claude Code verified in real sessions; no Codex adapter ([S]) |
+| callguard | adapters for Claude Code, Hermes, opencode 2.x and pi; only Claude Code verified in real sessions; the Codex adapter is an open pull request ([S]) |
 | switchboard | phase 1 built, with its own harness `Adapter` interface; an injecting egress gate (`sb-gate`) is planned ([S]) |
 | agent-workspace | container images for claude, opencode, pi, cline and hermes; no Codex image ([S]) |
 
@@ -41,14 +41,14 @@ The [plan](plan.md#what-gets-built) has the diagram, the list of parts and the s
 
 ### Image contract
 
-The image has a **session server slot**, and nothing outside the image names Paseo.
+The image has a **session server slot**: nothing about a workspace depends on Paseo outside the image. The home server does.
 
 - One non-root server process as the entrypoint, listening on one port.
 - Claude Code, Codex and the open-model harness installed at pinned versions.
-- `claude-agent-acp` and `codex-acp` installed; OpenCode and omp have ACP built in.
+- OpenCode and omp have ACP built in. The adapters `claude-agent-acp` and `codex-acp` are not in the image yet.
 - `/home/<user>` on the volume, holding logins, native sessions and server state.
-- Codex set to `workspace-write`; Paseo's relay, speech model and default plugins off.
-- callguard, its policy and the managed hook configuration owned by root and not writable by the agent.
+- Codex set to `workspace-write`; Paseo's relay and speech models off.
+- Not there yet: callguard, its policy and the managed hook configuration, owned by root and not writable by the agent.
 
 ### Model costs
 
@@ -66,9 +66,9 @@ Optional and off by default ([ADR 0018](adr/0018-litellm-for-paid-models.md), va
 | --- | --- |
 | `create` | profile, repository, volume size, grants; the server sets the owner |
 | `list` | the caller's own sandboxes with state and profile |
-| `suspend` / `resume` | the pod goes away, the volume stays |
-| `connect` | opens the sandbox in the owner's home server; the CLI needs a relay, because port-forwarding doesn't reach into gVisor pods |
-| `delete` | deletes the sandbox, its proxy and its identity; deleting the volume is a separate, explicit choice |
+| `stop` / `start` | the pod goes away, the volume stays |
+| `connect` | not built: opens the sandbox in the owner's home server; the CLI needs a relay, because port-forwarding doesn't reach into gVisor pods |
+| `delete` | deletes the sandbox, its proxy and its identity; the volume stays and is removed by hand |
 
 Two fields stay separate from the start, even though both point at the pod in version 1: **where the harness runs** and **where the workspace is**. That leaves room for [remote filesystem and shell access](research/remote-hands.md).
 
@@ -104,20 +104,17 @@ Locally on Windows, the same image can run under Docker through agent-workspace.
 
 | Risk | Effect | Answer |
 | --- | --- | --- |
-| Codex's sandbox still fails somewhere in gVisor | Codex would need its own sandbox off, leaving only the pod boundary | test A, before anything else |
+| Codex's sandbox still fails somewhere in gVisor | Codex would need its own sandbox off, leaving only the pod boundary | passed: test A, with patched gVisor |
 | Parallel Codex commands collide | some commands fail at random | retry, or run `runsc` with PR 17815 |
 | Anthropic changes subscription rules | the Agent SDK route could cost extra | the June change is only paused; OpenCode and Codex remain |
 | Paseo is abandoned | no fixes | Apache-2.0, native sessions, T3 Code or an ACP client as replacement |
 | Agent edits its own guard configuration | callguard is bypassed | root-owned managed configuration in the image |
 | Subscription login leaks from a pod | someone else can use the plan | egress allowlist, one login per sandbox, revoke when in doubt |
-| Volumes left behind after deletes | storage leaks | explicit volume deletion in the CLI and the UI |
+| Volumes left behind after deletes | storage leaks | volumes are removed by hand; `kaw delete` names the one that stays |
 
 ## 6. Open questions
 
-See [decisions still needed](plan.md#decisions-still-needed) in the plan. Two more depend on tests:
-
-1. **Does the patched gVisor fix the parallel failures?** The owner decided to run it with PR 17815 ([results without it](test-results.md)).
-2. **Which open models, and served from where?** The list is `litellm.models` of the chart, empty by default.
+See [decisions still needed](plan.md#decisions-still-needed) in the plan. Also open: **which open models, and served from where?** The list is `litellm.models` of the chart, empty by default.
 
 ## 7. Order of work
 

@@ -4,7 +4,7 @@ kind: VirtualNetwork
 metadata:
   name: {{ .Values.config.home.gatewayNetwork }}
   labels:
-    {{- include "kaw.labels" . | nindent 4 }}
+    {{- include "kaw.labels" (list . "") | nindent 4 }}
 spec:
   description: "gateway -> home servers (:6767)."
 {{- end }}
@@ -17,7 +17,7 @@ kind: VirtualNetwork
 metadata:
   name: {{ $vnet }}
   labels:
-    {{- include "kaw.labels" $ | nindent 4 }}
+    {{- include "kaw.labels" (list $ "") | nindent 4 }}
 spec:
   description: {{ $description | quote }}
 {{- end }}
