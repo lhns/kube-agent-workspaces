@@ -182,7 +182,9 @@ def sign_in(pg, account):
     if "/plugin/" not in pg.url:
         open_screen(pg)
     tid("kaw-accounts-demo").click()
-    tid(f"kaw-signin-{account}").dblclick()
+    # The page is loaded anew to show the terminal (client/open.ts).
+    with pg.expect_event("load", timeout=30000):
+        tid(f"kaw-signin-{account}").dblclick()
     pg.wait_for_url(re.compile(f"/h/{re.escape(sandbox_id)}/workspace/"), timeout=30000)
 
 
