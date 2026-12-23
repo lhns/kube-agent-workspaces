@@ -1,10 +1,12 @@
 import { Modal, SettingsCard, SettingsInput, SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import { useState, type ReactNode } from "react";
+import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { View } from "react-native";
-import type { Options, Workspace } from "./api";
+import type { Disk, Options, Workspace } from "./api";
 import { Button, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useRefresh } from "./data";
-import { emptyForm, newWorkspace, sizeText, sizeValue, toggle, type CreateForm } from "./model";
+import { accounts, emptyForm, newWorkspace, sizeText, sizeValue, toggle, type CreateForm } from "./model";
+import { signIn } from "./open";
 
 // A dialog that does one thing and closes when the server accepted it.
 function Dialog({
@@ -166,14 +168,103 @@ export function StopDialog({ theme, workspace, onClose }: { theme: Theme; worksp
 }
 
 export function DeleteDialog({ theme, workspace, onClose }: { theme: Theme; workspace: Workspace; onClose(): void }) {
+  const refresh = useRefresh();
+  const remove = async () => {
+    await api.remove(workspace.name);
+    // Its disk is listed a moment after the workspace is gone.
+    setTimeout(() => void refresh(), 3000);
+  };
   return (
-    <Dialog theme={theme} title={`Delete ${workspace.name}?`} action="Delete" kind="danger" onSubmit={() => api.remove(workspace.name)} onClose={onClose}>
+    <Dialog theme={theme} title={`Delete ${workspace.name}?`} action="Delete" kind="danger" onSubmit={remove} onClose={onClose}>
       <Note theme={theme} tone="normal">
         The workspace is removed and its agents end.
       </Note>
       <Note theme={theme} tone="normal">
-        {`The disk with your files is not deleted. Until an administrator removes it, the name "${workspace.name}" can't be used again.`}
+        {`The disk with your files is kept. Until you delete it under "Kept disks", the name "${workspace.name}" can't be used again.`}
       </Note>
     </Dialog>
+  );
+}
+
+export function DeleteKeptDialog({ theme, disk, onDeleted, onClose }: { theme: Theme; disk: Disk; onDeleted(): void; onClose(): void }) {
+  const [typed, setTyped] = useState("");
+  const remove = async () => {
+    await api.deleteDisk(disk.name);
+    onDeleted();
+  };
+  return (
+    <Dialog
+      theme={theme}
+      title={`Delete the disk of ${disk.name}?`}
+      action="Delete"
+      kind="danger"
+      ready={typed.trim() === disk.name}
+      onSubmit={remove}
+      onClose={onClose}
+    >
+      <Note theme={theme} tone="normal">
+        Its files are gone for good. Nobody can bring them back.
+      </Note>
+      <Note theme={theme} tone="normal">
+        {`The name "${disk.name}" is free again afterwards.`}
+      </Note>
+      <SettingsCard>
+        <SettingsInput testID="kaw-confirm-name" label={`Type ${disk.name} to confirm`} onChangeText={setTyped} />
+      </SettingsCard>
+    </Dialog>
+  );
+}
+
+export function AccountsDialog({
+  theme,
+  workspace,
+  navigation,
+  onClose,
+}: {
+  theme: Theme;
+  workspace: Workspace;
+  navigation: NonNullable<PluginScreenProps["navigation"]>;
+  onClose(): void;
+}) {
+  const { busy, error, run } = useAction();
+  return (
+    <Modal title={`Accounts of ${workspace.name}`} open onOpenChange={(open) => !open && onClose()}>
+      <Modal.Content>
+        {accounts.map((account) => (
+          <SettingsCard key={account.id}>
+            <View style={{ padding: 16, gap: 12, flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
+              <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 240, gap: 4 }}>
+                <Note theme={theme} tone="normal">
+                  {account.name}
+                </Note>
+                <Note theme={theme}>
+                  {`Your ${account.name} account is used only in this workspace, an agent working in it could read the login, and a subscription is not counted under model costs.`}
+                </Note>
+              </View>
+              <Button
+                theme={theme}
+                testID={`kaw-signin-${account.id}`}
+                label="Sign in"
+                disabled={busy}
+                onPress={() =>
+                  run(async () => {
+                    await signIn(workspace, account, navigation);
+                    onClose();
+                  })
+                }
+              />
+            </View>
+          </SettingsCard>
+        ))}
+        {error ? (
+          <Note theme={theme} tone="danger" testID="kaw-dialog-error">
+            {error}
+          </Note>
+        ) : null}
+        <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
+          <Button theme={theme} testID="kaw-cancel" label="Close" onPress={onClose} />
+        </View>
+      </Modal.Content>
+    </Modal>
   );
 }

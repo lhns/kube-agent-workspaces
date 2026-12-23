@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Workspace } from "../client/api.ts";
-import { costText, dollars, emptyForm, folder, guard, newWorkspace, pollInterval, sizeText, sizeValue, toggle } from "../client/model.ts";
+import { accounts, costText, diskKey, dollars, emptyForm, folder, guard, newWorkspace, pollInterval, sizeText, signInScript, sizeValue, toggle } from "../client/model.ts";
 
 const ws = (w: Partial<Workspace>): Workspace => ({
   name: "a",
@@ -72,4 +72,27 @@ test("a second press while busy does nothing", async () => {
   await assert.rejects(run(async () => Promise.reject(new Error("x"))));
   await run(async () => void (count += 1));
   assert.equal(count, 2);
+});
+
+test("asks often while a disk is being deleted", () => {
+  assert.equal(pollInterval([], true), 5000);
+  assert.equal(pollInterval([], false), 30000);
+});
+
+test("a disk is one volume, not its name", () => {
+  const disk = { name: "a", storage: "1Gi", createdAt: "2026-01-01T00:00:00Z" };
+  assert.notEqual(diskKey(disk), diskKey({ ...disk, createdAt: "2026-01-02T00:00:00Z" }));
+});
+
+test("signing in runs the vendor's own command and keeps the terminal", () => {
+  for (const account of accounts) {
+    const script = signInScript(account);
+    // Unchanged and unredirected: nothing of ours reads what it prints.
+    assert.ok(script.split("\n").includes(account.command), script);
+    assert.match(script, /while :; do sleep/);
+  }
+  assert.deepEqual(
+    accounts.map((a) => a.command),
+    ["claude auth login", "codex login --device-auth"],
+  );
 });

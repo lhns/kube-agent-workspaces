@@ -1,15 +1,17 @@
-import { getPaseoClient, useHosts, type PluginScreenProps } from "@getpaseo/plugin/client";
+import { useHosts, type PluginScreenProps } from "@getpaseo/plugin/client";
 import { Loading, ScrollView, SettingsCard } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { Text, View } from "react-native";
-import { ApiError, type Options, type Workspace } from "./api";
+import { ApiError, type Disk, type Options, type Workspace } from "./api";
 import { Button, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useOverview, useRefresh } from "./data";
-import { AccessDialog, CreateDialog, DeleteDialog, DiskDialog, StopDialog } from "./dialogs";
-import { costText, folder, sizeText, stateLabel } from "./model";
+import { AccessDialog, AccountsDialog, CreateDialog, DeleteDialog, DeleteKeptDialog, DiskDialog, StopDialog } from "./dialogs";
+import { costText, diskKey, sizeText, stateLabel } from "./model";
+import { open } from "./open";
 
 type Navigation = PluginScreenProps["navigation"];
-type Asked = { what: "access" | "disk" | "stop" | "delete"; workspace: Workspace } | { what: "create" } | null;
+type Action = "accounts" | "access" | "disk" | "stop" | "delete";
+type Asked = { what: Action; workspace: Workspace } | { what: "create" } | { what: "kept"; disk: Disk } | null;
 
 export function WorkspacesScreen({ theme, layout, navigation }: PluginScreenProps) {
   const page = { flex: 1, backgroundColor: theme.colors.surface0 };
@@ -31,7 +33,9 @@ export function WorkspacesScreen({ theme, layout, navigation }: PluginScreenProp
 }
 
 function Workspaces({ theme, navigation }: { theme: Theme; navigation: Navigation }) {
-  const overview = useOverview();
+  // Disks asked to be deleted: they stay listed until they are gone.
+  const [deleting, setDeleting] = useState<ReadonlySet<string>>(new Set());
+  const overview = useOverview(deleting);
   const options = useOptions();
   const [asked, setAsked] = useState<Asked>(null);
   const close = () => setAsked(null);
@@ -52,7 +56,7 @@ function Workspaces({ theme, navigation }: { theme: Theme; navigation: Navigatio
     );
   }
 
-  const { me, workspaces } = overview.data;
+  const { me, workspaces, disks } = overview.data;
   return (
     <>
       {problem}
@@ -81,6 +85,11 @@ function Workspaces({ theme, navigation }: { theme: Theme; navigation: Navigatio
           ask={(what) => setAsked({ what, workspace })}
         />
       ))}
+      {disks.length ? <KeptDisks theme={theme} disks={disks} deleting={deleting} ask={(disk) => setAsked({ what: "kept", disk })} /> : null}
+      {asked?.what === "accounts" && navigation ? <AccountsDialog theme={theme} workspace={asked.workspace} navigation={navigation} onClose={close} /> : null}
+      {asked?.what === "kept" ? (
+        <DeleteKeptDialog theme={theme} disk={asked.disk} onDeleted={() => setDeleting((keys) => new Set(keys).add(diskKey(asked.disk)))} onClose={close} />
+      ) : null}
       {asked?.what === "create" ? <CreateDialog theme={theme} onClose={close} /> : null}
       {asked?.what === "access" && options.data ? <AccessDialog theme={theme} workspace={asked.workspace} options={options.data} onClose={close} /> : null}
       {asked?.what === "disk" ? <DiskDialog theme={theme} workspace={asked.workspace} onClose={close} /> : null}
@@ -101,7 +110,7 @@ function Card({
   workspace: Workspace;
   options: Options | undefined;
   navigation: Navigation;
-  ask(what: "access" | "disk" | "stop" | "delete"): void;
+  ask(what: Action): void;
 }) {
   const refresh = useRefresh();
   const { busy, error, run } = useAction();
@@ -117,17 +126,6 @@ function Card({
     Off: theme.colors.foregroundMuted,
   }[phase];
 
-  const open = () =>
-    run(async () => {
-      const client = getPaseoClient(workspace.serverID);
-      // The repository's folder, if the clone is there.
-      const path = folder(workspace);
-      const opened = await client.workspaces.open(path).catch(() => client.workspaces.open("/workspace"));
-      // Paseo names it after the folder, which says nothing about which workspace it is. A name
-      // the user gave stays.
-      if (opened.name === opened.directory?.split("/").pop()) await opened.setTitle(name).catch(() => {});
-      navigation?.openWorkspace({ serverId: workspace.serverID, workspaceId: opened.id });
-    });
   const start = () =>
     run(async () => {
       await api.patch(name, { powerState: "On" });
@@ -159,7 +157,17 @@ function Card({
         ) : null}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
           {navigation ? (
-            <Button theme={theme} testID={id("open")} kind="primary" label="Open" disabled={busy || !running || host?.status !== "online"} onPress={open} />
+            <Button
+              theme={theme}
+              testID={id("open")}
+              kind="primary"
+              label="Open"
+              disabled={busy || !running || host?.status !== "online"}
+              onPress={() => run(() => open(workspace, navigation))}
+            />
+          ) : null}
+          {navigation && running ? (
+            <Button theme={theme} testID={id("accounts")} label="Accounts" disabled={busy || host?.status !== "online"} onPress={() => ask("accounts")} />
           ) : null}
           {workspace.powerState === "On" ? (
             <Button theme={theme} testID={id("stop")} label="Stop" disabled={busy} onPress={() => ask("stop")} />
@@ -174,5 +182,37 @@ function Card({
         </View>
       </View>
     </SettingsCard>
+  );
+}
+
+function KeptDisks({ theme, disks, deleting, ask }: { theme: Theme; disks: Disk[]; deleting: ReadonlySet<string>; ask(disk: Disk): void }) {
+  return (
+    <View testID="kaw-kept" style={{ gap: 8, marginTop: 8 }}>
+      <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.lg ?? 16, fontWeight: "600" }}>Kept disks</Text>
+      <Note theme={theme}>The files of deleted workspaces.</Note>
+      <SettingsCard>
+        {disks.map((disk) => (
+          <View
+            key={diskKey(disk)}
+            testID={`kaw-kept-${disk.name}`}
+            style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, padding: 16 }}
+          >
+            <View style={{ flexShrink: 1, gap: 4 }}>
+              <Note theme={theme} tone="normal">
+                {disk.name}
+              </Note>
+              <Note theme={theme}>{sizeText(disk.storage)}</Note>
+            </View>
+            {deleting.has(diskKey(disk)) ? (
+              <Note theme={theme} testID={`kaw-kept-deleting-${disk.name}`}>
+                Deleting…
+              </Note>
+            ) : (
+              <Button theme={theme} testID={`kaw-kept-delete-${disk.name}`} kind="danger" label="Delete" onPress={() => ask(disk)} />
+            )}
+          </View>
+        ))}
+      </SettingsCard>
+    </View>
   );
 }

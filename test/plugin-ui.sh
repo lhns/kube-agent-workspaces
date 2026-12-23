@@ -62,6 +62,18 @@ docker cp "$here/test/plugin-ui.py" kaw-ui-browser:/tmp/plugin-ui.py
 server ws $stock
 # As if the repository had been cloned there.
 docker exec -u paseo kaw-ui-ws mkdir /workspace/project
+# Stand-ins for the harnesses, which this image doesn't have: each prints a link, as the real
+# sign-in does (image/test.sh), and waits. "ok" lets it succeed.
+harness() { # NAME ARGUMENTS URL
+  docker exec -i -u root kaw-ui-ws sh -c "cat > /usr/local/bin/$1 && chmod 755 /usr/local/bin/$1" <<SH
+#!/bin/sh
+[ "\$*" = "$2" ] || exit 64
+echo "Open $3 to sign in"
+read -r answer && [ "\$answer" = ok ]
+SH
+}
+harness claude "auth login" https://example.com/claude-login
+harness codex "login --device-auth" https://example.com/codex-device
 id=$(docker exec -u paseo kaw-ui-ws cat /home/paseo/.paseo/server-id)
 
 # A volume from before the plugin, with a setting of the user's.
