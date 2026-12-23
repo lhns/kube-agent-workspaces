@@ -24,7 +24,7 @@ finish() {
   docker cp kaw-ui-browser:/tmp/shots/. "$shots" >/dev/null 2>&1 || true
   if [ "$status" -ne 0 ]; then
     docker exec -u paseo kaw-ui-home paseo plugin ls || true
-    docker exec -u paseo kaw-ui-home paseo plugin logs kube-agent-workspaces || true
+    timeout 20 docker exec -u paseo kaw-ui-home paseo plugin logs kube-agent-workspaces || true  # it may follow
     docker logs --tail 40 kaw-ui-home 2>&1 | cut -c1-400 || true
   fi
   clean
