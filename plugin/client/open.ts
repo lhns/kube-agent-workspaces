@@ -33,22 +33,18 @@ export async function signIn(workspace: Workspace, account: Account, navigation:
 }
 
 // What Paseo's web app has on top of the plugin SDK's types, which leave the DOM out.
-declare const window: {
-  location: { pathname: string };
-  history: { pushState(state: unknown, unused: string, url: string): void };
-  dispatchEvent(event: unknown): void;
-};
-declare const PopStateEvent: new (type: string) => unknown;
+declare const window: { location?: { pathname: string; assign(url: string): void } };
 
 // Brings the terminal's tab to the front. A plugin's workspace layout only reaches workspaces of
-// the plugin's own host, the home server, so this asks the web app as its own URLs do:
-// "?open=terminal:<id>" on the workspace's page.
+// the plugin's own host, the home server, so this loads the workspace's page with
+// "?open=terminal:<id>", which fetches its terminals anew. The native apps have no URL: there
+// the tab is only added.
 async function showTerminal(serverID: string, terminalID: string): Promise<void> {
+  const location = window.location;
+  if (!location) return;
   const page = `/h/${encodeURIComponent(serverID)}/workspace/`;
-  for (let tries = 0; tries < 50 && !window.location.pathname.startsWith(page); tries++) {
+  for (let tries = 0; tries < 50 && !location.pathname.startsWith(page); tries++) {
     await new Promise((done) => setTimeout(done, 100));
   }
-  if (!window.location.pathname.startsWith(page)) return;
-  window.history.pushState(null, "", `${window.location.pathname}?open=terminal:${encodeURIComponent(terminalID)}`);
-  window.dispatchEvent(new PopStateEvent("popstate"));
+  if (location.pathname.startsWith(page)) location.assign(`${location.pathname}?open=terminal:${encodeURIComponent(terminalID)}`);
 }
