@@ -23,7 +23,7 @@ spec:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
   ref:
-    tag: 0.1.0-main.13
+    tag: 0.1.0-main.15
 ```
 
 The HelmRelease refers to it with `chartRef`. The chart version brings the matching controller image.

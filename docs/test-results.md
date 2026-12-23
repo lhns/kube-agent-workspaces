@@ -135,4 +135,4 @@ iron-proxy 0.65.0, one per client pod, in a namespace with the network rules of 
 
 **E2, life cycle: PASS.** A workspace runs about one minute after it is created. Paused, only its volume stays; resumed, it ran again after 21 seconds with its file intact. Deleting the workspaces and users removed everything except the workspace volumes, which stay on purpose. The home server listed both workspaces of its user as online. Codex's own sandbox works inside.
 
-Not covered: DNS. A sandbox can resolve public names, so a program in it could carry small amounts of data out through DNS queries. The gateway is off, so sign-in wasn't tested. No agent was signed in.
+Not covered: DNS. A sandbox can resolve public names, so a program in it could carry small amounts of data out through DNS queries. Version `0.1.0-main.15` takes DNS away from sandboxes; that is tested on a local cluster only. The gateway is off, so sign-in wasn't tested. No agent was signed in.

@@ -740,8 +740,8 @@
   folded: []
   overview: true
   plain: Turns a short description with an owner into a sandbox, its identity, its proxy and its network rules.
-  notes: Tested on the cluster with gVisor and kube-vnet (test E). A sandbox can still send data out through DNS
-    queries.
+  notes: Tested on the cluster with gVisor and kube-vnet (test E). Since version 0.1.0-main.15 sandboxes have no
+    DNS, so nothing leaves past the proxy; test/e1-isolation.sh has to be repeated with it.
 - id: spawn-cli
   title: Command line tool for sandboxes
   track: spawn

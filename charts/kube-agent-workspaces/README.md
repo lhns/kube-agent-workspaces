@@ -18,7 +18,7 @@ The default profile runs plain Paseo without the harnesses; set `config.profiles
 `ghcr.io/lhns/kube-agent-workspaces/workspace:<commit>`.
 
 ```sh
-helm install agent-workspaces oci://ghcr.io/lhns/kube-agent-workspaces/charts/kube-agent-workspaces --version 0.1.0-main.13 -n agent-workspaces
+helm install agent-workspaces oci://ghcr.io/lhns/kube-agent-workspaces/charts/kube-agent-workspaces --version <version> -n agent-workspaces
 kubectl get workspaces -n agent-workspaces
 ```
 
