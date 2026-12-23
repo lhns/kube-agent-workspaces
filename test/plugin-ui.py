@@ -402,6 +402,8 @@ def restore(pg, api):
     expect(tid("kaw-confirm")).to_be_disabled()
     shot(pg, "kept-name")
     pg.set_viewport_size(PHONE)
+    tid("kaw-restore-instead").scroll_into_view_if_needed()
+    expect(tid("kaw-restore-instead")).to_be_in_viewport()
     shot(pg, "phone-kept-name")
     pg.set_viewport_size(DESKTOP)
     tid("kaw-restore-instead").click()

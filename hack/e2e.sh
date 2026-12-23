@@ -298,6 +298,8 @@ kaw create noclone --owner tester --repo https://example.com/nobody/private.git 
 k exec noclone -c session-server -- sh -c 'test ! -e /workspace/private && test ! -e /workspace/.clone-private' || fail "something was left"
 says_not_cloned() { grep -q 'not cloned' <<<"$(of_ws noclone '{.status.message}')"; }
 wait_for 60 "the status says so" says_not_cloned
+# What the gateway turns into repositoryMissing.
+[ "$(of_ws noclone '{.status.conditions[?(@.type=="RepositoryCloned")].status}')" = False ] || fail "no RepositoryCloned condition"
 kaw delete noclone
 
 step "proxy: allowed and refused hosts"
