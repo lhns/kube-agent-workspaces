@@ -87,21 +87,21 @@ def shot(pg, name):
 
 def approve(pg, asked, seconds):
     end = time.time() + seconds
+    # Paseo's welcome dialog comes before or after the approval, depending on the machine.
+    skip = pg.get_by_text("Skip setup")
     while time.time() < end:
         allow = pg.get_by_test_id("plugin-execution-approval-allow")
         if allow.count() and allow.first.is_visible():
             asked.append(pg.get_by_test_id("plugin-execution-approval-plugin").first.inner_text().replace("\n", " "))
             shot(pg, f"{phase}-approval")
             allow.first.click()
+        elif skip.count() and skip.first.is_visible():
+            skip.first.click()
         pg.wait_for_timeout(500)
 
 
 def start(pg):
     pg.goto(HOME + "/", wait_until="domcontentloaded")
-    try:
-        pg.get_by_text("Skip setup").click(timeout=8000)
-    except Exception:
-        pass
     asked = []
     approve(pg, asked, 25)
     return asked
