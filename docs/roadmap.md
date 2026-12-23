@@ -216,7 +216,7 @@ flowchart TB
 | Sign in and reach the UI | ⏳ waiting | A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes. |
 | Manage workspaces and costs in the UI | ⏳ waiting | One page in Paseo where users create, open, stop and delete their workspaces and see what their models cost. |
 | API keys for IDEs | ⛔ blocked | Users create a key for a tool outside the platform, with an expiry, a budget and chosen models. Paid models only, never a subscription. |
-| Sign in to Claude and Codex in the UI | ▶ in progress | Users connect their own accounts from the UI instead of a terminal. The login is the vendor's own, and stays in the workspace. |
+| Sign in to Claude and Codex in the UI | ⏳ waiting | Users connect their own accounts from the UI instead of a terminal. The login is the vendor's own, and stays in the workspace. |
 | Compare OpenCode and omp | ▶ in progress | Give both harnesses the same task on the same open model, including the /goal command. |
 | Choose the open-model harness | ⛔ blocked | OpenCode or omp. Pi was left out because it has no permissions or subagents. |
 | One interface to every harness | ⏸ parked | ACP is an open standard between a frontend and a coding agent. With it, any frontend could be put on top of any agent, instead of each frontend having its own way to drive each agent. |
@@ -257,7 +257,6 @@ _None._
 **local**
 
 - `spawn-cli`: Command line tool for sandboxes
-- `frontend-account-login`: Sign in to Claude and Codex in the UI
 <!-- END GENERATED: running -->
 
 ## Built, waiting
@@ -267,10 +266,17 @@ _None._
 
 - `guard-codex-adapter`: callguard support for Codex
 
-**the first sign-in by the owner**
+**a second user**
 
 - `frontend-gateway`: Sign in and reach the UI
+
+**the version with pull request 6 on the cluster**
+
 - `frontend-plugin`: Manage workspaces and costs in the UI
+
+**a real sign-in through the button on the cluster**
+
+- `frontend-account-login`: Sign in to Claude and Codex in the UI
 <!-- END GENERATED: built-waiting -->
 
 ## Waiting on the owner

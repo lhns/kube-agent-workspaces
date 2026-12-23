@@ -595,9 +595,10 @@
   overview: true
   plain: A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes.
   notes: 'Built in pull request 2, switched on for the cluster on 23 December 2026; without a sign-in it only leads
-    to Authelia. Done when: two users each see only their own sandboxes, and no login cookie arrives in a sandbox.
-    Open: the limit of grants per user, and what happens to open connections when a user loses access.'
-  waiting_on: the first sign-in by the owner
+    to Authelia, and the owner has signed in. Done when: two users each see only their own sandboxes, and no login
+    cookie arrives in a sandbox. Open: the limit of grants per user, and what happens to open connections when a
+    user loses access.'
+  waiting_on: a second user
 - id: frontend-plugin
   title: Manage workspaces and costs in the UI
   track: frontend
@@ -619,9 +620,10 @@
   overview: false
   plain: One page in Paseo where users create, open, stop and delete their workspaces and see what their models
     cost.
-  notes: 'Built in pull request 5 and part of our Paseo image. Tested in a browser against a fake API. Done when:
-    a signed-in user can do all of it on the cluster.'
-  waiting_on: the first sign-in by the owner
+  notes: 'Built in pull requests 5 and 6 and part of our Paseo image; kept disks can be deleted there since pull
+    request 6 (ADR 0020). Tested in a browser against a fake API. The owner created a first workspace on the cluster
+    with it on 23 December 2026. Done when: a signed-in user can do all of it on the cluster.'
+  waiting_on: the version with pull request 6 on the cluster
 - id: secrets-proxy-test
   title: Test credentials through iron-proxy
   track: secrets
@@ -925,7 +927,9 @@
   notes: 'Found in test C5. Offer the change to Paseo as well. Done when: the C5 test plugin is neither offered
     nor run, and a plugin on the home server still works.'
 - outcome: unrated
-  evidence: []
+  evidence:
+  - plugin/client/open.ts
+  - test/plugin-ui.sh
   verdict_quote: ''
   headline: ''
   replaced_by: *id005
@@ -943,6 +947,7 @@
   lane: local
   plain: Users connect their own accounts from the UI instead of a terminal. The login is the vendor's own, and
     stays in the workspace.
-  notes: 'A button starts the vendor''s own sign-in command in a terminal of the workspace; our code never handles
-    the login, which Anthropic''s terms require. Each workspace has its own login. Done when: a new user signs in
-    to both without typing a command.'
+  notes: 'Built in pull request 6. A button starts the vendor''s own sign-in command in a terminal of the workspace;
+    our code never handles the login, which Anthropic''s terms require. Each workspace has its own login. Done when:
+    a new user signs in to both without typing a command.'
+  waiting_on: a real sign-in through the button on the cluster
