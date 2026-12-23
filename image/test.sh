@@ -119,7 +119,7 @@ ok "relay off"
 # The sign-in commands the Workspaces plugin runs, in a terminal as there. Nobody can sign in
 # here: they must print their link and wait. The piped sleep keeps the terminal's input open.
 waits_with_link() { # COMMAND
-  docker exec -d "$name" sh -c "rm -f /tmp/login /tmp/login-ended; sleep 120 | script -qfec 'stty cols 100 rows 40; timeout 100 $1' /tmp/login >/dev/null; touch /tmp/login-ended"
+  docker exec -d "$name" sh -c "rm -f /tmp/login /tmp/login-ended; sleep 120 | script -qfec 'stty cols 100 rows 40; timeout --foreground 100 $1' /tmp/login >/dev/null; touch /tmp/login-ended"
   local link=
   for _ in $(seq 60); do
     link=$(run sh -c "grep -ao 'https://[[:alnum:]./?&=_%+:~#-]*' /tmp/login | head -1" 2>/dev/null) && [ -n "$link" ] && break
