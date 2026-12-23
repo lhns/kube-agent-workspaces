@@ -52,10 +52,16 @@ export function diskKey(disk: Disk): string {
   return `${disk.name} ${disk.createdAt}`;
 }
 
-// Each vendor's own sign-in command, unchanged: nothing else may handle the login.
+export function repositoryText({ url, ref }: { url: string; ref?: string }): string {
+  return url.replace(/^https:\/\/|\.git$/g, "") + (ref ? ` (${ref})` : "");
+}
+
+// Each vendor's own sign-in command, unchanged: nothing else may handle the login. GitHub's is
+// the image's, which also clones the repository afterwards.
 export const accounts = [
   { id: "claude", name: "Claude", label: "Claude", command: "claude auth login" },
   { id: "codex", name: "Codex", label: "Codex (ChatGPT)", command: "codex login --device-auth" },
+  { id: "github", name: "GitHub", label: "GitHub", command: "kaw-github-login" },
 ] as const;
 
 export type Account = (typeof accounts)[number];
@@ -67,6 +73,12 @@ export function nextStep(running: boolean, models: boolean): string {
   return models ? `${next} OpenCode also works without signing in.` : next;
 }
 
+// What the user agrees to by signing in.
+export function signInWarning(account: Account, sandbox: string): string {
+  if (account.id === "github") return `An agent in ${sandbox} can then read and change every repository this sign-in covers.`;
+  return `Your ${account.label} account is used only in ${sandbox}, an agent working in it could read the login, and a subscription is not counted under model costs.`;
+}
+
 export function signInTitle(account: Account): string {
   return `Sign in to ${account.name}`;
 }
@@ -74,6 +86,8 @@ export function signInTitle(account: Account): string {
 // What the terminal runs. Only the command's exit code is looked at. The terminal stays when
 // the command ends, so that what it said can be read; Ctrl+C ends the command, not the terminal.
 export function signInScript(account: Account): string {
+  // GitHub's command also clones, which can fail after a sign-in that worked.
+  const failed = account.id === "github" ? "That did not work: see above." : `Signing in to ${account.name} did not work.`;
   return `trap : INT
 # The tab's name, again afterwards in case the command changed it.
 title() { printf '\\033]0;${signInTitle(account)}\\007'; }
@@ -84,7 +98,7 @@ title
 if [ "$status" -eq 0 ]; then
   printf '\\nYou are signed in to ${account.name}. You can close this tab.\\n'
 else
-  printf '\\nSigning in to ${account.name} did not work. To try again, close this tab and choose "Sign in" again.\\n'
+  printf '\\n${failed} To try again, close this tab and choose "Sign in" again.\\n'
 fi
 while :; do sleep 3600; done
 `;

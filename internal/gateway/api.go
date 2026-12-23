@@ -15,6 +15,7 @@ import (
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -82,6 +83,8 @@ type Workspace struct {
 	Message    string              `json:"message"`
 	ServerID   string              `json:"serverID"`
 	CreatedAt  time.Time           `json:"createdAt"`
+	// RepositoryMissing: the last start could not clone the repository.
+	RepositoryMissing bool `json:"repositoryMissing,omitempty"`
 	// Cost is shown, never taken: budgets are the administrator's, so requests have no field for one.
 	Cost *v1alpha1.Cost `json:"cost,omitempty"`
 }
@@ -117,6 +120,7 @@ func (h *Handler) view(ws *v1alpha1.Workspace) Workspace {
 	}
 	if r := ws.Spec.Repository; r != nil {
 		v.Repository = &Repository{URL: r.URL, Ref: r.Ref}
+		v.RepositoryMissing = meta.IsStatusConditionFalse(ws.Status.Conditions, v1alpha1.ConditionRepositoryCloned)
 	}
 	if v.Storage == "" {
 		v.Storage = h.o.Config.Profiles[ws.Spec.Profile].Storage
@@ -300,15 +304,18 @@ func (h *Handler) create(r *http.Request, u *v1alpha1.User) (int, any, error) {
 		return 0, nil, invalid(err.Error())
 	}
 	defer h.lock(user)()
-	if req.Restore || h.o.Config.UserLimits.Storage != "" {
-		var err error
-		if u, err = h.freshUser(r.Context(), u); err != nil {
-			return 0, nil, err
-		}
+	// Past the cache: the kept disks decide what the name means and count for the limits.
+	u, err := h.freshUser(r.Context(), u)
+	if err != nil {
+		return 0, nil, err
+	}
+	i := slices.IndexFunc(u.Status.Disks, func(d v1alpha1.Disk) bool { return d.Name == req.Name })
+	// Such a workspace would never start: the disk blocks the name.
+	if i >= 0 && !req.Restore {
+		return 0, nil, apiError{http.StatusConflict, codeConflict, "you have a kept disk of this name: restore it, delete it, or use another name"}
 	}
 	var restore types.UID
 	if req.Restore {
-		i := slices.IndexFunc(u.Status.Disks, func(d v1alpha1.Disk) bool { return d.Name == req.Name })
 		if i < 0 {
 			return 0, nil, h.noDisk(r.Context(), user, req.Name)
 		}

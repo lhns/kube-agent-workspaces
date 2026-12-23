@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Workspace } from "../client/api.ts";
-import { nextStep, accounts, costText, diskKey, dollars, emptyForm, folder, guard, newWorkspace, pollInterval, sizeText, signInScript, sizeValue, toggle } from "../client/model.ts";
+import { nextStep, accounts, costText, diskKey, dollars, emptyForm, folder, guard, newWorkspace, pollInterval, sizeText, signInScript, sizeValue, toggle, repositoryText, signInWarning } from "../client/model.ts";
 
 const ws = (w: Partial<Workspace>): Workspace => ({
   name: "a",
@@ -93,8 +93,21 @@ test("signing in runs the vendor's own command and keeps the terminal", () => {
   }
   assert.deepEqual(
     accounts.map((a) => a.command),
-    ["claude auth login", "codex login --device-auth"],
+    ["claude auth login", "codex login --device-auth", "kaw-github-login"],
   );
+});
+
+test("GitHub says what an agent gets with it", () => {
+  const [claude, , github] = accounts;
+  assert.equal(signInWarning(github, "a"), "An agent in a can then read and change every repository this sign-in covers.");
+  assert.match(signInWarning(claude, "a"), /used only in a/);
+  // A clone can fail after a sign-in that worked.
+  assert.doesNotMatch(signInScript(github), /Signing in to GitHub did not work/);
+});
+
+test("a repository is shown short", () => {
+  assert.equal(repositoryText({ url: "https://h/o/r.git", ref: "dev" }), "h/o/r (dev)");
+  assert.equal(repositoryText({ url: "https://h/o/r" }), "h/o/r");
 });
 
 test("what a new sandbox needs next", () => {

@@ -4,7 +4,7 @@ import { View } from "react-native";
 import type { Disk, Options, Workspace } from "./api";
 import { Button, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useRefresh } from "./data";
-import { emptyForm, newWorkspace, sizeText, sizeValue, toggle, type Account, type CreateForm } from "./model";
+import { emptyForm, newWorkspace, repositoryText, signInWarning, sizeText, sizeValue, toggle, type Account, type CreateForm } from "./model";
 import { signIn } from "./open";
 
 // A dialog that does one thing and closes when the server accepted it.
@@ -16,6 +16,7 @@ function Dialog({
   ready = true,
   onSubmit,
   onClose,
+  other,
   children,
 }: {
   theme: Theme;
@@ -25,14 +26,20 @@ function Dialog({
   ready?: boolean;
   onSubmit(): Promise<unknown>;
   onClose(): void;
+  // A second way out, beside the action.
+  other?: { label: string; onSubmit(): Promise<unknown> } | undefined;
   children: ReactNode;
 }) {
   const refresh = useRefresh();
   const { busy, error, run } = useAction();
-  const submit = () =>
+  const submit = (what: () => Promise<unknown>) => () =>
     run(async () => {
-      await onSubmit();
-      await refresh();
+      try {
+        await what();
+      } finally {
+        // Also after a refusal, which may mean the list is out of date.
+        await refresh();
+      }
       onClose();
     });
   return (
@@ -46,7 +53,8 @@ function Dialog({
         ) : null}
         <View style={{ flexDirection: "row", justifyContent: "flex-end", flexWrap: "wrap", gap: 8 }}>
           <Button theme={theme} testID="kaw-cancel" label="Cancel" onPress={onClose} />
-          <Button theme={theme} testID="kaw-confirm" kind={kind} label={busy ? "Please wait…" : action} disabled={busy || !ready} onPress={submit} />
+          {other ? <Button theme={theme} testID="kaw-other" label={other.label} disabled={busy} onPress={submit(other.onSubmit)} /> : null}
+          <Button theme={theme} testID="kaw-confirm" kind={kind} label={busy ? "Please wait…" : action} disabled={busy || !ready} onPress={submit(onSubmit)} />
         </View>
       </Modal.Content>
     </Modal>
@@ -71,19 +79,43 @@ function Grants({ options, chosen, onChange }: { options: Options; chosen: strin
   );
 }
 
-export function CreateDialog({ theme, onCreated, onClose }: { theme: Theme; onCreated(name: string): void; onClose(): void }) {
+// The types a sandbox can be, and the one chosen.
+function useProfile(options: Options | undefined, chosen: string) {
+  const profiles = options?.profiles ?? [];
+  return { profiles, profile: profiles.find((p) => p.name === (chosen || "default")) ?? profiles[0] };
+}
+
+function Type({ profiles, value, onChange }: { profiles: Options["profiles"]; value: string; onChange(name: string): void }) {
+  return (
+    <SettingsSelect testID="kaw-profile" label="Type" value={value} options={profiles.map((p) => ({ label: p.name, value: p.name }))} onValueChange={onChange} />
+  );
+}
+
+export function CreateDialog({
+  theme,
+  disks,
+  onCreated,
+  onRestore,
+  onClose,
+}: {
+  theme: Theme;
+  disks: Disk[];
+  onCreated(name: string): void;
+  onRestore(disk: Disk): void;
+  onClose(): void;
+}) {
   const options = useOptions();
   const [form, setForm] = useState<CreateForm>(emptyForm);
   const [more, setMore] = useState(false);
   const set = (change: Partial<CreateForm>) => setForm((f) => ({ ...f, ...change }));
-  const profiles = options.data?.profiles ?? [];
-  const profile = profiles.find((p) => p.name === (form.profile || "default")) ?? profiles[0];
+  const { profiles, profile } = useProfile(options.data, form.profile);
+  const kept = disks.find((disk) => disk.name === form.name.trim());
   return (
     <Dialog
       theme={theme}
       title="New sandbox"
       action="Create"
-      ready={form.name.trim() !== ""}
+      ready={form.name.trim() !== "" && !kept}
       onSubmit={async () => {
         const asked = newWorkspace({ ...form, profile: profile?.name ?? "" });
         await api.create(asked);
@@ -96,6 +128,14 @@ export function CreateDialog({ theme, onCreated, onClose }: { theme: Theme; onCr
         <SettingsInput testID="kaw-ref" label="Branch (optional)" placeholder="main" onChangeText={(ref) => set({ ref })} />
         <SettingsInput testID="kaw-name" label="Name" hint="Lower-case letters, numbers and dashes" placeholder="my-project" onChangeText={(name) => set({ name })} />
       </SettingsCard>
+      {kept ? (
+        <View style={{ gap: 8, alignItems: "flex-start" }}>
+          <Note theme={theme} tone="normal" testID="kaw-kept-name">
+            {`The disk of a deleted sandbox "${kept.name}" is kept. Restore it, or choose another name.`}
+          </Note>
+          <Button theme={theme} testID="kaw-restore-instead" kind="primary" label="Restore it" onPress={() => onRestore(kept)} />
+        </View>
+      ) : null}
       {options.data ? <Grants options={options.data} chosen={form.grants} onChange={(grants) => set({ grants })} /> : null}
       <View style={{ alignItems: "flex-start" }}>
         <Button theme={theme} testID="kaw-more" label={more ? "Fewer options" : "More options"} onPress={() => setMore(!more)} />
@@ -107,15 +147,7 @@ export function CreateDialog({ theme, onCreated, onClose }: { theme: Theme; onCr
       ) : null}
       {more && options.data ? (
         <SettingsCard>
-          {profiles.length > 1 && profile ? (
-            <SettingsSelect
-              testID="kaw-profile"
-              label="Type"
-              value={profile.name}
-              options={profiles.map((p) => ({ label: p.name, value: p.name }))}
-              onValueChange={(name) => set({ profile: name })}
-            />
-          ) : null}
+          {profiles.length > 1 && profile ? <Type profiles={profiles} value={profile.name} onChange={(name) => set({ profile: name })} /> : null}
           <SettingsInput
             testID="kaw-storage"
             label="Disk space in GB"
@@ -125,6 +157,39 @@ export function CreateDialog({ theme, onCreated, onClose }: { theme: Theme; onCr
           />
         </SettingsCard>
       ) : null}
+    </Dialog>
+  );
+}
+
+// Type and access are not remembered with the disk, so they are asked as for a new sandbox.
+export function RestoreDialog({ theme, disk, onClose }: { theme: Theme; disk: Disk; onClose(): void }) {
+  const options = useOptions();
+  const [chosen, setChosen] = useState("");
+  const [grants, setGrants] = useState<string[]>([]);
+  const { profiles, profile } = useProfile(options.data, chosen);
+  return (
+    <Dialog
+      theme={theme}
+      title={`Restore ${disk.name}?`}
+      action="Restore"
+      onSubmit={() => api.create({ name: disk.name, restore: true, ...(profile ? { profile: profile.name } : {}), ...(grants.length ? { grants } : {}) })}
+      onClose={onClose}
+    >
+      <Note theme={theme} tone="normal">
+        The sandbox comes back with its files, chats and sign-ins.
+      </Note>
+      {disk.repository ? <Note theme={theme}>{`Repository: ${repositoryText(disk.repository)}`}</Note> : null}
+      {options.error ? (
+        <Note theme={theme} tone="danger">
+          {message(options.error)}
+        </Note>
+      ) : null}
+      {profiles.length > 1 && profile ? (
+        <SettingsCard>
+          <Type profiles={profiles} value={profile.name} onChange={setChosen} />
+        </SettingsCard>
+      ) : null}
+      {options.data ? <Grants options={options.data} chosen={grants} onChange={setGrants} /> : null}
     </Dialog>
   );
 }
@@ -181,7 +246,7 @@ export function DeleteDialog({ theme, workspace, onClose }: { theme: Theme; work
         The sandbox is removed and its agents end.
       </Note>
       <Note theme={theme} tone="normal">
-        {`The disk with your files is kept. Until you delete it under "Kept disks", the name "${workspace.name}" can't be used again.`}
+        {`Its files are kept, and you can restore it under "Kept disks". Until you delete them there, no new sandbox can be named "${workspace.name}".`}
       </Note>
     </Dialog>
   );
@@ -216,11 +281,36 @@ export function DeleteKeptDialog({ theme, disk, onDeleted, onClose }: { theme: T
   );
 }
 
-export function SignInDialog({ theme, workspace, account, onClose }: { theme: Theme; workspace: Workspace; account: Account; onClose(): void }) {
+export function SignInDialog({
+  theme,
+  workspace,
+  account,
+  without,
+  onClose,
+}: {
+  theme: Theme;
+  workspace: Workspace;
+  account: Account;
+  // Set when this is asked in place of opening, as the repository isn't there.
+  without?: (() => Promise<unknown>) | undefined;
+  onClose(): void;
+}) {
   return (
-    <Dialog theme={theme} title={`Sign in to ${account.label}`} action="Sign in" onSubmit={() => signIn(workspace, account)} onClose={onClose}>
+    <Dialog
+      theme={theme}
+      title={`Sign in to ${account.label}`}
+      action="Sign in"
+      onSubmit={() => signIn(workspace, account)}
+      other={without ? { label: "Open without it", onSubmit: without } : undefined}
+      onClose={onClose}
+    >
+      {without ? (
+        <Note theme={theme} tone="normal">
+          The repository isn't here yet. Signing in copies it into the sandbox.
+        </Note>
+      ) : null}
       <Note theme={theme} tone="normal">
-        {`Your ${account.label} account is used only in ${workspace.name}, an agent working in it could read the login, and a subscription is not counted under model costs.`}
+        {signInWarning(account, workspace.name)}
       </Note>
     </Dialog>
   );

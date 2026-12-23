@@ -4,14 +4,19 @@ import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { ApiError, type Disk, type Options, type Workspace } from "./api";
 import { Button, message, Note, useAction, type Theme } from "./controls";
-import { api, useOptions, useOverview, useRefresh } from "./data";
-import { AccessDialog, CreateDialog, DeleteDialog, DeleteKeptDialog, DiskDialog, SignInDialog, StopDialog } from "./dialogs";
-import { accounts, costText, diskKey, nextStep, sizeText, stateLabel, type Account } from "./model";
+import { api, useArrived, useOptions, useOverview, useRefresh } from "./data";
+import { AccessDialog, CreateDialog, DeleteDialog, DeleteKeptDialog, DiskDialog, RestoreDialog, SignInDialog, StopDialog } from "./dialogs";
+import { accounts, costText, diskKey, nextStep, repositoryText, sizeText, stateLabel, type Account } from "./model";
 import { open } from "./open";
 
 type Navigation = PluginScreenProps["navigation"];
 type Action = "access" | "disk" | "stop" | "delete";
-type Asked = { what: Action; workspace: Workspace } | { what: "signin"; account: Account; workspace: Workspace } | { what: "create" } | { what: "kept"; disk: Disk } | null;
+type Asked =
+  | { what: Action; workspace: Workspace }
+  | { what: "signin"; account: Account; workspace: Workspace; instead?: boolean }
+  | { what: "create" }
+  | { what: "kept" | "restore"; disk: Disk }
+  | null;
 
 export function WorkspacesScreen({ theme, layout, navigation, params }: PluginScreenProps) {
   const page = { flex: 1, backgroundColor: theme.colors.surface0 };
@@ -63,6 +68,8 @@ function Workspaces({ theme, navigation, create }: { theme: Theme; navigation: N
   }
 
   const { me, workspaces, disks } = overview.data;
+  // A restored disk can stay listed for a moment. A sandbox with a problem hasn't taken it.
+  const kept = disks.filter((disk) => !workspaces.some((w) => w.name === disk.name && w.phase !== "Error"));
   return (
     <>
       {problem}
@@ -93,15 +100,40 @@ function Workspaces({ theme, navigation, create }: { theme: Theme; navigation: N
           navigation={navigation}
           next={created.has(workspace.name) ? nextStep(workspace.phase === "Running", Boolean(me.cost)) : ""}
           ask={(what) => setAsked({ what, workspace })}
-          signIn={(account) => setAsked({ what: "signin", account, workspace })}
+          signIn={(account, instead = false) => setAsked({ what: "signin", account, workspace, instead })}
         />
       ))}
-      {disks.length ? <KeptDisks theme={theme} disks={disks} deleting={deleting} ask={(disk) => setAsked({ what: "kept", disk })} /> : null}
-      {asked?.what === "signin" ? <SignInDialog theme={theme} workspace={asked.workspace} account={asked.account} onClose={close} /> : null}
+      {kept.length ? (
+        <KeptDisks
+          theme={theme}
+          disks={kept}
+          deleting={deleting}
+          restore={(disk) => setAsked({ what: "restore", disk })}
+          remove={(disk) => setAsked({ what: "kept", disk })}
+        />
+      ) : null}
+      {asked?.what === "signin" ? (
+        <SignInDialog
+          theme={theme}
+          workspace={asked.workspace}
+          account={asked.account}
+          without={asked.instead && navigation ? () => open(asked.workspace, navigation) : undefined}
+          onClose={close}
+        />
+      ) : null}
+      {asked?.what === "restore" ? <RestoreDialog theme={theme} disk={asked.disk} onClose={close} /> : null}
       {asked?.what === "kept" ? (
         <DeleteKeptDialog theme={theme} disk={asked.disk} onDeleted={() => setDeleting((keys) => new Set(keys).add(diskKey(asked.disk)))} onClose={close} />
       ) : null}
-      {asked?.what === "create" ? <CreateDialog theme={theme} onCreated={(name) => setCreated((names) => new Set(names).add(name))} onClose={close} /> : null}
+      {asked?.what === "create" ? (
+        <CreateDialog
+          theme={theme}
+          disks={kept}
+          onCreated={(name) => setCreated((names) => new Set(names).add(name))}
+          onRestore={(disk) => setAsked({ what: "restore", disk })}
+          onClose={close}
+        />
+      ) : null}
       {asked?.what === "access" && options.data ? <AccessDialog theme={theme} workspace={asked.workspace} options={options.data} onClose={close} /> : null}
       {asked?.what === "disk" ? <DiskDialog theme={theme} workspace={asked.workspace} onClose={close} /> : null}
       {asked?.what === "stop" ? <StopDialog theme={theme} workspace={asked.workspace} onClose={close} /> : null}
@@ -125,13 +157,19 @@ function Card({
   navigation: Navigation;
   next: string;
   ask(what: Action): void;
-  signIn(account: Account): void;
+  // instead: asked for in place of opening.
+  signIn(account: Account, instead?: boolean): void;
 }) {
   const refresh = useRefresh();
   const { busy, error, run } = useAction();
   const host = useHosts().find((h) => h.serverId === workspace.serverID);
   const { name, phase, repository, cost } = workspace;
   const running = phase === "Running";
+  const online = host?.status === "online";
+  const unsure = running && Boolean(workspace.repositoryMissing);
+  const arrived = useArrived(workspace, unsure && online);
+  const missing = unsure && arrived === false;
+  const github = accounts.find((account) => account.id === "github")!;
   const id = (what: string) => `kaw-${what}-${name}`;
   const stateColor = {
     Running: theme.colors.statusSuccess,
@@ -156,7 +194,7 @@ function Card({
             {stateLabel[phase]}
           </Text>
         </View>
-        {repository ? <Note theme={theme}>{repository.url.replace(/^https:\/\/|\.git$/g, "") + (repository.ref ? ` (${repository.ref})` : "")}</Note> : null}
+        {repository ? <Note theme={theme}>{repositoryText(repository)}</Note> : null}
         {!running && workspace.message ? (
           <Note theme={theme} tone={phase === "Error" ? "danger" : "muted"} testID={id("message")}>
             {workspace.message}
@@ -165,7 +203,11 @@ function Card({
         <Note theme={theme} testID={id("details")}>
           {[cost ? `Model costs: ${costText(cost)}` : "", `Disk: ${sizeText(workspace.storage)}`].filter(Boolean).join(" · ")}
         </Note>
-        {next ? (
+        {missing ? (
+          <Note theme={theme} tone="normal" testID={id("missing")}>
+            The repository isn't in this sandbox yet. If it's private, sign in to GitHub to copy it in.
+          </Note>
+        ) : next ? (
           <Note theme={theme} tone="normal" testID={id("next")}>
             {next}
           </Note>
@@ -180,10 +222,10 @@ function Card({
             <Button
               theme={theme}
               testID={id("open")}
-              kind="primary"
+              kind={missing ? "secondary" : "primary"}
               label="Open"
-              disabled={busy || !running || host?.status !== "online"}
-              onPress={() => run(() => open(workspace, navigation))}
+              disabled={busy || !running || !online || (unsure && arrived === undefined)}
+              onPress={() => (missing ? signIn(github, true) : run(() => open(workspace, navigation)))}
             />
           ) : null}
           {running && navigation
@@ -192,8 +234,9 @@ function Card({
                   key={account.id}
                   theme={theme}
                   testID={id(`signin-${account.id}`)}
+                  kind={missing && account.id === "github" ? "primary" : "secondary"}
                   label={`Sign in to ${account.label}`}
-                  disabled={busy || host?.status !== "online"}
+                  disabled={busy || !online}
                   onPress={() => signIn(account)}
                 />
               ))
@@ -214,7 +257,19 @@ function Card({
   );
 }
 
-function KeptDisks({ theme, disks, deleting, ask }: { theme: Theme; disks: Disk[]; deleting: ReadonlySet<string>; ask(disk: Disk): void }) {
+function KeptDisks({
+  theme,
+  disks,
+  deleting,
+  restore,
+  remove,
+}: {
+  theme: Theme;
+  disks: Disk[];
+  deleting: ReadonlySet<string>;
+  restore(disk: Disk): void;
+  remove(disk: Disk): void;
+}) {
   return (
     <View testID="kaw-kept" style={{ gap: 8, marginTop: 8 }}>
       <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.lg ?? 16, fontWeight: "600" }}>Kept disks</Text>
@@ -224,20 +279,23 @@ function KeptDisks({ theme, disks, deleting, ask }: { theme: Theme; disks: Disk[
           <View
             key={diskKey(disk)}
             testID={`kaw-kept-${disk.name}`}
-            style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, padding: 16 }}
+            style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, padding: 16 }}
           >
-            <View style={{ flexShrink: 1, gap: 4 }}>
+            <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 160, gap: 4 }}>
               <Note theme={theme} tone="normal">
                 {disk.name}
               </Note>
-              <Note theme={theme}>{sizeText(disk.storage)}</Note>
+              <Note theme={theme}>{[disk.repository ? repositoryText(disk.repository) : "", sizeText(disk.storage)].filter(Boolean).join(" · ")}</Note>
             </View>
             {deleting.has(diskKey(disk)) ? (
               <Note theme={theme} testID={`kaw-kept-deleting-${disk.name}`}>
                 Deleting…
               </Note>
             ) : (
-              <Button theme={theme} testID={`kaw-kept-delete-${disk.name}`} kind="danger" label="Delete" onPress={() => ask(disk)} />
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <Button theme={theme} testID={`kaw-kept-restore-${disk.name}`} label="Restore" onPress={() => restore(disk)} />
+                <Button theme={theme} testID={`kaw-kept-delete-${disk.name}`} kind="danger" label="Delete" onPress={() => remove(disk)} />
+              </View>
             )}
           </View>
         ))}

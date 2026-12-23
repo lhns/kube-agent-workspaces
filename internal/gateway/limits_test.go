@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
@@ -53,6 +55,23 @@ func TestRestoreTakesWhatTheDiskHas(t *testing.T) {
 	expect(t, e.change("POST", "workspaces", `{"name":"plain","restore":true,"storage":"3Gi"}`), 201, `"storage":"3Gi"`, `"repository":null`)
 	// The list may still have it for a moment.
 	expect(t, e.change("POST", "workspaces", `{"name":"demo","restore":true}`), 409, codeConflict)
+}
+
+func TestNameOfAKeptDiskNeedsRestore(t *testing.T) {
+	bob := homeUser("bob", true)
+	bob.Status.Disks = []v1alpha1.Disk{disk("theirs", "2")}
+	e := newEnv(t, nil, userWith(disk("demo", "1")), bob)
+	expect(t, e.change("POST", "workspaces", `{"name":"demo"}`), 409, codeConflict, "kept disk")
+	// Another's kept disk is not told: the controller blocks that workspace.
+	expect(t, e.change("POST", "workspaces", `{"name":"theirs"}`), 201)
+}
+
+func TestMissingRepositoryIsShown(t *testing.T) {
+	ws := workspace("demo", "alice")
+	ws.Spec.Repository = &v1alpha1.Repository{URL: "https://github.com/a/b"}
+	ws.Status.Conditions = []metav1.Condition{{Type: v1alpha1.ConditionRepositoryCloned, Status: metav1.ConditionFalse, Reason: "NotCloned"}}
+	e := newEnv(t, nil, userWith(), ws)
+	expect(t, e.do("GET", "/.kaw/api/v1/workspaces/demo", ""), 200, `"repositoryMissing":true`)
 }
 
 func TestRestoreOnlyOfOnesOwnDisk(t *testing.T) {

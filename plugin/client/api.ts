@@ -25,6 +25,8 @@ export interface Workspace {
   message: string;
   serverID: string;
   createdAt: string;
+  // The last start could not clone the repository.
+  repositoryMissing?: boolean;
   cost?: Cost;
 }
 
@@ -33,6 +35,7 @@ export interface Disk {
   name: string;
   storage: string;
   createdAt: string;
+  repository?: { url: string; ref?: string };
 }
 
 export interface Options {
@@ -46,6 +49,8 @@ export interface NewWorkspace {
   profile?: string;
   storage?: string;
   grants?: string[];
+  // Takes over the kept disk of this name, with its repository.
+  restore?: boolean;
 }
 
 export interface Change {

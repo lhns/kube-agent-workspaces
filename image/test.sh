@@ -146,6 +146,30 @@ waits_with_link() { # COMMAND
   run sh -c "pkill -f '$1' || true" 2>/dev/null || true
   ok "$1 prints $link and waits"
 }
+# What follows a sign-in, with a stand-in for a gh that is signed in.
+run mkdir /tmp/gh
+fake_gh() { # WHAT-API-DOES
+  run sh -c 'printf "#!/bin/sh\n[ \"\$1\" != api ] || { %s; }\n" "$1" >/tmp/gh/gh && chmod 755 /tmp/gh/gh' sh "$1"
+}
+login() { run sh -c 'PATH=/tmp/gh:$PATH kaw-github-login'; }
+run git config --global user.name Mine
+fake_gh 'printf "7\\noctocat\\nThe Octocat\\n"'
+login || fail "kaw-github-login with a login"
+[ "$(run git config --global user.name)" = Mine ] || fail "a set user.name was changed"
+[ "$(run git config --global user.email)" = 7+octocat@users.noreply.github.com ] || fail "user.email isn't the noreply address"
+run git config --global --unset user.name
+run git config --global --unset user.email
+fake_gh 'printf "7\\noctocat\\n"'
+login || fail "kaw-github-login for an account without a name"
+[ "$(run git config --global user.name)" = octocat ] || fail "no login as the name"
+run git config --global --unset user.name
+run git config --global --unset user.email
+for broken in 'exit 1' 'echo 7'; do
+  fake_gh "$broken"
+  login || fail "an account that can't be read fails the sign-in"
+  ! run git config --global user.name && ! run git config --global user.email || fail "an identity out of nowhere"
+done
+ok "kaw-github-login sets git's identity where unset"
 waits_with_link "claude auth login"
 waits_with_link "codex login --device-auth"
 waits_with_link "kaw-github-login"

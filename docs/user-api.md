@@ -21,6 +21,8 @@ Served by the gateway under `/.kaw/api/v1/`, JSON only. The caller is the signed
 - Names are unique across users for now.
 - A kept disk is the volume of a deleted workspace; `name` is the workspace's. Until it is deleted, no new workspace can use the name. It is listed until it is gone, which can take as long as the workspace's pod takes to stop. Volumes from before their owner was recorded, whose workspace was already gone, are not listed: an administrator removes them.
 - `DELETE disks/{name}` for a disk that is not the caller's is `not_found`; for the disk of one of the caller's workspaces, `conflict`.
+- `repositoryMissing: true` in a `Workspace`: its last start could not clone the repository. It stays until the next start, also if `kaw-github-login` has cloned it since.
+- `POST workspaces` without `restore` for the name of one's own kept disk is `conflict`.
 - `"restore": true` makes a sandbox from the caller's kept disk of that name, with its files. `repository` and `storage` come from the disk and may be left out; another repository or a smaller size is `invalid`. Profile and grants are not remembered: send them again, among them the grant the repository's host needs. Without such a disk it is `not_found`, and `conflict` while the caller has a sandbox of that name.
 - A repository that can't be cloned at the start, such as a private one, doesn't keep the sandbox from starting; `message` says so. The image's `kaw-github-login` signs in to GitHub and clones it, and each start tries again while the folder is missing, without the login.
 - A profile or grant can be limited to groups; using one without being in them is `forbidden`. Existing sandboxes keep what they have.

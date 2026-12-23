@@ -35,6 +35,10 @@ const ConditionReady = "Ready"
 // with LiteLLM, and the workspace runs without it.
 const ConditionModelsReady = "ModelsReady"
 
+// ConditionRepositoryCloned says whether the last start found or made the repository's folder.
+// It exists only for a workspace with a repository.
+const ConditionRepositoryCloned = "RepositoryCloned"
+
 // Cost is what has been spent on models and may be spent, in dollars.
 type Cost struct {
 	Spend  string `json:"spend"`
