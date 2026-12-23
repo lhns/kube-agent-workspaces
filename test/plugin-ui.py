@@ -2,7 +2,7 @@
 # home server's origin; test/plugin-ui.sh sets up the rest.
 # Usage: plugin-ui.py first|upgrade <server ID of the sandbox>
 import json, re, sys, time, traceback
-from playwright.sync_api import sync_playwright, expect
+from playwright.sync_api import TimeoutError, expect, sync_playwright
 
 HOME = "http://home:6767"
 SHOTS = "/tmp/shots"
@@ -87,16 +87,23 @@ def shot(pg, name):
 
 def approve(pg, asked, seconds):
     end = time.time() + seconds
-    # Paseo's welcome dialog comes before or after the approval, depending on the machine.
-    skip = pg.get_by_text("Skip setup")
+    allow = pg.get_by_test_id("plugin-execution-approval-allow").first
+    # Paseo's welcome dialog comes before, after or on top of the approval. Whichever is covered
+    # can't be clicked and gets its turn later.
+    skip = pg.get_by_test_id("onboarding-modal").get_by_text("Skip setup").first
     while time.time() < end:
-        allow = pg.get_by_test_id("plugin-execution-approval-allow")
-        if allow.count() and allow.first.is_visible():
-            asked.append(pg.get_by_test_id("plugin-execution-approval-plugin").first.inner_text().replace("\n", " "))
-            shot(pg, f"{phase}-approval")
-            allow.first.click()
-        elif skip.count() and skip.first.is_visible():
-            skip.first.click()
+        for button in (skip, allow):
+            if not button.is_visible():
+                continue
+            if button is allow:
+                plugin = pg.get_by_test_id("plugin-execution-approval-plugin").first.inner_text().replace("\n", " ")
+                shot(pg, f"{phase}-approval")
+            try:
+                button.click(timeout=2000)
+            except TimeoutError:
+                continue
+            if button is allow:
+                asked.append(plugin)
         pg.wait_for_timeout(500)
 
 
