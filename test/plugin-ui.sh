@@ -56,7 +56,9 @@ running() {
   done
   echo "$list"; echo "FAIL: the plugin doesn't run"; exit 1
 }
-ui() { docker exec kaw-ui-browser python3 /tmp/plugin-ui.py "$1" "$notes" "$shop"; }
+# Our Paseo build (hack/paseo-base.sh) doesn't ask before it runs our plugin; stock Paseo does.
+patched=$(docker image inspect -f '{{index .Config.Labels "dev.kube-agent-workspaces.patched"}}' "$image")
+ui() { docker exec -e "PATCHED=$patched" kaw-ui-browser python3 /tmp/plugin-ui.py "$1" "$notes" "$shop"; }
 
 docker run -d --name kaw-ui-browser --network $net --memory 3g $browser sleep 3600 >/dev/null
 docker exec kaw-ui-browser pip install -q --break-system-packages playwright==1.55.0 2>&1 | grep -v -i warn || true

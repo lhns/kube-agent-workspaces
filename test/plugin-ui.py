@@ -1,13 +1,14 @@
 # Drives the Sandboxes plugin in a real Paseo web app. The user API is faked here, on the
 # home server's origin; test/plugin-ui.sh sets up the rest.
 # Usage: plugin-ui.py first|upgrade <server ID of the sandbox "notes"> <server ID of "shop">
-import json, re, sys, time, traceback
+import json, os, re, sys, time, traceback
 from playwright.sync_api import TimeoutError, expect, sync_playwright
 
 HOME = "http://home:6767"
 SHOTS = "/tmp/shots"
 DESKTOP, PHONE = {"width": 1300, "height": 850}, {"width": 390, "height": 844}
 phase, notes_id, shop_id = sys.argv[1:4]
+PATCHED = os.environ.get("PATCHED") == "true"  # our Paseo build, see plugin-ui.sh
 REPOSITORY = "https://github.com/someone/online-shop.git"
 ABOUT = "A sandbox is an isolated machine for one project. Its sign-ins, files and costs are its own."
 expect.set_options(timeout=20000)
@@ -324,7 +325,10 @@ def first(pg, api):
     tid = lambda t: on(pg, t)
     field = lambda name: tid(name).locator("input")
     asked = start(pg)
-    assert len(asked) == 1 and "kube-agent-workspaces" in asked[0], f"approval asked: {asked}"
+    if PATCHED:
+        assert asked == [], f"asked about our own plugin: {asked}"
+    else:
+        assert len(asked) == 1 and "kube-agent-workspaces" in asked[0], f"approval asked: {asked}"
     shot(pg, "home")
     open_screen(pg)
     expect(tid("kaw-empty")).to_be_visible()

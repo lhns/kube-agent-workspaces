@@ -52,8 +52,10 @@ The [plugin](../../plugin) is built into our Paseo image and calls the user API 
 The controller lists it in every home server's `config.json` before Paseo starts, and keeps the
 user's other settings. With another image nothing changes.
 
-Paseo asks each user to allow the plugin once per browser and home server, not again for new
-versions. A user who blocks it can change that under Settings → Plugins.
+Our Paseo build doesn't ask before it runs this plugin from the home server that served the page;
+it does for every other plugin, and never runs a sandbox's. Stock Paseo asks each user to allow it
+once per browser and home server, not again for new versions. Either way a user can block or allow
+it under Settings → Plugins.
 
 ### What you provide
 
