@@ -281,7 +281,7 @@ function KeptDisks({
             testID={`kaw-kept-${disk.name}`}
             style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, padding: 16 }}
           >
-            <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 160, gap: 4 }}>
+            <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220, gap: 4 }}>
               <Note theme={theme} tone="normal">
                 {disk.name}
               </Note>
