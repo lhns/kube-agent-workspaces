@@ -232,7 +232,6 @@ flowchart TB
 | switchboard on top | ⏸ parked | switchboard, the control plane for many agent sessions, creates sandboxes for its own tasks. |
 | Controller that creates sandboxes | ✔ done · unrated | Turns a short description with an owner into a sandbox, its identity, its proxy and its network rules. |
 | Command line tool for sandboxes | ▶ in progress | Creates, pauses, resumes and deletes sandboxes from a terminal. Opening isn't built. |
-| Track cost per workspace | ⏳ waiting | Every workspace gets its own LiteLLM key, so LiteLLM counts what it spends on paid models and can stop it at a limit. |
 | Survey of existing projects | ✔ done · unrated | Looked for ready-made parts for every layer, so that little has to be built. Read from source, nothing run. |
 | Confirm the proposed decisions | ○ next | ADRs 0001–0006, 0008, 0009, 0011, 0013 and 0015 are proposals until the owner confirms them. |
 | Give access to a test namespace | ✔ done · n/a | One namespace and one limited account, so that the tests can run on the cluster. |
@@ -268,17 +267,10 @@ _None._
 
 - `guard-codex-adapter`: callguard support for Codex
 
-**switching it on (public host, sign-in proxy, route)**
+**the first sign-in by the owner**
 
 - `frontend-gateway`: Sign in and reach the UI
-
-**the gateway being switched on, to try it with the real sign-in**
-
 - `frontend-plugin`: Manage workspaces and costs in the UI
-
-**the limits and a provider key**
-
-- `spawn-cost`: Track cost per workspace
 <!-- END GENERATED: built-waiting -->
 
 ## Waiting on the owner
@@ -302,7 +294,7 @@ Generated on 2026-12-23.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 15 done, 1 abandoned</summary>
+<details><summary><b>Dec 2026</b>: 16 done, 1 abandoned</summary>
 
 - `frontend-home-server`: A home server for each user (✔ done · unrated). Each user gets their own Paseo server that lists only their workspaces, on a private network.
 - `frontend-openagents`: OpenAgents as the frontend (✖ dead end). Its license now excludes Claude, and its main product is its own agent.
@@ -320,6 +312,7 @@ Generated on 2026-12-23.
 - `spawn-chart`: Helm chart (✔ done · unrated). Installs the gateway and the controller.
 - `spawn-controller`: Controller that creates sandboxes (✔ done · unrated). Turns a short description with an owner into a sandbox, its identity, its proxy and its network rules.
 - `spawn-cost-test`: Test LiteLLM keys and budgets (✔ done · unrated). LiteLLM is the server that would hold the paid model keys and count costs. It counts the agents' calls and stops at a limit, but only with locked-down keys, a fixed address for every model and a filter for request fields.
+- `spawn-cost`: Track cost per workspace (✔ done · unrated). Every workspace gets its own LiteLLM key, so LiteLLM counts what it spends on paid models and can stop it at a limit.
 
 </details>
 
@@ -340,6 +333,6 @@ Each track has its own page with its tree, node table and per-node details.
 - [harness - harnesses](roadmap/tracks/harness.md): 3 nodes (1 in progress, 1 blocked, 1 parked)
 - [guard - guard](roadmap/tracks/guard.md): 2 nodes (1 in progress, 1 blocked)
 - [secrets - secrets](roadmap/tracks/secrets.md): 8 nodes (2 done, 2 in progress, 1 next, 3 blocked)
-- [spawn - spawning](roadmap/tracks/spawn.md): 6 nodes (3 done, 2 in progress, 1 parked)
+- [spawn - spawning](roadmap/tracks/spawn.md): 6 nodes (4 done, 1 in progress, 1 parked)
 - [ops - project](roadmap/tracks/ops.md): 4 nodes (3 done, 1 next)
 <!-- END GENERATED: tracks -->

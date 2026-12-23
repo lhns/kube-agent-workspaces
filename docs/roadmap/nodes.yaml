@@ -594,10 +594,10 @@
   folded: *id002
   overview: true
   plain: A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes.
-  notes: 'Built in pull request 2, off by default. Done when: two users each see only their own sandboxes, and no
-    login cookie arrives in a sandbox. Open: the limit of grants per user, and what happens to open connections
-    when a user loses access.'
-  waiting_on: switching it on (public host, sign-in proxy, route)
+  notes: 'Built in pull request 2, switched on for the cluster on 23 December 2026; without a sign-in it only leads
+    to Authelia. Done when: two users each see only their own sandboxes, and no login cookie arrives in a sandbox.
+    Open: the limit of grants per user, and what happens to open connections when a user loses access.'
+  waiting_on: the first sign-in by the owner
 - id: frontend-plugin
   title: Manage workspaces and costs in the UI
   track: frontend
@@ -621,7 +621,7 @@
     cost.
   notes: 'Built in pull request 5 and part of our Paseo image. Tested in a browser against a fake API. Done when:
     a signed-in user can do all of it on the cluster.'
-  waiting_on: the gateway being switched on, to try it with the real sign-in
+  waiting_on: the first sign-in by the owner
 - id: secrets-proxy-test
   title: Test credentials through iron-proxy
   track: secrets
@@ -835,11 +835,12 @@
   title: Track cost per workspace
   track: spawn
   kind: feature
-  state: in-progress
+  state: done
   outcome: unrated
   evidence:
   - docs/adr/0018-litellm-for-paid-models.md
   - hack/e2e.sh
+  - docs/test-results.md
   verdict_quote: ''
   headline: ''
   depends_on:
@@ -848,15 +849,13 @@
   replaced_by: []
   lane: local
   start: '2026-12-22'
-  end: ''
+  end: '2026-12-23'
   folded: []
   overview: false
   plain: Every workspace gets its own LiteLLM key, so LiteLLM counts what it spends on paid models and can stop
     it at a limit.
-  notes: 'Built in pull request 3, off by default. On a local cluster with a fake provider, two workspaces show
-    separate costs and one with a used-up budget is refused. Done when: the same holds on the real cluster with
-    a real provider, and test/e1-isolation.sh passes with LiteLLM on.'
-  waiting_on: the limits and a provider key
+  notes: Built in pull request 3. On the cluster with DeepSeek the counted costs match its price list, a workspace
+    with a used-up limit is refused, and the isolation test passes with LiteLLM on (tests E1 and E3).
 - outcome: unrated
   evidence:
   - docs/test-results-litellm.md

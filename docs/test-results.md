@@ -139,4 +139,12 @@ iron-proxy 0.65.0, one per client pod, in a namespace with the network rules of 
 
 Paseo shows omp as `error` until a model is set up, because omp doesn't start without one. That is unrelated to DNS.
 
-Not covered: The gateway is off, so sign-in wasn't tested. No agent was signed in.
+**Repeated on 23 December 2026 with chart `0.1.0-main.20`, gateway and LiteLLM on: E1 PASS** (two users, 100 checks). LiteLLM is reachable only through a workspace's own proxy, Postgres not at all. The network policies let only pods of the reverse proxy's namespace reach the gateway.
+
+**E3, model costs with a real provider: PASS.** DeepSeek, `deepseek-v4-pro`, on the same installation:
+- OpenCode and omp answered through the workspace's proxy with only a placeholder for the key.
+- The counted costs match DeepSeek's price list, including the off-peak price. The user's monthly total equals the workspace's.
+- A workspace with a limit of $0.01 was refused after $0.0114: the last call may go over the limit.
+- A call that wasn't streamed and thought for more than 30 seconds ended in 502, because the proxy waited no longer, and was charged all the same. The limit is being raised to 10 minutes.
+
+Not covered: sign-in through the gateway in a browser, and signed-in agents.

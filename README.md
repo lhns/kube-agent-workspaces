@@ -2,7 +2,7 @@
 
 Coding-agent workspaces on Kubernetes: Claude Code, Codex and open models behind one replaceable frontend, each in its own sandbox with its own identity.
 
-**Status (2026-12-23): installed on the cluster, and workspaces are isolated from each other.** The gateway with sign-in and cost tracking with LiteLLM are built but switched off. See the [test results](docs/test-results.md) for what is proven and the [plan](docs/plan.md) for what comes next.
+**Status (2026-12-23): installed on the cluster, and workspaces are isolated from each other.** Sign-in through the gateway and cost tracking with LiteLLM are switched on; the first sign-in in a browser is still to come. See the [test results](docs/test-results.md) for what is proven and the [plan](docs/plan.md) for what comes next.
 
 ## The recommendation
 
@@ -11,7 +11,7 @@ Run each harness whole, inside a gVisor pod managed by agent-sandbox, and use Pa
 | Layer | Choice | Still to build |
 | --- | --- | --- |
 | Frontend | Paseo with one small patch, one home server per user, our plugin to manage workspaces | API keys in the plugin |
-| Sign-in | Authelia, through a gateway | switching the gateway on |
+| Sign-in | Authelia, through a gateway | nothing |
 | Harnesses | Claude Code and Codex on their subscriptions, OpenCode or omp for open models, chosen by test | choosing the open-model harness, ACP adapters |
 | Sandbox | agent-sandbox with gVisor, long-lived pods, each with its own volume | nothing |
 | Spawn API | a `Workspace` resource for UI, CLI and switchboard | nothing |
