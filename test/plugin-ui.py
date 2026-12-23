@@ -30,6 +30,8 @@ class Api:
         v = {k: w[k] for k in ("name", "repository", "profile", "storage", "grants", "powerState", "phase", "message", "serverID", "createdAt")}
         if self.cost:
             v["cost"] = {"spend": "0.42", "budget": "5"}
+        if w.get("repositoryMissing"):
+            v["repositoryMissing"] = True
         return v
 
     def change(self, w, power):
@@ -51,7 +53,7 @@ class Api:
         if path == "disks":
             # A disk goes a few seconds after it was asked to.
             self.disks = {n: d for n, d in self.disks.items() if not d["until"] or time.time() < d["until"]}
-            return 200, {"disks": [{k: d[k] for k in ("name", "storage", "createdAt")} for d in self.disks.values()]}
+            return 200, {"disks": [{k: d[k] for k in ("name", "storage", "createdAt", "repository") if d.get(k)} for d in self.disks.values()]}
         if path.startswith("disks/"):
             if self.refusal:
                 message, self.refusal = self.refusal, None
@@ -61,18 +63,24 @@ class Api:
         if path == "workspaces" and method == "GET":
             return 200, {"workspaces": [self.view(w) for w in self.workspaces.values()]}
         if path == "workspaces":
+            if body.get("restore") and self.refusal:
+                message, self.refusal = self.refusal, None
+                return 403, {"error": {"code": "forbidden", "message": message}}
             if body["name"] in self.workspaces:
                 return 409, {"error": {"code": "conflict", "message": "this name is taken"}}
             w = {"name": body["name"], "repository": body.get("repository"), "profile": body.get("profile", "default"),
                  "storage": body.get("storage", "10Gi"), "grants": body.get("grants", []), "serverID": shop_id if body["name"] == "shop" else notes_id,
                  "createdAt": "2026-12-23T00:00:00Z", "powerState": "On", "phase": "Starting", "message": "", "until": 0}
+            if body.get("restore"):
+                disk = self.disks.pop(w["name"])
+                w.update(storage=disk["storage"], createdAt=disk["createdAt"], repository=disk.get("repository"))
             self.change(w, "On")
             self.workspaces[w["name"]] = w
             return 201, self.view(w)
         w = self.workspaces[path.split("/")[1]]
         if method == "DELETE":
             del self.workspaces[w["name"]]
-            self.disks[w["name"]] = {"name": w["name"], "storage": w["storage"], "createdAt": w["createdAt"], "until": 0}
+            self.disks[w["name"]] = {"name": w["name"], "storage": w["storage"], "createdAt": w["createdAt"], "repository": w["repository"], "until": 0}
             return 202, {"volume": w["name"] + "-home"}
         if body.get("storage") == "1Gi":
             return 400, {"error": {"code": "invalid", "message": "storage can only grow"}}
@@ -334,11 +342,104 @@ def accounts(pg, api):
     pg.set_viewport_size(DESKTOP)
 
 
+def github(pg, api):
+    """A private repository: not cloned at the start, copied in by signing in to GitHub."""
+    tid = lambda t: on(pg, t)
+    repository = "https://github.com/someone/private-app.git"
+    api.workspaces["notes"].update(repository={"url": repository}, repositoryMissing=True)
+    open_screen(pg)
+    expect(tid("kaw-missing-notes")).to_be_visible(timeout=30000)
+    expect(tid("kaw-open-notes")).to_be_enabled()
+    expect(tid("kaw-signin-github-notes")).to_have_text("Sign in to GitHub")
+    # Looking for the folder shows nothing and adds nothing.
+    shot(pg, "not-cloned")
+    expect(project(pg, f"host:{notes_id}:/workspace/private-app")).to_have_count(0)
+    pg.set_viewport_size(PHONE)
+    shot(pg, "phone-not-cloned")
+    pg.set_viewport_size(DESKTOP)
+
+    # Open doesn't land in an empty folder without saying so.
+    warning = "An agent in notes can then read and change every repository this sign-in covers."
+    tid("kaw-open-notes").click()
+    expect(pg.get_by_text(warning)).to_be_visible()
+    shot(pg, "open-missing")
+    pg.set_viewport_size(PHONE)
+    shot(pg, "phone-open-missing")
+    pg.set_viewport_size(DESKTOP)
+    tid("kaw-other").click()
+    pg.wait_for_url(re.compile(f"/h/{re.escape(notes_id)}/workspace/"), timeout=30000)
+    open_screen(pg)
+
+    tid("kaw-signin-github-notes").click()
+    expect(pg.get_by_text(warning)).to_be_visible()
+    expect(tid("kaw-other")).to_have_count(0)
+    shot(pg, "github-dialog")
+    tid("kaw-cancel").click()
+    sign_in(pg, "github")
+    on_screen(pg, "Open https://example.com/github-device to sign in")
+    shot(pg, "signin-github")
+    pg.mouse.click(700, 500)
+    pg.keyboard.type("ok\n")
+    on_screen(pg, "You are signed in to GitHub. You can close this tab.")
+
+    # The folder is there now, although the start's answer still says it wasn't.
+    open_screen(pg)
+    expect(tid("kaw-missing-notes")).to_have_count(0, timeout=30000)
+    expect(tid("kaw-open-notes")).to_be_enabled()
+    shot(pg, "cloned")
+    open_sandbox(pg, "notes", notes_id)
+    expect(project(pg, f"host:{notes_id}:/workspace/private-app")).to_be_visible()
+    shot(pg, "opened-clone")
+
+
+def restore(pg, api):
+    tid = lambda t: on(pg, t)
+    field = lambda name: tid(name).locator("input")
+    # A kept disk's name can't be used for a new sandbox: restoring is offered instead.
+    tid("kaw-new").click()
+    field("kaw-name").fill("notes")
+    expect(tid("kaw-kept-name")).to_be_visible()
+    expect(tid("kaw-confirm")).to_be_disabled()
+    shot(pg, "kept-name")
+    pg.set_viewport_size(PHONE)
+    shot(pg, "phone-kept-name")
+    pg.set_viewport_size(DESKTOP)
+    tid("kaw-restore-instead").click()
+    expect(pg.get_by_text("The sandbox comes back with its files, chats and sign-ins.")).to_be_visible()
+    expect(pg.get_by_text("Repository: github.com/someone/private-app").first).to_be_visible()
+    tid("kaw-cancel").click()
+    expect(tid("kaw-confirm")).to_have_count(0)
+
+    tid("kaw-kept-restore-notes").click()
+    tid("kaw-profile").get_by_text("default").click()
+    pg.get_by_text("large", exact=True).click()
+    tid("kaw-grant-deepseek").get_by_role("switch").click()
+    shot(pg, "restore")
+    pg.set_viewport_size(PHONE)
+    shot(pg, "phone-restore")
+    tid("kaw-confirm").scroll_into_view_if_needed()
+    expect(tid("kaw-confirm")).to_be_in_viewport()
+    pg.set_viewport_size(DESKTOP)
+    api.refusal = "you may have at most 1 sandboxes"
+    tid("kaw-confirm").click()
+    expect(tid("kaw-dialog-error")).to_have_text("You may have at most 1 sandboxes.")
+    shot(pg, "restore-refused")
+    tid("kaw-confirm").dblclick()
+    expect(tid("kaw-state-notes")).to_have_text("Starting…")
+    expect(tid("kaw-kept")).to_have_count(0)
+    assert api.sent("POST")[-1] == ("workspaces", {"name": "notes", "restore": True, "profile": "large", "grants": ["deepseek"]}), api.sent("POST")
+    shot(pg, "restored")
+    tid("kaw-delete-notes").click()
+    tid("kaw-confirm").click()
+    expect(tid("kaw-kept-notes")).to_be_visible()
+
+
 def kept_disks(pg, api):
     tid = lambda t: on(pg, t)
     expect(tid("kaw-kept-notes")).to_be_visible()
-    expect(tid("kaw-kept-notes")).to_contain_text("30 GB")
+    expect(tid("kaw-kept-notes")).to_contain_text("github.com/someone/private-app · 30 GB")
     shot(pg, "kept")
+    restore(pg, api)
 
     tid("kaw-kept-delete-notes").click()
     typed = tid("kaw-confirm-name").locator("input")
@@ -455,7 +556,7 @@ def first(pg, api):
     tid("kaw-cancel").click()
     expect(tid("kaw-confirm")).to_have_count(0)
     tid("kaw-delete-notes").click()
-    expect(pg.get_by_text('the name "notes" can\'t be used again')).to_be_visible()
+    expect(pg.get_by_text('no new sandbox can be named "notes"')).to_be_visible()
     shot(pg, "phone-delete")
     tid("kaw-cancel").click()
     expect(tid("kaw-confirm")).to_have_count(0)
@@ -475,6 +576,7 @@ def first(pg, api):
     # Open goes to the sandbox's host, which the home server connects to.
     sidebar_and_tabs(pg)
     accounts(pg, api)
+    github(pg, api)
 
     # Away from the screen, and with the tab hidden, nothing is asked.
     open_screen(pg)

@@ -69,12 +69,12 @@ docker cp "$here/test/plugin-ui.py" kaw-ui-browser:/tmp/plugin-ui.py
 
 # Stand-ins for the harnesses, which this image doesn't have: each prints a link, as the real
 # sign-in does (image/test.sh), and waits. "ok" lets it succeed.
-harness() { # SERVER NAME ARGUMENTS PRINTF-LINE
+harness() { # SERVER NAME ARGUMENTS PRINTF-LINE [ON-SUCCESS]
   docker exec -i -u root "kaw-ui-$1" sh -c "cat > /usr/local/bin/$2 && chmod 755 /usr/local/bin/$2" <<SH
 #!/bin/sh
 [ "\$*" = "$3" ] || exit 64
 printf '$4\\n'
-read -r answer && [ "\$answer" = ok ]
+read -r answer && [ "\$answer" = ok ] && ${5:-true}
 SH
 }
 # A sandbox: Paseo's own config from its first start, then what our image adds to it at a later
@@ -89,6 +89,8 @@ sandbox() { # NAME
   local link=https://example.com/claude-login
   harness "$1" claude "auth login" "Open \\033]8;;$link\\007$link\\033]8;;\\007 to sign in"
   harness "$1" codex "login --device-auth" "Open \\033[94mhttps://example.com/codex-device\\033[0m to sign in"
+  # The image's own command, which clones the repository after signing in (image/test.sh).
+  harness "$1" kaw-github-login "" "Open https://example.com/github-device to sign in" "mkdir -p /workspace/private-app"
 }
 serverid() { docker exec -u paseo "kaw-ui-$1" cat /home/paseo/.paseo/server-id; }
 

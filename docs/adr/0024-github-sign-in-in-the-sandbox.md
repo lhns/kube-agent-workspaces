@@ -8,7 +8,7 @@ A private repository can't be cloned before its user has signed in, and agents n
 
 ## Decision
 
-The workspace image has the GitHub CLI. `kaw-github-login` signs in with GitHub's device flow, and git uses that login for `https://github.com`. The token stays in the sandbox's home volume. The clone at the start never asks and never blocks: a repository that can't be cloned is skipped, and the script clones it after signing in.
+The workspace image has the GitHub CLI. `kaw-github-login` signs in with GitHub's device flow, and git uses that login for `https://github.com`. Where git has no name or email, commits get the account's name and noreply address. The token stays in the sandbox's home volume. The clone at the start never asks and never blocks: a repository that can't be cloned is skipped, and the script clones it after signing in.
 
 ## Consequences
 
