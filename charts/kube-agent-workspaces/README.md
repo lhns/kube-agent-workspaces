@@ -40,7 +40,7 @@ gateway:
   requiredGroup: agents
 config:
   home:
-    image: ghcr.io/lhns/kube-agent-workspaces/paseo:0.22.2-34471dfa94531bf7282956c96dc618b1d44b5b19
+    image: ghcr.io/lhns/kube-agent-workspaces/paseo:0.22.2-<commit>
 ```
 
 ### The Workspaces plugin
@@ -56,7 +56,7 @@ versions. A user who blocks it can change that under Settings → Plugins.
 ### What you provide
 
 - A Paseo image with [`patches/paseo`](../../patches/paseo) applied, as `config.home.image`:
-  `ghcr.io/lhns/kube-agent-workspaces/paseo:0.22.2-34471dfa94531bf7282956c96dc618b1d44b5b19`.
+  `ghcr.io/lhns/kube-agent-workspaces/paseo:0.22.2-<commit>`.
   Without the patch a sandbox can run code in the user's browser and so use the user API.
 - A route (Ingress or HTTPRoute, not part of this chart) to the Service `<release>-gateway`, port
   8080, with TLS, sign-in and WebSockets. It must pass on `Host` and `X-Forwarded-Proto`, and

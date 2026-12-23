@@ -214,7 +214,7 @@ flowchart TB
 | Browser before native apps | ○ next | The browser works with the Authelia login. Desktop and phone apps would need pairing for each device. |
 | A home server for each user | ✔ done · unrated | Each user gets their own Paseo server that lists only their workspaces, on a private network. |
 | Sign in and reach the UI | ⏳ waiting | A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes. |
-| Manage workspaces and costs in the UI | ⛔ blocked | One Paseo plugin with pages for workspaces, usage and API keys. |
+| Manage workspaces and costs in the UI | ⏳ waiting | One page in Paseo where users create, open, stop and delete their workspaces and see what their models cost. |
 | API keys for IDEs | ⛔ blocked | Users create a key for a tool outside the platform, with an expiry, a budget and chosen models. Paid models only, never a subscription. |
 | Sign in to Claude and Codex in the UI | ○ next | Users connect their own accounts from the UI instead of a terminal. The login is the vendor's own, and stays in the workspace. |
 | Compare OpenCode and omp | ▶ in progress | Give both harnesses the same task on the same open model, including the /goal command. |
@@ -272,6 +272,10 @@ flowchart TB
 **switching it on (public host, sign-in proxy, route)**
 
 - `frontend-gateway`: Sign in and reach the UI
+
+**the gateway being switched on, to try it with the real sign-in**
+
+- `frontend-plugin`: Manage workspaces and costs in the UI
 
 **the limits and a provider key**
 
@@ -333,7 +337,7 @@ Generated on 2026-12-23.
 Each track has its own page with its tree, node table and per-node details.
 
 - [sandbox - sandbox](roadmap/tracks/sandbox.md): 9 nodes (6 done, 1 in progress, 2 parked)
-- [frontend - frontend](roadmap/tracks/frontend.md): 13 nodes (2 done, 3 in progress, 2 next, 3 blocked, 2 parked, 1 abandoned)
+- [frontend - frontend](roadmap/tracks/frontend.md): 13 nodes (2 done, 4 in progress, 2 next, 2 blocked, 2 parked, 1 abandoned)
 - [harness - harnesses](roadmap/tracks/harness.md): 3 nodes (1 in progress, 1 blocked, 1 parked)
 - [guard - guard](roadmap/tracks/guard.md): 2 nodes (1 in progress, 1 blocked)
 - [secrets - secrets](roadmap/tracks/secrets.md): 8 nodes (2 done, 2 in progress, 1 next, 3 blocked)

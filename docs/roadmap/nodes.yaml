@@ -602,21 +602,26 @@
   title: Manage workspaces and costs in the UI
   track: frontend
   kind: feature
-  state: blocked
+  state: in-progress
   outcome: unrated
-  evidence: []
+  evidence:
+  - plugin
+  - test/plugin-ui.sh
   verdict_quote: ''
   headline: ''
   depends_on:
   - frontend-gateway
   replaced_by: []
   lane: local
-  start: ''
+  start: '2026-12-23'
   end: ''
   folded: []
   overview: false
-  plain: One Paseo plugin with pages for workspaces, usage and API keys.
-  notes: 'Done when: all four work for the signed-in user.'
+  plain: One page in Paseo where users create, open, stop and delete their workspaces and see what their models
+    cost.
+  notes: 'Built in pull request 5 and part of our Paseo image. Tested in a browser against a fake API. Done when:
+    a signed-in user can do all of it on the cluster.'
+  waiting_on: the gateway being switched on, to try it with the real sign-in
 - id: secrets-proxy-test
   title: Test credentials through iron-proxy
   track: secrets
