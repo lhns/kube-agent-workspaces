@@ -11,6 +11,22 @@ import (
 	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
 )
 
+func TestInitMessage(t *testing.T) {
+	init := func(code int32, message string) corev1.Pod {
+		return corev1.Pod{Status: corev1.PodStatus{InitContainerStatuses: []corev1.ContainerStatus{
+			{Name: "ca-bundle", State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{}}},
+			{Name: "clone", State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: code, Message: message}}},
+		}}}
+	}
+	if got := initMessage(init(0, "not cloned\n")); got != "not cloned" {
+		t.Errorf("%q", got)
+	}
+	// A failed one is the phase's business.
+	if initMessage(init(1, "boom")) != "" || initMessage(init(0, "")) != "" || initMessage(corev1.Pod{}) != "" {
+		t.Error("a message without reason")
+	}
+}
+
 func TestPhase(t *testing.T) {
 	ready := &corev1.Pod{Status: corev1.PodStatus{Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}}}}
 	waitingPod := func(name, reason, msg string) corev1.Pod {

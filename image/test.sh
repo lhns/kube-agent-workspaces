@@ -72,6 +72,16 @@ check_version claude "$(version CLAUDE_CODE_VERSION)"
 check_version codex "$(version CODEX_VERSION)"
 check_version opencode "$(version OPENCODE_VERSION)"
 check_version omp "$(version OMP_VERSION)"
+check_version gh "$(version GH_VERSION)"
+
+helper=$(run git config --get credential.https://github.com.helper) || fail "git has no credential helper"
+[ "$helper" = '!/usr/local/bin/gh auth git-credential' ] || fail "credential helper is '$helper'"
+ok "git asks gh for github.com"
+# Not signed in, git fails at once rather than asking.
+out=$(run sh -c 'GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote https://github.com/lhns/no-such-repository-kaw 2>&1') &&
+  fail "a repository that doesn't exist was read"
+grep -q 'terminal prompts disabled' <<<"$out" || fail "git didn't give up on the sign-in: $out"
+ok "git without a login fails without asking"
 
 writable=$(run sh -c 'find /opt/harness /etc/codex /etc/kaw /usr/local/bin ! -type l -writable') ||
   fail "can't search the harness paths"
@@ -134,6 +144,9 @@ waits_with_link() { # COMMAND
 }
 waits_with_link "claude auth login"
 waits_with_link "codex login --device-auth"
+waits_with_link "kaw-github-login"
+! run grep -q 'Press Enter' /tmp/login || fail "kaw-github-login asks a question"
+ok "kaw-github-login asks nothing"
 # Started again, so that nothing of them is left.
 start
 

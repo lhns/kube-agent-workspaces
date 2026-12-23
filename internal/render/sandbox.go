@@ -47,6 +47,14 @@ type Workspace struct {
 	RepoURL, RepoRef, RepoDir string
 }
 
+// RepositoryAnnotations are what the volume keeps of the repository; nil without one.
+func (w Workspace) RepositoryAnnotations() map[string]string {
+	if w.RepoURL == "" {
+		return nil
+	}
+	return map[string]string{names.AnnotationRepository: w.RepoURL, names.AnnotationRef: w.RepoRef}
+}
+
 func (w Workspace) selector(role string) map[string]string {
 	return map[string]string{names.LabelName: w.Name, names.LabelRole: role}
 }
@@ -66,6 +74,7 @@ func (w Workspace) PVC(size resource.Quantity) *corev1.PersistentVolumeClaim {
 	meta := w.meta(names.Volume(w.Name), names.RoleSandbox)
 	meta.Labels[names.LabelUID] = w.UID
 	meta.Labels[names.LabelOwner] = w.Owner
+	meta.Annotations = w.RepositoryAnnotations()
 	pvc := &corev1.PersistentVolumeClaim{
 		TypeMeta:   metav1.TypeMeta{APIVersion: "v1", Kind: "PersistentVolumeClaim"},
 		ObjectMeta: meta,
@@ -81,17 +90,43 @@ func (w Workspace) PVC(size resource.Quantity) *corev1.PersistentVolumeClaim {
 	return pvc
 }
 
-// cloneScript gets everything as variables, so URL and ref stay data. It clones aside and
-// renames, so a broken clone is not taken for a finished one.
+// cloneScript clones the sandbox's repository unless its folder is there. It gets everything as
+// variables, so URL and ref stay data, and clones aside and renames, so a broken clone is not
+// taken for a finished one. A few attempts cover passing network errors. The init container runs
+// it, and in the session container the image's kaw-github-login, from KAW_CLONE_SCRIPT.
 const cloneScript = `set -eu
-[ -e "$REPO_DIR" ] && exit 0
-case "$REPO_REF" in -*) echo "ref must not start with -" >&2; exit 1 ;; esac
-tmp=".clone-$REPO_DIR"
-rm -rf -- "$tmp"
-git clone -- "$REPO_URL" "$tmp"
-if [ -n "$REPO_REF" ]; then git -C "$tmp" checkout "$REPO_REF" --; fi
-mv -- "$tmp" "$REPO_DIR"
+[ -e "$KAW_REPO_DIR" ] && exit 0
+case "$KAW_REPO_REF" in -*) echo "ref must not start with -" >&2; exit 1 ;; esac
+tmp=".clone-$KAW_REPO_DIR"
+trap 'rm -rf -- "$tmp"' EXIT
+for try in 1 2 3; do
+  rm -rf -- "$tmp"
+  git clone -- "$KAW_REPO_URL" "$tmp" && break
+  [ "$try" != 3 ] || exit 1
+  sleep "${KAW_CLONE_PAUSE:-3}"
+done
+if [ -n "$KAW_REPO_REF" ]; then git -C "$tmp" checkout "$KAW_REPO_REF" --; fi
+mv -- "$tmp" "$KAW_REPO_DIR"
 `
+
+// initCloneScript runs cloneScript, its first argument. It never fails: a private repository
+// can only be cloned after signing in, which needs a started sandbox.
+const initCloneScript = `# The proxy starts at the same time as the sandbox: wait while nothing answers there (curl
+# exit codes 7 and 28), not for any particular answer.
+n=0
+while [ -n "${HTTPS_PROXY:-}" ] && [ "$n" -lt 30 ]; do
+  curl -s -o /dev/null --max-time 2 --noproxy '*' "$HTTPS_PROXY" && break
+  case $? in 7 | 28) ;; *) break ;; esac
+  n=$((n+1))
+  sleep 2
+done
+sh -c "$1" && exit 0
+echo "` + notCloned + `" | tee /dev/termination-log >&2
+exit 0
+`
+
+// notCloned becomes the sandbox's status message.
+const notCloned = "the repository was not cloned at the last start: for a private one, run kaw-github-login"
 
 const bundleScript = "cat /etc/ssl/certs/ca-certificates.crt " + caFile + " > " + bundleFile
 
@@ -133,6 +168,22 @@ func (w Workspace) proxyEnv() []corev1.EnvVar {
 	return env
 }
 
+func (w Workspace) repositoryEnv() []corev1.EnvVar {
+	return []corev1.EnvVar{
+		{Name: "KAW_REPO_URL", Value: w.RepoURL},
+		{Name: "KAW_REPO_REF", Value: w.RepoRef},
+		{Name: "KAW_REPO_DIR", Value: w.RepoDir},
+	}
+}
+
+// escaped keeps Kubernetes from expanding $(VAR) in the values.
+func escaped(env []corev1.EnvVar) []corev1.EnvVar {
+	for i := range env {
+		env[i].Value = strings.ReplaceAll(env[i].Value, "$", "$$")
+	}
+	return env
+}
+
 // PodTemplate is the sandbox pod. It has no DNS, through which data could leave past the
 // proxy: the names it needs are in its hosts file and the proxy resolves the rest.
 func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
@@ -141,6 +192,10 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 		corev1.EnvVar{Name: "PASEO_RELAY_ENABLED", Value: "false"},
 		corev1.EnvVar{Name: "PASEO_HOSTNAMES", Value: "true"},
 	)
+	// For kaw-github-login, which clones what the init container could not.
+	if w.RepoURL != "" {
+		env = append(env, escaped(append(w.repositoryEnv(), corev1.EnvVar{Name: "KAW_CLONE_SCRIPT", Value: cloneScript}))...)
+	}
 	for _, g := range w.Grants {
 		if g.Env != "" {
 			env = append(env, corev1.EnvVar{Name: g.Env, Value: g.Placeholder()})
@@ -182,19 +237,16 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 	init := []corev1.Container{bundle}
 	if w.RepoURL != "" {
 		clone := container("clone", workspace, caMount, bundleMount)
-		clone.Command = []string{"sh", "-c", cloneScript}
+		clone.Command = []string{"sh", "-c", initCloneScript, "sh", cloneScript}
 		clone.WorkingDir = workspace.MountPath
-		clone.Env = append(w.proxyEnv(),
+		clone.Env = escaped(append(append(w.proxyEnv(),
 			corev1.EnvVar{Name: "HOME", Value: "/tmp"},
 			corev1.EnvVar{Name: "GIT_ALLOW_PROTOCOL", Value: "https"},
-			corev1.EnvVar{Name: "REPO_URL", Value: w.RepoURL},
-			corev1.EnvVar{Name: "REPO_REF", Value: w.RepoRef},
-			corev1.EnvVar{Name: "REPO_DIR", Value: w.RepoDir},
-		)
-		// $(VAR) in values would be expanded by Kubernetes.
-		for i := range clone.Env {
-			clone.Env[i].Value = strings.ReplaceAll(clone.Env[i].Value, "$", "$$")
-		}
+			corev1.EnvVar{Name: "GIT_TERMINAL_PROMPT", Value: "0"},
+			// A stalled transfer must not hold the start up.
+			corev1.EnvVar{Name: "GIT_HTTP_LOW_SPEED_LIMIT", Value: "1000"},
+			corev1.EnvVar{Name: "GIT_HTTP_LOW_SPEED_TIME", Value: "30"},
+		), w.repositoryEnv()...))
 		init = append(init, clone)
 	}
 

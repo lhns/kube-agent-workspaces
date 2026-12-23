@@ -163,6 +163,25 @@ spec:
                     name:
                       description: Name is the workspace's.
                       type: string
+                    repository:
+                      description: Repository is what its workspace had cloned, for
+                        a restore.
+                      properties:
+                        ref:
+                          description: Ref is a branch, tag or commit. Empty means
+                            the default branch.
+                          maxLength: 255
+                          pattern: ^[^-\s][^\s]*$
+                          type: string
+                        url:
+                          description: URL of the repository, https only, without
+                            credentials.
+                          maxLength: 2048
+                          pattern: ^https://[^\s@?#]+$
+                          type: string
+                      required:
+                      - url
+                      type: object
                     storage:
                       type: string
                     uid:

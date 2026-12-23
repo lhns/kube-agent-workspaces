@@ -28,6 +28,10 @@ const (
 	LabelOwner = prefix + "owner"
 
 	AnnotationConfigHash = prefix + "config-hash"
+	// AnnotationRepository and AnnotationRef keep on a volume what was cloned onto it, so that
+	// a restored workspace has it too.
+	AnnotationRepository = prefix + "repository"
+	AnnotationRef        = prefix + "ref"
 
 	RoleSandbox = "sandbox"
 	RoleProxy   = "proxy"

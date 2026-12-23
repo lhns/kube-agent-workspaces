@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -68,6 +69,8 @@ type Handler struct {
 	o       Options
 	trusted []netip.Prefix
 	proxy   *httputil.ReverseProxy
+	// locks holds a mutex per user, see lock.
+	locks sync.Map
 }
 
 type targetKey struct{}
@@ -144,21 +147,27 @@ func (h *Handler) identity(r *http.Request) string {
 	return user
 }
 
+// groups are the signed-in user's, as the sign-in proxy names them.
+func (h *Handler) groups(r *http.Request) []string {
+	v := r.Header.Values(h.o.GroupsHeader)
+	if len(v) != 1 {
+		return nil
+	}
+	var out []string
+	for g := range strings.SplitSeq(v[0], ",") {
+		// A blank name is no group.
+		if g = strings.TrimSpace(g); g != "" {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
 func (h *Handler) member(r *http.Request) bool {
 	if len(h.o.RequiredGroups) == 0 {
 		return true
 	}
-	v := r.Header.Values(h.o.GroupsHeader)
-	if len(v) != 1 {
-		return false
-	}
-	for g := range strings.SplitSeq(v[0], ",") {
-		// A blank name is no group, on either side.
-		if g = strings.TrimSpace(g); g != "" && slices.Contains(h.o.RequiredGroups, g) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(h.groups(r), func(g string) bool { return slices.Contains(h.o.RequiredGroups, g) })
 }
 
 // hasReserved reports whether any reading of the decoded path has the gateway's segment:

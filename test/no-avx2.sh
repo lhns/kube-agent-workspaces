@@ -44,6 +44,7 @@ try claude 'not logged in' claude -p hi & pids+=($!)
 try codex 'not logged in' codex exec --skip-git-repo-check hi & pids+=($!)
 try opencode 'authentication' opencode run -m deepseek/deepseek-v4-pro hi & pids+=($!)
 try omp 'authentication' omp -p hi & pids+=($!)
+try gh 'not logged' gh auth status & pids+=($!)
 failed=0
 for p in "${pids[@]}"; do wait "$p" || failed=1; done
 for _ in $(seq 20); do

@@ -83,16 +83,29 @@ func TestSandboxPod(t *testing.T) {
 		}
 	}
 	clone := s.InitContainers[1]
-	if got := envOf(clone)["REPO_REF"]; got != "v$$(HOME)" {
-		t.Errorf("ref not escaped: %q", got)
+	for name, c := range map[string]corev1.Container{"clone": clone, "session": s.Containers[0]} {
+		e := envOf(c)
+		if e["KAW_REPO_REF"] != "v$$(HOME)" || e["KAW_REPO_URL"] != "https://github.com/a/b.git" || e["KAW_REPO_DIR"] != "b" {
+			t.Errorf("%s: %v", name, e)
+		}
 	}
-	if strings.Contains(clone.Command[2], "github.com") {
+	if envOf(clone)["GIT_TERMINAL_PROMPT"] != "0" || env["GIT_TERMINAL_PROMPT"] != "" {
+		t.Error("only the start may not ask")
+	}
+	// One script, in the session container for kaw-github-login.
+	if got := strings.ReplaceAll(env["KAW_CLONE_SCRIPT"], "$$", "$"); got != cloneScript || clone.Command[4] != cloneScript {
+		t.Error("another script", got)
+	}
+	if strings.Contains(strings.Join(clone.Command, " "), "a/b") {
 		t.Error("URL interpolated into the script")
 	}
 
 	w := testWorkspace()
 	w.Profile.VendorHosts, w.RepoURL = nil, ""
 	s = w.PodTemplate("10.0.0.9").Spec
+	if _, ok := envOf(s.Containers[0])["KAW_CLONE_SCRIPT"]; ok {
+		t.Error("clone script without a repository")
+	}
 	if !slices.Equal(s.HostAliases[0].Hostnames, []string{"demo-proxy"}) || len(s.InitContainers) != 1 {
 		t.Error("no vendor hosts and no repository")
 	}
@@ -157,7 +170,7 @@ func TestCA(t *testing.T) {
 	}
 }
 
-// TestCloneScript runs the init script against a local repository. It needs sh and git.
+// TestCloneScript runs the clone and init scripts against a local repository. It needs sh and git.
 func TestCloneScript(t *testing.T) {
 	sh, err := exec.LookPath("sh")
 	if err != nil {
@@ -189,13 +202,22 @@ func TestCloneScript(t *testing.T) {
 	commit("two")
 
 	work := t.TempDir()
-	run := func(ref, dir string) error {
-		c := exec.Command(sh, "-c", cloneScript)
+	script := func(url, ref, dir string, args ...string) error {
+		c := exec.Command(sh, args...)
 		c.Dir = work
-		c.Env = append(os.Environ(), "REPO_URL="+filepath.ToSlash(origin), "REPO_REF="+ref, "REPO_DIR="+dir)
+		c.Env = append(os.Environ(), "KAW_REPO_URL="+url, "KAW_REPO_REF="+ref, "KAW_REPO_DIR="+dir,
+			"KAW_CLONE_PAUSE=0", "HTTPS_PROXY=", "GIT_TERMINAL_PROMPT=0")
 		out, err := c.CombinedOutput()
 		t.Logf("%q: %s", ref, out)
 		return err
+	}
+	run := func(ref, dir string) error { return script(filepath.ToSlash(origin), ref, dir, "-c", cloneScript) }
+	gone := filepath.ToSlash(filepath.Join(origin, "gone"))
+	partial := func() {
+		t.Helper()
+		if left, _ := filepath.Glob(filepath.Join(work, "*bad")); len(left) > 0 {
+			t.Error("left behind", left)
+		}
 	}
 	for ref, want := range map[string]string{"": "two", "side": "side", "v1": "one", first: "one"} {
 		if err := run(ref, "r"+want+ref); err != nil {
@@ -209,11 +231,21 @@ func TestCloneScript(t *testing.T) {
 		if run(ref, "bad") == nil {
 			t.Errorf("%q accepted", ref)
 		}
-		if _, err := os.Stat(filepath.Join(work, "bad")); err == nil {
-			t.Errorf("%q left a finished-looking clone", ref)
-		}
+		partial()
 	}
-	// A retry after the failure clones over the leftovers; an existing directory is left alone.
+	if script(gone, "", "bad", "-c", cloneScript) == nil {
+		t.Error("a repository that isn't there was cloned")
+	}
+	partial()
+	// At the start a failure is only reported.
+	if err := script(gone, "", "bad", "-c", initCloneScript, "sh", cloneScript); err != nil {
+		t.Error("the start fails with the clone:", err)
+	}
+	partial()
+	// Leftovers of an interrupted clone don't disturb; an existing directory is left alone.
+	if err := os.MkdirAll(filepath.Join(work, ".clone-bad", "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if err := run("", "bad"); err != nil {
 		t.Fatal(err)
 	}

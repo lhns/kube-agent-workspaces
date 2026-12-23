@@ -94,6 +94,17 @@ func waiting(p corev1.Pod) string {
 	return ""
 }
 
+// initMessage is what an init container that succeeded has to say, such as that the
+// repository was not cloned.
+func initMessage(p corev1.Pod) string {
+	for _, s := range p.Status.InitContainerStatuses {
+		if t := s.State.Terminated; t != nil && t.ExitCode == 0 && t.Message != "" {
+			return strings.TrimSpace(t.Message)
+		}
+	}
+	return ""
+}
+
 // missingVariables lists the variables of the desired session container that the running pod
 // does not have: a pod's environment is fixed until it is started again.
 func missingVariables(desired *unstructured.Unstructured, pod *corev1.Pod) []string {
@@ -151,6 +162,9 @@ func (r *Reconciler) updateStatus(ctx context.Context, ws *v1alpha1.Workspace, o
 	st.Phase, st.Message = phase(in)
 	if st.Message == "" {
 		st.Message = obs.warning
+	}
+	if st.Message == "" && !in.off && in.sandbox != nil {
+		st.Message = initMessage(*in.sandbox)
 	}
 	if in.problem == "" && !in.off && in.sandbox != nil && obs.sandbox != nil {
 		if m := missingVariables(obs.sandbox, in.sandbox); len(m) > 0 {

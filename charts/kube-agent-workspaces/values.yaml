@@ -56,6 +56,13 @@ config:
     affinity: null
     # kube-vnet network through which the gateway reaches the home servers.
     gatewayNetwork: gateway
+  # The most one user may have through the gateway; absent is no limit. Running sandboxes stay
+  # when a limit is lowered. With limits the gateway must have one replica.
+  userLimits: {}
+    # sandboxes: 5
+    # storage: 100Gi   # of all volumes, kept disks included
+  # A profile or grant with "groups" is only for members of one of them, for example
+  # groups: [agents-admins]. It is checked when the gateway creates or changes a sandbox.
   profiles:
     default:
       image: ghcr.io/getpaseo/paseo:0.22.2
@@ -68,7 +75,7 @@ config:
       # Reached through a proxy that only checks host names and never opens TLS.
       vendorHosts: [api.anthropic.com, claude.ai, platform.claude.com, chatgpt.com, auth.openai.com, api.openai.com]
       # Reachable through the proxy that opens TLS, in addition to the hosts of the grants.
-      allowedHosts: [github.com, registry.npmjs.org]
+      allowedHosts: [github.com, api.github.com, registry.npmjs.org]
   # A grant opens hosts, optionally with a secret of this namespace that only the proxy gets:
   #   - name: deepseek
   #     hosts: [api.deepseek.com]

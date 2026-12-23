@@ -243,7 +243,7 @@ config:
         requests: {cpu: 100m, memory: 512Mi}
         limits: {memory: 3Gi}
       vendorHosts: [api.anthropic.com]
-      allowedHosts: [github.com, example.com]
+      allowedHosts: [github.com, api.github.com, example.com]
   grants:
     - name: dummy
       hosts: [httpbin.org]
@@ -279,6 +279,26 @@ echo
 step "the repository is cloned at the ref"
 [ "$(in_sandbox git -C /workspace/Hello-World rev-parse --abbrev-ref HEAD)" = test ] || fail "wrong branch"
 in_sandbox ls /workspace/Hello-World
+# What kaw-github-login runs after signing in: the script reaches the session container intact.
+in_sandbox sh -c 'rm -rf /workspace/Hello-World && cd /workspace && sh -c "$KAW_CLONE_SCRIPT"'
+[ "$(in_sandbox git -C /workspace/Hello-World rev-parse --abbrev-ref HEAD)" = test ] || fail "second clone"
+
+step "sign-in to GitHub through the proxy"
+if in_sandbox test -x /usr/local/bin/kaw-github-login; then
+  # Nobody can sign in here: it prints the code and the address and waits.
+  out=$(in_sandbox timeout 30 kaw-github-login 2>&1 || true)
+  echo "$out"
+  grep -q 'https://github.com/login/device' <<<"$out" || fail "no sign-in address"
+else
+  echo "NOT PROVEN: $PASEO has no kaw-github-login"
+fi
+
+step "a repository that can't be cloned doesn't keep a sandbox from starting"
+kaw create noclone --owner tester --repo https://example.com/nobody/private.git --size 1Gi --wait
+k exec noclone -c session-server -- sh -c 'test ! -e /workspace/private && test ! -e /workspace/.clone-private' || fail "something was left"
+says_not_cloned() { grep -q 'not cloned' <<<"$(of_ws noclone '{.status.message}')"; }
+wait_for 60 "the status says so" says_not_cloned
+kaw delete noclone
 
 step "proxy: allowed and refused hosts"
 code() { in_sandbox curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$@" || true; }
@@ -463,6 +483,30 @@ out=$(change alice POST workspaces '{"name":"e2e-alice","storage":"1Gi"}')
 grep -qx 201 <<<"$out" || fail "name reused: $out"
 wait_for 300 "e2e-alice Running again" ws_is alice e2e-alice Running
 grep -qx 202 <<<"$(change alice DELETE workspaces/e2e-alice)" || fail "delete again"
+step "gateway: a deleted sandbox is restored from its disk"
+server_of() { as_user alice "$api/workspaces/e2e-back" | sed -n 's/.*"serverID":"\([^"]*\)".*/\1/p'; }
+in_back() { k exec e2e-back -c session-server -- "$@"; }
+out=$(change alice POST workspaces '{"name":"e2e-back","storage":"1Gi","repository":{"url":"https://github.com/octocat/Hello-World","ref":"test"}}')
+grep -qx 201 <<<"$out" || fail "create: $out"
+wait_for 300 "e2e-back Running" ws_is alice e2e-back Running
+in_back sh -c 'echo survived >/workspace/Hello-World/survives'
+first=$(server_of)
+grep -qx 202 <<<"$(change alice DELETE workspaces/e2e-back)" || fail "delete e2e-back"
+wait_for 60 "e2e-back listed" listed alice e2e-back
+grep -q '"url":"https://github.com/octocat/Hello-World"' <<<"$(disks_of alice)" || fail "no repository: $(disks_of alice)"
+out=$(change alice POST workspaces '{"name":"e2e-back","restore":true}')
+grep -qx 201 <<<"$out" || fail "restore: $out"
+grep -q '"url":"https://github.com/octocat/Hello-World"' <<<"$out" || fail "restored without repository: $out"
+wait_for 300 "e2e-back restored" ws_is alice e2e-back Running
+[ "$(in_back cat /workspace/Hello-World/survives)" = survived ] || fail "the file is gone"
+! listed alice e2e-back || fail "still listed as kept"
+second=$(server_of)
+[ "$second" != "$first" ] || fail "same server ID"
+# The volume remembers the first ID; the new one must win.
+wait_for 180 "the restored sandbox online" host_is alice e2e-back online
+grep -q "^e2e-back online $second$" <<<"$(hosts alice)" || fail "server ID: $(hosts alice)"
+grep -qx 202 <<<"$(change alice DELETE workspaces/e2e-back)" || fail "delete the restored one"
+
 # The gateway only asks (ADR 0020).
 gateway_sa=system:serviceaccount:$NS:kaw-kube-agent-workspaces-gateway
 for verb in get list delete; do

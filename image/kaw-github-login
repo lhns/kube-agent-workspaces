@@ -1,0 +1,18 @@
+#!/bin/sh
+# Signs in to GitHub with a code to enter in the browser, then clones the sandbox's repository
+# if it isn't there yet (a private one can't be cloned at the start). The login is kept in the
+# home directory.
+set -eu
+
+if ! gh auth status --hostname github.com >/dev/null 2>&1; then
+  # Without a terminal on its input gh asks nothing: it prints the code and the address.
+  gh auth login --hostname github.com --git-protocol https --web </dev/null
+fi
+
+# Set by the controller for a sandbox with a repository.
+[ -n "${KAW_REPO_URL:-}" ] || exit 0
+cd /workspace
+[ ! -e "$KAW_REPO_DIR" ] || exit 0
+echo "Cloning $KAW_REPO_URL"
+GIT_ALLOW_PROTOCOL=https GIT_TERMINAL_PROMPT=0 sh -c "$KAW_CLONE_SCRIPT"
+echo "Cloned into /workspace/$KAW_REPO_DIR"

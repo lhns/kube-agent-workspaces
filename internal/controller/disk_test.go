@@ -70,6 +70,41 @@ func TestKeptDisks(t *testing.T) {
 	}
 }
 
+func TestKeptDisksRememberTheRepository(t *testing.T) {
+	annotated := func(url, ref string) *v1alpha1.Repository {
+		pvc := diskOf("a", func(p *corev1.PersistentVolumeClaim) {
+			p.Annotations = map[string]string{names.AnnotationRepository: url, names.AnnotationRef: ref}
+		})
+		return keptDisks(names.User("alice"), []corev1.PersistentVolumeClaim{pvc}, nil)[0].Repository
+	}
+	if r := annotated("https://x.com/a.git", "v1"); r == nil || r.URL != "https://x.com/a.git" || r.Ref != "v1" {
+		t.Error(r)
+	}
+	// What the CRD refuses would keep the whole status from being written.
+	if r := annotated("http://x.com/a", ""); r != nil {
+		t.Error(r)
+	}
+	if r := annotated("https://x.com/a", "-x"); r == nil || r.Ref != "" {
+		t.Error(r)
+	}
+}
+
+// A disk that a workspace is taking over is not offered again, before and after it did.
+func TestRestoringDiskIsNotKept(t *testing.T) {
+	alice := names.User("alice")
+	pvcs := []corev1.PersistentVolumeClaim{diskOf("a")}
+	restoring := wsOf("a", "new")
+	restoring.Spec = v1alpha1.WorkspaceSpec{Owner: "alice", RestoreVolumeUID: "v-a"}
+	if got := keptDisks(alice, pvcs, []v1alpha1.Workspace{restoring}); len(got) != 0 {
+		t.Error(got)
+	}
+	other := restoring
+	other.Spec.Owner = "bob"
+	if got := keptDisks(alice, pvcs, []v1alpha1.Workspace{other}); len(got) != 1 {
+		t.Error("another user's workspace hides the disk", got)
+	}
+}
+
 func TestJudge(t *testing.T) {
 	ask := v1alpha1.DiskDeletionSpec{User: names.User("alice"), Workspace: "a", VolumeUID: "v-a"}
 	now := metav1.Now()

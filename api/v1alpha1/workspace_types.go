@@ -2,7 +2,10 @@
 
 package v1alpha1
 
-import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+import (
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+)
 
 // PowerState says whether a workspace should run.
 // +kubebuilder:validation:Enum=On;Off
@@ -65,6 +68,13 @@ type WorkspaceSpec struct {
 	// Repository is optional and immutable.
 	// +optional
 	Repository *Repository `json:"repository,omitempty"`
+	// RestoreVolumeUID is the UID of a kept volume of this name that the workspace takes over
+	// instead of getting an empty one. Immutable.
+	// +kubebuilder:validation:Type=string
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=64
+	// +optional
+	RestoreVolumeUID types.UID `json:"restoreVolumeUID,omitempty"`
 	// Storage is the volume size, for example 10Gi. It can only grow. Empty means the profile's default.
 	// +kubebuilder:validation:MaxLength=32
 	// +kubebuilder:validation:Pattern=`^[0-9]+(\.[0-9]+)?(Ki|Mi|Gi|Ti|Pi|Ei|k|M|G|T|P|E)?$`
@@ -128,6 +138,7 @@ type WorkspaceStatus struct {
 // +kubebuilder:validation:XValidation:rule="!self.metadata.name.endsWith('-proxy')",message="name must not end in -proxy"
 // +kubebuilder:validation:XValidation:rule="!self.metadata.name.startsWith('home-')",message="name must not start with home-"
 // +kubebuilder:validation:XValidation:rule="has(self.spec.repository) == has(oldSelf.spec.repository) && (!has(self.spec.repository) || self.spec.repository == oldSelf.spec.repository)",message="repository is immutable"
+// +kubebuilder:validation:XValidation:rule="has(self.spec.restoreVolumeUID) == has(oldSelf.spec.restoreVolumeUID) && (!has(self.spec.restoreVolumeUID) || self.spec.restoreVolumeUID == oldSelf.spec.restoreVolumeUID)",message="restoreVolumeUID is immutable"
 // +kubebuilder:validation:XValidation:rule="!has(oldSelf.spec.storage) || (has(self.spec.storage) && quantity(self.spec.storage).compareTo(quantity(oldSelf.spec.storage)) >= 0)",message="storage can only grow"
 type Workspace struct {
 	metav1.TypeMeta   `json:",inline"`

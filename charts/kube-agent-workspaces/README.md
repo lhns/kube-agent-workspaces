@@ -68,8 +68,45 @@ versions. A user who blocks it can change that under Settings → Plugins.
 Anyone who can connect from a trusted address can be any user. Never list a range that holds
 sandboxes or home servers.
 
-Not there yet: any signed-in user can ask for any grant and profile, and for any number and size
-of workspaces. Limit the total with a `ResourceQuota`.
+### Limits
+
+By default any signed-in user can ask for every grant and profile, and for any number and size of
+sandboxes. All of these are optional:
+
+```yaml
+config:
+  userLimits:
+    sandboxes: 5      # at once, per user
+    storage: 100Gi    # per user: the volumes of their sandboxes and their kept disks
+  profiles:
+    big:
+      image: ...
+      groups: [agents-admins]   # only members of one of them
+  grants:
+    - name: deepseek
+      hosts: [api.deepseek.com]
+      groups: [agents-paid]
+```
+
+- The gateway enforces them; who writes `Workspace` objects directly is not limited.
+- Groups come from the same header as `requiredGroup`. A profile or grant without `groups` is for
+  everyone.
+- Running sandboxes stay when a limit or a group changes.
+- With `userLimits` the gateway must have one replica, and is stopped before its successor starts.
+- The storage limit is soft by a moment: a disk counts once the controller has listed it. Limit
+  the total with a `ResourceQuota`.
+
+## Private repositories
+
+A repository is cloned before anyone can sign in, so a private one is skipped at the start. In the
+sandbox's terminal `kaw-github-login` (in our workspace image) signs in to GitHub with a code and
+then clones it. The login stays in the sandbox's home volume
+([ADR 0024](../../docs/adr/0024-github-sign-in-in-the-sandbox.md)).
+
+It needs `github.com` and `api.github.com` in the profile's `allowedHosts`. The default profile of
+this chart has both. An installation with its own `allowedHosts` must add `api.github.com` (and
+`github.com`), and use a workspace image with `gh`. Running sandboxes get all of it at their next
+start; until then their status asks for it.
 
 ## Model costs
 
@@ -125,7 +162,8 @@ workspace.
 ## Behaviour worth knowing
 
 - The volume `<name>-home` stays when its workspace is deleted, also after uninstalling. A new
-  workspace of the same name is refused until it is gone. Its user can delete it in the plugin
+  workspace of the same name is refused until it is gone, unless it restores it
+  ([user API](../../docs/user-api.md), or `spec.restoreVolumeUID`). Its user can delete it in the plugin
   ([ADR 0020](../../docs/adr/0020-the-gateway-asks-the-controller-deletes-disks.md)); a volume
   whose workspace was deleted before its owner was recorded is removed by hand.
 - The controller deletes nothing but those volumes and the `DiskDeletion`s that ask for it.

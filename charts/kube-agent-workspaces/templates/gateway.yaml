@@ -55,6 +55,13 @@ metadata:
     {{- include "kaw.labels" (list . "-gateway") | nindent 4 }}
 spec:
   replicas: {{ $g.replicas }}
+  {{- if .Values.config.userLimits }}
+  {{- /* The gateway counts and then creates under a lock of its own: never two of them. */}}
+  {{- if gt (int $g.replicas) 1 }}
+  {{- fail "config.userLimits needs gateway.replicas 1" }}
+  {{- end }}
+  strategy: {type: Recreate}
+  {{- end }}
   selector:
     matchLabels:
       {{- include "kaw.selector" (list . "-gateway") | nindent 6 }}

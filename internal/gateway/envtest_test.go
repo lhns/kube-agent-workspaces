@@ -140,6 +140,21 @@ func TestAgainstAPIServer(t *testing.T) {
 		t.Error("request changed:", err)
 	}
 
+	// A restore passes the CRD, and what it names stays.
+	must(t, admin.Get(ctx, client.ObjectKeyFromObject(u), u))
+	u.Status.Disks = []v1alpha1.Disk{{
+		Name: "back", Storage: "2Gi", UID: "uid-back", CreatedAt: metav1.Now(),
+		Repository: &v1alpha1.Repository{URL: "https://github.com/a/b"},
+	}}
+	must(t, admin.Status().Update(ctx, u))
+	expect(t, e.change("POST", "workspaces", `{"name":"back","restore":true}`), 201, `"storage":"2Gi"`, `"url":"https://github.com/a/b"`)
+	restored := &v1alpha1.Workspace{}
+	must(t, admin.Get(ctx, client.ObjectKey{Namespace: testNS, Name: "back"}, restored))
+	restored.Spec.RestoreVolumeUID = ""
+	if err := admin.Update(ctx, restored); !apierrors.IsInvalid(err) {
+		t.Error("restoreVolumeUID removed:", err)
+	}
+
 	// The Role reaches no further.
 	for name, err := range map[string]error{
 		"secrets":        direct.List(ctx, &corev1.SecretList{}, client.InNamespace(testNS)),

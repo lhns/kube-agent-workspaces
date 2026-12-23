@@ -54,6 +54,9 @@ type Disk struct {
 	CreatedAt metav1.Time `json:"createdAt"`
 	// UID is the volume's: a DiskDeletion names it.
 	UID types.UID `json:"uid"`
+	// Repository is what its workspace had cloned, for a restore.
+	// +optional
+	Repository *Repository `json:"repository,omitempty"`
 }
 
 // User has a home server with its own network.
