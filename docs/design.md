@@ -68,7 +68,7 @@ Optional and off by default ([ADR 0018](adr/0018-litellm-for-paid-models.md), va
 | `list` | the caller's own sandboxes with state and profile |
 | `stop` / `start` | the pod goes away, the volume stays |
 | `connect` | not built: opens the sandbox in the owner's home server; the CLI needs a relay, because port-forwarding doesn't reach into gVisor pods |
-| `delete` | deletes the sandbox, its proxy and its identity; the volume stays and is removed by hand |
+| `delete` | deletes the sandbox, its proxy and its identity; the volume stays until its user deletes it ([ADR 0020](adr/0020-the-gateway-asks-the-controller-deletes-disks.md)) |
 
 Two fields stay separate from the start, even though both point at the pod in version 1: **where the harness runs** and **where the workspace is**. That leaves room for [remote filesystem and shell access](research/remote-hands.md).
 
@@ -110,7 +110,7 @@ Locally on Windows, the same image can run under Docker through agent-workspace.
 | Paseo is abandoned | no fixes | Apache-2.0, native sessions, T3 Code or an ACP client as replacement |
 | Agent edits its own guard configuration | callguard is bypassed | root-owned managed configuration in the image |
 | Subscription login leaks from a pod | someone else can use the plan | egress allowlist, one login per sandbox, revoke when in doubt |
-| Volumes left behind after deletes | storage leaks | volumes are removed by hand; `kaw delete` names the one that stays |
+| Volumes left behind after deletes | storage leaks | users delete them in the plugin; `kaw delete` names the one that stays |
 
 ## 6. Open questions
 
