@@ -126,6 +126,7 @@ finish() {
     k get users -o yaml || true
     k logs deploy/kaw-kube-agent-workspaces-gateway --tail=50 || true
     for d in $(k get deploy -l workspaces.lhns.github.io/role=home -o name); do
+      k logs "$d" -c plugin || true
       k logs "$d" -c session-server --tail=30 || true
       k logs "$d" -c host-sync --tail=30 || true
     done

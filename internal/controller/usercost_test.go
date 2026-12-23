@@ -13,6 +13,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
+	"github.com/lhns/kube-agent-workspaces/internal/config"
 	"github.com/lhns/kube-agent-workspaces/internal/llm"
 )
 
@@ -65,5 +66,27 @@ func TestUserCost(t *testing.T) {
 	l.err, l.user = nil, &llm.User{MaxBudget: 20}
 	if got := cost(); got == nil || got.Spend != "0" {
 		t.Error(got)
+	}
+}
+
+// With LiteLLM switched off nothing would update the figure, so it goes.
+func TestUserCostGoesWithoutLiteLLM(t *testing.T) {
+	scheme, err := v1alpha1.Scheme()
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := &v1alpha1.User{
+		ObjectMeta: metav1.ObjectMeta{Name: "u", Namespace: "ns"},
+		Spec:       v1alpha1.UserSpec{Name: "u"},
+		Status:     v1alpha1.UserStatus{Cost: &v1alpha1.Cost{Spend: "1", Budget: "20"}},
+	}
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(u).WithStatusSubresource(u).Build()
+	r := &UserReconciler{applier: applier{Client: c, APIReader: c}, Config: &config.Config{}}
+	if err := r.updateStatus(t.Context(), u, nil, "a problem"); err != nil {
+		t.Fatal(err)
+	}
+	got := &v1alpha1.User{}
+	if err := c.Get(t.Context(), types.NamespacedName{Namespace: "ns", Name: "u"}, got); err != nil || got.Status.Cost != nil {
+		t.Error(got.Status.Cost, err)
 	}
 }
