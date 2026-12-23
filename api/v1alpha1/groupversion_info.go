@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package v1alpha1 contains the Workspace and User API.
+// Package v1alpha1 contains the Workspace, User and DiskDeletion API.
 // +kubebuilder:object:generate=true
 // +groupName=workspaces.lhns.github.io
 package v1alpha1

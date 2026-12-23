@@ -158,6 +158,13 @@ func (e *env) change(method, path, body string, headers ...string) *httptest.Res
 	}, headers...)...)
 }
 
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func expect(t *testing.T, rec *httptest.ResponseRecorder, status int, contains ...string) {
 	t.Helper()
 	if rec.Code != status {

@@ -118,12 +118,38 @@ func TestAgainstAPIServer(t *testing.T) {
 		t.Fatal("another user's workspace changed", now.Spec)
 	}
 
+	// A kept disk: listed from the User, and all the gateway can do is ask.
+	must(t, admin.Get(ctx, client.ObjectKeyFromObject(u), u))
+	u.Status.Disks = []v1alpha1.Disk{{Name: "old", Storage: "2Gi", UID: "uid-old", CreatedAt: metav1.Now()}}
+	must(t, admin.Status().Update(ctx, u))
+	deadline = time.Now().Add(10 * time.Second)
+	for !strings.Contains(e.do("GET", "/.kaw/api/v1/disks", "").Body.String(), `"old"`) {
+		if time.Now().After(deadline) {
+			t.Fatal("disk not listed")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	for range 2 {
+		expect(t, e.change("DELETE", "disks/old", ""), 202)
+	}
+	request := &v1alpha1.DiskDeletion{}
+	must(t, admin.Get(ctx, client.ObjectKey{Namespace: testNS, Name: "disk-uid-old"}, request))
+	changed := request.DeepCopy()
+	changed.Spec.Workspace = "demo"
+	if err := admin.Update(ctx, changed); !apierrors.IsInvalid(err) {
+		t.Error("request changed:", err)
+	}
+
 	// The Role reaches no further.
 	for name, err := range map[string]error{
-		"secrets":       direct.List(ctx, &corev1.SecretList{}, client.InNamespace(testNS)),
-		"delete users":  direct.Delete(ctx, u),
-		"user status":   direct.Status().Update(ctx, u),
-		"other objects": direct.List(ctx, &corev1.PodList{}, client.InNamespace(testNS)),
+		"secrets":        direct.List(ctx, &corev1.SecretList{}, client.InNamespace(testNS)),
+		"delete users":   direct.Delete(ctx, u),
+		"user status":    direct.Status().Update(ctx, u),
+		"other objects":  direct.List(ctx, &corev1.PodList{}, client.InNamespace(testNS)),
+		"list volumes":   direct.List(ctx, &corev1.PersistentVolumeClaimList{}, client.InNamespace(testNS)),
+		"delete volume":  direct.Delete(ctx, &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: "demo-home", Namespace: testNS}}),
+		"get request":    direct.Get(ctx, client.ObjectKeyFromObject(request), &v1alpha1.DiskDeletion{}),
+		"delete request": direct.Delete(ctx, request),
 	} {
 		if !apierrors.IsForbidden(err) {
 			t.Errorf("%s: %v", name, err)
@@ -145,11 +171,4 @@ func (s *staleGet) Get(ctx context.Context, key client.ObjectKey, obj client.Obj
 		return nil
 	}
 	return s.Client.Get(ctx, key, obj, opts...)
-}
-
-func must(t *testing.T, err error) {
-	t.Helper()
-	if err != nil {
-		t.Fatal(err)
-	}
 }

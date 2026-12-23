@@ -365,7 +365,7 @@ func TestForeignVolume(t *testing.T) {
 	}
 	check(suite.c.Create(ctx, pvc))
 	check(suite.c.Create(ctx, newWS("foreign")))
-	waitPhase(t, "foreign", v1alpha1.PhaseError, "belongs to another workspace")
+	waitPhase(t, "foreign", v1alpha1.PhaseError, "left its disk")
 	if err := suite.c.Get(ctx, key("foreign"), sandbox()); !apierrors.IsNotFound(err) {
 		t.Error("sandbox created", err)
 	}
@@ -543,5 +543,5 @@ func TestDeleteKeepsVolume(t *testing.T) {
 
 	// The name's next workspace gets neither the old volume nor the leftovers.
 	check(suite.c.Create(ctx, newWS("gone")))
-	waitPhase(t, "gone", v1alpha1.PhaseError, "belongs to another workspace")
+	waitPhase(t, "gone", v1alpha1.PhaseError, "left its disk")
 }
