@@ -4,7 +4,7 @@ import { View } from "react-native";
 import type { Disk, Options, Workspace } from "./api";
 import { Button, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useRefresh } from "./data";
-import { accounts, emptyForm, newWorkspace, sizeText, sizeValue, toggle, type CreateForm } from "./model";
+import { emptyForm, newWorkspace, sizeText, sizeValue, toggle, type Account, type CreateForm } from "./model";
 import { signIn } from "./open";
 
 // A dialog that does one thing and closes when the server accepted it.
@@ -71,7 +71,7 @@ function Grants({ options, chosen, onChange }: { options: Options; chosen: strin
   );
 }
 
-export function CreateDialog({ theme, onClose }: { theme: Theme; onClose(): void }) {
+export function CreateDialog({ theme, onCreated, onClose }: { theme: Theme; onCreated(name: string): void; onClose(): void }) {
   const options = useOptions();
   const [form, setForm] = useState<CreateForm>(emptyForm);
   const [more, setMore] = useState(false);
@@ -84,7 +84,11 @@ export function CreateDialog({ theme, onClose }: { theme: Theme; onClose(): void
       title="New sandbox"
       action="Create"
       ready={form.name.trim() !== ""}
-      onSubmit={() => api.create(newWorkspace({ ...form, profile: profile?.name ?? "" }))}
+      onSubmit={async () => {
+        const asked = newWorkspace({ ...form, profile: profile?.name ?? "" });
+        await api.create(asked);
+        onCreated(asked.name);
+      }}
       onClose={onClose}
     >
       <SettingsCard>
@@ -92,6 +96,7 @@ export function CreateDialog({ theme, onClose }: { theme: Theme; onClose(): void
         <SettingsInput testID="kaw-ref" label="Branch (optional)" placeholder="main" onChangeText={(ref) => set({ ref })} />
         <SettingsInput testID="kaw-name" label="Name" hint="Lower-case letters, numbers and dashes" placeholder="my-project" onChangeText={(name) => set({ name })} />
       </SettingsCard>
+      {options.data ? <Grants options={options.data} chosen={form.grants} onChange={(grants) => set({ grants })} /> : null}
       <View style={{ alignItems: "flex-start" }}>
         <Button theme={theme} testID="kaw-more" label={more ? "Fewer options" : "More options"} onPress={() => setMore(!more)} />
       </View>
@@ -101,27 +106,24 @@ export function CreateDialog({ theme, onClose }: { theme: Theme; onClose(): void
         </Note>
       ) : null}
       {more && options.data ? (
-        <>
-          <SettingsCard>
-            {profiles.length > 1 && profile ? (
-              <SettingsSelect
-                testID="kaw-profile"
-                label="Type"
-                value={profile.name}
-                options={profiles.map((p) => ({ label: p.name, value: p.name }))}
-                onValueChange={(name) => set({ profile: name })}
-              />
-            ) : null}
-            <SettingsInput
-              testID="kaw-storage"
-              label="Disk space in GB"
-              initialValue={form.storage}
-              placeholder={profile ? sizeText(profile.storage) : ""}
-              onChangeText={(storage) => set({ storage })}
+        <SettingsCard>
+          {profiles.length > 1 && profile ? (
+            <SettingsSelect
+              testID="kaw-profile"
+              label="Type"
+              value={profile.name}
+              options={profiles.map((p) => ({ label: p.name, value: p.name }))}
+              onValueChange={(name) => set({ profile: name })}
             />
-          </SettingsCard>
-          <Grants options={options.data} chosen={form.grants} onChange={(grants) => set({ grants })} />
-        </>
+          ) : null}
+          <SettingsInput
+            testID="kaw-storage"
+            label="Disk space in GB"
+            initialValue={form.storage}
+            placeholder={profile ? sizeText(profile.storage) : ""}
+            onChangeText={(storage) => set({ storage })}
+          />
+        </SettingsCard>
       ) : null}
     </Dialog>
   );
@@ -214,54 +216,12 @@ export function DeleteKeptDialog({ theme, disk, onDeleted, onClose }: { theme: T
   );
 }
 
-export function AccountsDialog({
-  theme,
-  workspace,
-  onClose,
-}: {
-  theme: Theme;
-  workspace: Workspace;
-  onClose(): void;
-}) {
-  const { busy, error, run } = useAction();
+export function SignInDialog({ theme, workspace, account, onClose }: { theme: Theme; workspace: Workspace; account: Account; onClose(): void }) {
   return (
-    <Modal title={`Accounts of ${workspace.name}`} open onOpenChange={(open) => !open && onClose()}>
-      <Modal.Content>
-        {accounts.map((account) => (
-          <SettingsCard key={account.id}>
-            <View style={{ padding: 16, gap: 12, flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
-              <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 240, gap: 4 }}>
-                <Note theme={theme} tone="normal">
-                  {account.label}
-                </Note>
-                <Note theme={theme}>
-                  {`Your ${account.label} account is used only in this sandbox, an agent working in it could read the login, and a subscription is not counted under model costs.`}
-                </Note>
-              </View>
-              <Button
-                theme={theme}
-                testID={`kaw-signin-${account.id}`}
-                label="Sign in"
-                disabled={busy}
-                onPress={() =>
-                  run(async () => {
-                    await signIn(workspace, account);
-                    onClose();
-                  })
-                }
-              />
-            </View>
-          </SettingsCard>
-        ))}
-        {error ? (
-          <Note theme={theme} tone="danger" testID="kaw-dialog-error">
-            {error}
-          </Note>
-        ) : null}
-        <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
-          <Button theme={theme} testID="kaw-cancel" label="Close" onPress={onClose} />
-        </View>
-      </Modal.Content>
-    </Modal>
+    <Dialog theme={theme} title={`Sign in to ${account.label}`} action="Sign in" onSubmit={() => signIn(workspace, account)} onClose={onClose}>
+      <Note theme={theme} tone="normal">
+        {`Your ${account.label} account is used only in ${workspace.name}, an agent working in it could read the login, and a subscription is not counted under model costs.`}
+      </Note>
+    </Dialog>
   );
 }

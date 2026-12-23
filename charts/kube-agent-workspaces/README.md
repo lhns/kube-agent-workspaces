@@ -57,6 +57,10 @@ it does for every other plugin, and never runs a sandbox's. Stock Paseo asks eac
 once per browser and home server, not again for new versions. Either way a user can block or allow
 it under Settings → Plugins.
 
+Work happens only in sandboxes: our Paseo build doesn't offer the home server for projects, agents
+or terminals and leads to the Sandboxes screen instead, and the plugin refuses them there
+([ADR 0023](../../docs/adr/0023-the-home-server-holds-no-work.md)).
+
 ### What you provide
 
 - A Paseo image with [`patches/paseo`](../../patches/paseo) applied, as `config.home.image`:

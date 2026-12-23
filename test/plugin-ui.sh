@@ -11,7 +11,9 @@ browser=mcr.microsoft.com/playwright/python:v1.55.0-noble
 net=kaw-ui
 here=$(cd "$(dirname "$0")/.." && pwd)
 
+follow=
 clean() {
+  [ -z "$follow" ] || kill "$follow" 2>/dev/null || true
   docker rm -f kaw-ui-home kaw-ui-notes kaw-ui-shop kaw-ui-browser >/dev/null 2>&1 || true
   docker volume rm kaw-ui-home >/dev/null 2>&1 || true
   docker network rm $net >/dev/null 2>&1 || true
@@ -58,7 +60,7 @@ running() {
 }
 # Our Paseo build (hack/paseo-base.sh) doesn't ask before it runs our plugin; stock Paseo does.
 patched=$(docker image inspect -f '{{index .Config.Labels "dev.kube-agent-workspaces.patched"}}' "$image")
-ui() { docker exec -e "PATCHED=$patched" kaw-ui-browser python3 /tmp/plugin-ui.py "$1" "$notes" "$shop"; }
+ui() { docker exec -e "PATCHED=$patched" kaw-ui-browser python3 /tmp/plugin-ui.py "$1" "$notes" "$shop" "$home_id"; }
 
 docker run -d --name kaw-ui-browser --network $net --memory 3g $browser sleep 3600 >/dev/null
 docker exec kaw-ui-browser pip install -q --break-system-packages playwright==1.55.0 2>&1 | grep -v -i warn || true
@@ -105,9 +107,6 @@ shop=$(serverid shop)
 # A volume from before the plugin, with a setting of the user's.
 server home $stock -v kaw-ui-home:/home/paseo
 docker exec -u paseo kaw-ui-home node -e 'const fs=require("fs"),f=process.env.HOME+"/.paseo/config.json",c=JSON.parse(fs.readFileSync(f));c.agents={providers:{omp:{enabled:true}}};fs.writeFileSync(f,JSON.stringify(c))'
-# Labelled with the sandbox's name, as the host sync does (internal/render/hostsync.js).
-docker exec -u paseo kaw-ui-home paseo host add notes:6767 --label notes
-docker exec -u paseo kaw-ui-home paseo host add shop:6767 --label shop
 docker rm -f kaw-ui-home >/dev/null
 # What the home server's init container does.
 docker run --rm --user 1000:1000 -v kaw-ui-home:/home/paseo -v "$here/internal/render/homeplugin.js:/sync/homeplugin.js:ro" \
@@ -118,8 +117,36 @@ grep -q '"omp"' <<<"$config" && grep -q '"pluginsEnabled": true' <<<"$config" ||
 
 home "$image"
 running
+home_id=$(serverid home)
+
+# Nothing is started on the home server, also not from outside the app (plugin/index.server.ts).
+refused() { # paseo arguments
+  local out
+  if out=$(docker exec -u paseo -w /tmp kaw-ui-home paseo "$@" 2>&1) || ! grep -q "Nothing runs on this server" <<<"$out"; then
+    echo "$out"; echo "FAIL: paseo $* wasn't refused"; exit 1
+  fi
+}
+refused terminal create --cwd /tmp
+
+# The host sync, as the home server runs it, with the sandboxes the browser test asks for.
+docker cp "$here/internal/render/hostsync.js" kaw-ui-home:/tmp/hostsync.js
+docker exec -u paseo kaw-ui-home sh -c 'echo "{\"workspaces\":[]}" > /tmp/workspaces.json'
+docker exec -d -u paseo kaw-ui-home node /tmp/hostsync.js /tmp/workspaces.json
+while sleep 1; do
+  docker exec kaw-ui-browser cat /tmp/wanted.json 2>/dev/null |
+    docker exec -i -u paseo kaw-ui-home sh -c 'cat > /tmp/next && [ -s /tmp/next ] && mv /tmp/next /tmp/workspaces.json' 2>/dev/null || true
+done &
+follow=$!
+
 docker exec kaw-ui-home sh -c 'test -z "$(find /opt/kaw ! -user root -o -perm /022)"' || { echo "FAIL: the plugin can be changed"; exit 1; }
 ui first
+kill "$follow"
+follow=
+
+docker exec -u paseo kaw-ui-home paseo plugin disable kube-agent-workspaces
+ui disabled
+docker exec -u paseo kaw-ui-home paseo plugin enable kube-agent-workspaces
+running
 
 # A new image brings a new version, here also under another name.
 docker build -q -t kaw-ui:v2 - >/dev/null <<D

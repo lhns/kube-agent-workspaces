@@ -4,6 +4,31 @@ Base: Paseo v0.22.2, on top of 0001. Reason: the controller writes that server's
 can't reach it, so the question adds nothing, and every new browser asked it. A stored decision wins.
 Apply with: git apply
 
+diff --git a/packages/app/src/plugins/bundled.ts b/packages/app/src/plugins/bundled.ts
+new file mode 100644
+index 0000000..d7d7c56
+--- /dev/null
++++ b/packages/app/src/plugins/bundled.ts
+@@ -0,0 +1,19 @@
++import { normalizeLoopbackToLocalhost } from "@getpaseo/protocol/daemon-endpoints";
++
++// The plugin of kube-agent-workspaces' home server image, which also serves this page. Its config is
++// written by the controller, so asking the user adds nothing.
++export const BUNDLED_PLUGIN_ID = "kube-agent-workspaces";
++
++/** Whether `endpoint` is where this page came from, with or without the scheme's default port. */
++export function servedThisPage(endpoint: string): boolean {
++  // Web only: native has no location, and the desktop app's page comes from no host.
++  const page: { protocol: string; host: string } | undefined = globalThis.location;
++  if (page?.protocol !== "http:" && page?.protocol !== "https:") return false;
++  const defaultPort = page.protocol === "https:" ? 443 : 80;
++  const canonical = (address: string) => {
++    const bare = address.toLowerCase();
++    const full = /:\d+$/.test(bare) ? bare : `${bare}:${defaultPort}`;
++    return normalizeLoopbackToLocalhost(full);
++  };
++  return canonical(endpoint) === canonical(page.host);
++}
 diff --git a/packages/app/src/plugins/catalog-sync.test.ts b/packages/app/src/plugins/catalog-sync.test.ts
 index 0f859c7..aeefd72 100644
 --- a/packages/app/src/plugins/catalog-sync.test.ts
@@ -116,15 +141,17 @@ index 0f859c7..aeefd72 100644
 +  expect(h.approvals.isApproved("host-a", bundled)).toBe(false);
 +});
 diff --git a/packages/app/src/plugins/catalog-sync.ts b/packages/app/src/plugins/catalog-sync.ts
-index e2d41a2..70c9322 100644
+index e2d41a2..d9105ed 100644
 --- a/packages/app/src/plugins/catalog-sync.ts
 +++ b/packages/app/src/plugins/catalog-sync.ts
-@@ -1,4 +1,5 @@
- import type { AudioEngine } from "@/audio";
-+import { normalizeLoopbackToLocalhost } from "@getpaseo/protocol/daemon-endpoints";
- import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
+@@ -3,6 +3,7 @@ import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
  import { hostSupportsFeature } from "@/runtime/host-features";
  import { isHostRuntimeConnected, type HostRuntimeSnapshot } from "@/runtime/host-runtime";
+ import type { DaemonServerInfo } from "@/stores/session-store";
++import { BUNDLED_PLUGIN_ID, servedThisPage } from "./bundled";
+ import { syncPluginCatalog } from "./catalog-sync-model";
+ import type { PluginExecutionApprovals } from "./execution-approval/store";
+ import type { PluginRegistry } from "./registry";
 @@ -30,7 +31,9 @@ export interface PluginCatalogSyncDeps {
      PluginExecutionApprovals,
      "load" | "reconcileHostPlugins" | "clearHostPending" | "subscribe"
@@ -136,32 +163,7 @@ index e2d41a2..70c9322 100644
    onCatalogChanged(serverId: string): void;
  }
  
-@@ -56,6 +59,24 @@ interface HostEntry {
-   unsupported: boolean;
- }
- 
-+// The plugin of kube-agent-workspaces' home server image, which also serves this page. Its config is
-+// written by the controller, so asking the user adds nothing.
-+const BUNDLED_PLUGIN_ID = "kube-agent-workspaces";
-+
-+/** Whether `endpoint` is where this page came from, with or without the scheme's default port. */
-+function servedThisPage(endpoint: string): boolean {
-+  // Web only: native has no location, and the desktop app's page comes from no host.
-+  const page: { protocol: string; host: string } | undefined = globalThis.location;
-+  if (page?.protocol !== "http:" && page?.protocol !== "https:") return false;
-+  const defaultPort = page.protocol === "https:" ? 443 : 80;
-+  const canonical = (address: string) => {
-+    const bare = address.toLowerCase();
-+    const full = /:\d+$/.test(bare) ? bare : `${bare}:${defaultPort}`;
-+    return normalizeLoopbackToLocalhost(full);
-+  };
-+  return canonical(endpoint) === canonical(page.host);
-+}
-+
- const activeSyncsByRegistry = new WeakMap<PluginCatalogSyncDeps["registry"], () => void>();
- 
- function sameHostSyncInput(left: HostSyncInput, right: HostSyncInput): boolean {
-@@ -120,8 +141,15 @@ export function startPluginCatalogSync(deps: PluginCatalogSyncDeps): () => void
+@@ -120,8 +123,15 @@ export function startPluginCatalogSync(deps: PluginCatalogSyncDeps): () => void
  
      // Hosts reached through another daemon are sandboxes whose agents can edit their plugins, and an
      // approval doesn't cover later changes. Their client code never runs here.

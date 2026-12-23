@@ -2,5 +2,5 @@
 # Root-owned and outside the volume, so what a user can do in a home server doesn't change it.
 ARG BASE
 FROM ${BASE}
-COPY paseo-plugin.json index.client.tsx /opt/kaw/plugin/
+COPY paseo-plugin.json index.client.tsx index.server.ts /opt/kaw/plugin/
 COPY client /opt/kaw/plugin/client

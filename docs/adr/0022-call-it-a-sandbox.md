@@ -13,4 +13,4 @@ Everything a user reads calls ours a **sandbox**; "project" and "workspace" stay
 ## Consequences
 
 - Code and the Kubernetes resource say `Workspace` where the UI says sandbox.
-- Paseo's own dialogs still offer "workspaces", and can't create sandboxes.
+- Paseo's own dialogs still say "workspace"; where a new project starts there, they lead to the sandboxes ([0023](0023-the-home-server-holds-no-work.md)).

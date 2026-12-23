@@ -60,6 +60,13 @@ export const accounts = [
 
 export type Account = (typeof accounts)[number];
 
+// What a sandbox created just now needs before an agent can work in it. With model costs there
+// are models that need no sign-in.
+export function nextStep(running: boolean, models: boolean): string {
+  const next = running ? "Next: sign in." : "Next: sign in, once it is running.";
+  return models ? `${next} OpenCode also works without signing in.` : next;
+}
+
 export function signInTitle(account: Account): string {
   return `Sign in to ${account.name}`;
 }

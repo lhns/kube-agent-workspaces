@@ -105,6 +105,10 @@ for p in claude codex opencode omp; do
   grep -qE "^$p .* available +Enabled " <<<"$providers" || fail "provider $p isn't available"
 done
 ok "providers claude, codex, opencode, omp available"
+for p in copilot pi antigravity mistral-vibe muse; do
+  ! grep -qE "^$p .* +Enabled " <<<"$providers" || fail "provider $p is offered, and the image doesn't have it"
+done
+ok "no providers the image doesn't have"
 
 # The daemon's own view, not the environment variable. The CLI gives the daemon 1.5 s to
 # answer and leaves the details out if it doesn't, so ask until they are there.
@@ -200,6 +204,13 @@ edit "c.daemon.terminalProfiles=$own"
 start
 [ "$(setting)" = "$own" ] || fail "the user's terminal profiles changed: $(setting)"
 ok "terminal profiles: off unless the user has their own"
+
+# The same for the providers the image doesn't have.
+switches() { run node -p "const p=require('$config').agents.providers;[p.pi?.enabled,p.muse?.enabled].join()"; }
+edit 'delete c.agents.providers.pi;c.agents.providers.muse={enabled:true}'
+start
+[ "$(switches)" = false,true ] || fail "providers in an older config: $(switches)"
+ok "absent providers: off unless the user switched them"
 
 # The LiteLLM provider from the variables the controller sets.
 ours='/home/paseo/.kaw/opencode.json /home/paseo/.omp/agent/extensions/kaw-litellm.js'
