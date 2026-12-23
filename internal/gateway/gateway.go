@@ -105,8 +105,13 @@ func New(o Options) (*Handler, error) {
 	}
 	h.proxy = &httputil.ReverseProxy{
 		Rewrite:        h.rewrite,
-		ModifyResponse: modifyResponse,
+		ModifyResponse: h.modifyResponse,
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			if errors.Is(err, errPage) {
+				slog.Error("proxy", "path", r.URL.Path, "error", err)
+				badPage(w, r)
+				return
+			}
 			slog.Debug("proxy", "path", r.URL.Path, "error", err)
 			notReady(w, r)
 		},
@@ -169,6 +174,10 @@ func hasReserved(path string) bool {
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// On everything, the gateway's and the home server's alike. Not no-referrer: browsers
+	// would then send "Origin: null" with a POST, which the origin checks refuse.
+	w.Header().Set("Referrer-Policy", "same-origin")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if !h.peerTrusted(r) {
 		writeError(w, http.StatusForbidden, codeForbidden, "this address may not use the gateway")
 		return
@@ -274,11 +283,14 @@ func (h *Handler) rewrite(pr *httputil.ProxyRequest) {
 		}
 	}
 	pr.Out.Trailer = nil
+	askWhole(pr.Out.Header)
 }
 
-// modifyResponse keeps a home server from setting the gateway's cookies.
-func modifyResponse(res *http.Response) error {
-	res.Header.Set("X-Content-Type-Options", "nosniff")
+// modifyResponse keeps a home server from setting the gateway's cookies, and adds the policy.
+func (h *Handler) modifyResponse(res *http.Response) error {
+	// ServeHTTP has set them: the home server's would come on top.
+	res.Header.Del("X-Content-Type-Options")
+	res.Header.Del("Referrer-Policy")
 	cookies := res.Header.Values("Set-Cookie")
 	res.Header.Del("Set-Cookie")
 	for _, c := range cookies {
@@ -289,5 +301,5 @@ func modifyResponse(res *http.Response) error {
 			res.Header.Add("Set-Cookie", c)
 		}
 	}
-	return nil
+	return setPolicy(res, h.o.Config.Home.PublicHost)
 }

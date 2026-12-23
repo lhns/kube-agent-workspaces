@@ -27,3 +27,4 @@ One file per decision that is hard to reverse or shapes the rest. An accepted de
 | [0021](0021-api-keys-for-tools-outside.md) | API keys for tools outside | Proposed |
 | [0022](0022-call-it-a-sandbox.md) | Call it a sandbox | Proposed |
 | [0023](0023-the-home-server-holds-no-work.md) | The home server holds no work | Proposed |
+| [0025](0025-a-content-security-policy-at-the-gateway.md) | A Content-Security-Policy at the gateway | Proposed |
