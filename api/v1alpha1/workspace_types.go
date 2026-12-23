@@ -32,7 +32,7 @@ const ConditionReady = "Ready"
 // with LiteLLM, and the workspace runs without it.
 const ConditionModelsReady = "ModelsReady"
 
-// Cost is what a workspace has spent on models and may spend, in dollars.
+// Cost is what has been spent on models and may be spent, in dollars.
 type Cost struct {
 	Spend  string `json:"spend"`
 	Budget string `json:"budget"`

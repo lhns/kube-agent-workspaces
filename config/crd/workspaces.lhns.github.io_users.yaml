@@ -137,6 +137,18 @@ spec:
                 x-kubernetes-list-map-keys:
                 - type
                 x-kubernetes-list-type: map
+              cost:
+                description: Cost is this month's, across all the user's workspaces,
+                  as LiteLLM counts it.
+                properties:
+                  budget:
+                    type: string
+                  spend:
+                    type: string
+                required:
+                - budget
+                - spend
+                type: object
               message:
                 type: string
               observedGeneration:

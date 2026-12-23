@@ -205,7 +205,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if own {
-		h.api(w, r, user, rest)
+		h.api(w, r, u, rest)
 		return
 	}
 

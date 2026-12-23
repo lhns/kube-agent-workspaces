@@ -17,7 +17,8 @@ export MSYS_NO_PATHCONV=1 # Git Bash would rewrite paths inside containers
 AGENT_SANDBOX=${AGENT_SANDBOX:-v1.0.15}
 HELM=v3.16.3
 PASEO=${PASEO:-ghcr.io/getpaseo/paseo:0.22.2} # or a local build of image/
-# Of the home servers: plain Paseo, not the workspace image with its harnesses.
+# Of the home servers: plain Paseo, not the workspace image with its harnesses. With
+# plugin/Dockerfile on top, the plugin is checked too.
 HOME_IMAGE=${HOME_IMAGE:-ghcr.io/getpaseo/paseo:0.22.2}
 CLUSTER=${CLUSTER:-kaw-e2e}
 MOCK_IMAGE=python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
@@ -408,6 +409,16 @@ else
   echo "enforced: no way out of the home server"
 fi
 
+step "the home server runs the plugin"
+home=deploy/home-$(home_of alice)
+if k exec "$home" -c session-server -- test -e /opt/kaw/plugin; then
+  plugin_runs() { local list; list=$(k exec "$home" -c host-sync -- paseo plugin ls --host 127.0.0.1:6767) && grep -q 'kube-agent-workspaces.*running' <<<"$list"; }
+  wait_for 120 "the plugin runs" plugin_runs
+  k exec "$home" -c host-sync -- paseo plugin ls --host 127.0.0.1:6767
+else
+  echo "NOT PROVEN: $HOME_IMAGE has no plugin"
+fi
+
 step "gateway: stop, start and delete"
 grep -qx 200 <<<"$(change alice PATCH workspaces/e2e-alice '{"powerState":"Off"}')" || fail "stop"
 wait_for 300 "e2e-alice Off" ws_is alice e2e-alice Off
@@ -469,6 +480,13 @@ more_than_a() { spent cost-a && spent cost-b && awk -v a="$(of_ws cost-a '{.stat
 wait_for 180 "the costs in the status" more_than_a
 kaw list
 grep -q 'cost-b .*/\$0.02 ' <<<"$(kaw list)" || fail "kaw list shows no cost"
+
+step "costs: the user's month"
+# The gateway makes a User for whoever asks; this one is the workspaces' owner.
+month() { local me; me=$(as_user tester "$api/me") && grep -q '"cost":{"spend":"0\.[0-9]*[1-9][0-9]*","budget":"20"}' <<<"$me"; }
+wait_for 180 "the user's cost" month
+as_user tester "$api/me"
+echo
 
 step "costs: a raised budget lets it continue"
 k patch ws cost-b --type merge -p '{"spec":{"budget":"1"}}'

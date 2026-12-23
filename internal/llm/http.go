@@ -87,6 +87,7 @@ func hash(value string) string {
 type userInfo struct {
 	MaxBudget      *float64 `json:"max_budget"`
 	BudgetDuration *string  `json:"budget_duration"`
+	Spend          float64  `json:"spend"`
 }
 
 func (c *client) User(ctx context.Context, id string) (*User, error) {
@@ -100,7 +101,7 @@ func (c *client) User(ctx context.Context, id string) (*User, error) {
 	if err != nil || r.UserInfo == nil {
 		return nil, err
 	}
-	u := &User{}
+	u := &User{Spend: r.UserInfo.Spend}
 	if r.UserInfo.MaxBudget != nil {
 		u.MaxBudget = *r.UserInfo.MaxBudget
 	}

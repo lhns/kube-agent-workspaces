@@ -176,6 +176,9 @@ func (r *UserReconciler) updateStatus(ctx context.Context, user *v1alpha1.User, 
 		st.Phase = v1alpha1.PhaseRunning
 	}
 	st.ObservedGeneration = user.Generation
+	if r.Config.LiteLLM == nil {
+		st.Cost = nil
+	}
 	ready := metav1.ConditionFalse
 	if st.Phase == v1alpha1.PhaseRunning {
 		ready = metav1.ConditionTrue

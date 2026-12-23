@@ -25,8 +25,12 @@ import (
 //go:embed hostsync.js
 var hostSync string
 
+//go:embed homeplugin.js
+var homePlugin string
+
 const (
 	hostSyncKey   = "hostsync.js"
+	homePluginKey = "homeplugin.js"
 	workspacesKey = "workspaces.json"
 	syncDir       = "/sync"
 )
@@ -77,7 +81,7 @@ func (h Home) PVC() *corev1.PersistentVolumeClaim {
 	return pvc
 }
 
-// ConfigMap holds the sync script and the list it works from.
+// ConfigMap holds the scripts, and the list the sync works from.
 func (h Home) ConfigMap() *corev1.ConfigMap {
 	type entry struct {
 		Name     string `json:"name"`
@@ -95,7 +99,7 @@ func (h Home) ConfigMap() *corev1.ConfigMap {
 	return &corev1.ConfigMap{
 		TypeMeta:   metav1.TypeMeta{APIVersion: "v1", Kind: "ConfigMap"},
 		ObjectMeta: h.meta(),
-		Data:       map[string]string{hostSyncKey: hostSync, workspacesKey: string(b)},
+		Data:       map[string]string{hostSyncKey: hostSync, homePluginKey: homePlugin, workspacesKey: string(b)},
 	}
 }
 
@@ -124,7 +128,8 @@ func (h Home) VirtualNetwork() *unstructured.Unstructured {
 	return u
 }
 
-// Deployment runs the session server without a harness or secret, and the host sync.
+// Deployment runs the session server without a harness or secret, and the host sync. The
+// plugin is listed in the config before the server starts.
 func (h Home) Deployment() *appsv1.Deployment {
 	env := []corev1.EnvVar{
 		{Name: "PASEO_SERVER_ID", Value: names.ServerID(h.UID)},
@@ -163,7 +168,12 @@ func (h Home) Deployment() *appsv1.Deployment {
 		Limits:   corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("512Mi")},
 	}
 
-	hash := sha256.Sum256([]byte(hostSync))
+	plugin := container("plugin", corev1.VolumeMount{Name: "data", MountPath: "/home/paseo"},
+		corev1.VolumeMount{Name: "sync", MountPath: syncDir, ReadOnly: true})
+	plugin.Command = []string{"node", syncDir + "/" + homePluginKey}
+	plugin.Resources = sync.Resources
+
+	hash := sha256.Sum256([]byte(hostSync + homePlugin))
 	labels := h.meta().Labels
 	labels[names.NetworkLabel(names.Home(h.User))] = "egress"
 	labels[names.NetworkLabel(h.Config.GatewayNetwork)] = "ingress"
@@ -176,10 +186,11 @@ func (h Home) Deployment() *appsv1.Deployment {
 			RunAsNonRoot: new(true), RunAsUser: new(int64(sandboxUID)), RunAsGroup: new(int64(sandboxUID)), FSGroup: new(int64(sandboxUID)),
 			SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
 		},
-		Containers:   []corev1.Container{server, sync},
-		NodeSelector: h.Config.NodeSelector,
-		Tolerations:  h.Config.Tolerations,
-		Affinity:     h.Config.Affinity,
+		InitContainers: []corev1.Container{plugin},
+		Containers:     []corev1.Container{server, sync},
+		NodeSelector:   h.Config.NodeSelector,
+		Tolerations:    h.Config.Tolerations,
+		Affinity:       h.Config.Affinity,
 		Volumes: []corev1.Volume{
 			{Name: "data", VolumeSource: corev1.VolumeSource{PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: names.Home(h.User)}}},
 			{Name: "sync", VolumeSource: corev1.VolumeSource{ConfigMap: &corev1.ConfigMapVolumeSource{

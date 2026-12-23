@@ -10,11 +10,11 @@ Run each harness whole, inside a gVisor pod managed by agent-sandbox, and use Pa
 
 | Layer | Choice | Still to build |
 | --- | --- | --- |
-| Frontend | Paseo with one small patch, one home server per user | the plugin |
+| Frontend | Paseo with one small patch, one home server per user, our plugin to manage workspaces | API keys in the plugin |
 | Sign-in | Authelia, through a gateway | switching the gateway on |
 | Harnesses | Claude Code and Codex on their subscriptions, OpenCode or omp for open models, chosen by test | choosing the open-model harness, ACP adapters |
 | Sandbox | agent-sandbox with gVisor, long-lived pods, each with its own volume | nothing |
-| Spawn API | a `Workspace` resource for UI, CLI and switchboard | the UI plugin (it calls the gateway, ADR 0017) |
+| Spawn API | a `Workspace` resource for UI, CLI and switchboard | nothing |
 | Tool-call guard | callguard as a hook in every harness | release of the Codex adapter, callguard in the image |
 | Secrets | subscription logins stay in the pod; everything else goes through one iron-proxy per sandbox | GitHub tokens |
 | Control plane | switchboard, later, on top of the `Workspace` resource | later |

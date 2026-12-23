@@ -546,3 +546,23 @@ func TestBudgetIsShownNotTaken(t *testing.T) {
 		t.Error("changed", got.Spec, err)
 	}
 }
+
+func TestMeShowsTheUsersCost(t *testing.T) {
+	u := homeUser("alice", true)
+	u.Status.Cost = &v1alpha1.Cost{Spend: "1.5", Budget: "20"}
+	expect(t, newEnv(t, nil, u).do("GET", "/.kaw/api/v1/me", ""), 200, `"cost":{"spend":"1.5","budget":"20"}`)
+
+	// Without cost tracking there is no field.
+	rec := newEnv(t, nil, homeUser("alice", true)).do("GET", "/.kaw/api/v1/me", "")
+	if expect(t, rec, 200); strings.Contains(rec.Body.String(), "cost") {
+		t.Error(rec.Body)
+	}
+}
+
+func TestShrinkingIsRefusedInPlainWords(t *testing.T) {
+	ws := workspace("demo", "alice")
+	e := newEnv(t, nil, homeUser("alice", true), ws)
+	// Without its own size a workspace has the profile's.
+	expect(t, e.change("PATCH", "workspaces/demo", `{"storage":"1Gi"}`), 400, "storage can only grow")
+	expect(t, e.change("PATCH", "workspaces/demo", `{"storage":"3Gi"}`), 200, `"storage":"3Gi"`)
+}

@@ -1,0 +1,98 @@
+// What the screen shows, without React, so that it can be tested.
+import type { Cost, NewWorkspace, Phase, Workspace } from "./api";
+
+export const stateLabel: Record<Phase, string> = {
+  Off: "Stopped",
+  Starting: "Starting…",
+  Running: "Running",
+  Stopping: "Stopping…",
+  Error: "Problem",
+};
+
+// Often while something is on its way, else now and then.
+export function pollInterval(workspaces: Workspace[] | undefined): number {
+  const changing = workspaces?.some(
+    (w) =>
+      w.phase === "Starting" ||
+      w.phase === "Stopping" ||
+      // Asked for, not yet seen.
+      (w.powerState === "On" && w.phase === "Off") ||
+      (w.powerState === "Off" && w.phase === "Running"),
+  );
+  return changing ? 5000 : 30000;
+}
+
+export function dollars(amount: string): string {
+  const value = Number(amount);
+  if (!Number.isFinite(value)) return `$${amount}`;
+  // Fractions of a cent are not nothing.
+  return value > 0 && value < 0.005 ? "less than $0.01" : `$${value.toFixed(2)}`;
+}
+
+export function costText(cost: Cost): string {
+  return `${dollars(cost.spend)} of ${dollars(cost.budget)}`;
+}
+
+const units: Record<string, string> = { Mi: "MB", Gi: "GB", Ti: "TB", M: "MB", G: "GB", T: "TB" };
+
+export function sizeText(storage: string): string {
+  const match = /^([0-9]+(?:\.[0-9]+)?)([A-Za-z]+)$/.exec(storage);
+  const unit = match && units[match[2]!];
+  return unit ? `${match[1]} ${unit}` : storage;
+}
+
+// A bare number is in GB. Anything else goes to the server as written, which judges it.
+export function sizeValue(input: string): string {
+  const text = input.trim().replace(/\s*GB$/i, "").replace(",", ".");
+  return /^[0-9]+(\.[0-9]+)?$/.test(text) ? `${text}Gi` : input.trim();
+}
+
+export interface CreateForm {
+  name: string;
+  url: string;
+  ref: string;
+  profile: string;
+  storage: string;
+  grants: string[];
+}
+
+export const emptyForm: CreateForm = { name: "", url: "", ref: "", profile: "", storage: "", grants: [] };
+
+// Empty fields are left out, so that the server's defaults apply.
+export function newWorkspace(form: CreateForm): NewWorkspace {
+  const url = form.url.trim();
+  const ref = form.ref.trim();
+  return {
+    name: form.name.trim(),
+    ...(url ? { repository: { url, ...(ref ? { ref } : {}) } } : {}),
+    ...(form.profile ? { profile: form.profile } : {}),
+    ...(form.storage.trim() ? { storage: sizeValue(form.storage) } : {}),
+    ...(form.grants.length ? { grants: form.grants } : {}),
+  };
+}
+
+// Where the sandbox cloned the repository (internal/names), else the workspace folder.
+export function folder(workspace: Workspace): string {
+  const path = workspace.repository?.url.replace(/\/+$/, "");
+  const dir = path?.slice(path.lastIndexOf("/") + 1).replace(/\.git$/, "");
+  return dir ? `/workspace/${dir}` : "/workspace";
+}
+
+export function toggle(list: string[], name: string, on: boolean): string[] {
+  const rest = list.filter((n) => n !== name);
+  return on ? [...rest, name].sort() : rest;
+}
+
+// One action at a time: a second press before the screen has caught up does nothing.
+export function guard() {
+  let busy = false;
+  return async (action: () => Promise<void>): Promise<void> => {
+    if (busy) return;
+    busy = true;
+    try {
+      await action();
+    } finally {
+      busy = false;
+    }
+  };
+}

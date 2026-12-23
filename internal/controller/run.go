@@ -64,6 +64,9 @@ func NewManager(restCfg *rest.Config, cfg *config.Config, o Options) (ctrl.Manag
 		if err := keys.SetupWithManager(mgr); err != nil {
 			return nil, err
 		}
+		if err := (&UserCostReconciler{Client: mgr.GetClient(), LLM: o.LLM}).SetupWithManager(mgr); err != nil {
+			return nil, err
+		}
 	}
 	return mgr, (&UserReconciler{applier: a, Config: cfg}).SetupWithManager(mgr)
 }

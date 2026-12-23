@@ -1,0 +1,6 @@
+{
+  "id": "kube-agent-workspaces",
+  "name": "Workspaces",
+  "description": "Create, start, stop and delete your workspaces, and see what their models cost.",
+  "requirements": { "paseo": ">=0.22.2" }
+}

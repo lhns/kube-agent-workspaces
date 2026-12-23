@@ -1,0 +1,23 @@
+# Temporary: quick rounds of the browser test on stock Paseo. Removed before the pull request.
+name: plugin-tmp
+on:
+  push:
+    branches: [plugin]
+permissions:
+  contents: read
+jobs:
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -t kaw-paseo:tmp --build-arg BASE=ghcr.io/getpaseo/paseo:0.22.2 plugin
+      - run: bash test/plugin-ui.sh kaw-paseo:tmp plugin-screenshots
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plugin-screenshots
+          path: plugin-screenshots
+          if-no-files-found: ignore
