@@ -285,7 +285,7 @@ def new_project(pg):
     on(pg, "sidebar-global-new-workspace").click()
     pg.wait_for_url(re.compile("/plugin/"))
     expect(tid("kaw-new")).to_be_visible()
-    expect(pg.get_by_test_id("host-picker-trigger")).to_have_count(0)
+    expect(on(pg, "host-picker-trigger")).to_have_count(0)
 
 
 def accounts(pg, api):
@@ -470,7 +470,8 @@ def first(pg, api):
     wanted("notes", "shop")
     expect(tid("kaw-state-shop")).to_have_text("Running", timeout=30000)
     assert api.sent("POST")[-1] == ("workspaces", {"name": "shop", "repository": {"url": REPOSITORY}, "profile": "default"}), api.sent("POST")
-    expect(pg.get_by_text("github.com/someone/online-shop")).to_be_visible()
+    # Our build keeps one screen for each time it was asked for a new sandbox: only one shows.
+    expect(pg.get_by_text("github.com/someone/online-shop").locator("visible=true")).to_be_visible()
     shot(pg, "page")
     # Open goes to the sandbox's host, which the home server connects to.
     sidebar_and_tabs(pg)
