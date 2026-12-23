@@ -18,5 +18,6 @@ This replaces the consequence of 0019 that a user can open a terminal in their h
 ## Consequences
 
 - More patches to carry across Paseo upgrades.
+- Paseo has no hook for opening a folder as a project, so that can still be done from outside the app; nothing can be started in it.
 - Desktop and phone apps run unpatched and still offer the home server; there only the plugin's refusal holds.
 - Nothing is lost: the home server still holds only the chat list and settings.

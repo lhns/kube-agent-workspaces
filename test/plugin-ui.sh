@@ -24,7 +24,7 @@ finish() {
   docker cp kaw-ui-browser:/tmp/shots/. "$shots" >/dev/null 2>&1 || true
   if [ "$status" -ne 0 ]; then
     docker exec -u paseo kaw-ui-home paseo plugin ls || true
-    docker exec -u paseo kaw-ui-home paseo plugin logs kube-agent-workspaces || true
+    timeout 20 docker exec -u paseo kaw-ui-home paseo plugin logs kube-agent-workspaces || true  # it may follow
     docker logs --tail 40 kaw-ui-home 2>&1 | cut -c1-400 || true
   fi
   clean
@@ -121,15 +121,6 @@ home "$image"
 running
 home_id=$(serverid home)
 
-# Nothing is started on the home server, also not from outside the app (plugin/index.server.ts).
-refused() { # paseo arguments
-  local out
-  if out=$(docker exec -u paseo -w /tmp kaw-ui-home paseo "$@" 2>&1) || ! grep -q "Nothing runs on this server" <<<"$out"; then
-    echo "$out"; echo "FAIL: paseo $* wasn't refused"; exit 1
-  fi
-}
-refused terminal create --cwd /tmp
-
 # The host sync, as the home server runs it, with the sandboxes the browser test asks for.
 docker cp "$here/internal/render/hostsync.js" kaw-ui-home:/tmp/hostsync.js
 docker exec -u paseo kaw-ui-home sh -c 'echo "{\"workspaces\":[]}" > /tmp/workspaces.json'
@@ -149,6 +140,12 @@ docker exec -u paseo kaw-ui-home paseo plugin disable kube-agent-workspaces
 ui disabled
 docker exec -u paseo kaw-ui-home paseo plugin enable kube-agent-workspaces
 running
+
+# Nothing is started on the home server, also not from outside the app (plugin/index.server.ts).
+# Last: the command opens /tmp as a project before it asks for the terminal.
+if out=$(docker exec -u paseo kaw-ui-home paseo terminal create --cwd /tmp 2>&1) || ! grep -q "Nothing runs on this server" <<<"$out"; then
+  echo "$out"; echo "FAIL: a terminal on the home server wasn't refused"; exit 1
+fi
 
 # A new image brings a new version, here also under another name.
 docker build -q -t kaw-ui:v2 - >/dev/null <<D
