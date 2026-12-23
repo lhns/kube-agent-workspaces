@@ -143,7 +143,7 @@ function Card({
             {stateLabel[phase]}
           </Text>
         </View>
-        {repository ? <Note theme={theme}>{repository.url.replace(/^https:\/\//, "") + (repository.ref ? ` (${repository.ref})` : "")}</Note> : null}
+        {repository ? <Note theme={theme}>{repository.url.replace(/^https:\/\/|\.git$/g, "") + (repository.ref ? ` (${repository.ref})` : "")}</Note> : null}
         {!running && workspace.message ? (
           <Note theme={theme} tone={phase === "Error" ? "danger" : "muted"} testID={id("message")}>
             {workspace.message}
