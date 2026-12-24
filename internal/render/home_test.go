@@ -146,3 +146,36 @@ func TestHostSyncPlan(t *testing.T) {
 		}
 	}
 }
+
+// TestHostSyncWake: a sandbox that begins to answer is connected at once, and only then. It needs node.
+func TestHostSyncWake(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("no node")
+	}
+	cmd := exec.Command(node, "-e", `
+const { wake } = require("./hostsync.js"), p = "workspaces.lhns.github.io/";
+const host = (id, status, address, managed = "true") => ({ registrationId: id, status, metadata: { [p + "managed"]: managed, [p + "address"]: address } });
+const wanted = ["a", "b", "c", "d"].map((address) => ({ address }));
+let up = new Set(["a", "b", "d"]), calls = [], fail = false;
+const probe = async (address) => up.has(address);
+const ask = async (...args) => {
+  calls.push(args.join(" "));
+  if (fail) throw new Error("not up yet");
+  return args[0] === "ls" ? [host("1", "offline", "a"), host("2", "online", "b"), host("3", "offline", "c"), host("4", "disabled", "d"), host("5", "offline", "a", "no")] : {};
+};
+(async () => {
+  const known = new Set(), said = [];
+  const round = async () => { calls = []; await wake(wanted, known, ask, probe).catch(() => calls.push("failed")); said.push(calls.join(",")); };
+  fail = true; await round();   // the session server isn't up: tried again
+  fail = false; await round();
+  await round();                // nothing new
+  up.delete("a"); await round(); // stopped
+  up.add("a"); await round();    // started again
+  console.log(said.join("|"));
+})();`)
+	out, err := cmd.CombinedOutput()
+	if want := "ls,failed|ls,enable 1|||ls,enable 1\n"; err != nil || string(out) != want {
+		t.Errorf("%v: got %q, want %q", err, out, want)
+	}
+}

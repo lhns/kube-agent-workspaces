@@ -6,6 +6,7 @@
 
 const { execFile } = require("node:child_process");
 const { readFileSync } = require("node:fs");
+const http = require("node:http");
 
 const prefix = "workspaces.lhns.github.io/";
 const MANAGED = prefix + "managed";
@@ -65,11 +66,42 @@ async function sync(workspaces) {
   }
 }
 
+function answers(address) {
+  return new Promise((resolve) => {
+    const request = http.get(`http://${address}/api/health`, { timeout: 2000 }, (response) => {
+      response.resume();
+      resolve(response.statusCode === 200);
+    });
+    request.on("timeout", () => request.destroy());
+    request.on("error", () => resolve(false));
+  });
+}
+
+// Paseo waits longer after each failed try, up to half a minute. A sandbox that has just begun to
+// answer, new or started again, is connected at once instead.
+async function wake(workspaces, up, ask = paseo, probe = answers) {
+  const woken = [];
+  await Promise.all(
+    workspaces.map(async ({ address }) => {
+      if (!(await probe(address))) up.delete(address);
+      else if (!up.has(address)) woken.push(address);
+    }),
+  );
+  if (!woken.length) return;
+  for (const h of await ask("ls")) {
+    const waits = h.status === "offline" || h.status === "connecting";
+    // Enabling an enabled entry makes Paseo try anew.
+    if (waits && h.metadata?.[MANAGED] === "true" && woken.includes(h.metadata[ADDRESS])) await ask("enable", h.registrationId);
+  }
+  for (const address of woken) up.add(address);
+}
+
 async function main(file) {
   process.on("SIGTERM", () => process.exit(0));
   let last = "";
   let next = 0;
   let failure = "";
+  const up = new Set();
   for (;;) {
     try {
       // An unreadable file must not look like a user without workspaces.
@@ -78,8 +110,9 @@ async function main(file) {
         await sync(JSON.parse(content).workspaces);
         last = content;
         next = Date.now() + 30000; // the user may have removed an entry
-        failure = "";
       }
+      await wake(JSON.parse(content).workspaces, up);
+      failure = "";
     } catch (error) {
       // Among them: the session server is not up yet.
       if (error.message !== failure) console.error(error.message);
@@ -90,5 +123,5 @@ async function main(file) {
   }
 }
 
-module.exports = { plan };
+module.exports = { plan, wake };
 if (require.main === module) main(process.argv[2]);
