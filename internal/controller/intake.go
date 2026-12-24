@@ -1,0 +1,346 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package controller
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
+	"github.com/lhns/kube-agent-workspaces/internal/accounts"
+	"github.com/lhns/kube-agent-workspaces/internal/llm"
+	"github.com/lhns/kube-agent-workspaces/internal/names"
+)
+
+// Intake takes secrets from the gateway, which has no rights on Secrets (ADR 0031). Nothing it
+// logs or answers holds a secret or a part of one.
+type Intake struct {
+	applier
+	Namespace string
+	LLM       llm.API
+	// Token is what the gateway must send; without one every request is refused.
+	Token string
+	// Addr to listen on.
+	Addr string
+	// lock lets one request at a time count a user's accounts and then add one.
+	lock sync.Mutex
+}
+
+// NeedLeaderElection: every replica behind the Service answers.
+func (in *Intake) NeedLeaderElection() bool { return false }
+
+// Start serves until ctx ends.
+func (in *Intake) Start(ctx context.Context) error {
+	l, err := net.Listen("tcp", in.Addr)
+	if err != nil {
+		return err
+	}
+	s := &http.Server{Handler: in, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: time.Minute}
+	stopped := context.AfterFunc(ctx, func() {
+		stop, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = s.Shutdown(stop)
+	})
+	defer stopped()
+	if err := s.Serve(l); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+// refusal is the intake's answer to what it does not carry out.
+type refusal struct {
+	status        int
+	code, message string
+}
+
+func (r refusal) Error() string { return r.message }
+
+func badRequest(message string) refusal {
+	return refusal{http.StatusBadRequest, "invalid", message}
+}
+
+var errNoAccount = refusal{http.StatusNotFound, "not_found", "there is no such account"}
+
+func (in *Intake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	given, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	a, b := sha256.Sum256([]byte(given)), sha256.Sum256([]byte(in.Token))
+	if in.Token == "" || subtle.ConstantTimeCompare(a[:], b[:]) != 1 {
+		reply(w, http.StatusUnauthorized, accounts.Error{Code: "forbidden", Message: "not allowed"})
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	status, body, err := http.StatusNotFound, any(nil), error(refusal{http.StatusNotFound, "not_found", "there is nothing here"})
+	switch {
+	case r.Method != http.MethodPost:
+	case r.URL.Path == accounts.PathCreate:
+		status, body, err = in.create(r)
+	case r.URL.Path == accounts.PathKey:
+		status, body, err = in.replaceKey(r)
+	case r.URL.Path == accounts.PathTest:
+		status, body, err = in.test(r)
+	}
+	var ref refusal
+	switch {
+	case errors.As(err, &ref):
+		reply(w, ref.status, accounts.Error{Code: ref.code, Message: ref.message})
+	case err != nil:
+		// The reason only: an error of the cluster could quote the object it refused.
+		slog.Error("intake", "path", r.URL.Path, "reason", apierrors.ReasonForError(err))
+		reply(w, http.StatusServiceUnavailable, accounts.Error{Code: "unavailable", Message: "try again in a moment"})
+	default:
+		reply(w, status, body)
+	}
+}
+
+func reply(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v) // the client went away
+}
+
+// read decodes one JSON object. Its error is fixed: a parser's quotes the body.
+func read(r *http.Request, v any) error {
+	d := json.NewDecoder(r.Body)
+	d.DisallowUnknownFields()
+	if err := d.Decode(v); err != nil {
+		return badRequest("bad request body")
+	}
+	if _, more := d.Token(); more != io.EOF {
+		return badRequest("bad request body")
+	}
+	return nil
+}
+
+// provider resolves the provider and checks a key of it.
+func provider(id, key string) (accounts.Provider, error) {
+	p, ok := accounts.ProviderByID(id)
+	if !ok {
+		return p, badRequest("unknown provider")
+	}
+	if err := accounts.CheckKey(p, key); err != nil {
+		return p, badRequest(err.Error())
+	}
+	return p, nil
+}
+
+// user is the User of that name.
+func (in *Intake) user(ctx context.Context, name string) (*v1alpha1.User, error) {
+	user := &v1alpha1.User{}
+	err := in.APIReader.Get(ctx, client.ObjectKey{Namespace: in.Namespace, Name: name}, user)
+	if apierrors.IsNotFound(err) || name == "" {
+		return nil, errNoAccount
+	}
+	return user, err
+}
+
+// account is that account of that user; anyone else's is a missing one.
+func (in *Intake) account(ctx context.Context, userName, id string) (*v1alpha1.Account, error) {
+	user, err := in.user(ctx, userName)
+	if err != nil {
+		return nil, err
+	}
+	acc := &v1alpha1.Account{}
+	err = in.APIReader.Get(ctx, client.ObjectKey{Namespace: in.Namespace, Name: id}, acc)
+	if apierrors.IsNotFound(err) || id == "" || err == nil && !usersAccount(acc, user) {
+		return nil, errNoAccount
+	}
+	return acc, err
+}
+
+func newAccountID() string {
+	b := make([]byte, 6)
+	_, _ = rand.Read(b) // never fails
+	return "a" + hex.EncodeToString(b)
+}
+
+func (in *Intake) create(r *http.Request) (int, any, error) {
+	var req accounts.CreateRequest
+	if err := read(r, &req); err != nil {
+		return 0, nil, err
+	}
+	p, err := provider(req.Provider, req.Key)
+	if err != nil {
+		return 0, nil, err
+	}
+	if req.Models == nil {
+		req.Models = p.ModelNames()
+	}
+	if req.Harnesses == nil {
+		req.Harnesses = p.Defaults
+	}
+	for _, err := range []error{accounts.CheckLabel(req.Label), accounts.CheckModels(req.Models), accounts.CheckHarnesses(p, req.Harnesses)} {
+		if err != nil {
+			return 0, nil, badRequest(err.Error())
+		}
+	}
+	ctx := r.Context()
+	in.lock.Lock()
+	defer in.lock.Unlock()
+	user, err := in.user(ctx, req.User)
+	if err != nil {
+		return 0, nil, err
+	}
+	var list v1alpha1.AccountList
+	if err := in.APIReader.List(ctx, &list, client.InNamespace(in.Namespace)); err != nil {
+		return 0, nil, err
+	}
+	n := 0
+	for _, acc := range list.Items {
+		if acc.Spec.User == user.Name {
+			n++
+		}
+	}
+	if n >= accounts.MaxPerUser {
+		return 0, nil, refusal{http.StatusForbidden, "forbidden", "you have as many accounts as one user may have: delete one first"}
+	}
+	acc := &v1alpha1.Account{
+		ObjectMeta: metav1.ObjectMeta{Name: newAccountID(), Namespace: in.Namespace},
+		Spec: v1alpha1.AccountSpec{
+			User: user.Name, Provider: p.ID, Label: req.Label, Models: req.Models, Harnesses: req.Harnesses,
+		},
+	}
+	if err := in.own(user, acc); err != nil {
+		return 0, nil, err
+	}
+	if err := in.Create(ctx, acc); err != nil {
+		return 0, nil, err
+	}
+	secret := &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: names.AccountSecret(acc.Name), Namespace: in.Namespace},
+		Type:       corev1.SecretTypeOpaque,
+		Data:       map[string][]byte{accountSecretKey: []byte(req.Key)},
+	}
+	err = in.own(acc, secret)
+	if err == nil {
+		err = in.Create(ctx, secret)
+	}
+	if err == nil {
+		err = in.stamp(ctx, acc, secret.ResourceVersion)
+	}
+	if err != nil {
+		// Not an account without a key; its Secret goes with it.
+		if derr := in.Delete(context.WithoutCancel(ctx), acc); derr != nil {
+			slog.Warn("an account without a key was left", "account", acc.Name, "reason", apierrors.ReasonForError(derr))
+		}
+		return 0, nil, err
+	}
+	return http.StatusCreated, accounts.CreateResponse{ID: acc.Name}, nil
+}
+
+// stamp records on the account that its secret changed: this is what wakes the controllers.
+func (in *Intake) stamp(ctx context.Context, acc *v1alpha1.Account, version string) error {
+	orig := acc.DeepCopy()
+	if acc.Annotations == nil {
+		acc.Annotations = map[string]string{}
+	}
+	acc.Annotations[v1alpha1.AnnotationSecretVersion] = version
+	return in.Patch(ctx, acc, client.MergeFrom(orig))
+}
+
+func (in *Intake) replaceKey(r *http.Request) (int, any, error) {
+	var req accounts.KeyRequest
+	if err := read(r, &req); err != nil {
+		return 0, nil, err
+	}
+	ctx := r.Context()
+	acc, err := in.account(ctx, req.User, req.Account)
+	if err != nil {
+		return 0, nil, err
+	}
+	if _, err := provider(acc.Spec.Provider, req.Key); err != nil {
+		return 0, nil, err
+	}
+	secret, err := in.accountSecret(ctx, acc)
+	if err != nil {
+		return 0, nil, err
+	}
+	if secret == nil {
+		return 0, nil, refusal{http.StatusConflict, "conflict", "this account lost its key: delete it and add it again"}
+	}
+	orig := secret.DeepCopy()
+	secret.Data = map[string][]byte{accountSecretKey: []byte(req.Key)}
+	if err := in.Patch(ctx, secret, client.MergeFrom(orig)); err != nil {
+		return 0, nil, err
+	}
+	return http.StatusOK, struct{}{}, in.stamp(ctx, acc, secret.ResourceVersion)
+}
+
+// test sends one tiny call through LiteLLM, with the key given or the account's own.
+func (in *Intake) test(r *http.Request) (int, any, error) {
+	var req accounts.TestRequest
+	if err := read(r, &req); err != nil {
+		return 0, nil, err
+	}
+	ctx := r.Context()
+	if req.Account != "" {
+		if req.Key != "" || req.Provider != "" {
+			return 0, nil, badRequest("test an account or a key, not both")
+		}
+		acc, err := in.account(ctx, req.User, req.Account)
+		if err != nil {
+			return 0, nil, err
+		}
+		secret, err := in.accountSecret(ctx, acc)
+		if err != nil {
+			return 0, nil, err
+		}
+		if secret == nil {
+			return 0, nil, refusal{http.StatusConflict, "conflict", "this account lost its key: delete it and add it again"}
+		}
+		req.Provider, req.Key = acc.Spec.Provider, string(secret.Data[accountSecretKey])
+		if req.Model == "" && len(acc.Spec.Models) > 0 {
+			req.Model = acc.Spec.Models[0]
+		}
+	}
+	p, err := provider(req.Provider, req.Key)
+	if err != nil {
+		return 0, nil, err
+	}
+	if req.Model == "" {
+		req.Model = p.Suggested[0].Name
+	}
+	if err := accounts.CheckModel(req.Model); err != nil {
+		return 0, nil, badRequest(err.Error())
+	}
+	said, err := in.LLM.TestDeployment(ctx, llm.Deployment{Model: p.Prefix + "/" + req.Model, APIBase: p.APIBase, APIKey: req.Key})
+	if err != nil {
+		slog.Info("account not tested", "error", err)
+		return 0, nil, refusal{http.StatusServiceUnavailable, "unavailable", "the account could not be tested: try again in a moment"}
+	}
+	return http.StatusOK, accounts.TestResponse{Result: testResult(said)}, nil
+}
+
+// testResult reads the kind of LiteLLM's error, which is all that leaves here: the rest can
+// quote the key.
+func testResult(said string) string {
+	starts := func(kind string) bool { return strings.HasPrefix(said, "litellm."+kind) }
+	switch {
+	case said == "":
+		return accounts.TestOK
+	case starts("AuthenticationError"), starts("PermissionDeniedError"):
+		return accounts.TestRefused
+	case starts("NotFoundError"):
+		return accounts.TestUnknownModel
+	case starts("APIConnectionError"), starts("Timeout"), strings.Contains(said, "Connection error"):
+		return accounts.TestUnreachable
+	}
+	return accounts.TestFailed
+}

@@ -106,6 +106,9 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 			return out
 		}))
 	}
+	if r.Config.Accounts != nil {
+		b.Watches(&v1alpha1.Account{}, accountWorkspaces(r.Client), accountChanged)
+	}
 	return b.For(&v1alpha1.Workspace{}).
 		Owns(sandbox).
 		Owns(&appsv1.Deployment{}).
@@ -231,6 +234,10 @@ func (r *Reconciler) sync(ctx context.Context, ws *v1alpha1.Workspace) (observed
 		return obs, err
 	}
 	if err := r.addLLM(ctx, ws, &w); err != nil {
+		return obs, err
+	}
+	// Before the Deployment, which takes the keys from their Secret.
+	if err := r.addAccounts(ctx, ws, &w); err != nil {
 		return obs, err
 	}
 	cm := w.ConfigMap()

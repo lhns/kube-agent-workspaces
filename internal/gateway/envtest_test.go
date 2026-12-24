@@ -125,6 +125,25 @@ func TestAgainstAPIServer(t *testing.T) {
 		t.Fatal("another user's workspace changed", now.Spec)
 	}
 
+	// Accounts: the gateway reads, changes and deletes its user's, and has no rights on Secrets.
+	cfg.Accounts = &config.Accounts{Intake: "http://127.0.0.1:1"}
+	must(t, admin.Get(ctx, client.ObjectKeyFromObject(u), u))
+	acc := &v1alpha1.Account{
+		ObjectMeta: metav1.ObjectMeta{Name: "a0123456789ab", Namespace: testNS, OwnerReferences: []metav1.OwnerReference{
+			{APIVersion: v1alpha1.GroupVersion.String(), Kind: "User", Name: u.Name, UID: u.UID, Controller: new(true)},
+		}},
+		Spec: v1alpha1.AccountSpec{User: u.Name, Provider: "deepseek", Label: "mine", Models: []string{"m"}, Harnesses: []string{"opencode"}},
+	}
+	must(t, admin.Create(ctx, acc))
+	expect(t, e.do("GET", "/.kaw/api/v1/accounts", ""), 200, `"id":"a0123456789ab"`)
+	expect(t, e.change("PATCH", "accounts/a0123456789ab", `{"label":"other","harnesses":[]}`), 200, `"label":"other"`)
+	expect(t, e.change("PATCH", "accounts/a0123456789ab", `{"label":"x"}`, asBob...), 404)
+	expect(t, e.change("DELETE", "accounts/a0123456789ab", "", asBob...), 404)
+	expect(t, e.change("DELETE", "accounts/a0123456789ab", ""), 202)
+	if err := direct.Get(ctx, client.ObjectKey{Namespace: testNS, Name: "account-a0123456789ab"}, &corev1.Secret{}); !apierrors.IsForbidden(err) {
+		t.Error("the gateway reads Secrets", err)
+	}
+
 	// A kept disk: listed from the User, and all the gateway can do is ask.
 	must(t, admin.Get(ctx, client.ObjectKeyFromObject(u), u))
 	u.Status.Disks = []v1alpha1.Disk{{Name: "old", Storage: "2Gi", UID: "uid-old", CreatedAt: metav1.Now()}}

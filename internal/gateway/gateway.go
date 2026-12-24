@@ -55,6 +55,8 @@ type Options struct {
 	RequiredGroups []string
 	UserHeader     string
 	GroupsHeader   string
+	// AccountsToken is sent to the controller's intake, with an accounts section in Config.
+	AccountsToken string
 
 	// Client reads and writes past any cache.
 	Client client.Client
@@ -71,6 +73,9 @@ type Handler struct {
 	proxy   *httputil.ReverseProxy
 	// locks holds a mutex per user, see lock.
 	locks sync.Map
+	// tests are the times of each user's account tests, see mayTest.
+	testsMu sync.Mutex
+	tests   map[string][]time.Time
 }
 
 type targetKey struct{}
@@ -82,6 +87,9 @@ func New(o Options) (*Handler, error) {
 	}
 	if o.Client == nil || o.Users == nil || o.Config == nil || o.Namespace == "" {
 		return nil, errors.New("gateway: namespace, config and clients are required")
+	}
+	if o.Config.Accounts != nil && o.AccountsToken == "" {
+		return nil, errors.New("gateway: accounts need the token of the controller's intake")
 	}
 	if o.UserHeader == "" {
 		o.UserHeader = "Remote-User"
