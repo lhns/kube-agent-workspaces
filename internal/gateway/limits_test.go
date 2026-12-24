@@ -62,7 +62,7 @@ func TestNameOfAKeptDiskNeedsRestore(t *testing.T) {
 	bob.Status.Disks = []v1alpha1.Disk{disk("theirs", "2")}
 	e := newEnv(t, nil, userWith(disk("demo", "1")), bob)
 	expect(t, e.change("POST", "workspaces", `{"name":"demo"}`), 409, codeConflict, "kept disk")
-	// Another's kept disk is not told: the controller blocks that workspace.
+	// Another's kept disk is no business of alice's.
 	expect(t, e.change("POST", "workspaces", `{"name":"theirs"}`), 201)
 }
 

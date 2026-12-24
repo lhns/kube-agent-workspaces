@@ -305,3 +305,25 @@ func TestCloneScript(t *testing.T) {
 		t.Errorf("existing clone changed: %s", b)
 	}
 }
+
+// The folder and the host name a sandbox shows are the name its owner gave it.
+func TestPlainName(t *testing.T) {
+	spec := func(plain string) corev1.PodSpec {
+		w := testWorkspace()
+		w.RepoURL, w.RepoRef, w.RepoDir, w.Plain = "", "", "", plain
+		return w.PodTemplate("10.0.0.9").Spec
+	}
+	s := spec("notes")
+	if s.Hostname != "notes" || envOf(s.InitContainers[0])["FOLDER"] != "notes" {
+		t.Error(s.Hostname, envOf(s.InitContainers[0]))
+	}
+	// An object named as its owner named it renders as before, so that its pod stays.
+	for _, plain := range []string{"", "demo"} {
+		if s := spec(plain); s.Hostname != "" || envOf(s.InitContainers[0])["FOLDER"] != "demo" {
+			t.Error(s.Hostname, envOf(s.InitContainers[0]))
+		}
+	}
+	if s := spec("localhost"); s.Hostname != "" {
+		t.Error(s.Hostname)
+	}
+}

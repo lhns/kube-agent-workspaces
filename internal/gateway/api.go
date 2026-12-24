@@ -4,6 +4,7 @@ package gateway
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -114,7 +115,7 @@ type patchRequest struct {
 
 func (h *Handler) view(ws *v1alpha1.Workspace) Workspace {
 	v := Workspace{
-		Name: ws.Name, Profile: ws.Spec.Profile, Storage: ws.Spec.Storage, Grants: ws.Spec.Grants,
+		Name: names.Plain(ws.Name, ws.Spec.Owner), Profile: ws.Spec.Profile, Storage: ws.Spec.Storage, Grants: ws.Spec.Grants,
 		PowerState: ws.Spec.PowerState, Phase: ws.Status.Phase, Message: ws.Status.Message,
 		ServerID: ws.Status.ServerID, CreatedAt: ws.CreationTimestamp.UTC(), Cost: ws.Status.Cost,
 	}
@@ -197,7 +198,8 @@ func (h *Handler) api(w http.ResponseWriter, r *http.Request, u *v1alpha1.User, 
 	case errors.As(err, &ae):
 		writeError(w, ae.status, ae.code, ae.message)
 	case apierrors.IsInvalid(err):
-		writeError(w, http.StatusBadRequest, codeInvalid, err.Error())
+		// The cluster speaks of the object.
+		writeError(w, http.StatusBadRequest, codeInvalid, strings.ReplaceAll(err.Error(), names.Suffix(user), ""))
 	case apierrors.IsForbidden(err):
 		slog.Warn("refused by the cluster", "error", err)
 		writeError(w, http.StatusForbidden, codeForbidden, "the cluster refused this, for example because of a quota")
@@ -300,7 +302,12 @@ func (h *Handler) create(r *http.Request, u *v1alpha1.User) (int, any, error) {
 	if err := decode(r, &req); err != nil {
 		return 0, nil, err
 	}
-	if err := names.CheckWorkspace(h.o.Namespace, req.Name); err != nil {
+	// A restore takes over what exists, under a name that a new sandbox might not get.
+	if req.Restore {
+		if len(validation.IsDNS1123Label(req.Name)) > 0 {
+			return 0, nil, errNoDisk
+		}
+	} else if err := names.CheckName(h.o.Namespace, req.Name); err != nil {
 		return 0, nil, invalid(err.Error())
 	}
 	defer h.lock(user)()
@@ -309,15 +316,21 @@ func (h *Handler) create(r *http.Request, u *v1alpha1.User) (int, any, error) {
 	if err != nil {
 		return 0, nil, err
 	}
-	i := slices.IndexFunc(u.Status.Disks, func(d v1alpha1.Disk) bool { return d.Name == req.Name })
+	i := diskNamed(user, u.Status.Disks, req.Name)
 	// Such a workspace would never start: the disk blocks the name.
 	if i >= 0 && !req.Restore {
 		return 0, nil, apiError{http.StatusConflict, codeConflict, "you have a kept disk of this name: restore it, delete it, or use another name"}
 	}
+	object := names.Object(req.Name, user)
 	var restore types.UID
 	if req.Restore {
 		if i < 0 {
 			return 0, nil, h.noDisk(r.Context(), user, req.Name)
+		}
+		// The volume is named after its sandbox, which therefore gets the old object name.
+		object = u.Status.Disks[i].Name
+		if err := names.CheckWorkspace(h.o.Namespace, object); err != nil {
+			return 0, nil, invalid(err.Error())
 		}
 		if err := restoreFrom(&req, u.Status.Disks[i]); err != nil {
 			return 0, nil, err
@@ -343,8 +356,14 @@ func (h *Handler) create(r *http.Request, u *v1alpha1.User) (int, any, error) {
 			return 0, nil, err
 		}
 	}
+	// Two objects of one name would hide each other.
+	if mine, err := h.find(r.Context(), user, req.Name); err != nil {
+		return 0, nil, err
+	} else if mine != nil {
+		return 0, nil, apiError{http.StatusConflict, codeConflict, "you have a sandbox of this name"}
+	}
 	ws := &v1alpha1.Workspace{
-		ObjectMeta: metav1.ObjectMeta{Name: req.Name, Namespace: h.o.Namespace},
+		ObjectMeta: metav1.ObjectMeta{Name: object, Namespace: h.o.Namespace},
 		Spec: v1alpha1.WorkspaceSpec{
 			Owner: user, Profile: profile, Storage: req.Storage, Grants: req.Grants, RestoreVolumeUID: restore,
 		},
@@ -372,22 +391,37 @@ func (h *Handler) create(r *http.Request, u *v1alpha1.User) (int, any, error) {
 	return http.StatusCreated, h.view(ws), nil
 }
 
+// find returns the user's sandbox that they call name, or nil. Its object is name with their
+// suffix or, from before there were suffixes, name itself; either must be theirs.
+func (h *Handler) find(ctx context.Context, user, name string) (*v1alpha1.Workspace, error) {
+	for _, object := range []string{names.Object(name, user), name} {
+		ws := &v1alpha1.Workspace{}
+		err := h.o.Client.Get(ctx, client.ObjectKey{Namespace: h.o.Namespace, Name: object}, ws)
+		if apierrors.IsNotFound(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		// The second test: an object name is not a second name of its sandbox.
+		if ws.Spec.Owner == user && names.Plain(ws.Name, user) == name {
+			return ws, nil
+		}
+	}
+	return nil, nil
+}
+
 // workspace serves one of the user's workspaces. Anybody else's is a missing one, whatever
 // the request says, so ownership comes before looking at the body.
 func (h *Handler) workspace(r *http.Request, u *v1alpha1.User, name string) (int, any, error) {
-	user := u.Spec.Name
 	if len(validation.IsDNS1123Label(name)) > 0 {
 		return 0, nil, errNotFound
 	}
-	ws := &v1alpha1.Workspace{}
-	err := h.o.Client.Get(r.Context(), client.ObjectKey{Namespace: h.o.Namespace, Name: name}, ws)
-	if apierrors.IsNotFound(err) {
-		return 0, nil, errNotFound
-	}
+	ws, err := h.find(r.Context(), u.Spec.Name, name)
 	if err != nil {
 		return 0, nil, err
 	}
-	if ws.Spec.Owner != user {
+	if ws == nil {
 		return 0, nil, errNotFound
 	}
 	// The writes name the UID: the name may belong to another user by then.
@@ -398,7 +432,7 @@ func (h *Handler) workspace(r *http.Request, u *v1alpha1.User, name string) (int
 		if apierrors.IsNotFound(err) || apierrors.IsConflict(err) {
 			return 0, nil, errNotFound
 		}
-		return http.StatusAccepted, map[string]string{"volume": names.Volume(name)}, err
+		return http.StatusAccepted, map[string]string{"volume": names.Volume(ws.Name)}, err
 	case http.MethodPatch:
 		return h.patch(r, u, ws)
 	}

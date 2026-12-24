@@ -3,6 +3,7 @@
 package gateway
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"slices"
@@ -11,7 +12,6 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/validation"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
 	"github.com/lhns/kube-agent-workspaces/internal/names"
@@ -32,24 +32,35 @@ var errNoDisk = apiError{http.StatusNotFound, codeNotFound, "there is no such di
 func disks(u *v1alpha1.User) any {
 	out := []Disk{}
 	for _, d := range u.Status.Disks {
-		disk := Disk{Name: d.Name, Storage: d.Storage, CreatedAt: d.CreatedAt.UTC()}
+		disk := Disk{Name: names.Plain(d.Name, u.Spec.Name), Storage: d.Storage, CreatedAt: d.CreatedAt.UTC()}
 		if r := d.Repository; r != nil {
 			disk.Repository = &Repository{URL: r.URL, Ref: r.Ref}
 		}
 		out = append(out, disk)
 	}
+	// The list is in the order of the object names.
+	slices.SortStableFunc(out, func(a, b Disk) int { return cmp.Compare(a.Name, b.Name) })
 	return map[string]any{"disks": out}
+}
+
+// diskNamed is the index of the user's kept disk that they call name, or -1. Like find, it
+// prefers the object name with their suffix. The list is the user's own.
+func diskNamed(user string, disks []v1alpha1.Disk, name string) int {
+	object := names.Object(name, user)
+	if i := slices.IndexFunc(disks, func(d v1alpha1.Disk) bool { return d.Name == object }); i >= 0 {
+		return i
+	}
+	return slices.IndexFunc(disks, func(d v1alpha1.Disk) bool { return d.Name == name && names.Plain(d.Name, user) == name })
 }
 
 // noDisk says why a name is not on the user's list.
 func (h *Handler) noDisk(ctx context.Context, user, name string) error {
-	ws := &v1alpha1.Workspace{}
-	err := h.o.Client.Get(ctx, client.ObjectKey{Namespace: h.o.Namespace, Name: name}, ws)
-	if err == nil && ws.Spec.Owner == user {
-		return apiError{http.StatusConflict, codeConflict, "the disk is in use by its sandbox"}
-	}
-	if err != nil && !apierrors.IsNotFound(err) {
+	ws, err := h.find(ctx, user, name)
+	if err != nil {
 		return err
+	}
+	if ws != nil {
+		return apiError{http.StatusConflict, codeConflict, "the disk is in use by its sandbox"}
 	}
 	return errNoDisk
 }
@@ -60,14 +71,14 @@ func (h *Handler) deleteDisk(r *http.Request, u *v1alpha1.User, name string) (in
 	if len(validation.IsDNS1123Label(name)) > 0 {
 		return 0, nil, errNoDisk
 	}
-	i := slices.IndexFunc(u.Status.Disks, func(d v1alpha1.Disk) bool { return d.Name == name })
+	i := diskNamed(u.Spec.Name, u.Status.Disks, name)
 	if i < 0 {
 		return 0, nil, h.noDisk(r.Context(), u.Spec.Name, name)
 	}
-	uid := u.Status.Disks[i].UID
+	object, uid := u.Status.Disks[i].Name, u.Status.Disks[i].UID
 	err := h.o.Client.Create(r.Context(), &v1alpha1.DiskDeletion{
 		ObjectMeta: metav1.ObjectMeta{Name: names.DiskDeletion(string(uid)), Namespace: h.o.Namespace},
-		Spec:       v1alpha1.DiskDeletionSpec{User: u.Name, Workspace: name, VolumeUID: uid},
+		Spec:       v1alpha1.DiskDeletionSpec{User: u.Name, Workspace: object, VolumeUID: uid},
 	})
 	// Asked before.
 	if apierrors.IsAlreadyExists(err) {

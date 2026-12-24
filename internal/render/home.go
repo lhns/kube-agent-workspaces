@@ -46,7 +46,8 @@ type Home struct {
 	Workspaces []HomeWorkspace
 }
 
-type HomeWorkspace struct{ Name, UID string }
+// HomeWorkspace is a sandbox by its object name and, if that differs, the owner's name for it.
+type HomeWorkspace struct{ Name, UID, Plain string }
 
 // HomeURL is where a user's home server answers inside the cluster.
 func HomeURL(namespace, user string) string {
@@ -90,7 +91,7 @@ func (h Home) ConfigMap() *corev1.ConfigMap {
 	}
 	list := []entry{}
 	for _, w := range slices.SortedFunc(slices.Values(h.Workspaces), func(a, b HomeWorkspace) int { return cmp.Compare(a.Name, b.Name) }) {
-		list = append(list, entry{w.Name, names.ServerID(w.UID), fmt.Sprintf("%s.%s.svc:%d", w.Name, h.Namespace, SessionPort)})
+		list = append(list, entry{cmp.Or(w.Plain, w.Name), names.ServerID(w.UID), fmt.Sprintf("%s.%s.svc:%d", w.Name, h.Namespace, SessionPort)})
 	}
 	b, err := json.Marshal(map[string]any{"workspaces": list})
 	if err != nil {

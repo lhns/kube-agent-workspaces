@@ -56,6 +56,8 @@ upgrade() { # USER ORIGIN, prints the status line of a WebSocket upgrade through
   { as_user "$1" -i -N --max-time 5 -H "Origin: $2" -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
     -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$gw/ws" 2>/dev/null || true; } | head -1
 }
+# obj USER NAME is the object of the sandbox that USER made through the gateway as NAME (ADR 0026).
+obj() { printf '%s-%s' "$2" "$(printf %s "$1" | sha256sum | cut -c1-6)"; }
 home_of() { k get users -o "jsonpath={.items[?(@.spec.name=='$1')].metadata.name}"; }
 # home_paseo USER ARGS... runs the CLI against the user's home server.
 home_paseo() {
@@ -392,8 +394,6 @@ for user in alice bob; do
   out=$(change "$user" POST workspaces "{\"name\":\"e2e-$user\",\"storage\":\"1Gi\"}")
   grep -qx 201 <<<"$out" || fail "create: $out"
 done
-out=$(change bob POST workspaces '{"name":"e2e-alice"}')
-grep -q '"conflict"' <<<"$out" || fail "taken name: $out"
 grep -q 400 <<<"$(change bob POST workspaces '{"name":"x","owner":"alice"}')" || fail "owner accepted"
 [ "$(status alice -X DELETE "$api/workspaces/e2e-alice")" = 403 ] || fail "change without token"
 for user in alice bob; do
@@ -443,6 +443,23 @@ else
   echo "NOT PROVEN: $HOME_IMAGE has no plugin"
 fi
 
+step "gateway: two users, one name"
+server_id_of() { as_user "$1" "$api/workspaces/$2" | sed -n 's/.*"serverID":"\([^"]*\)".*/\1/p'; }
+out=$(change bob POST workspaces '{"name":"e2e-alice","storage":"1Gi"}')
+grep -qx 201 <<<"$out" || fail "another's name: $out"
+grep -qx 409 <<<"$(change bob POST workspaces '{"name":"e2e-alice"}')" || fail "own name used twice"
+wait_for 300 "bob's e2e-alice Running" ws_is bob e2e-alice Running
+ws_is alice e2e-alice Running || fail "alice's stopped"
+[ "$(server_id_of alice e2e-alice)" != "$(server_id_of bob e2e-alice)" ] || fail "one sandbox for two users"
+for user in alice bob; do
+  ! grep -qF "$(obj "$user" e2e-alice)" <<<"$(as_user "$user" "$api/workspaces")" || fail "object name shown to $user"
+  wait_for 180 "e2e-alice online at $user's" host_is "$user" e2e-alice online
+done
+! grep -qF "$(server_id_of bob e2e-alice)" <<<"$(hosts alice)" || fail "alice's home server knows bob's"
+# The folder and the host name are the user's name for it.
+k exec "$(obj bob e2e-alice)" -c session-server -- sh -c 'test -d /workspace/e2e-alice && [ "$(hostname)" = e2e-alice ]' || fail "folder or host name"
+grep -qx 202 <<<"$(change bob DELETE workspaces/e2e-alice)" || fail "delete bob's e2e-alice"
+
 step "gateway: stop, start and delete"
 grep -qx 200 <<<"$(change alice PATCH workspaces/e2e-alice '{"powerState":"Off"}')" || fail "stop"
 wait_for 300 "e2e-alice Off" ws_is alice e2e-alice Off
@@ -454,7 +471,7 @@ wait_for 180 "host online again" host_is alice e2e-alice online
 # An entry the user made is theirs.
 home_paseo alice add elsewhere.invalid:6767 --label by-hand
 out=$(change alice DELETE workspaces/e2e-alice)
-grep -q '"volume":"e2e-alice-home"' <<<"$out" || fail "delete: $out"
+grep -q "\"volume\":\"$(obj alice e2e-alice)-home\"" <<<"$out" || fail "delete: $out"
 wait_for 180 "host removed" no_host alice e2e-alice
 grep -q '^by-hand ' <<<"$(hosts alice)" || fail "the user's own entry was removed"
 grep -qx 202 <<<"$(change bob DELETE workspaces/e2e-bob)" || fail "delete bob's"
@@ -476,10 +493,11 @@ kaw delete demo2
 wait_for 60 "demo2 listed" listed alice demo2
 out=$(change alice DELETE disks/e2e-alice)
 grep -qx 202 <<<"$out" || fail "delete disk: $out"
-wait_for 180 "volume gone" gone pvc e2e-alice-home
+wait_for 180 "volume gone" gone pvc "$(obj alice e2e-alice)-home"
 wait_for 60 "request done" no_requests
 ! listed alice e2e-alice || fail "still listed"
-k get pvc e2e-bob-home demo2-home >/dev/null || fail "another volume went"
+k get pvc "$(obj bob e2e-bob)-home" "$(obj bob e2e-alice)-home" demo2-home >/dev/null || fail "another volume went"
+listed bob e2e-alice || fail "bob's disk of the same name went"
 # The name is free again.
 out=$(change alice POST workspaces '{"name":"e2e-alice","storage":"1Gi"}')
 grep -qx 201 <<<"$out" || fail "name reused: $out"
@@ -487,7 +505,7 @@ wait_for 300 "e2e-alice Running again" ws_is alice e2e-alice Running
 grep -qx 202 <<<"$(change alice DELETE workspaces/e2e-alice)" || fail "delete again"
 step "gateway: a deleted sandbox is restored from its disk"
 server_of() { as_user alice "$api/workspaces/e2e-back" | sed -n 's/.*"serverID":"\([^"]*\)".*/\1/p'; }
-in_back() { k exec e2e-back -c session-server -- "$@"; }
+in_back() { k exec "$(obj alice e2e-back)" -c session-server -- "$@"; }
 out=$(change alice POST workspaces '{"name":"e2e-back","storage":"1Gi","repository":{"url":"https://github.com/octocat/Hello-World","ref":"test"}}')
 grep -qx 201 <<<"$out" || fail "create: $out"
 wait_for 300 "e2e-back Running" ws_is alice e2e-back Running

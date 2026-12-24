@@ -84,6 +84,27 @@ func User(name string) string {
 
 var notLabel = regexp.MustCompile(`[^a-z0-9]+`)
 
+// Suffix ends the object names of a user's sandboxes, so that two users can use one name: the
+// start of the hash that names their User.
+func Suffix(owner string) string {
+	sum := sha256.Sum256([]byte(owner))
+	return "-" + hex.EncodeToString(sum[:suffixBytes])
+}
+
+const suffixBytes = 3
+
+// Object names the Workspace that owner calls name (ADR 0026).
+func Object(name, owner string) string { return name + Suffix(owner) }
+
+// Plain is what owner calls the sandbox of an object: the object's name without their suffix.
+// Objects from before suffixes, and those made with kubectl, have none to remove.
+func Plain(object, owner string) string {
+	if name, ok := strings.CutSuffix(object, Suffix(owner)); ok && name != "" {
+		return name
+	}
+	return object
+}
+
 // Home names a user's home server, its volume, its ConfigMap and its network.
 func Home(user string) string { return homePrefix + user }
 
@@ -97,17 +118,38 @@ func CheckHome(namespace, user string) error {
 
 var workspaceName = regexp.MustCompile(`^[a-z]([-a-z0-9]*[a-z0-9])?$`)
 
-// CheckWorkspace is what the CRD and Check demand of a new workspace's name.
+// maxObject is the CRD's limit of a workspace's name.
+const maxObject = 32
+
+// CheckWorkspace is what the CRD and Check demand of a new workspace's object name.
 func CheckWorkspace(namespace, ws string) error {
-	switch {
-	case !workspaceName.MatchString(ws) || len(ws) > 32:
-		return fmt.Errorf("name must be a DNS label starting with a letter, at most 32 characters")
-	case strings.HasSuffix(ws, "-proxy"):
-		return fmt.Errorf("name must not end in -proxy")
-	case strings.HasPrefix(ws, homePrefix):
-		return fmt.Errorf("name must not start with %s", homePrefix)
+	if err := checkLabel(ws, maxObject); err != nil {
+		return err
 	}
 	return Check(namespace, ws)
+}
+
+// MaxName is the longest name a user may give a sandbox: the object's name adds the suffix, and
+// has to pass the CRD and Check.
+func MaxName(namespace string) int {
+	// What Check leaves of the label's 63 characters.
+	fits := 63 - len("net."+namespace+"."+Proxy(""))
+	return max(0, min(maxObject, fits)-1-2*suffixBytes)
+}
+
+// CheckName is what a user's name of a new sandbox must be.
+func CheckName(namespace, name string) error { return checkLabel(name, MaxName(namespace)) }
+
+func checkLabel(name string, longest int) error {
+	switch {
+	case !workspaceName.MatchString(name) || len(name) > longest:
+		return fmt.Errorf("name must be a DNS label starting with a letter, at most %d characters", longest)
+	case strings.HasSuffix(name, "-proxy"):
+		return fmt.Errorf("name must not end in -proxy")
+	case strings.HasPrefix(name, homePrefix):
+		return fmt.Errorf("name must not start with %s", homePrefix)
+	}
+	return nil
 }
 
 // ServerID is the session server's identity, in the format Paseo generates itself.

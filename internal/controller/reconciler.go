@@ -160,6 +160,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (reco
 func (r *Reconciler) workspace(ws *v1alpha1.Workspace) (render.Workspace, error) {
 	w := render.Workspace{
 		Name: ws.Name, Namespace: ws.Namespace, UID: string(ws.UID),
+		Plain: names.Plain(ws.Name, ws.Spec.Owner),
 		Owner: names.User(ws.Spec.Owner), ProxyImage: r.Config.ProxyImage,
 		HomeNetwork: names.Home(names.User(ws.Spec.Owner)),
 		PullSecrets: r.Config.ImagePullSecrets,

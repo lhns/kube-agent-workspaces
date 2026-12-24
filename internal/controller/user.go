@@ -133,7 +133,7 @@ func (r *UserReconciler) sync(ctx context.Context, user *v1alpha1.User) (*appsv1
 	for _, ws := range workspaces {
 		// A hash collision must not show one user another's workspaces.
 		if ws.Spec.Owner == user.Spec.Name {
-			home.Workspaces = append(home.Workspaces, render.HomeWorkspace{Name: ws.Name, UID: string(ws.UID)})
+			home.Workspaces = append(home.Workspaces, render.HomeWorkspace{Name: ws.Name, Plain: names.Plain(ws.Name, ws.Spec.Owner), UID: string(ws.UID)})
 		}
 	}
 

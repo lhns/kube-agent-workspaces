@@ -4,6 +4,7 @@
 package render
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -31,6 +32,8 @@ const (
 // Workspace is what rendering needs to know about one workspace.
 type Workspace struct {
 	Name, Namespace, UID string
+	// Plain is the owner's name of the sandbox, if that is not Name. It is for what a person sees.
+	Plain string
 	// Owner is the name of the owner's User object.
 	Owner string
 
@@ -243,7 +246,7 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 		// Done here, so that there is no container only for this.
 		bundle.VolumeMounts = append(bundle.VolumeMounts, workspace)
 		bundle.WorkingDir = workspace.MountPath
-		bundle.Env = []corev1.EnvVar{{Name: "FOLDER", Value: w.Name}}
+		bundle.Env = []corev1.EnvVar{{Name: "FOLDER", Value: cmp.Or(w.Plain, w.Name)}}
 		bundle.Command[2] += " && " + folderScript
 	}
 	init := []corev1.Container{bundle}
@@ -295,6 +298,10 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 			}}},
 			{Name: "bundle", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}},
 		},
+	}
+	// Shown by shells and the session server. Only where it differs, so that other pods stay.
+	if w.Plain != "" && w.Plain != w.Name && w.Plain != "localhost" {
+		spec.Hostname = w.Plain
 	}
 	if c := w.Profile.RuntimeClassName; c != "" {
 		spec.RuntimeClassName = &c

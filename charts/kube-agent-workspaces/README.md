@@ -169,6 +169,8 @@ workspace.
 
 ## Behaviour worth knowing
 
+- A sandbox made through the gateway is the `Workspace` `<name>-<six hex digits of the owner>`, where `<name>` is what its user
+  calls it ([ADR 0026](../../docs/adr/0026-names-per-user.md)). Below, and for `kubectl` and `kaw`, `<name>` is the object's.
 - The volume `<name>-home` stays when its workspace is deleted, also after uninstalling. A new
   workspace of the same name is refused until it is gone, unless it restores it
   ([user API](../../docs/user-api.md), or `spec.restoreVolumeUID`). Its user can restore or delete it in the plugin

@@ -17,8 +17,9 @@ Served by the gateway under `/.kaw/api/v1/`, JSON only. The caller is the signed
 `Workspace`: `{"name", "repository", "profile", "storage", "grants", "powerState", "phase", "message", "serverID", "createdAt", "cost"?: {"spend", "budget"}}`.
 
 - Changes need the header `X-Kaw-CSRF` with the value from `me`, the matching cookie, and a same-origin request.
-- Errors are `{"error": {"code", "message"}}` with codes `invalid`, `not_found`, `conflict`, `forbidden`, `unavailable`. Another user's workspace is `not_found`; a name that is taken by anyone is `conflict`.
-- Names are unique across users for now.
+- Errors are `{"error": {"code", "message"}}` with codes `invalid`, `not_found`, `conflict`, `forbidden`, `unavailable`. Another user's workspace is `not_found`.
+- Names are each user's own: two users can have a sandbox of the same name, and nobody learns of another's ([ADR 0026](adr/0026-names-per-user.md)). A new name is a DNS label starting with a letter, at most 25 characters (fewer in a namespace of more than 20), not ending in `-proxy` or starting with `home-`. A name the caller's sandbox has is `conflict`.
+- The `Workspace` object is called `<name>-<six hex digits of the owner>`; `kubectl` and `kaw` use that. The volume in the answer to `DELETE` is named after the object. Objects from before, without the digits, keep working, and so do their disks.
 - A kept disk is the volume of a deleted workspace; `name` is the workspace's. Until it is deleted, no new workspace can use the name. It is listed until it is gone, which can take as long as the workspace's pod takes to stop. Volumes from before their owner was recorded, whose workspace was already gone, are not listed: an administrator removes them.
 - `DELETE disks/{name}` for a disk that is not the caller's is `not_found`; for the disk of one of the caller's workspaces, `conflict`.
 - `repositoryMissing: true` in a `Workspace`: its last start could not clone the repository. It stays until the next start, also if `kaw-github-login` has cloned it since.
