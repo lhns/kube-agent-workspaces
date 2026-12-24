@@ -200,6 +200,8 @@ def touch(sandbox, file):
     with open("/tmp/touch.tmp", "w") as f:
         f.write(f"{sandbox} {file}")
     os.replace("/tmp/touch.tmp", "/tmp/touch")
+    while os.path.exists("/tmp/touch"):  # taken; a moment later it is there
+        time.sleep(0.2)
 
 
 def opened_project(pg, server_id, folder=None):
