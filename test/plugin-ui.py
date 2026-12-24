@@ -138,7 +138,17 @@ def approve(pg, asked, seconds):
     # Paseo's welcome dialog comes before, after or on top of the approval. Whichever is covered
     # can't be clicked and gets its turn later.
     skip = pg.get_by_test_id("onboarding-modal").get_by_text("Skip setup").first
+    # The plugin's button shows that the app has settled. A few quiet seconds more, so that
+    # "nothing was asked" can still fail.
+    plugin_button = pg.get_by_role("button", name="Sandboxes", exact=True).first
+    quiet = None
     while time.time() < end:
+        if skip.is_visible() or allow.is_visible() or not plugin_button.is_visible():
+            quiet = None
+        else:
+            quiet = quiet or time.time()
+            if time.time() - quiet >= 5:
+                return
         for button in (skip, allow):
             if not button.is_visible():
                 continue

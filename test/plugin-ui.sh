@@ -99,17 +99,18 @@ sandbox() { # NAME
 }
 serverid() { docker exec -u paseo "kaw-ui-$1" cat /home/paseo/.paseo/server-id; }
 
+# Started together: each takes a while.
+pids=()
+for name in notes shop vault; do sandbox $name & pids+=($!); done
+for pid in "${pids[@]}"; do wait "$pid"; done
 # Without a repository: the folder of the sandbox's name, as its init container makes it
 # (internal/render).
-sandbox notes
 docker exec -u paseo kaw-ui-notes mkdir /workspace/notes
 # With one: what the clone leaves, as far as Paseo looks.
-sandbox shop
 docker exec -u paseo kaw-ui-shop sh -c 'cd /workspace && git init -q -b main online-shop && cd online-shop &&
   git remote add origin https://github.com/someone/online-shop.git &&
   echo "# Online shop" > README.md && git add . && git -c user.name=t -c user.email=t@example.com commit -qm start'
 # With one that couldn't be cloned at the start: its folder, empty.
-sandbox vault
 docker exec -u paseo kaw-ui-vault mkdir /workspace/private-app
 notes=$(serverid notes)
 shop=$(serverid shop)

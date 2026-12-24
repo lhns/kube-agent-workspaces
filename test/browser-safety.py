@@ -62,8 +62,17 @@ def welcome(pg, base):
     skip = pg.get_by_test_id("onboarding-modal").get_by_text("Skip setup").first
     # Only a Paseo without our patches asks before it runs the plugin.
     allow = pg.get_by_test_id("plugin-execution-approval-allow").first
+    # Done once the plugin's button has shown for a few seconds with nothing asked.
+    plugin_button = pg.get_by_role("button", name="Sandboxes", exact=True).first
+    quiet = None
     end = time.time() + 25
     while time.time() < end:
+        if skip.is_visible() or allow.is_visible() or not plugin_button.is_visible():
+            quiet = None
+        else:
+            quiet = quiet or time.time()
+            if time.time() - quiet >= 5:
+                break
         for button in (skip, allow):
             if button.is_visible():
                 try:
