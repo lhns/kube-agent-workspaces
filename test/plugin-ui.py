@@ -394,6 +394,34 @@ def composer(pg, api):
     expect(button).to_have_text("Claude account", timeout=60000)
     expect(chatgpt).to_have_text("ChatGPT account")
     shot(pg, "composer-no-model")
+    # Codex, while no model is chosen: a code to enter on OpenAI's page. (The stand-in has no
+    # app-server, so its models can't be picked.)
+    sign_in(pg, chatgpt)
+    expect(tid("kaw-device-code")).to_have_text("ABCD-12345")
+    opens(pg, "https://auth.openai.com/codex/device")
+    shot(pg, "signin-codex")
+    touch("notes", "approve")
+    expect(tid("kaw-signin-status")).to_have_text("You are signed in to Codex in notes.", timeout=30000)
+    shot(pg, "signin-codex-done")
+    tid("kaw-signin-done").click()
+
+    # Output that says nothing: the terminal is there to look at.
+    touch("notes", "broken")
+    pg.wait_for_timeout(3000)
+    chatgpt.click()
+    tid("kaw-confirm").click()
+    expect(tid("kaw-signin-terminal")).to_be_visible(timeout=45000)
+    shot(pg, "signin-unreadable")
+    with pg.expect_event("load", timeout=30000):
+        tid("kaw-signin-terminal").click()
+    pg.wait_for_url(re.compile(f"/h/{re.escape(notes_id)}/workspace/"), timeout=30000)
+    on_screen(pg, "Something else entirely.")
+    shot(pg, "signin-terminal-fallback")
+
+    # Loading the terminal's page left the chat.
+    open_sandbox(pg, "notes", notes_id)
+    new_chat(pg)
+    chat = pg.url
     choose_model(pg, "claude")
     expect(chatgpt).to_have_count(0)
     expect(button).to_have_attribute("aria-label", "Sign in to Claude")
@@ -460,19 +488,6 @@ def composer(pg, api):
     expect(tid("kaw-signin-status")).to_contain_text("That didn't work", timeout=30000)
     tid("kaw-cancel").click()
 
-    # Codex: a code to enter on OpenAI's page.
-    choose_model(pg, "codex")
-    expect(button).to_have_count(0)
-    button = chatgpt
-    sign_in(pg, button)
-    expect(tid("kaw-device-code")).to_have_text("ABCD-12345")
-    opens(pg, "https://auth.openai.com/codex/device")
-    shot(pg, "signin-codex")
-    touch("notes", "approve")
-    expect(tid("kaw-signin-status")).to_have_text("You are signed in to Codex in notes.", timeout=30000)
-    shot(pg, "signin-codex-done")
-    tid("kaw-signin-done").click()
-
     # On a phone the button is in the model selector's sheet.
     resize(pg, PHONE)
     on(pg, "combined-model-selector").click()
@@ -488,18 +503,6 @@ def composer(pg, api):
     pg.keyboard.press("Escape")
     resize(pg, DESKTOP)
 
-    # Output that says nothing: the terminal is there to look at.
-    touch("notes", "broken")
-    pg.wait_for_timeout(3000)
-    button.click()
-    tid("kaw-confirm").click()
-    expect(tid("kaw-signin-terminal")).to_be_visible(timeout=45000)
-    shot(pg, "signin-unreadable")
-    with pg.expect_event("load", timeout=30000):
-        tid("kaw-signin-terminal").click()
-    pg.wait_for_url(re.compile(f"/h/{re.escape(notes_id)}/workspace/"), timeout=30000)
-    on_screen(pg, "Something else entirely.")
-    shot(pg, "signin-terminal-fallback")
 
 
 def github(pg, api):
