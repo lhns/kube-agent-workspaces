@@ -470,14 +470,22 @@ llm=(-e LITELLM_BASE_URL=http://litellm.invalid:4000/v1 -e LITELLM_API_KEY=place
 start "${llm[@]}" -e 'KAW_LLM_MODELS=[{"name":"vendor/first","maxOutputTokens":1000}]'
 for file in $ours; do has "$file" || fail "no $file"; done
 for file in $ours; do ! has "$file.tmp" || fail "$file.tmp stayed"; done
-models=$(run opencode models) || fail "opencode models"
-grep -q '^litellm/vendor/first' <<<"$models" || fail "OpenCode doesn't list the model: $models"
+# OpenCode's background service answers with part of the list until it has read everything.
+opencode_lists() {
+  for _ in $(seq 30); do
+    models=$(run opencode models) || fail "opencode models"
+    ! grep -q "^$1" <<<"$models" || return 0
+    sleep 2
+  done
+  fail "OpenCode doesn't list $1: $models"
+}
+opencode_lists litellm/vendor/first
 models=$(run omp models litellm 2>&1) || fail "omp models: $models"
 grep -q 'vendor/first' <<<"$models" || fail "omp doesn't list the model: $models"
 ok "OpenCode and omp have the provider LiteLLM"
 start "${llm[@]}" -e 'KAW_LLM_MODELS=[{"name":"vendor/second","maxOutputTokens":1000}]'
-models=$(run opencode models) || fail "opencode models"
-grep -q '^litellm/vendor/second' <<<"$models" && ! grep -q 'vendor/first' <<<"$models" || fail "not refreshed: $models"
+opencode_lists litellm/vendor/second
+! grep -q 'vendor/first' <<<"$models" || fail "not refreshed: $models"
 [ "$(run cat /home/paseo/.config/opencode/opencode.json)" = '{"autoupdate":false}' ] || fail "the user's OpenCode config changed"
 ok "a later start takes the new models and leaves the user's config"
 start
