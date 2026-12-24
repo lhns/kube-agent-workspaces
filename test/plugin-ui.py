@@ -554,6 +554,7 @@ def composer(pg, api):
     # A row as wide as the sheet, like the others.
     box = button.bounding_box()
     assert box["height"] >= 40 and box["width"] > 300, box
+    reveal(pg, button)
     shot(pg, "phone-composer")
     button.click()
     expect(tid("kaw-signin-open")).to_be_visible(timeout=30000)
