@@ -834,9 +834,22 @@ def first(pg, api):
         composer(pg, api)
     github(pg, api)
 
+    # Back leads to the page of the sandbox deleted just now: it says so and has a way out.
+    open_screen(pg)
+    if PATCHED:
+        pg.go_back()
+        expect(tid("gone-host")).to_be_visible(timeout=90000)
+        shot(pg, "gone")
+        tid("gone-host-leave").click()
+        expect(tid("kaw-new")).to_be_visible()
+        expect(tid("gone-host")).to_have_count(0)
+
     # Away from the screen, and with the tab hidden, nothing is asked.
+    open_sandbox(pg, "notes", notes_id)
     open_screen(pg)
     pg.go_back()
+    # A sandbox that is there keeps its page.
+    pg.wait_for_url(re.compile(f"/h/{re.escape(notes_id)}/workspace/"))
     expect(tid("kaw-new")).not_to_be_visible()
     pg.wait_for_timeout(2000)
     before = len(api.requests)
@@ -859,7 +872,6 @@ def first(pg, api):
     assert api.sent("DELETE") == [("workspaces/notes", None)], api.sent("DELETE")
     # The host sync takes their hosts away. Our build drops them and their projects with them;
     # stock Paseo keeps them in the browser.
-    # Known gap: with a workspace of the deleted sandbox in front, the app stays on a spinner.
     wanted()
     if PATCHED:
         expect(rows(pg)).to_have_count(0, timeout=90000)
