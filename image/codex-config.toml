@@ -1,4 +1,10 @@
 # System-wide Codex defaults; ~/.codex/config.toml overrides them.
+# The image build puts developer_instructions, from agent-notes.md, in front.
 # Without a config Codex starts read-only in Paseo (docs/test-results.md, test B).
 sandbox_mode = "workspace-write"
 check_for_update_on_startup = false
+
+# The pod is the boundary and reaches only its proxy, so Codex's own sandbox need not cut off
+# the network. Paseo passes this on with every turn.
+[sandbox_workspace_write]
+network_access = true
