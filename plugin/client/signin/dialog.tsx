@@ -129,7 +129,11 @@ export function SignInDialog({ theme, serverId, directory, name, account, costs,
   const signIn = lines && readSignIn(lines, account);
   const end = signIn?.end;
   const signedIn = Boolean(signIn && succeeded(signIn, account));
-  const done = () => onDone(end?.exit === 0);
+  const done = () => {
+    // The result has been seen; a failed copy can be tried again.
+    void session?.kill();
+    onDone(end?.exit === 0);
+  };
   // Closing any other way than by Cancel leaves a sign-in running.
   const close = () => (signedIn ? done() : onClose());
   const age = running && seen ? seen.now - running.since : 0;

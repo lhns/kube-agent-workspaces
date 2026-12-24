@@ -297,11 +297,11 @@ def on_screen(pg, *texts):
         pg.wait_for_timeout(300)
 
 
-def sign_in(pg, account, name="notes"):
+def sign_in(pg, button):
     """Up to the link: the dialog, and nothing else."""
     tid = lambda t: on(pg, t)
     at = pg.url
-    tid(f"kaw-signin-{account}-{name}").click()
+    button.click()
     tid("kaw-confirm").dblclick()
     expect(tid("kaw-signin-open")).to_be_visible(timeout=30000)
     assert pg.url == at, f"went to {pg.url}"
@@ -348,21 +348,16 @@ def new_project(pg):
 
 
 def accounts(pg, api):
+    """The card has GitHub only: Claude and Codex sign in at the model selector."""
     tid = lambda t: on(pg, t)
     open_screen(pg)
-    for account, label in (("claude", "Claude"), ("codex", "Codex (ChatGPT)"), ("github", "GitHub")):
-        expect(tid(f"kaw-signin-{account}-notes")).to_have_text(label)
+    expect(tid("kaw-signin-github-notes")).to_have_text("GitHub")
     expect(tid("kaw-accounts-notes")).to_contain_text("Accounts:")
+    expect(pg.locator('[data-testid^="kaw-signin-claude"], [data-testid^="kaw-signin-codex"]')).to_have_count(0)
     # The rare actions don't show until asked for.
     expect(tid("kaw-delete-notes").locator("visible=true")).to_have_count(0)
     shot(pg, "cards")
-    tid("kaw-signin-codex-notes").click()
-    expect(pg.get_by_text("an agent working in it could read the login").first).to_be_visible()
-    shot(pg, "signin-intro")
     resize(pg, PHONE)
-    shot(pg, "phone-signin-intro")
-    tid("kaw-cancel").click()
-    expect(tid("kaw-confirm")).to_have_count(0)
     shot(pg, "phone-cards")
     tid("kaw-more-notes").click()
     expect(tid("kaw-delete-notes")).to_be_visible()
@@ -370,34 +365,62 @@ def accounts(pg, api):
     tid("kaw-more-notes").click()
     resize(pg, DESKTOP)
 
-    # Closing it leaves the sign-in running: it is taken up again, also after a reload.
-    sign_in(pg, "codex")
-    expect(tid("kaw-device-code")).to_have_text("ABCD-12345")
-    shot(pg, "signin-codex")
-    pg.keyboard.press("Escape")
-    expect(tid("kaw-device-code")).to_have_count(0)
-    tid("kaw-signin-codex-notes").click()
-    expect(tid("kaw-device-code")).to_have_text("ABCD-12345")
-    pg.reload()
-    open_screen(pg)
-    tid("kaw-signin-codex-notes").click()
-    expect(tid("kaw-device-code")).to_have_text("ABCD-12345")
-    resize(pg, PHONE)
-    shot(pg, "phone-signin-codex")
-    resize(pg, DESKTOP)
-    opens(pg, "https://auth.openai.com/codex/device")
-    touch("notes", "approve")
-    expect(tid("kaw-signin-status")).to_have_text("You are signed in to Codex in notes.", timeout=30000)
-    shot(pg, "signin-codex-done")
-    tid("kaw-signin-done").click()
-    expect(tid("kaw-signin-done")).to_have_count(0)
 
-    sign_in(pg, "claude")
+def new_chat(pg):
+    """A new agent in the sandbox in front, before its first message."""
+    on(pg, "workspace-new-tab-button").click()
+    pg.get_by_test_id("workspace-new-tab-menu-agent").click()
+
+
+def choose_model(pg, provider):
+    """Picks the first model of the provider in the model selector."""
+    on(pg, "combined-model-selector").click()
+    pg.get_by_test_id(f"model-selector-provider-{provider}").or_(pg.get_by_text(PROVIDERS[provider], exact=True)).first.click()
+    pg.locator(f'[data-testid^="model-row-{provider}-"], [data-testid^="model-selector-row-{provider}"]').first.click()
+
+
+PROVIDERS = {"claude": "Claude", "codex": "Codex"}
+
+
+def composer(pg, api):
+    """Signing in to a model provider, next to the model selector of a sandbox's new chat."""
+    tid = lambda t: on(pg, t)
+    button = tid("kaw-composer-signin")
+    open_sandbox(pg, "notes", notes_id)
+    new_chat(pg)
+    chat = pg.url
+    expect(button).to_have_text("Claude account", timeout=60000)
+    expect(button).to_have_attribute("aria-label", "Sign in to Claude")
+    shot(pg, "composer")
+
+    # Cancel ends the sign-in: the next one starts over.
+    sign_in(pg, button)
+    expect(tid("kaw-signin-open")).to_be_visible()
     opens(pg, "https://claude.ai/oauth/authorize?test=1")
-    code = tid("kaw-signin-code").locator("input")
+    tid("kaw-cancel").click()
+    expect(tid("kaw-signin-open")).to_have_count(0)
+    pg.wait_for_timeout(2000)
+    button.click()
+    expect(tid("kaw-confirm")).to_be_visible()
+    expect(pg.get_by_text("Your Claude login is stored in notes, and agents in it could read it.")).to_be_visible()
+    shot(pg, "signin-intro")
+    tid("kaw-cancel").click()
+
+    # Closing it leaves the sign-in running: it is taken up again, also after a reload.
+    sign_in(pg, button)
+    code = tid("kaw-signin-code")
+    expect(code).to_be_focused()
     shot(pg, "signin-claude")
+    pg.keyboard.press("Escape")
+    expect(code).to_have_count(0)
+    button.click()
+    expect(code).to_be_visible(timeout=30000)
+    pg.reload()
+    button.click(timeout=60000)
+    expect(code).to_be_visible(timeout=30000)
+    # Enter sends it.
     code.fill("not a code")
-    tid("kaw-signin-send").click()
+    code.press("Enter")
     expect(tid("kaw-signin-status")).to_contain_text("doesn't look like the whole code")
     code.fill("half")
     tid("kaw-signin-send").click()
@@ -407,32 +430,61 @@ def accounts(pg, api):
     tid("kaw-signin-send").click()
     expect(tid("kaw-signin-status")).to_contain_text("That didn't work", timeout=30000)
     shot(pg, "signin-claude-wrong")
+    # The ended sign-in still says how it ended when opened again.
+    pg.keyboard.press("Escape")
+    button.click()
+    expect(tid("kaw-signin-status")).to_contain_text("That didn't work", timeout=30000)
     tid("kaw-signin-retry").click()
     expect(tid("kaw-signin-open")).to_be_visible(timeout=30000)
     code.fill("good#code")
-    tid("kaw-signin-send").click()
+    code.press("Enter")
     expect(tid("kaw-signin-status")).to_have_text("You are signed in to Claude in notes.", timeout=30000)
     shot(pg, "signin-claude-done")
     tid("kaw-signin-done").click()
-
-    # Cancel ends the sign-in: the next one starts over.
-    sign_in(pg, "codex")
-    tid("kaw-cancel").click()
-    expect(tid("kaw-device-code")).to_have_count(0)
-    pg.wait_for_timeout(2000)
-    tid("kaw-signin-codex-notes").click()
-    expect(tid("kaw-confirm")).to_be_visible()
-    tid("kaw-cancel").click()
-    open_sandbox(pg, "notes", notes_id)
-    pg.wait_for_timeout(3000)
+    expect(tid("kaw-signin-done")).to_have_count(0)
+    # Still in the chat.
+    assert pg.url == chat, f"went from {chat} to {pg.url}"
     expect(sign_in_tabs(pg)).to_have_count(0)
-    shot(pg, "no-sign-in-tab")
+    expect(button).to_be_visible()
+
+    # Signed in from before, a wrong code is still a failure.
+    sign_in(pg, button)
+    code.fill("wrong#code")
+    tid("kaw-signin-send").click()
+    expect(tid("kaw-signin-status")).to_contain_text("That didn't work", timeout=30000)
+    tid("kaw-cancel").click()
+
+    # Codex: a code to enter on OpenAI's page.
+    choose_model(pg, "codex")
+    expect(button).to_have_text("ChatGPT account")
+    sign_in(pg, button)
+    expect(tid("kaw-device-code")).to_have_text("ABCD-12345")
+    opens(pg, "https://auth.openai.com/codex/device")
+    shot(pg, "signin-codex")
+    touch("notes", "approve")
+    expect(tid("kaw-signin-status")).to_have_text("You are signed in to Codex in notes.", timeout=30000)
+    shot(pg, "signin-codex-done")
+    tid("kaw-signin-done").click()
+
+    # On a phone the button is in the model selector's sheet.
+    resize(pg, PHONE)
+    on(pg, "combined-model-selector").click()
+    expect(button).to_be_visible()
+    assert button.bounding_box()["height"] >= 40, button.bounding_box()
+    shot(pg, "phone-composer")
+    button.click()
+    expect(tid("kaw-confirm")).to_be_visible()
+    reveal(pg, tid("kaw-confirm"))
+    shot(pg, "phone-signin-intro")
+    tid("kaw-cancel").click()
+    expect(tid("kaw-confirm")).to_have_count(0)
+    pg.keyboard.press("Escape")
+    resize(pg, DESKTOP)
 
     # Output that says nothing: the terminal is there to look at.
     touch("notes", "broken")
     pg.wait_for_timeout(3000)
-    open_screen(pg)
-    tid("kaw-signin-codex-notes").click()
+    button.click()
     tid("kaw-confirm").click()
     expect(tid("kaw-signin-terminal")).to_be_visible(timeout=45000)
     shot(pg, "signin-unreadable")
@@ -477,6 +529,8 @@ def github(pg, api):
     shot(pg, "phone-not-cloned")
     resize(pg, DESKTOP)
 
+    # One GitHub button, not two.
+    expect(tid("kaw-signin-github-vault")).to_have_count(0)
     warning = "An agent in vault can then read and change every repository this sign-in covers."
     tid("kaw-open-vault").click()
     expect(pg.get_by_text(warning)).to_be_visible()
@@ -501,17 +555,20 @@ def github(pg, api):
     on_screen(pg, "/workspace/private-app\n0")
 
     open_screen(pg)
-    tid("kaw-signin-github-vault").click()
+    sign_in_instead = tid("kaw-open-vault")
+    sign_in_instead.click()
     expect(pg.get_by_text(warning)).to_be_visible()
-    expect(tid("kaw-other")).to_have_count(0)
     shot(pg, "github-intro")
     tid("kaw-cancel").click()
-    sign_in(pg, "github", "vault")
+    sign_in(pg, sign_in_instead)
     expect(tid("kaw-device-code")).to_have_text("ABCD-1234")
     shot(pg, "signin-github")
     touch("vault", "approve")
     expect(tid("kaw-signin-status")).to_have_text("You are signed in to GitHub in vault.", timeout=30000)
     tid("kaw-signin-done").click()
+    # Asked for in place of opening, so now it opens.
+    pg.wait_for_url(re.compile(f"/h/{re.escape(vault_id)}/workspace/"), timeout=30000)
+    open_screen(pg)
 
     # The folder holds the repository now, although the start's answer still says it doesn't.
     expect(tid("kaw-missing-vault")).to_have_count(0, timeout=60000)
@@ -519,6 +576,7 @@ def github(pg, api):
     resize(pg, PHONE)
     shot(pg, "phone-cloned")
     resize(pg, DESKTOP)
+    expect(tid("kaw-signin-github-vault")).to_have_text("GitHub")
     open_sandbox(pg, "vault", vault_id)
     one(after, before)
     pg.locator('[data-testid^="workspace-tab-terminal_"]').locator("visible=true").filter(has_text="Terminal").click()
@@ -761,6 +819,8 @@ def first(pg, api):
     # Open goes to the sandbox's host, which the home server connects to.
     sidebar_and_tabs(pg)
     accounts(pg, api)
+    if PATCHED:  # stock Paseo shows no item of ours in a sandbox's composer
+        composer(pg, api)
     github(pg, api)
 
     # Away from the screen, and with the tab hidden, nothing is asked.
