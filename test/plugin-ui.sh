@@ -14,7 +14,7 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 follow=
 clean() {
   [ -z "$follow" ] || kill "$follow" 2>/dev/null || true
-  docker rm -f kaw-ui-home kaw-ui-notes kaw-ui-shop kaw-ui-browser >/dev/null 2>&1 || true
+  docker rm -f kaw-ui-home kaw-ui-notes kaw-ui-shop kaw-ui-vault kaw-ui-browser >/dev/null 2>&1 || true
   docker volume rm kaw-ui-home >/dev/null 2>&1 || true
   docker network rm $net >/dev/null 2>&1 || true
 }
@@ -60,7 +60,7 @@ running() {
 }
 # Our Paseo build (hack/paseo-base.sh) doesn't ask before it runs our plugin; stock Paseo does.
 patched=$(docker image inspect -f '{{index .Config.Labels "dev.kube-agent-workspaces.patched"}}' "$image")
-ui() { docker exec -e "PATCHED=$patched" kaw-ui-browser python3 /tmp/plugin-ui.py "$1" "$notes" "$shop" "$home_id"; }
+ui() { docker exec -e "PATCHED=$patched" kaw-ui-browser python3 /tmp/plugin-ui.py "$1" "$notes" "$shop" "$vault" "$home_id"; }
 
 docker run -d --name kaw-ui-browser --network $net --memory 3g $browser sleep 3600 >/dev/null
 docker exec kaw-ui-browser pip install -q --break-system-packages playwright==1.55.0 2>&1 | grep -v -i warn || true
@@ -77,6 +77,11 @@ printf '$4\\n'
 read -r answer && [ "\$answer" = ok ] && ${5:-true}
 SH
 }
+# What the image's script does with the repository: into the folder that is there, .git last.
+clone='cd /workspace && git init -q -b main .clone && cd .clone && echo "# Private app" >README.md &&
+  git remote add origin https://github.com/someone/private-app.git && git add . &&
+  git -c user.name=t -c user.email=t@example.com commit -qm start &&
+  mv README.md ../private-app/ && mv .git ../private-app/ && cd .. && rmdir .clone'
 # A sandbox: Paseo's own config from its first start, then what our image adds to it at a later
 # one (image/entrypoint.sh).
 sandbox() { # NAME
@@ -90,7 +95,7 @@ sandbox() { # NAME
   harness "$1" claude "auth login" "Open \\033]8;;$link\\007$link\\033]8;;\\007 to sign in"
   harness "$1" codex "login --device-auth" "Open \\033[94mhttps://example.com/codex-device\\033[0m to sign in"
   # The image's own command, which clones the repository after signing in (image/test.sh).
-  harness "$1" kaw-github-login "" "Open https://example.com/github-device to sign in" "mkdir -p /workspace/private-app"
+  harness "$1" kaw-github-login "" "Open https://example.com/github-device to sign in" "$clone"
 }
 serverid() { docker exec -u paseo "kaw-ui-$1" cat /home/paseo/.paseo/server-id; }
 
@@ -103,8 +108,12 @@ sandbox shop
 docker exec -u paseo kaw-ui-shop sh -c 'cd /workspace && git init -q -b main online-shop && cd online-shop &&
   git remote add origin https://github.com/someone/online-shop.git &&
   echo "# Online shop" > README.md && git add . && git -c user.name=t -c user.email=t@example.com commit -qm start'
+# With one that couldn't be cloned at the start: its folder, empty.
+sandbox vault
+docker exec -u paseo kaw-ui-vault mkdir /workspace/private-app
 notes=$(serverid notes)
 shop=$(serverid shop)
+vault=$(serverid vault)
 
 # A volume from before the plugin, with a setting of the user's.
 server home $stock -v kaw-ui-home:/home/paseo

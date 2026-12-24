@@ -24,7 +24,7 @@ identity || echo "git's user.name and user.email were not set: set them with git
 # Set by the controller for a sandbox with a repository.
 [ -n "${KAW_REPO_URL:-}" ] || exit 0
 cd /workspace
-[ ! -e "$KAW_REPO_DIR" ] || exit 0
+[ ! -e "$KAW_REPO_DIR/.git" ] || exit 0
 echo "Cloning $KAW_REPO_URL"
 GIT_ALLOW_PROTOCOL=https GIT_TERMINAL_PROMPT=0 sh -c "$KAW_CLONE_SCRIPT"
 echo "Cloned into /workspace/$KAW_REPO_DIR"

@@ -115,12 +115,66 @@ export interface CreateForm {
 
 export const emptyForm: CreateForm = { name: "", url: "", ref: "", profile: "", storage: "", grants: [] };
 
+// The folder the repository is cloned into (internal/names).
+function repositoryDir(url: string): string {
+  const path = url.replace(/\/+$/, "");
+  return path.slice(path.lastIndexOf("/") + 1).replace(/\.git$/, "");
+}
+
+// The name a new sandbox gets from its repository: what the server accepts (internal/names), or
+// "" when the URL gives nothing to go by and a name has to be typed.
+export function derivedName(url: string): string {
+  const full = url.trim();
+  if (!/^https:\/\/[^/]+\/+[^/]/i.test(full)) return "";
+  const name = repositoryDir(full)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^[^a-z]+/, "")
+    // names.MaxName, for a namespace of up to 20 characters.
+    .slice(0, 25)
+    .replace(/(-proxy|-)+$/, "");
+  return name.startsWith("home-") ? "" : name;
+}
+
+export function formName(form: CreateForm): string {
+  return form.name.trim() || derivedName(form.url);
+}
+
+// Whether something that asked for the new-sandbox dialog did so just now: the request stays in
+// the page's address, and a reload is not a new one.
+export function isRecent(asked: string | undefined, now: number): boolean {
+  return now - Number(asked) < 10000;
+}
+
+type Store = { getItem(key: string): string | null; setItem(key: string, value: string): void };
+
+const UNSIGNED = "kaw-unsigned";
+
+// Sandboxes created in this browser that no sign-in was started for yet. Kept by the browser, as
+// the screen that created one may be gone. Without a store there is just no hint.
+export function unsigned(store: Store | undefined): string[] {
+  try {
+    const names: unknown = JSON.parse(store?.getItem(UNSIGNED) ?? "[]");
+    return Array.isArray(names) ? names.filter((name) => typeof name === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function setUnsigned(store: Store | undefined, name: string, on: boolean): void {
+  try {
+    store?.setItem(UNSIGNED, JSON.stringify(toggle(unsigned(store), name, on)));
+  } catch {
+    // A full or closed store only costs the hint.
+  }
+}
+
 // Empty fields are left out, so that the server's defaults apply.
 export function newWorkspace(form: CreateForm): NewWorkspace {
   const url = form.url.trim();
   const ref = form.ref.trim();
   return {
-    name: form.name.trim(),
+    name: formName(form),
     ...(url ? { repository: { url, ...(ref ? { ref } : {}) } } : {}),
     ...(form.profile ? { profile: form.profile } : {}),
     ...(form.storage.trim() ? { storage: sizeValue(form.storage) } : {}),
@@ -131,8 +185,7 @@ export function newWorkspace(form: CreateForm): NewWorkspace {
 // Where the sandbox cloned the repository (internal/names), else the folder named after the
 // sandbox (internal/render).
 export function folder(workspace: Workspace): string {
-  const path = workspace.repository?.url.replace(/\/+$/, "");
-  const dir = path?.slice(path.lastIndexOf("/") + 1).replace(/\.git$/, "");
+  const dir = workspace.repository && repositoryDir(workspace.repository.url);
   return `/workspace/${dir || workspace.name}`;
 }
 

@@ -105,7 +105,7 @@ config:
 
 ## Private repositories
 
-A repository is cloned before anyone can sign in, so a private one is skipped at the start. "Sign
+A repository is cloned before anyone can sign in, so a private one is skipped at the start and its folder stays empty. "Sign
 in to GitHub" on the sandbox in the plugin, or `kaw-github-login` in its terminal (in our
 workspace image), signs in with a code and then clones it. It also sets git's name and noreply
 address if the user hasn't. The login stays in the sandbox's home volume

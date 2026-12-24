@@ -286,23 +286,59 @@ func TestCloneScript(t *testing.T) {
 		t.Error("a repository that isn't there was cloned")
 	}
 	partial()
-	// At the start a failure is only reported.
+	// At the start a failure is only reported, and leaves the folder, empty.
 	if err := script(gone, "", "bad", "-c", initCloneScript, "sh", cloneScript); err != nil {
 		t.Error("the start fails with the clone:", err)
 	}
-	partial()
-	// Leftovers of an interrupted clone don't disturb; an existing directory is left alone.
+	folder := filepath.Join(work, "bad")
+	before, err := os.Stat(folder)
+	if left, _ := os.ReadDir(folder); err != nil || len(left) != 0 {
+		t.Fatal("no empty folder", err, left)
+	}
+	// Leftovers of an interrupted clone don't disturb. A later clone fills that very folder,
+	// hidden files included, and a finished one is left alone.
 	if err := os.MkdirAll(filepath.Join(work, ".clone-bad", "x"), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	git("checkout", "main")
+	if err := os.WriteFile(filepath.Join(origin, ".hidden"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	git("add", ".hidden")
+	git("commit", "-m", "hidden")
 	if err := run("", "bad"); err != nil {
 		t.Fatal(err)
 	}
 	if err := run("v1", "bad"); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(filepath.Join(work, "bad", "f")); string(b) != "two" {
+	if b, _ := os.ReadFile(filepath.Join(folder, "f")); string(b) != "two" {
 		t.Errorf("existing clone changed: %s", b)
+	}
+	after, err := os.Stat(folder)
+	if err != nil || !os.SameFile(before, after) {
+		t.Error("the folder was replaced", err)
+	}
+	for _, name := range []string{".git", ".hidden"} {
+		if _, err := os.Stat(filepath.Join(folder, name)); err != nil {
+			t.Error(err)
+		}
+	}
+	if left, _ := filepath.Glob(filepath.Join(work, ".clone-*")); len(left) > 0 {
+		t.Error("left behind", left)
+	}
+	// Other files are neither overwritten nor taken for a clone.
+	if err := os.MkdirAll(filepath.Join(work, "mine"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "mine", "f"), []byte("own"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if run("", "mine") == nil {
+		t.Error("cloned over files")
+	}
+	if b, _ := os.ReadFile(filepath.Join(work, "mine", "f")); string(b) != "own" {
+		t.Errorf("file changed: %s", b)
 	}
 }
 

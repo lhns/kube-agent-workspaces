@@ -1,7 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, createApi, type Fetch, type Workspace } from "./api";
+import { ApiError, createApi, type Fetch } from "./api";
 import { diskKey, pollInterval } from "./model";
-import { cloned } from "./open";
 
 // Relative URLs: the gateway serves the app and the API.
 export const api = createApi((url, init) => (fetch as unknown as Fetch)(url, init));
@@ -26,19 +25,6 @@ export function useOverview(deleting: ReadonlySet<string>) {
           ),
     retry: false,
   });
-}
-
-// Whether a repository that the start could not clone has arrived since, by signing in.
-// undefined until it is known.
-export function useArrived(workspace: Workspace, ask: boolean): boolean | undefined {
-  return useQuery({
-    queryKey: ["cloned", workspace.serverID, workspace.createdAt],
-    queryFn: () => cloned(workspace),
-    enabled: ask,
-    refetchOnMount: "always",
-    refetchInterval: (query) => (query.state.data ? false : 10000),
-    retry: false,
-  }).data;
 }
 
 export function useOptions() {

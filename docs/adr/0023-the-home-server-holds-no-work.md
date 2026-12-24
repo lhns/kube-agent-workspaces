@@ -10,7 +10,8 @@ The home server ([0019](0019-a-user-resource-with-a-home-server.md)) is a full P
 
 Work happens only in sandboxes, **one sandbox per project**.
 
-- Our Paseo build doesn't offer the home server as a place for work, starts a new project on the Sandboxes screen, opens no welcome dialog in the browser, and drops a host its home server no longer lists. The home server is the one that served the page and runs our plugin; without the plugin the app behaves as Paseo's own.
+- Our Paseo build doesn't offer the home server as a place for work and starts a new project on the Sandboxes screen. The home server is the one that served the page and runs our plugin; without the plugin these work as in Paseo's own app.
+- In every browser, plugin or not, it also opens no welcome dialog and drops a host that the server it came through no longer lists.
 - As a second line of defence the plugin refuses new workspaces, agents and terminals on the home server. It is not a `required` plugin.
 
 This replaces the consequence of 0019 that a user can open a terminal in their home server.

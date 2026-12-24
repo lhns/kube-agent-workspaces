@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Workspace } from "../client/api.ts";
-import { nextStep, accounts, costText, diskKey, dollars, emptyForm, folder, guard, newWorkspace, pollInterval, sizeText, signInScript, sizeValue, toggle, repositoryText, signInWarning } from "../client/model.ts";
+import { nextStep, accounts, costText, diskKey, dollars, emptyForm, folder, guard, newWorkspace, pollInterval, sizeText, signInScript, sizeValue, toggle, repositoryText, signInWarning, derivedName, formName, isRecent, setUnsigned, unsigned } from "../client/model.ts";
 
 const ws = (w: Partial<Workspace>): Workspace => ({
   name: "a",
@@ -113,4 +113,39 @@ test("a repository is shown short", () => {
 test("what a new sandbox needs next", () => {
   assert.equal(nextStep(false, false), "Next: sign in, once it is running.");
   assert.equal(nextStep(true, true), "Next: sign in. OpenCode also works without signing in.");
+});
+
+test("a name from the repository", () => {
+  const of = (path: string) => derivedName(`https://h/o/${path}`);
+  assert.equal(of("online-shop.git"), "online-shop");
+  assert.equal(of("My_Repo.js/"), "my-repo-js");
+  assert.equal(of("42-answers"), "answers");
+  assert.equal(of("a".repeat(24) + "-b"), "a".repeat(24));
+  assert.equal(of("x-proxy-proxy"), "x");
+  // Nothing to go by, or a name the server keeps for itself.
+  for (const none of ["123", "---", "home-page"]) assert.equal(of(none), "", none);
+  for (const none of ["", "https://h", "https://h/", "http://h/o/r", "online-shop"]) assert.equal(derivedName(none), "", none);
+});
+
+test("a typed name wins over the repository's", () => {
+  assert.equal(formName({ ...emptyForm, url: "https://h/o/r" }), "r");
+  assert.equal(formName({ ...emptyForm, url: "https://h/o/r", name: " mine " }), "mine");
+  assert.equal(newWorkspace({ ...emptyForm, url: "https://h/o/r" }).name, "r");
+});
+
+test("a reload does not ask for a new sandbox again", () => {
+  assert.equal(isRecent("1000", 1500), true);
+  assert.equal(isRecent("1000", 60000), false);
+  assert.equal(isRecent(undefined, 1000), false);
+});
+
+test("which new sandboxes nobody signed in to", () => {
+  const kept = new Map<string, string>();
+  const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+  setUnsigned(store, "a", true);
+  setUnsigned(store, "b", true);
+  setUnsigned(store, "a", false);
+  assert.deepEqual(unsigned(store), ["b"]);
+  assert.deepEqual(unsigned(undefined), []);
+  assert.deepEqual(unsigned({ ...store, getItem: () => "{" }), []);
 });

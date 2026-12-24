@@ -297,7 +297,8 @@ fi
 
 step "a repository that can't be cloned doesn't keep a sandbox from starting"
 kaw create noclone --owner tester --repo https://example.com/nobody/private.git --size 1Gi --wait
-k exec noclone -c session-server -- sh -c 'test ! -e /workspace/private && test ! -e /workspace/.clone-private' || fail "something was left"
+# An empty folder of the repository's name, which the session user can write in, and no leftover.
+k exec noclone -c session-server -- sh -c 'cd /workspace/private && test -z "$(ls -A)" && touch probe && test ! -e /workspace/.clone-private' || fail "the folder of a failed clone"
 says_not_cloned() { grep -q 'not cloned' <<<"$(of_ws noclone '{.status.message}')"; }
 wait_for 60 "the status says so" says_not_cloned
 # What the gateway turns into repositoryMissing.
@@ -489,6 +490,9 @@ grep -qx 404 <<<"$(change alice DELETE disks/e2e-bob)" || fail "another's disk"
 kaw create demo2 --owner alice --size 1Gi >/dev/null
 wait_for 120 "demo2's volume" k get pvc demo2-home
 grep -qx 409 <<<"$(change alice DELETE disks/demo2)" || fail "disk in use"
+# Without a repository there is a folder of the sandbox's name, on a new volume.
+wait_for 300 "demo2 Running" ws_is alice demo2 Running
+k exec demo2 -c session-server -- touch /workspace/demo2/probe || fail "no folder to write in"
 kaw delete demo2
 wait_for 60 "demo2 listed" listed alice demo2
 out=$(change alice DELETE disks/e2e-alice)
