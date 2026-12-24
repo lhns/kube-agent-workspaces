@@ -1,57 +1,12 @@
-Show the home server's sign-in in a sandbox's composer.
+Show our plugin's composer items in a sandbox's composer.
 
 Base: Paseo v0.22.2, on top of 0004. Reason: ADR 0028. Signing in belongs at a sandbox's model
 selector, but no plugin code from a sandbox runs. So the composer also shows the items of the home
-server's bundled plugins, with the sandbox as their host. Sign-in terminals get no tab, and the
-message that refuses a first prompt loses the daemon's "Plugin ... failed:" prefix.
+server's bundled plugin, with the sandbox as their host. Sign-in terminals get no tab.
 Apply with: git apply
 
-diff --git a/packages/app/src/composer/index.tsx b/packages/app/src/composer/index.tsx
-index 464bb5d..725a8f3 100644
---- a/packages/app/src/composer/index.tsx
-+++ b/packages/app/src/composer/index.tsx
-@@ -2224,7 +2224,11 @@ function ComposerContentImpl({
-   // Focusing the composer on a touch screen raises the on-screen keyboard over the conversation.
-   const messageInputAutoFocus = autoFocus && isDesktopWebBreakpoint && hasFinePointer;
-   const submitLoadingPressHandler = isAgentRunning ? handleCancelAgent : undefined;
--  const displayError = externalError || sendError || failedStartupSettings?.errorMessage;
-+  // The daemon names the plugin and hook before the sign-in plugin's message to the user.
-+  const displayError = (externalError || sendError || failedStartupSettings?.errorMessage)?.replace(
-+    /^Plugin sign-in agent\.create\.before failed: /u,
-+    "",
-+  );
-   const sendErrorNode = useMemo(
-     () =>
-       displayError ? (
-diff --git a/packages/app/src/plugins/bundled.test.ts b/packages/app/src/plugins/bundled.test.ts
-index c2bef7c..5fc085b 100644
---- a/packages/app/src/plugins/bundled.test.ts
-+++ b/packages/app/src/plugins/bundled.test.ts
-@@ -1,5 +1,5 @@
- import { afterEach, expect, it, vi } from "vitest";
--import { BUNDLED_PLUGIN_ID, splitHome } from "./bundled";
-+import { BUNDLED_PLUGIN_ID, BUNDLED_PLUGIN_IDS, splitHome } from "./bundled";
- 
- afterEach(() => vi.unstubAllGlobals());
- 
-@@ -45,3 +45,15 @@ it("keeps a host that didn't serve the page, even with our plugin", () => {
-   const split = splitHome([direct("home", "elsewhere:6767"), via], [plugin]);
-   expect(ids(split.work)).toEqual(["home", "box"]);
- });
-+
-+it("tells the home server by the sandbox plugin, not by the other bundled ones", () => {
-+  vi.stubGlobal("location", { protocol: "http:", host: "home:6767" });
-+  const others = BUNDLED_PLUGIN_IDS.filter((id) => id !== BUNDLED_PLUGIN_ID);
-+  expect(others).toEqual(["sign-in"]);
-+  const split = splitHome(
-+    [direct("home", "home:6767"), via],
-+    others.map((id) => ({ serverId: "home", id })),
-+  );
-+  expect(split.plugin).toBeNull();
-+  expect(ids(split.work)).toEqual(["home", "box"]);
-+});
 diff --git a/packages/app/src/plugins/composer-items/index.browser.test.tsx b/packages/app/src/plugins/composer-items/index.browser.test.tsx
-index dfd0b79..35d4aeb 100644
+index dfd0b79..03cb50d 100644
 --- a/packages/app/src/plugins/composer-items/index.browser.test.tsx
 +++ b/packages/app/src/plugins/composer-items/index.browser.test.tsx
 @@ -8,7 +8,10 @@ import { ToastProvider } from "@/contexts/toast-context";
@@ -77,7 +32,7 @@ index dfd0b79..35d4aeb 100644
      id: AGENT_ID,
      provider: "claude",
      status: "idle",
-@@ -162,3 +165,147 @@ describe("a plugin composer item reading its composer two ways", () => {
+@@ -162,3 +165,144 @@ describe("a plugin composer item reading its composer two ways", () => {
      expect(latest.byReference).toBe(latest.own);
    });
  });
@@ -118,16 +73,13 @@ index dfd0b79..35d4aeb 100644
 +    ids.map((id) => ({
 +      id,
 +      requirements: { paseo: ">=0.8.0" },
-+      // The sandbox plugin marks the home server and has no composer item of its own.
 +      clientBundle: `(function(require) {
 +        function Item(props) {
 +          globalThis.__composerItemHosts.set("${id}", props.host);
 +          return null;
 +        }
 +        return { default: function(client) {
-+          if ("${id}" !== "${BUNDLED_PLUGIN_ID}") {
-+            client.addComposerItem({ id: "item", Component: Item });
-+          }
++          client.addComposerItem({ id: "item", Component: Item });
 +          return function() {};
 +        }};
 +      })`,
@@ -154,7 +106,7 @@ index dfd0b79..35d4aeb 100644
 +    expect(useSessionStore.getState().sessions[SANDBOX]?.hasRestoredCachedDirectory).toBe(true),
 +  );
 +  useSessionStore.getState().setAgents(SANDBOX, new Map([[AGENT_ID, runningAgent(SANDBOX)]]));
-+  installPlugins(HOME, input.plugins ?? [BUNDLED_PLUGIN_ID, "sign-in"]);
++  installPlugins(HOME, input.plugins ?? [BUNDLED_PLUGIN_ID]);
 +  // The sandbox's own item always shows, so seeing it means the composer has rendered its items.
 +  installPlugins(SANDBOX, ["own"]);
 +  container = document.createElement("div");
@@ -173,7 +125,7 @@ index dfd0b79..35d4aeb 100644
 +  );
 +}
 +
-+describe("composer items of the home server in a sandbox's composer", () => {
++describe("composer items of our plugin in a sandbox's composer", () => {
 +  beforeEach(() => {
 +    hostsSeen.clear();
 +    useSessionStore.setState((state) => ({ ...state, sessions: {} }));
@@ -192,20 +144,20 @@ index dfd0b79..35d4aeb 100644
 +    seedSessionHosts([]);
 +  });
 +
-+  it("shows a bundled plugin's item and gives it the sandbox as its host", async () => {
++  it("shows our plugin's item and gives it the sandbox as its host", async () => {
 +    await mountSandboxComposer({ connection: routedThrough(HOME) });
 +    await vi.waitFor(() =>
-+      expect(hostsSeen.get("sign-in")).toEqual({ id: SANDBOX, label: `${SANDBOX} label` }),
++      expect(hostsSeen.get(BUNDLED_PLUGIN_ID)).toEqual({ id: SANDBOX, label: `${SANDBOX} label` }),
 +    );
 +  });
 +
-+  it("shows no item of a home plugin that isn't bundled", async () => {
++  it("shows no item of another plugin of the home server", async () => {
 +    await mountSandboxComposer({
 +      connection: routedThrough(HOME),
-+      plugins: [BUNDLED_PLUGIN_ID, "sign-in", "other"],
++      plugins: [BUNDLED_PLUGIN_ID, "other"],
 +    });
 +    await vi.waitFor(() => expect(hostsSeen.has("own")).toBe(true));
-+    expect([...hostsSeen.keys()].sort()).toEqual(["own", "sign-in"]);
++    expect([...hostsSeen.keys()].sort()).toEqual([BUNDLED_PLUGIN_ID, "own"]);
 +  });
 +
 +  it.each([
@@ -217,7 +169,7 @@ index dfd0b79..35d4aeb 100644
 +    ],
 +    [
 +      "a server without the sandbox plugin",
-+      { connection: routedThrough(HOME), plugins: ["sign-in"] },
++      { connection: routedThrough(HOME), plugins: ["other"] },
 +    ],
 +  ])("shows no item of the home server for %s", async (_, input) => {
 +    await mountSandboxComposer(input);
@@ -226,7 +178,7 @@ index dfd0b79..35d4aeb 100644
 +  });
 +});
 diff --git a/packages/app/src/plugins/composer-items/index.tsx b/packages/app/src/plugins/composer-items/index.tsx
-index 6689018..e330b5f 100644
+index 6689018..434a2a5 100644
 --- a/packages/app/src/plugins/composer-items/index.tsx
 +++ b/packages/app/src/plugins/composer-items/index.tsx
 @@ -7,23 +7,38 @@ import {
@@ -234,7 +186,7 @@ index 6689018..e330b5f 100644
  } from "@/composer/agent-controls/composer-control";
  import { useComposerModel } from "@/composer/model";
 +import { useHosts } from "@/runtime/host-runtime";
-+import { BUNDLED_PLUGIN_IDS, splitHome } from "../bundled";
++import { splitHome } from "../bundled";
  import { PluginItemList, pluginThemeMapping, usePluginItemHost } from "../item-host";
  import { PluginEnvironmentProvider } from "../popover";
  import { useInstalledPlugins } from "../registry";
@@ -242,8 +194,8 @@ index 6689018..e330b5f 100644
  import { toPluginComposer } from "./model";
  
 +/**
-+ * A host's own plugins, and for a sandbox also the bundled ones of the home server it is reached
-+ * through. Those run in this page already; a sandbox's own never do.
++ * A host's own plugins, and for a sandbox also the bundled one of the home server it is reached
++ * through. That one runs in this page already; a sandbox's own never do.
 + */
  function useServerPlugins(serverId: string | null): InstalledPlugin[] {
    const installed = useInstalledPlugins();
@@ -271,7 +223,7 @@ index 6689018..e330b5f 100644
 +      (plugin) =>
 +        plugin.composerItems.length > 0 &&
 +        (plugin.serverId === serverId ||
-+          (viaHome && plugin.serverId === home && BUNDLED_PLUGIN_IDS.includes(plugin.id))),
++          (viaHome && plugin === ours)),
 +    );
 +  }, [hosts, installed, serverId]);
  }
