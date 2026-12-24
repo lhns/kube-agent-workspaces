@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Workspace } from "../client/api.ts";
-import { cardMessage, addNewProject, forgetNewProject, newProjects, newProjectsText, onNewProjects, pruneProjects, stayed, watchProjects, costText, diskKey, dollars, emptyForm, folder, guard, newWorkspace, pollInterval, sizeText, sizeValue, toggle, repositoryText, derivedName, onGitHub, unlisted, formName, isRecent } from "../client/model.ts";
+import { cardMessage, addNewProject, forgetNewProject, newProjects, newProjectsText, onNewProjects, pruneProjects, stayed, watchProjects, costText, diskKey, dollars, emptyForm, folder, guard, newWorkspace, pollInterval, sizeText, sizeValue, toggle, repositoryText, derivedName, onGitHub, unlisted, formName, isRecent, addDeleting, isDeleting, placeOf, pruneDeleting, setupText, waitsAt } from "../client/model.ts";
 
 const ws = (w: Partial<Workspace>): Workspace => ({
   name: "a",
@@ -155,15 +155,16 @@ test("the user is waited for while they stay", () => {
   const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
   const waits = (now: number) => stayed(newProjects(store)[0]!, now);
   addNewProject(store, ws({}), 1000);
-  watchProjects(store, true, 61000);
+  const screen = { screenId: "workspaces" } as const;
+  watchProjects(store, screen, 61000);
   assert.equal(waits(61000), true);
-  // Left once: coming back does not undo it.
-  watchProjects(store, false, 62000);
-  watchProjects(store, true, 63000);
+  // Left once: coming back to the screen does not undo it.
+  watchProjects(store, null, 62000);
+  watchProjects(store, screen, 63000);
   assert.equal(waits(63000), false);
   // The page was closed for a while.
   addNewProject(store, ws({}), 1000);
-  watchProjects(store, true, 200000);
+  watchProjects(store, screen, 200000);
   assert.equal(waits(200000), false);
 });
 
@@ -196,4 +197,50 @@ test("the card leaves out only what it words itself", () => {
   assert.equal(cardMessage(oom), oom);
   assert.equal(cardMessage(notCloned), "");
   assert.equal(cardMessage(`${oom} Also: ${notCloned}`), oom);
+});
+
+test("which of the plugin's screens the address is", () => {
+  const at = (path: string, search = "") => placeOf(`/h/home/plugin/kube-agent-workspaces/surface/${path}`, search);
+  assert.deepEqual(at("workspaces", "?param.new=1"), { screenId: "workspaces" });
+  assert.deepEqual(at("project", "?param.name=notes"), { screenId: "project", name: "notes" });
+  assert.equal(placeOf("/h/x/workspace/1", ""), null);
+  assert.equal(placeOf("/h/x/plugin/other/surface/workspaces", ""), null);
+});
+
+test("a project's own page waits for that project only", () => {
+  const kept = new Map<string, string>();
+  const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+  addNewProject(store, ws({ name: "a" }), 1000);
+  addNewProject(store, ws({ name: "b" }), 1000);
+  const page = { screenId: "project", name: "a" } as const;
+  const waiting = (now: number) => newProjects(store).map((p) => waitsAt(page, p, now));
+  watchProjects(store, page, 2000);
+  assert.deepEqual(waiting(2000), [true, false]);
+  // Away, then back on its page: waited for again, also much later.
+  watchProjects(store, null, 3000);
+  watchProjects(store, page, 500000);
+  assert.deepEqual(waiting(500000), [true, false]);
+  assert.equal(waitsAt(null, newProjects(store)[0]!, 500000), false);
+});
+
+test("what happens while a project is set up", () => {
+  const repository = { url: "https://h/o/r" };
+  assert.equal(setupText(undefined), "Starting the sandbox…");
+  assert.equal(setupText(ws({ phase: "Starting" })), "Starting the sandbox…");
+  assert.equal(setupText(ws({ phase: "Off", repository })), "Starting the sandbox and copying your code…");
+  assert.equal(setupText(ws({ phase: "Running", repository })), "Opening the project…");
+});
+
+test("a deleted sandbox is remembered until it is gone", () => {
+  const kept = new Map<string, string>();
+  const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+  const old = ws({ name: "a", createdAt: "2026-01-01" });
+  addDeleting(store, old);
+  assert.equal(isDeleting(store, old), true);
+  // Another sandbox of the name is not it.
+  assert.equal(isDeleting(store, ws({ name: "a", createdAt: "2026-02-02" })), false);
+  pruneDeleting(store, [old]);
+  assert.equal(isDeleting(store, old), true);
+  pruneDeleting(store, []);
+  assert.equal(isDeleting(store, old), false);
 });

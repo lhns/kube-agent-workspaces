@@ -186,10 +186,69 @@ export function stayed(project: NewProject, now: number): boolean {
   return project.seen > 0 && now - project.seen < 90000;
 }
 
+// Which of the plugin's screens the address shows.
+export type Place = { screenId: "workspaces" } | { screenId: "project"; name: string } | null;
+
+export function placeOf(pathname: string, search: string): Place {
+  // Paseo's address of a plugin's screen; it puts `param.` before a screen's params.
+  const screen = /\/plugin\/kube-agent-workspaces\/surface\/([a-z-]+)/.exec(pathname)?.[1];
+  if (screen === "workspaces") return { screenId: "workspaces" };
+  return screen === "project" ? { screenId: "project", name: new URLSearchParams(search).get("param.name") ?? "" } : null;
+}
+
+// Whether the user is there to see it open: on its own page, or still on the Sandboxes screen.
+export function waitsAt(at: Place, project: NewProject, now: number): boolean {
+  if (at?.screenId === "project") return at.name === project.name;
+  return at !== null && stayed(project, now);
+}
+
 // Called again and again: keeps up who is still waiting.
-export function watchProjects(store: Store | undefined, onScreen: boolean, now: number): void {
+export function watchProjects(store: Store | undefined, at: Place, now: number): void {
   const list = newProjects(store);
-  if (list.length) saveProjects(store, list.map((p) => ({ ...p, seen: onScreen && stayed(p, now) ? now : 0 })));
+  if (list.length) saveProjects(store, list.map((p) => ({ ...p, seen: waitsAt(at, p, now) ? now : 0 })));
+}
+
+// What is under way for a project that isn't open yet. The server says nothing of the copying
+// itself, which is part of the start.
+export function setupText(workspace: Workspace | undefined): string {
+  if (workspace?.phase === "Running") return "Opening the project…";
+  return workspace?.repository ? "Starting the sandbox and copying your code…" : "Starting the sandbox…";
+}
+
+// Sandboxes this browser asked to delete. The server lists them as before until they are gone.
+const DELETING = "kaw-deleting";
+
+function deletingList(store: Store | undefined): string[] {
+  try {
+    const list: unknown = JSON.parse(store?.getItem(DELETING) ?? "[]");
+    return Array.isArray(list) ? list.filter((key) => typeof key === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveDeleting(store: Store | undefined, list: string[]): void {
+  try {
+    store?.setItem(DELETING, JSON.stringify(list));
+  } catch {
+    // Only the "Deleting…" is lost.
+  }
+}
+
+// A later sandbox of the same name is another one.
+const sandboxKey = ({ name, createdAt }: Pick<Workspace, "name" | "createdAt">) => `${name} ${createdAt}`;
+
+export function addDeleting(store: Store | undefined, workspace: Workspace): void {
+  saveDeleting(store, [...deletingList(store), sandboxKey(workspace)]);
+}
+
+export function isDeleting(store: Store | undefined, workspace: Workspace): boolean {
+  return deletingList(store).includes(sandboxKey(workspace));
+}
+
+export function pruneDeleting(store: Store | undefined, workspaces: Workspace[]): void {
+  const list = deletingList(store);
+  if (list.length) saveDeleting(store, list.filter((key) => workspaces.some((w) => sandboxKey(w) === key)));
 }
 
 // Empty fields are left out, so that the server's defaults apply.

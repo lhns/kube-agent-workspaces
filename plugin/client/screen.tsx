@@ -1,4 +1,4 @@
-import { useHosts, useWorkspaces, type PluginScreenProps } from "@getpaseo/plugin/client";
+import { type PluginScreenProps } from "@getpaseo/plugin/client";
 import { Loading, ScrollView, SettingsCard } from "@getpaseo/plugin/client/ui";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Text, View } from "react-native";
@@ -6,24 +6,22 @@ import { ApiError, type Disk, type Options, type Workspace } from "./api";
 import { Button, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useOverview, useRefresh } from "./data";
 import { AccessDialog, CreateDialog, DeleteDialog, DeleteKeptDialog, DiskDialog, RestoreDialog, StopDialog } from "./dialogs";
-import { addNewProject, cardMessage, costText, diskKey, folder, forgetNewProject, isRecent, newProjects, newProjectsText, onGitHub, onNewProjects, pruneProjects, repositoryText, sizeText, stateLabel, stayed, type NewProject } from "./model";
-import { holdOpening, open, openNewProject, store, watchNewProjects } from "./open";
-import { SignInDialog } from "./signin/dialog";
-import { accounts } from "./signin/signin";
+import { addNewProject, cardMessage, costText, diskKey, isDeleting, isRecent, newProjects, newProjectsText, onNewProjects, pruneDeleting, pruneProjects, repositoryText, sizeText, stateLabel, stayed, type NewProject } from "./model";
+import { failures, holdOpening, lendNavigation, open, store } from "./open";
+import { GitHubDialog, github, missingText, useSandbox } from "./project";
 
 type Navigation = PluginScreenProps["navigation"];
 type Action = "access" | "disk" | "stop" | "delete";
-// Claude and Codex sign in at the composer (composer.tsx); GitHub isn't a model provider.
-const github = accounts.find((account) => account.id === "github")!;
-
 type Asked =
   | { what: Action; workspace: Workspace }
   | { what: "signin"; workspace: Workspace; instead?: boolean }
   | { what: "create" }
-  | { what: "kept" | "restore"; disk: Disk }
+  | { what: "kept"; disk: Disk }
+  // `page`: asked for while creating a project, so its page follows.
+  | { what: "restore"; disk: Disk; page?: boolean }
   | null;
 
-export function WorkspacesScreen({ theme, layout, navigation, params }: PluginScreenProps) {
+export function WorkspacesScreen({ theme, layout, navigation, params, openScreen }: PluginScreenProps) {
   const page = { flex: 1, backgroundColor: theme.colors.surface0 };
   // The API is on the origin of the web app; the desktop and phone apps have none.
   if (layout.platform !== "web") {
@@ -36,38 +34,68 @@ export function WorkspacesScreen({ theme, layout, navigation, params }: PluginSc
   return (
     <ScrollView style={page} contentContainerStyle={{ padding: layout.compact ? 12 : 24, alignItems: "center" }} testID="kaw-screen">
       <View style={{ width: "100%", maxWidth: 720, gap: 16 }}>
-        <Workspaces theme={theme} navigation={navigation} create={params.new} />
+        <Workspaces theme={theme} navigation={navigation} params={params} openScreen={openScreen} />
       </View>
     </ScrollView>
   );
 }
 
-// `create` changes each time something else in Paseo asks for a new sandbox.
-function Workspaces({ theme, navigation, create }: { theme: Theme; navigation: Navigation; create: string | undefined }) {
+// `params.new` changes each time something else in Paseo asks for a new sandbox. `params.delete`
+// is the server ID of a sandbox whose project is to be removed, `params.asked` when that was.
+function Workspaces({
+  theme,
+  navigation,
+  params,
+  openScreen,
+}: {
+  theme: Theme;
+  navigation: Navigation;
+  params: PluginScreenProps["params"];
+  openScreen: PluginScreenProps["openScreen"];
+}) {
+  lendNavigation(navigation);
   // Disks asked to be deleted: they stay listed until they are gone.
   const [deleting, setDeleting] = useState<ReadonlySet<string>>(new Set());
   const overview = useOverview(deleting);
   const options = useOptions();
-  const refresh = useRefresh();
   const [asked, setAsked] = useState<Asked>(null);
   const close = () => setAsked(null);
+  const [openError, setOpenError] = useState<string | null>(null);
   useEffect(() => {
-    if (isRecent(create, Date.now())) setAsked({ what: "create" });
-  }, [create]);
+    if (isRecent(params.new, Date.now())) setAsked({ what: "create" });
+  }, [params.new]);
+  useEffect(() => {
+    if (!params.delete || !isRecent(params.asked, Date.now())) return;
+    setOpenError(null);
+    // Asked anew: the list shown may be from before the sandbox.
+    void api.workspaces().then(
+      (list) => {
+        const workspace = list.find((w) => w.serverID === params.delete);
+        if (workspace) setAsked({ what: "delete", workspace });
+        else setOpenError("This project isn't in one of your sandboxes, so it can't be removed here.");
+      },
+      (error) => setOpenError(message(error)),
+    );
+  }, [params.delete, params.asked]);
   // A dialog the user is in is not pulled away from under them.
   useEffect(() => (asked ? holdOpening() : undefined), [asked !== null]);
-  // Also after a reload while a project is being set up.
-  useEffect(() => watchNewProjects());
   useSyncExternalStore(onNewProjects, () => newProjectsText(store()));
   const listed = overview.data?.workspaces;
   useEffect(() => {
-    if (listed) pruneProjects(store(), listed);
+    if (!listed) return;
+    pruneProjects(store(), listed);
+    pruneDeleting(store(), listed);
   }, [listed]);
   const created = (workspace: Workspace) => {
+    failures.delete(workspace.name);
     addNewProject(store(), workspace, Date.now());
-    watchNewProjects();
   };
-  const [openError, setOpenError] = useState<string | null>(null);
+  // Creating is done with once the server took it: the rest is watched on the project's page.
+  const toPage = (workspace: Workspace) => {
+    created(workspace);
+    close();
+    openScreen({ screenId: "project", params: { name: workspace.name } });
+  };
   const signedOut = overview.error instanceof ApiError && overview.error.signedOut;
   const failed = overview.error ? message(overview.error) : openError;
   const problem = failed ? (
@@ -118,18 +146,30 @@ function Workspaces({ theme, navigation, create }: { theme: Theme; navigation: N
           </Note>
         </>
       )}
-      {workspaces.map((workspace) => (
-        <Card
-          key={workspace.name}
-          theme={theme}
-          workspace={workspace}
-          options={options.data}
-          navigation={navigation}
-          fresh={fresh.find((p) => p.name === workspace.name)}
-          ask={(what) => setAsked({ what, workspace })}
-          signIn={(instead = false) => setAsked({ what: "signin", workspace, instead })}
-        />
-      ))}
+      {workspaces.map((workspace) =>
+        // Still listed for a while after it was deleted.
+        isDeleting(store(), workspace) ? (
+          <SettingsCard key={workspace.name} testID={`kaw-workspace-${workspace.name}`}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 8, padding: 16 }}>
+              <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.lg ?? 16, fontWeight: "600" }}>{workspace.name}</Text>
+              <Note theme={theme} testID={`kaw-state-${workspace.name}`}>
+                Deleting…
+              </Note>
+            </View>
+          </SettingsCard>
+        ) : (
+          <Card
+            key={workspace.name}
+            theme={theme}
+            workspace={workspace}
+            options={options.data}
+            navigation={navigation}
+            fresh={fresh.find((p) => p.name === workspace.name)}
+            ask={(what) => setAsked({ what, workspace })}
+            signIn={(instead = false) => setAsked({ what: "signin", workspace, instead })}
+          />
+        ),
+      )}
       {kept.length ? (
         <KeptDisks
           theme={theme}
@@ -140,35 +180,9 @@ function Workspaces({ theme, navigation, create }: { theme: Theme; navigation: N
         />
       ) : null}
       {asked?.what === "signin" ? (
-        <SignInDialog
-          theme={theme}
-          serverId={asked.workspace.serverID}
-          directory={folder(asked.workspace)}
-          name={asked.workspace.name}
-          account={github}
-          costs={Boolean(asked.workspace.cost)}
-          alternative={
-            asked.instead && navigation
-              ? {
-                  note: "The repository isn't here yet. Signing in copies it into the sandbox.",
-                  label: "Open without it",
-                  onPress: () => open(asked.workspace, navigation),
-                }
-              : undefined
-          }
-          onDone={(complete) => {
-            close();
-            void refresh();
-            // Asked for in place of opening, and now the repository is there.
-            if (asked.instead && complete && navigation) {
-              setOpenError(null);
-              void open(asked.workspace, navigation).catch((error) => setOpenError(message(error)));
-            }
-          }}
-          onClose={close}
-        />
+        <GitHubDialog theme={theme} workspace={asked.workspace} instead={Boolean(asked.instead)} navigation={navigation} onError={setOpenError} onClose={close} />
       ) : null}
-      {asked?.what === "restore" ? <RestoreDialog theme={theme} disk={asked.disk} onCreated={created} onClose={close} /> : null}
+      {asked?.what === "restore" ? <RestoreDialog theme={theme} disk={asked.disk} onCreated={asked.page ? toPage : created} onClose={close} /> : null}
       {asked?.what === "kept" ? (
         <DeleteKeptDialog theme={theme} disk={asked.disk} onDeleted={() => setDeleting((keys) => new Set(keys).add(diskKey(asked.disk)))} onClose={close} />
       ) : null}
@@ -176,8 +190,8 @@ function Workspaces({ theme, navigation, create }: { theme: Theme; navigation: N
         <CreateDialog
           theme={theme}
           disks={kept}
-          onCreated={created}
-          onRestore={(disk) => setAsked({ what: "restore", disk })}
+          onCreated={toPage}
+          onRestore={(disk) => setAsked({ what: "restore", disk, page: true })}
           onClose={close}
         />
       ) : null}
@@ -210,29 +224,10 @@ function Card({
 }) {
   const refresh = useRefresh();
   const { busy, error, run } = useAction();
-  const host = useHosts().find((h) => h.serverId === workspace.serverID);
   const { name, phase, repository, cost } = workspace;
-  const running = phase === "Running";
-  const online = host?.status === "online";
-  // The last start says whether it cloned. Cloned since, by signing in, shows in what Paseo knows
-  // about the folder it has open: asking it that changes nothing.
-  const directory = folder(workspace);
-  const repositories = useWorkspaces({
-    hosts: [workspace.serverID],
-    where: (w) => w.directory === directory && w.projectKind === "git",
-  });
-  const missing = running && Boolean(workspace.repositoryMissing) && repositories.length === 0;
-  // Signing in to GitHub copies it in only from there.
-  const wantsGitHub = missing && onGitHub(repository?.url ?? "");
+  const { running, online, missing, wantsGitHub } = useSandbox(workspace);
   const settingUp = fresh && workspace.powerState === "On" && phase !== "Error" && !missing;
-  // Once. Without the repository the card's GitHub step is what comes next, so nothing is opened.
-  // Not the card's action: Stop and Delete stay usable meanwhile.
-  const [openError, setOpenError] = useState<string | null>(null);
-  useEffect(() => {
-    if (!fresh || !running) return;
-    if (workspace.repositoryMissing) forgetNewProject(store(), name);
-    else if (online && navigation) void openNewProject(workspace, navigation).catch((e) => setOpenError(message(e)));
-  }, [Boolean(fresh), running, online]);
+  const openError = failures.get(name);
   const [more, setMore] = useState(false);
   const id = (what: string) => `kaw-${what}-${name}`;
   const stateColor = {
@@ -269,9 +264,7 @@ function Card({
         </Note>
         {missing ? (
           <Note theme={theme} tone="normal" testID={id("missing")}>
-            {wantsGitHub
-              ? "The repository isn't in this sandbox yet. If it's private, sign in to GitHub to copy it in."
-              : "The repository couldn't be copied into this sandbox at its last start."}
+            {missingText(wantsGitHub)}
           </Note>
         ) : settingUp ? (
           <Note theme={theme} tone="normal" testID={id("setup")}>

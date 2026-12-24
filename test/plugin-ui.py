@@ -61,6 +61,8 @@ class Api:
                 return 409, {"error": {"code": "conflict", "message": message}}
             self.disks[path.split("/")[1]]["until"] = time.time() + 7
             return 202, {}
+        # A deleted workspace goes a few seconds after it was asked to.
+        self.workspaces = {n: w for n, w in self.workspaces.items() if not w.get("gone") or time.time() < w["gone"]}
         if path == "workspaces" and method == "GET":
             return 200, {"workspaces": [self.view(w) for w in self.workspaces.values()]}
         if path == "workspaces":
@@ -81,7 +83,7 @@ class Api:
             return 201, self.view(w)
         w = self.workspaces[path.split("/")[1]]
         if method == "DELETE":
-            del self.workspaces[w["name"]]
+            w["gone"] = time.time() + 6
             self.disks[w["name"]] = {"name": w["name"], "storage": w["storage"], "createdAt": w["createdAt"], "repository": w["repository"], "until": 0}
             return 202, {"volume": w["name"] + "-home"}
         if body.get("storage") == "1Gi":
@@ -331,6 +333,35 @@ def rows(pg):
     return pg.locator('[data-testid^="sidebar-project-row-"]')
 
 
+def sidebar(pg, item):
+    """A row of ours in Paseo's sidebar."""
+    return on(pg, f"plugin-sidebar-kube-agent-workspaces-{item}")
+
+
+def setting_up(pg):
+    """The sidebar's rows of projects being set up."""
+    return pg.locator('[data-testid^="plugin-sidebar-kube-agent-workspaces-setting-up"]').locator("visible=true")
+
+
+def project_page(pg, name, status):
+    """The new project's own page."""
+    pg.wait_for_url(re.compile(rf"/plugin/kube-agent-workspaces/surface/project\?param\.name={name}"))
+    expect(on(pg, "kaw-confirm")).to_have_count(0)
+    expect(on(pg, "kaw-project-status")).to_have_text(status)
+
+
+def sidebar_new_project(pg):
+    """The sidebar's first row opens the dialog, and the sandboxes' row is below it."""
+    item = sidebar(pg, "new-project")
+    expect(item).to_have_attribute("aria-label", "New project")
+    assert item.bounding_box()["y"] < sidebar(pg, "workspaces").bounding_box()["y"]
+    expect(setting_up(pg)).to_have_count(0)
+    item.click()
+    expect(on(pg, "kaw-name")).to_be_visible()
+    on(pg, "kaw-cancel").click()
+    expect(on(pg, "kaw-confirm")).to_have_count(0)
+
+
 def new_project(pg):
     """Without a sandbox, Paseo's ways to start work lead to the Sandboxes screen."""
     tid = lambda t: on(pg, t)
@@ -348,6 +379,18 @@ def new_project(pg):
     pg.wait_for_url(re.compile("/plugin/"))
     expect(tid("kaw-new")).to_be_visible()
     expect(on(pg, "host-picker-trigger")).to_have_count(0)
+
+
+def remove_project(pg):
+    """Removing the last project of a sandbox is deleting the sandbox, which our dialog asks."""
+    key = "remote:github.com/someone/online-shop"
+    project(pg, key).click(button="right")
+    pg.get_by_test_id(f"sidebar-project-menu-remove-{key}").click()
+    expect(pg.get_by_text("Delete shop?")).to_be_visible()
+    expect(pg.get_by_text("The project and its sandbox are removed")).to_be_visible()
+    shot(pg, "remove-project")
+    on(pg, "kaw-cancel").click()
+    expect(on(pg, "kaw-confirm")).to_have_count(0)
 
 
 def accounts(pg, api):
@@ -511,7 +554,11 @@ def composer(pg, api):
     reveal(pg, tid("kaw-cancel"))
     tid("kaw-cancel").click()
     expect(tid("kaw-signin-open")).to_have_count(0)
-    pg.keyboard.press("Escape")
+    done = pg.get_by_test_id("agent-settings-done")
+    expect(done).to_have_text("Done")
+    shot(pg, "phone-agent-settings")
+    done.click()
+    expect(button).to_have_count(0)
     resize(pg, DESKTOP)
 
 
@@ -538,7 +585,18 @@ def github(pg, api):
     field("kaw-url").fill(repository)
     field("kaw-name").fill("vault")
     tid("kaw-confirm").click()
+    project_page(pg, "vault", "Starting the sandbox and copying your code…")
     wanted("notes", "shop", "vault")
+    # Its page offers the same step as the card.
+    expect(tid("kaw-project-signin")).to_be_enabled(timeout=60000)
+    expect(tid("kaw-project-status")).to_contain_text("If it's private, sign in to GitHub")
+    expect(setting_up(pg)).to_have_count(0)
+    shot(pg, "project-not-cloned")
+    tid("kaw-project-signin").click()
+    expect(pg.get_by_text("An agent in vault can then read and change every repository")).to_be_visible()
+    tid("kaw-cancel").click()
+    expect(tid("kaw-confirm")).to_have_count(0)
+    open_screen(pg)
     expect(tid("kaw-missing-vault")).to_be_visible(timeout=60000)
     expect(tid("kaw-open-vault")).to_be_enabled(timeout=60000)
     expect(tid("kaw-open-vault")).to_have_text("Sign in to GitHub")
@@ -678,6 +736,11 @@ def restore(pg, api):
     shot(pg, "added-while-away")
     act(pg, "delete", "notes")
     tid("kaw-confirm").click()
+    # Still listed for a while, but not as a sandbox to work with.
+    expect(tid("kaw-state-notes")).to_have_text("Deleting…")
+    expect(tid("kaw-open-notes")).to_have_count(0)
+    shot(pg, "deleting")
+    expect(tid("kaw-workspace-notes")).to_have_count(0, timeout=30000)
     expect(tid("kaw-kept-notes")).to_be_visible()
 
 
@@ -735,6 +798,7 @@ def first(pg, api):
     expect(tid("kaw-about")).to_have_count(0)
     expect(tid("kaw-month")).to_have_count(0)
     shot(pg, "empty")
+    sidebar_new_project(pg)
 
     tid("kaw-new").click()
     # Ready to type, and a click beside the dialog loses nothing.
@@ -757,14 +821,22 @@ def first(pg, api):
     shot(pg, "create")
     # Enter creates.
     field("kaw-name").press("Enter")
-    expect(tid("kaw-state-notes")).to_have_text("Starting…")
+    # The dialog closes at once; the project has a page and a row of its own.
+    project_page(pg, "notes", "Starting the sandbox…")
+    expect(sidebar(pg, "setting-up-notes")).to_have_attribute("aria-label", "notes")
     assert api.sent("POST") == [("workspaces", {"name": "notes", "profile": "large", "storage": "20Gi", "grants": ["deepseek"]})], api.sent("POST")
-    wanted("notes")
+    shot(pg, "waiting")
+    open_screen(pg)
+    expect(tid("kaw-state-notes")).to_have_text("Starting…")
     expect(tid("kaw-message-notes")).to_be_visible()
     setup = "Setting up the project. It opens by itself when it's ready."
     expect(tid("kaw-setup-notes")).to_have_text(setup)
     shot(pg, "starting")
+    sidebar(pg, "setting-up-notes").click()
+    project_page(pg, "notes", re.compile("Starting the sandbox|Opening the project"))
+    wanted("notes")
     opened_project(pg, notes_id)
+    expect(setting_up(pg)).to_have_count(0)
     expect(project(pg, f"host:{notes_id}:/workspace/notes")).to_be_visible()
     shot(pg, "opened-by-itself")
     # Once.
@@ -850,10 +922,15 @@ def first(pg, api):
     assert field("kaw-url").bounding_box()["width"] > 350, field("kaw-url").bounding_box()
     shot(pg, "create-repository")
     tid("kaw-confirm").click()
-    expect(tid("kaw-setup-shop")).to_be_visible()
+    project_page(pg, "shop", "Starting the sandbox and copying your code…")
     # A reload while it starts: it still opens.
     pg.reload()
-    expect(tid("kaw-setup-shop")).to_have_text(setup)
+    expect(tid("kaw-project-status")).to_be_visible()
+    expect(sidebar(pg, "setting-up-shop")).to_be_visible()
+    shot(pg, "waiting-repository")
+    resize(pg, PHONE)
+    shot(pg, "phone-waiting")
+    resize(pg, DESKTOP)
     wanted("notes", "shop")
     opened_project(pg, shop_id)
     open_screen(pg)
@@ -865,6 +942,8 @@ def first(pg, api):
     shot(pg, "page")
     # Open goes to the sandbox's host, which the home server connects to.
     sidebar_and_tabs(pg)
+    if PATCHED:
+        remove_project(pg)
     accounts(pg, api)
     if PATCHED:  # stock Paseo shows no item of ours in a sandbox's composer
         composer(pg, api)

@@ -4,7 +4,7 @@ import { Text, View, type TextInputProps } from "react-native";
 import type { Disk, Options, Workspace } from "./api";
 import { Button, inputStyle, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useRefresh } from "./data";
-import { derivedName, emptyForm, forgetNewProject, formName, newWorkspace, repositoryText, sizeText, sizeValue, toggle, unlisted, type CreateForm } from "./model";
+import { addDeleting, derivedName, emptyForm, forgetNewProject, formName, newWorkspace, repositoryText, sizeText, sizeValue, toggle, unlisted, type CreateForm } from "./model";
 import { store } from "./open";
 
 // What Enter in one of a dialog's fields does.
@@ -33,7 +33,8 @@ function Dialog({
   onClose(): void;
   // A second way out, beside the action.
   other?: { label: string; onSubmit(): Promise<unknown> } | undefined;
-  // For a form that may not fit: it scrolls, and the buttons stay in view.
+  // For a form that may not fit: it scrolls, and the buttons stay in view. It also closes as soon
+  // as the server took the request.
   long?: boolean;
   // The Cancel button, as opposed to every other way of closing.
   onCancel?(): void;
@@ -47,7 +48,8 @@ function Dialog({
         await what();
       } finally {
         // Also after a refusal, which may mean the list is out of date.
-        await refresh();
+        if (long) void refresh();
+        else await refresh();
       }
       onClose();
     });
@@ -346,6 +348,7 @@ export function DeleteDialog({ theme, workspace, onClose }: { theme: Theme; work
   const refresh = useRefresh();
   const remove = async () => {
     await api.remove(workspace.name);
+    addDeleting(store(), workspace);
     forgetNewProject(store(), workspace.name);
     // Its disk is listed a moment after the workspace is gone.
     setTimeout(() => void refresh(), 3000);
@@ -353,7 +356,7 @@ export function DeleteDialog({ theme, workspace, onClose }: { theme: Theme; work
   return (
     <Dialog theme={theme} title={`Delete ${workspace.name}?`} action="Delete" kind="danger" onSubmit={remove} onClose={onClose}>
       <Note theme={theme} tone="normal">
-        The sandbox is removed and its agents end.
+        The project and its sandbox are removed, and its agents end.
       </Note>
       <Note theme={theme} tone="normal">
         {`Its files are kept, and you can restore it under "Kept disks". Until you delete them there, no new sandbox can be named "${workspace.name}".`}

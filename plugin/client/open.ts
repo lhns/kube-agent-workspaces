@@ -1,12 +1,12 @@
-// Going from the screen to a workspace in Paseo.
+// Going from our screens to a workspace in Paseo.
 import { getPaseoClient, type PluginScreenProps } from "@getpaseo/plugin/client";
 import type { Workspace } from "./api";
-import { folder, forgetNewProject, newProjects, stayed, watchProjects, type Store } from "./model";
+import { folder, forgetNewProject, newProjects, placeOf, waitsAt, type Store } from "./model";
 
 type Navigation = NonNullable<PluginScreenProps["navigation"]>;
 
 // What Paseo's web app has on top of the plugin SDK's types, which leave the DOM out.
-declare const window: { location: { pathname: string } };
+declare const window: { location: { pathname: string; search: string } };
 declare const sessionStorage: Store | undefined;
 
 // Per tab, and kept over a reload.
@@ -26,29 +26,24 @@ async function openFolder(workspace: Workspace, fallback = true) {
   return opened;
 }
 
+// Why a project couldn't be opened by itself, by its sandbox's name.
+export const failures = new Map<string, string>();
+
 export async function open(workspace: Workspace, navigation: Navigation): Promise<void> {
   const opened = await openFolder(workspace);
+  failures.delete(workspace.name);
   forgetNewProject(store(), workspace.name);
   navigation.openWorkspace({ serverId: workspace.serverID, workspaceId: opened.id });
 }
 
-// The plugin's screen, in any of the copies Paseo keeps of it.
-export const onScreen = () => window.location.pathname.includes("/plugin/kube-agent-workspaces/");
+// Which of our screens is in front, in any of the copies Paseo keeps of them.
+export const place = () => placeOf(window.location.pathname, window.location.search);
+export const onScreen = () => place() !== null;
 
-// Looks whether the user leaves while a project is being set up. Not tied to a copy of the
-// screen, which may be gone by then.
-let watching: ReturnType<typeof setInterval> | undefined;
-export function watchNewProjects(): void {
-  const look = () => {
-    watchProjects(store(), onScreen(), Date.now());
-    if (!newProjects(store()).length) {
-      clearInterval(watching);
-      watching = undefined;
-    }
-  };
-  if (watching !== undefined) return;
-  watching = setInterval(look, 1000);
-  look();
+// Only our screens get to go anywhere; what opens a project by itself borrows theirs.
+let navigation: Navigation | undefined;
+export function lendNavigation(lent: Navigation | undefined): void {
+  if (lent) navigation = lent;
 }
 
 // A dialog the user is in is not to be pulled away from under them.
@@ -61,12 +56,18 @@ export function holdOpening(): () => void {
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const opening = new Set<string>();
 
-// Opens a new sandbox's project, once: in front of the user if they still wait on the screen,
-// else only into the sidebar. A host that just came online may not answer at once.
-export async function openNewProject(workspace: Workspace, navigation: Navigation): Promise<void> {
+// Opens a new sandbox's project, once: in front of the user if they still wait for it, else only
+// into the sidebar. A host that just came online may not answer at once.
+export async function openNewProject(workspace: Workspace): Promise<void> {
   const { name, serverID } = workspace;
   const entry = () => newProjects(store()).find((p) => p.name === name);
   if (opening.has(name) || !entry()) return;
+  try {
+    // Throws until Paseo is connected to the sandbox; the next look tries again.
+    getPaseoClient(serverID);
+  } catch {
+    return;
+  }
   opening.add(name);
   try {
     for (let attempt = 1; entry(); attempt++) {
@@ -76,13 +77,16 @@ export async function openNewProject(workspace: Workspace, navigation: Navigatio
         while (dialogs > 0) await pause(500);
         const project = entry();
         if (!project) return;
+        const waited = waitsAt(place(), project, Date.now());
         forgetNewProject(store(), name);
-        if (onScreen() && stayed(project, Date.now())) navigation.openWorkspace({ serverId: serverID, workspaceId: opened.id });
+        if (waited) navigation?.openWorkspace({ serverId: serverID, workspaceId: opened.id });
         return;
       } catch (error) {
         if (attempt >= 10) {
+          // Said before it is forgotten, which tells the screens.
+          failures.set(name, error instanceof Error ? error.message : String(error));
           forgetNewProject(store(), name);
-          throw error;
+          return;
         }
         await pause(3000);
       }
