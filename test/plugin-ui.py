@@ -661,7 +661,9 @@ def restore(pg, api):
     pg.go_back()
     expect(tid("kaw-new")).to_be_visible()
     expect(tid("kaw-setup-notes")).to_have_count(0, timeout=60000)
-    expect(rows(pg)).to_have_count(1)
+    # This stand-in has no folder of the repository's name, so all of /workspace is opened. The
+    # project from before the deletion is still in the sandbox and listed too.
+    expect(project(pg, f"host:{notes_id}:/workspace")).to_be_visible()
     stays(pg)
     shot(pg, "added-while-away")
     act(pg, "delete", "notes")
