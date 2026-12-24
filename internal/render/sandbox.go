@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
@@ -24,6 +25,9 @@ const (
 	SessionPort = 6767
 
 	sandboxUID = 1000 // the image's paseo user
+
+	// EnvAllowedHosts tells the agents which hosts they can reach (image/agent-notes.md).
+	EnvAllowedHosts = "KAW_ALLOWED_HOSTS"
 
 	caFile     = "/ca/ca.crt"     // our CA alone
 	bundleFile = "/bundle/ca.pem" // the system's CAs and ours
@@ -196,6 +200,14 @@ func (w Workspace) proxyEnv() []corev1.EnvVar {
 	return env
 }
 
+// reachableHosts lists what either proxy lets through, apart from the model proxy, which the
+// harnesses are set up for.
+func (w Workspace) reachableHosts() string {
+	hosts := append(config.TLSHosts(w.Profile, w.Grants), w.Profile.VendorHosts...)
+	slices.Sort(hosts)
+	return strings.Join(slices.Compact(hosts), " ")
+}
+
 func (w Workspace) repositoryEnv() []corev1.EnvVar {
 	return []corev1.EnvVar{
 		{Name: "KAW_REPO_URL", Value: w.RepoURL},
@@ -219,6 +231,7 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 		corev1.EnvVar{Name: "PASEO_SERVER_ID", Value: names.ServerID(w.UID)},
 		corev1.EnvVar{Name: "PASEO_RELAY_ENABLED", Value: "false"},
 		corev1.EnvVar{Name: "PASEO_HOSTNAMES", Value: "true"},
+		corev1.EnvVar{Name: EnvAllowedHosts, Value: w.reachableHosts()},
 	)
 	// For kaw-github-login, which clones what the init container could not.
 	if w.RepoURL != "" {

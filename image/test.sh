@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks a built image the way a pod runs it: empty volumes, uid 1000, no capabilities.
 # Usage: image/test.sh [image]    (without an argument it builds kaw-image-test:dev)
+# KAW_TEST_NAME names the container and volumes, KAW_TEST_MEMORY limits the container.
 # Codex's sandbox itself isn't tried: Docker's seccomp profile forbids it, gVisor is the target.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
@@ -12,9 +13,9 @@ if [ -z "$image" ]; then
   (cd "$here" && docker build -t "$image" .)
 fi
 
-name=kaw-image-test
-home_vol=kaw-image-test-home
-work_vol=kaw-image-test-workspace
+name=${KAW_TEST_NAME:-kaw-image-test}
+home_vol=$name-home
+work_vol=$name-workspace
 
 cleanup() {
   docker rm -f "$name" >/dev/null 2>&1 || true
@@ -37,7 +38,7 @@ start() {
   # volume-nocopy: a PVC starts empty, without the image's files.
   # The placeholder key is for omp, which exits at startup without any model credential.
   docker run -d --name "$name" --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges \
-    -e DEEPSEEK_API_KEY=placeholder \
+    -e DEEPSEEK_API_KEY=placeholder --memory "${KAW_TEST_MEMORY:-6g}" \
     --mount "type=volume,src=$home_vol,dst=/home/paseo,volume-nocopy" \
     --mount "type=volume,src=$work_vol,dst=/workspace,volume-nocopy" \
     "$@" "$image" >/dev/null
@@ -74,6 +75,30 @@ check_version opencode "$(version OPENCODE_VERSION)"
 check_version omp "$(version OMP_VERSION)"
 check_version gh "$(version GH_VERSION)"
 
+check_version mise "$(version MISE_VERSION)"
+for tool in "python3 -m venv /tmp/venv" "/tmp/venv/bin/pip --version" "gcc --version" "make --version" "jq --version" "unzip -v"; do
+  run sh -c "$tool >/dev/null" || fail "no $tool"
+done
+ok "python with venv and pip, a C compiler, jq, unzip"
+# Where mise and pip --user put things, also in a login shell, which sets PATH anew.
+for shell in "sh -c" "bash -lc"; do
+  path=$(run $shell 'echo $PATH') || fail "$shell"
+  [[ $path == /opt/harness/path:/home/paseo/.local/bin:/home/paseo/.local/share/mise/shims:* ]] || fail "$shell has PATH $path"
+done
+ok "user-installed tools are on the PATH"
+# Theirs don't replace the harnesses, and their Node doesn't run the server.
+run sh -c 'mkdir -p ~/.local/bin && for n in claude codex opencode omp paseo gh mise node; do printf "#!/bin/sh\nexit 9\n" > ~/.local/bin/$n; chmod 755 ~/.local/bin/$n; done'
+for n in claude codex opencode omp paseo gh mise; do
+  run "$n" --version >/dev/null || fail "a user's $n replaces the image's"
+done
+start
+run sh -c 'rm -r ~/.local/bin'
+ok "the user's own tools don't replace the harnesses or the server's Node"
+# A commit works out of the box, and the user's identity replaces the placeholder.
+[ "$(run git config user.email)" = agent@sandbox.invalid ] || fail "no default git identity"
+run sh -c 'git init -q /tmp/repo && git -C /tmp/repo commit -q --allow-empty -m x' || fail "can't commit"
+ok "git commits with a placeholder author"
+
 helper=$(run git config --get credential.https://github.com.helper) || fail "git has no credential helper"
 [ "$helper" = '!/usr/local/bin/gh auth git-credential' ] || fail "credential helper is '$helper'"
 ok "git asks gh for github.com"
@@ -83,7 +108,7 @@ out=$(run sh -c 'GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote https://github.c
 grep -q 'terminal prompts disabled' <<<"$out" || fail "git didn't give up on the sign-in: $out"
 ok "git without a login fails without asking"
 
-writable=$(run sh -c 'find /opt/harness /etc/codex /etc/kaw /usr/local/bin ! -type l -writable') ||
+writable=$(run sh -c 'find /etc/claude-code /etc/opencode /opt/harness /etc/codex /etc/kaw /usr/local/bin ! -type l -writable') ||
   fail "can't search the harness paths"
 [ -z "$writable" ] || fail "writable by uid 1000: $writable"
 run sh -c '! touch /opt/harness/bin/omp 2>/dev/null' || fail "omp binary can be touched"
@@ -205,7 +230,8 @@ require("readline").createInterface({ input: child.stdout }).on("line", (line) =
     send({ id: 2, method: "config/read", params: {} });
   }
   if (msg.id === 2) {
-    console.log(msg.result.config.sandbox_mode);
+    const { sandbox_mode: mode, sandbox_workspace_write: write } = msg.result.config;
+    console.log(mode, write?.network_access === true ? "network" : "no-network");
     clearTimeout(timer);
     child.kill();
   }
@@ -214,12 +240,56 @@ send({ id: 1, method: "initialize", params: { clientInfo: { name: "test", versio
 JS
 }
 mode=$(codex_sandbox) || fail "codex app-server config/read"
-[ "$mode" = workspace-write ] || fail "codex sandbox_mode is '$mode'"
-ok "codex reports workspace-write"
+[ "$mode" = "workspace-write network" ] || fail "codex sandbox is '$mode'"
+ok "codex reports workspace-write with network"
 run sh -c 'mkdir /tmp/codex && echo "sandbox_mode = \"read-only\"" > /tmp/codex/config.toml'
 mode=$(codex_sandbox -e CODEX_HOME=/tmp/codex) || fail "codex app-server config/read with a user config"
-[ "$mode" = read-only ] || fail "a user's config.toml doesn't override the default ('$mode')"
+[ "$mode" = "read-only network" ] || fail "a user's config.toml doesn't override the default ('$mode')"
+run sh -c 'printf "[sandbox_workspace_write]\nexclude_slash_tmp = true\n" > /tmp/codex/config.toml'
+mode=$(codex_sandbox -e CODEX_HOME=/tmp/codex) || fail "codex app-server config/read with a user table"
+[ "$mode" = "workspace-write network" ] || fail "a user's other sandbox setting drops the network ('$mode')"
+run sh -c 'printf "[sandbox_workspace_write]\nnetwork_access = false\n" > /tmp/codex/config.toml'
+mode=$(codex_sandbox -e CODEX_HOME=/tmp/codex) || fail "codex app-server config/read with the network off"
+[ "$mode" = "workspace-write no-network" ] || fail "a user can't switch the network off ('$mode')"
 ok "a user's config.toml overrides it"
+
+# Each harness sends the notes about the sandbox to its model, here a stand-in that records
+# what it gets and refuses it.
+start -e LITELLM_BASE_URL=http://127.0.0.1:8999/v1 -e LITELLM_API_KEY=placeholder \
+  -e 'KAW_LLM_MODELS=[{"name":"m","maxOutputTokens":1000}]'
+docker exec -i "$name" sh -c 'cat > /tmp/model.js' <<'JS'
+const fs = require("fs");
+require("http").createServer((req, res) => {
+  let body = "";
+  req.on("data", (d) => (body += d));
+  req.on("end", () => {
+    fs.appendFileSync("/tmp/requests", body + "\n");
+    res.writeHead(400, { "content-type": "application/json" });
+    res.end('{"type":"error","error":{"type":"invalid_request_error","message":"stand-in"}}');
+  });
+}).listen(8999);
+JS
+docker exec -d "$name" node /tmp/model.js
+run sh -c 'git init -q /tmp/asked'
+# told HARNESS COMMAND...
+told() {
+  local harness=$1
+  shift
+  run rm -f /tmp/requests
+  docker exec -w /tmp/asked "$name" timeout 90 "$@" </dev/null >/dev/null 2>&1 || true
+  run grep -q 'there is no sudo' /tmp/requests || fail "$harness doesn't get the notes about the sandbox"
+  ok "$harness gets the notes about the sandbox"
+}
+told claude env ANTHROPIC_BASE_URL=http://127.0.0.1:8999 ANTHROPIC_API_KEY=placeholder claude -p hi
+told codex codex exec --skip-git-repo-check -c model_provider=stand-in -c model_providers.stand-in.name=x \
+  -c model_providers.stand-in.base_url=http://127.0.0.1:8999/v1 -c model_providers.stand-in.request_max_retries=0 hi
+told opencode opencode run -m litellm/m hi
+run sh -c 'echo "{\"instructions\":[\"/tmp/asked/own.md\"]}" > /home/paseo/.config/opencode/opencode.json && echo own-instructions > /tmp/asked/own.md'
+told "opencode with the user's own instructions" opencode run -m litellm/m hi
+run grep -q own-instructions /tmp/requests || fail "opencode lost the user's instructions"
+run rm /home/paseo/.config/opencode/opencode.json
+told omp omp -p --model litellm/m hi
+start
 
 [ "$(run omp config get startup.checkUpdate)" = false ] || fail "omp update check is on"
 ok "omp update check off"
@@ -262,6 +332,49 @@ edit 'delete c.agents.providers.pi;c.agents.providers.muse={enabled:true}'
 start
 [ "$(switches)" = false,true ] || fail "providers in an older config: $(switches)"
 ok "absent providers: off unless the user switched them"
+
+# Interrupted agents continue: on in a new volume, added to an older one, a user's choice kept.
+resume() { run node -p "const a=require('$config').agents;[a.resumeOnStartup,a.resumePrompt?.slice(0,22)].join()"; }
+[ "$(resume)" = 'true,The sandbox restarted ' ] || fail "new config doesn't resume: $(resume)"
+edit 'delete c.agents.resumeOnStartup;delete c.agents.resumePrompt'
+start
+[ "$(resume)" = 'true,The sandbox restarted ' ] || fail "an older config didn't get the setting: $(resume)"
+edit 'c.agents.resumeOnStartup=false'
+start
+[ "$(resume)" = 'false,The sandbox restarted ' ] || fail "the user's choice changed: $(resume)"
+edit 'c.agents.resumeOnStartup=true'
+ok "interrupted agents resume unless the user says no"
+
+# Not for ever: the third crash within an hour leaves the agent stopped. A crash leaves it
+# recorded as running without Paseo's flag; an orderly stop sets the flag.
+record=/home/paseo/.paseo/agents/kaw-test/a.json
+crash() { run sh -c "mkdir -p $(dirname $record) && echo '{\"lastStatus\":\"running\"${1:-}}' > $record && node /etc/kaw/paseo-setup.js"; }
+status() { run node -p "require('$record').lastStatus"; }
+for _ in 1 2; do
+  crash ',"resumeOnStartup":true'
+  [ "$(status)" = running ] || fail "a stopped agent is not resumed"
+done
+for _ in 1 2; do
+  crash
+  [ "$(status)" = running ] || fail "an agent is not resumed after a crash"
+done
+crash
+[ "$(status)" = closed ] || fail "an agent that keeps crashing the sandbox is resumed"
+run rm -r /home/paseo/.paseo/agents/kaw-test /home/paseo/.paseo/kaw-crashes.json
+ok "three crashes within an hour end the resuming"
+
+# Behind the sandbox's proxy, the package managers that need more get it from the entrypoint.
+start -e HTTPS_PROXY=http://proxy.invalid:8080 -e NO_PROXY=localhost,api.anthropic.com \
+  -e SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+daemon_env=$(run sh -c 'tr "\0" "\n" < /proc/$(pgrep -of "Paseo Daemon")/environ')
+for want in PIP_CERT=/etc/ssl/certs/ca-certificates.crt CARGO_HTTP_CAINFO= REQUESTS_CA_BUNDLE= \
+  YARN_HTTPS_PROXY=http://proxy.invalid:8080 NODE_USE_ENV_PROXY=1 -Dhttps.proxyHost=proxy.invalid \
+  '-Dhttp.nonProxyHosts=localhost|api.anthropic.com' -Djavax.net.ssl.trustStore=; do
+  grep -qF -- "$want" <<<"$daemon_env" || fail "the daemon lacks $want"
+done
+run openssl version >/dev/null && run test -s /tmp/kaw-truststore.jks || fail "no truststore for Java"
+ok "proxy and CA for pip, cargo, yarn, corepack and Java"
+start
 
 # The LiteLLM provider from the variables the controller sets.
 ours='/home/paseo/.kaw/opencode.json /home/paseo/.omp/agent/extensions/kaw-litellm.js'

@@ -28,7 +28,7 @@ func TestParseDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.ProxyImage != DefaultProxyImage || c.Home.GatewayNetwork != "gateway" || c.Home.Image != DefaultHomeImage || c.Home.Storage != "1Gi" || c.Profiles["default"].Storage != "5Gi" {
+	if c.ProxyImage != DefaultProxyImage || c.Home.GatewayNetwork != "gateway" || c.Home.Image != DefaultHomeImage || c.Home.Storage != "1Gi" || c.Profiles["default"].Storage != "20Gi" {
 		t.Fatalf("defaults not set: %+v", c)
 	}
 	if c.Grants[0].Header != "Authorization" || c.Grants[0].Placeholder() != "placeholder-deepseek" {

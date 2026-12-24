@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -19,6 +20,14 @@ import (
 	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
 	"github.com/lhns/kube-agent-workspaces/internal/names"
 	"github.com/lhns/kube-agent-workspaces/internal/render"
+)
+
+const (
+	// noRoom stands for the scheduler's report that the cluster is full.
+	noRoom = "There is no room for this sandbox right now. Stop another one or ask the administrator."
+	// oomShown is how long a restart for lack of memory stays in the status. The kubelet keeps
+	// the last termination for the pod's life; the resync takes the message away.
+	oomShown = time.Hour
 )
 
 // phaseInput is everything the phase depends on.
@@ -56,6 +65,7 @@ func phase(in phaseInput) (v1alpha1.Phase, string) {
 		msgs = append(msgs, in.sandboxMessage)
 	}
 	msgs = slices.DeleteFunc(msgs, func(m string) bool { return m == "" })
+	msgs = slices.Compact(msgs) // the proxy and the sandbox may both find no room
 	return v1alpha1.PhaseStarting, strings.Join(msgs, "; ")
 }
 
@@ -88,7 +98,22 @@ func waiting(p corev1.Pod) string {
 	}
 	for _, c := range p.Status.Conditions {
 		if c.Type == corev1.PodScheduled && c.Status == corev1.ConditionFalse {
+			// Other reasons, such as a volume not bound yet, are not a full cluster.
+			if c.Reason == corev1.PodReasonUnschedulable && (strings.Contains(c.Message, "Insufficient ") || strings.Contains(c.Message, "Too many pods")) {
+				return noRoom
+			}
 			return c.Message
+		}
+	}
+	return ""
+}
+
+// outOfMemory says that the sandbox was restarted for lack of memory a short while ago.
+func outOfMemory(p corev1.Pod, now time.Time) string {
+	for _, s := range p.Status.ContainerStatuses {
+		t := s.LastTerminationState.Terminated
+		if t != nil && t.Reason == "OOMKilled" && now.Sub(t.FinishedAt.Time) < oomShown {
+			return "The sandbox ran out of memory and restarted on " + t.FinishedAt.UTC().Format("2 Jan at 15:04 UTC") + "."
 		}
 	}
 	return ""
@@ -134,7 +159,8 @@ func missingVariables(desired *unstructured.Unstructured, pod *corev1.Pod) []str
 	var missing []string
 	for _, e := range env {
 		name, _ := e.(map[string]any)["name"].(string)
-		if !slices.ContainsFunc(pod.Spec.Containers[0].Env, func(v corev1.EnvVar) bool { return v.Name == name }) {
+		// The list of hosts is only for the agents to read: not worth asking for a restart.
+		if name != render.EnvAllowedHosts && !slices.ContainsFunc(pod.Spec.Containers[0].Env, func(v corev1.EnvVar) bool { return v.Name == name }) {
 			missing = append(missing, name)
 		}
 	}
@@ -187,6 +213,12 @@ func (r *Reconciler) updateStatus(ctx context.Context, ws *v1alpha1.Workspace, o
 	if in.problem == "" && !in.off && in.sandbox != nil && obs.sandbox != nil {
 		if m := missingVariables(obs.sandbox, in.sandbox); len(m) > 0 {
 			st.Message = fmt.Sprintf("stop and start the sandbox to set %s", strings.Join(m, ", "))
+		}
+	}
+	// Before the rest: it says why the agents' work was interrupted.
+	if in.problem == "" && !in.off && in.sandbox != nil {
+		if m := outOfMemory(*in.sandbox, time.Now()); m != "" {
+			st.Message = m
 		}
 	}
 	if in.sandbox != nil {

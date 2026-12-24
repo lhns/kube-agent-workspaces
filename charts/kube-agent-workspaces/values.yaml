@@ -60,7 +60,7 @@ config:
   # when a limit is lowered. With limits the gateway must have one replica.
   userLimits: {}
     # sandboxes: 5
-    # storage: 100Gi   # of all volumes, kept disks included
+    # storage: 200Gi   # of all volumes, kept disks included
   # A profile or grant with "groups" is only for members of one of them, for example
   # groups: [agents-admins]. It is checked when the gateway creates or changes a sandbox.
   profiles:
@@ -68,14 +68,55 @@ config:
       image: ghcr.io/getpaseo/paseo:0.22.2
       runtimeClassName: gvisor   # empty for the cluster's default runtime
       storageClassName: ""       # empty for the cluster's default class
-      storage: 5Gi
+      storage: 20Gi              # home directory, repository and caches
       resources:
         requests: {cpu: 500m, memory: 2Gi}
         limits: {memory: 6Gi}
       # Reached through a proxy that only checks host names and never opens TLS.
       vendorHosts: [api.anthropic.com, claude.ai, platform.claude.com, chatgpt.com, auth.openai.com, api.openai.com]
       # Reachable through the proxy that opens TLS, in addition to the hosts of the grants.
-      allowedHosts: [github.com, api.github.com, registry.npmjs.org]
+      # The agents install packages from these. Helm replaces the whole list with yours.
+      allowedHosts:
+        # GitHub: git and the API, source archives, release downloads and raw files.
+        - github.com
+        - api.github.com
+        - codeload.github.com
+        - release-assets.githubusercontent.com
+        - raw.githubusercontent.com
+        # Node: npm, Yarn and Node itself.
+        - registry.npmjs.org
+        - registry.yarnpkg.com
+        - repo.yarnpkg.com
+        - nodejs.org
+        # Python: index and files.
+        - pypi.org
+        - files.pythonhosted.org
+        # Rust: crates and the toolchain.
+        - index.crates.io
+        - static.crates.io
+        - static.rust-lang.org
+        - sh.rustup.rs
+        # Go: modules, checksums and the toolchain. With proxy.golang.org the proxy also lets
+        # reads of its own folder of storage.googleapis.com through, where large modules are.
+        - proxy.golang.org
+        - sum.golang.org
+        - dl.google.com
+        # Java: Maven Central and Gradle, and the JDKs that mise installs.
+        - repo.maven.apache.org
+        - repo1.maven.org
+        - services.gradle.org
+        - plugins.gradle.org
+        - plugins-artifacts.gradle.org
+        - download.java.net
+        - archive.apache.org
+        # Ruby gems.
+        - rubygems.org
+        - index.rubygems.org
+        # mise: its version lists, and the trust roots with which it checks who built a download.
+        - mise-versions.jdx.dev
+        - mise-java.jdx.dev
+        - tuf-repo-cdn.sigstore.dev
+        - tuf-repo.github.com
   # A grant opens hosts, optionally with a secret of this namespace that only the proxy gets:
   #   - name: deepseek
   #     hosts: [api.deepseek.com]

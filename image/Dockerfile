@@ -14,9 +14,14 @@ ARG OMP_SHA256=a6a53f1c4f9df12cb8d0b26ab323add15ac4e8fb8e1f1f35edfeb81c00d5608b
 ARG GH_VERSION=2.108.0
 # Of the linux_amd64 archive, from the release's checksums file; change together with GH_VERSION.
 ARG GH_SHA256=09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e
+# Installs other languages into the home directory. The digest is the binary's, from the
+# release's SHASUMS256.txt; change together with MISE_VERSION.
+ARG MISE_VERSION=2026.12.10
+ARG MISE_SHA256=9de5b9bcd0b7e06762581ec0294a6b3bca49da30833a63256287a6ef87572470
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends bubblewrap ca-certificates curl git openssh-client ripgrep \
+      build-essential jq unzip xz-utils python3 python3-dev python3-pip python3-venv \
  && rm -rf /var/lib/apt/lists/*
 
 # Root-owned and outside the volumes, so the agent can't change its own harness.
@@ -40,6 +45,27 @@ RUN mkdir /tmp/install \
 ADD --checksum=sha256:${OMP_SHA256} --chmod=0755 \
     https://github.com/can1357/oh-my-pi/releases/download/v${OMP_VERSION}/omp-linux-x64 /opt/harness/bin/omp
 
+ADD --checksum=sha256:${MISE_SHA256} --chmod=0755 \
+    https://github.com/jdx/mise/releases/download/v${MISE_VERSION}/mise-v${MISE_VERSION}-linux-x64 /usr/local/bin/mise
+
+# What the user installs comes before the system's, so that a chosen version wins, but not
+# before the harnesses and their tools: links to those are first on PATH. The server and Codex
+# are JavaScript and keep the image's Node, so that a user's can't break the sandbox.
+RUN sed -i '1s|^#!/usr/bin/env node$|#!/usr/local/bin/node|' /opt/harness/lib/node_modules/@openai/codex/bin/codex.js \
+ && sed -i '1s|^#!/usr/bin/env -S node |#!/usr/local/bin/node |' /opt/paseo/packages/cli/bin/paseo \
+ && sed -i 's|\bnode "$entry"|/usr/local/bin/node "$entry"|' /usr/local/bin/paseo-docker-entrypoint \
+ && head -1 /opt/harness/lib/node_modules/@openai/codex/bin/codex.js | grep -q '^#!/usr/local/bin/node$' \
+ && head -1 /opt/paseo/packages/cli/bin/paseo | grep -q '^#!/usr/local/bin/node ' \
+ && [ "$(grep -c '/usr/local/bin/node "$entry"' /usr/local/bin/paseo-docker-entrypoint)" = 2 ] \
+ && mkdir /opt/harness/path \
+ && for name in claude codex opencode omp paseo gh mise; do ln -s "/usr/local/bin/$name" "/opt/harness/path/$name"; done \
+ # A login shell sets PATH anew.
+ && echo 'PATH="/opt/harness/path:$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"' > /etc/profile.d/kaw.sh \
+ # A placeholder, so that the agent can commit: the user's own setting and the GitHub sign-in
+ # (kaw-github-login) go before it.
+ && git config --system user.name "Sandbox agent" \
+ && git config --system user.email "agent@sandbox.invalid"
+
 # The GitHub CLI, which signs users in to GitHub; git uses its login for github.com. Unpacked
 # as root in one layer, so the archive doesn't stay.
 RUN curl -fsSL -o /tmp/gh.tar.gz "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_amd64.tar.gz" \
@@ -52,17 +78,25 @@ RUN writable=$(find /opt/harness ! -type l \( ! -user root -o -perm /022 \) -pri
  && if [ -n "$writable" ]; then echo "not root-only: $writable"; exit 1; fi
 
 # Created first: COPY --chmod would otherwise apply the file mode to the new directory too.
-RUN mkdir -p /etc/codex /etc/kaw
-COPY --chmod=0644 codex-config.toml /etc/codex/config.toml
+RUN mkdir -p /etc/codex /etc/kaw /etc/claude-code /etc/opencode
+COPY --chmod=0644 codex-config.toml /etc/kaw/codex-config.toml
+# Each harness reads the notes about the sandbox from a system-wide place, so that no file of
+# the user's is written. omp has none: omp-notes.js.
+COPY --chmod=0644 agent-notes.md /etc/kaw/agent-notes.md
+COPY --chmod=0644 agent-notes.md /etc/claude-code/CLAUDE.md
+COPY --chmod=0644 opencode-managed.json /etc/opencode/opencode.json
+RUN { echo 'developer_instructions = """'; cat /etc/kaw/agent-notes.md; echo '"""'; cat /etc/kaw/codex-config.toml; } > /etc/codex/config.toml \
+ && rm /etc/kaw/codex-config.toml
 COPY --chmod=0644 paseo-config.json /etc/kaw/paseo-config.json
 COPY --chmod=0644 omp.yml /etc/kaw/omp.yml
-COPY --chmod=0644 paseo-setup.js litellm-setup.js omp-litellm.js /etc/kaw/
+COPY --chmod=0644 paseo-setup.js litellm-setup.js omp-litellm.js omp-notes.js java-proxy.js /etc/kaw/
 COPY --chmod=0755 entrypoint.sh /usr/local/bin/kaw-entrypoint
 COPY --chmod=0755 kaw-github-login /usr/local/bin/kaw-github-login
 
 # Relay off, and speech off (dictation downloads a model on first start).
 # Harness self-updates off; Codex's switch is in codex-config.toml, omp's in omp.yml.
-ENV PASEO_RELAY_ENABLED=false \
+ENV PATH=/opt/harness/path:/home/paseo/.local/bin:/home/paseo/.local/share/mise/shims:$PATH \
+    PASEO_RELAY_ENABLED=false \
     PASEO_DICTATION_ENABLED=false \
     PASEO_VOICE_MODE_ENABLED=false \
     DISABLE_UPDATES=1 \
