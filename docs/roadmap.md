@@ -126,12 +126,12 @@ flowchart TB
         accounts_sign_in_dialog["accounts · ▶ Sign-in<br/>dialog instead of a<br/>terminal"]
         accounts_model_selector["accounts · ▶ Sign in<br/>at the model selector"]
         frontend_project_flow["frontend · ▶ New<br/>project really opens a<br/>project"]
-        frontend_web_preview["frontend · ▶ See web<br/>apps from a sandbox"]
         sandbox_basics["sandbox · ▶ Everyday<br/>work without surprises"]
     end
     subgraph bd_3["Later (blocked or parked)"]
         accounts_per_user["accounts · ⛔ Sign in<br/>once for all sandboxes"]
         accounts_switcher["accounts · ⛔ Several<br/>accounts of one<br/>provider"]
+        frontend_web_preview["frontend · ⛔ See web<br/>apps from a sandbox"]
     end
     sandbox_loopback_bug ~~~ ops_survey
     ops_survey ~~~ secrets_proxy_choice
@@ -157,12 +157,11 @@ flowchart TB
     accounts_per_user_decision ~~~ accounts_sign_in_dialog
     accounts_per_user_decision ~~~ accounts_model_selector
     frontend_gateway ~~~ frontend_project_flow
-    accounts_sign_in_dialog ~~~ frontend_web_preview
+    accounts_sign_in_dialog ~~~ sandbox_basics
     accounts_model_selector ~~~ sandbox_basics
     frontend_project_flow ~~~ accounts_per_user
-    frontend_web_preview ~~~ accounts_per_user
-    sandbox_basics ~~~ accounts_per_user
-    accounts_per_user ~~~ accounts_switcher
+    sandbox_basics ~~~ accounts_switcher
+    sandbox_basics ~~~ frontend_web_preview
     ops_survey --> secrets_proxy_choice
     secrets_proxy_choice --> spawn_controller
     spawn_controller -.-> spawn_defect_leaks
@@ -185,9 +184,7 @@ flowchart TB
     frontend_sandbox_first --> frontend_project_flow
     accounts_per_user_decision --> accounts_per_user
     accounts_sign_in_dialog --> accounts_per_user
-    accounts_per_user --> accounts_switcher
-    accounts_model_selector --> accounts_switcher
-    linkStyle 32,34,39,42,45 stroke:#e69500,stroke-width:3px,stroke-dasharray:2 3
+    linkStyle 31,33,38,41,44 stroke:#e69500,stroke-width:3px,stroke-dasharray:2 3
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -207,8 +204,8 @@ flowchart TB
     class secrets_proxy_choice,accounts_per_user_decision decided
     class frontend_gateway waiting
     class frontend_defect_second_use finding
-    class accounts_sign_in_dialog,accounts_model_selector,frontend_project_flow,frontend_web_preview,sandbox_basics inprog
-    class accounts_per_user,accounts_switcher blocked
+    class accounts_sign_in_dialog,accounts_model_selector,frontend_project_flow,sandbox_basics inprog
+    class accounts_per_user,accounts_switcher,frontend_web_preview blocked
 ```
 <!-- END GENERATED: overview -->
 
@@ -242,8 +239,9 @@ flowchart TB
 | Sandbox content could leak data | ✔ fixed | Outside images and HTML previews from a sandbox could carry data out through the user's browser, and terminal output could read the clipboard. Both are closed. |
 | Deleted sandbox leaves endless spinner | ⚠ open | When a sandbox is deleted while one of its pages is open, that page loads forever. Clicking "Sandboxes" gets out of it. |
 | Leave a deleted sandbox's page | ⏸ parked | A first fix for the endless spinner. It also threw users out of sandboxes that still exist, so it was not merged. |
+| A second domain for previews | ○ next | Web apps from a sandbox need a domain of their own, because on a subdomain the browser could hand them the user's sign-in. |
 | New project really opens a project | ▶ in progress | "New project" creates the sandbox, waits for it and opens the project, instead of stopping at a sandbox. |
-| See web apps from a sandbox | ▶ in progress | A web app that an agent starts can be opened in the user's browser. Today Paseo shows a link that points to the user's own computer. |
+| See web apps from a sandbox | ⛔ blocked | A web app that an agent starts can be opened in the user's browser. Today Paseo shows a link that points to the user's own computer. |
 | Start a stopped sandbox in place | ⛔ blocked | Opening a project whose sandbox is stopped leads nowhere today. It should offer a start button. |
 | Show a sandbox's real state | ○ next | Say clearly what is wrong or outdated: warnings also while a sandbox runs, the real disk size, an old version, a full cluster. |
 | Tell users when agents need them | ○ next | A message on the phone or in the browser when an agent is done or has a question. |
@@ -262,7 +260,8 @@ flowchart TB
 | Sign in once for all sandboxes | ⛔ blocked | The login is made in a temporary sandbox, kept with the user, and used by all their sandboxes. Signing in again is possible at any time. |
 | Several accounts of one provider | ⛔ blocked | For example a work and a private Claude account, each its own entry in the model selector. |
 | Share one ChatGPT login | ○ next | Codex allows a login file on one machine only, so handing one login to all sandboxes needs another way. Until then Codex is signed in per sandbox. |
-| Own API keys for models | ▶ in progress | A user adds a provider's address and key once and can use its models in all their sandboxes, without an agent seeing the key. |
+| Any model in any agent | ▶ in progress | Claude Code and Codex can use the same models as OpenCode, for example DeepSeek. LiteLLM translates between the formats and counts the costs. |
+| Own API keys for models | ⛔ blocked | A user adds a provider's address and key once and can use its models in all their sandboxes, without an agent seeing the key. |
 | Compare OpenCode and omp | ▶ in progress | Give both harnesses the same task on the same open model, including the /goal command. |
 | Choose the open-model harness | ⛔ blocked | OpenCode or omp. Pi was left out because it has no permissions or subagents. |
 | One interface to every harness | ⏸ parked | ACP is an open standard between a frontend and a coding agent. With it, any frontend could be put on top of any agent, instead of each frontend having its own way to drive each agent. |
@@ -336,9 +335,8 @@ flowchart TB
 - `spawn-cli`: Command line tool for sandboxes
 - `accounts-sign-in-dialog`: Sign-in dialog instead of a terminal
 - `accounts-model-selector`: Sign in at the model selector
-- `accounts-own-keys`: Own API keys for models
+- `accounts-any-model`: Any model in any agent
 - `frontend-project-flow`: New project really opens a project
-- `frontend-web-preview`: See web apps from a sandbox
 - `sandbox-basics`: Everyday work without surprises
 <!-- END GENERATED: running -->
 
@@ -370,6 +368,7 @@ flowchart TB
 - `harness-open-model-choice`: Choose the open-model harness
 - `frontend-browser-first`: Browser before native apps
 - `secrets-ssh-issuer`: OpenBao for SSH certificates
+- `frontend-preview-domain`: A second domain for previews
 - `frontend-api-key-door`: A door without the sign-in
 <!-- END GENERATED: waiting-on-owner -->
 
@@ -488,8 +487,8 @@ Generated on 2026-12-24.
 Each track has its own page with its tree, node table and per-node details.
 
 - [sandbox - sandbox](roadmap/tracks/sandbox.md): 11 nodes (6 done, 2 in progress, 1 next, 2 parked)
-- [frontend - frontend](roadmap/tracks/frontend.md): 31 nodes (7 done, 7 in progress, 9 next, 4 blocked, 3 parked, 1 abandoned)
-- [accounts - accounts](roadmap/tracks/accounts.md): 11 nodes (4 done, 4 in progress, 1 next, 2 blocked)
+- [frontend - frontend](roadmap/tracks/frontend.md): 32 nodes (7 done, 6 in progress, 10 next, 5 blocked, 3 parked, 1 abandoned)
+- [accounts - accounts](roadmap/tracks/accounts.md): 12 nodes (4 done, 4 in progress, 1 next, 3 blocked)
 - [harness - harnesses](roadmap/tracks/harness.md): 3 nodes (1 in progress, 1 blocked, 1 parked)
 - [guard - guard](roadmap/tracks/guard.md): 2 nodes (1 in progress, 1 blocked)
 - [secrets - secrets](roadmap/tracks/secrets.md): 8 nodes (3 done, 1 in progress, 3 next, 1 blocked)

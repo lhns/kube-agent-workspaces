@@ -1556,6 +1556,7 @@
   - accounts-per-user-decision
   - accounts-sign-in-dialog
   - secrets-proxy
+  - accounts-own-keys
   replaced_by: []
   lane: local
   start: ''
@@ -1563,7 +1564,7 @@
   folded: []
   overview: true
   plain: The login is made in a temporary sandbox, kept with the user, and used by all their sandboxes. Signing in again is possible at any time.
-  notes: 'Plan for Claude: the proxy adds the real login, the sandbox holds a stand-in. Done when: a second sandbox uses Claude without a new sign-in, and a renewed login reaches running sandboxes. Needs an ADR that replaces 0009.'
+  notes: 'Plan: LiteLLM holds the login and counts the usage, a sandbox holds a stand-in; without LiteLLM the proxy adds the login. Not tried with a real subscription yet. Done when: a second sandbox uses Claude without a new sign-in, and a renewed login reaches running sandboxes. Needs an ADR that replaces 0009.'
 
 - id: accounts-switcher
   title: Several accounts of one provider
@@ -1575,8 +1576,7 @@
   verdict_quote: ''
   headline: ''
   depends_on:
-  - accounts-per-user
-  - accounts-model-selector
+  - accounts-own-keys
   replaced_by: []
   lane: local
   start: ''
@@ -1584,7 +1584,7 @@
   folded: []
   overview: true
   plain: For example a work and a private Claude account, each its own entry in the model selector.
-  notes: 'Done when: two Claude accounts can be used side by side and swapped at the model selector.'
+  notes: 'The first version takes a one-year Claude token that the user makes with claude setup-token and pastes once, so it needs no sign-in sandbox. Done when: two Claude accounts can be used side by side and swapped at the model selector.'
 
 - id: accounts-chatgpt-shared
   title: Share one ChatGPT login
@@ -1604,13 +1604,54 @@
   folded: []
   overview: false
   plain: Codex allows a login file on one machine only, so handing one login to all sandboxes needs another way. Until then Codex is signed in per sandbox.
-  notes: 'Done when: a way is found and written down, or the limit is accepted.'
+  notes: 'Way to try: the controller alone renews the login and gives LiteLLM only the short-lived access token. Found by reading the source, not tried. Done when: that works with a real account, or the limit is accepted.'
+
+- id: accounts-any-model
+  title: Any model in any agent
+  track: accounts
+  kind: feature
+  state: in-progress
+  outcome: unrated
+  evidence:
+  - branch litellm-routes
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - spawn-cost
+  replaced_by: []
+  lane: local
+  start: 2026-12-24
+  end: ''
+  folded: []
+  overview: false
+  plain: Claude Code and Codex can use the same models as OpenCode, for example DeepSeek. LiteLLM translates between the formats and counts the costs.
+  notes: 'Both agents reach LiteLLM, which refuses them today. The request filter has to cover their formats first, or an agent could avoid the costs or send a key elsewhere. Done when: both finish a small task with a shared model and its cost is counted.'
+
+- id: frontend-preview-domain
+  title: A second domain for previews
+  track: frontend
+  kind: owner-decision
+  state: next
+  outcome: n/a
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-gateway
+  replaced_by: []
+  lane: owner
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: Web apps from a sandbox need a domain of their own, because on a subdomain the browser could hand them the user's sign-in.
+  notes: 'Done when: the owner names a domain, or drops the preview.'
 
 - id: accounts-own-keys
   title: Own API keys for models
   track: accounts
   kind: feature
-  state: in-progress
+  state: blocked
   outcome: unrated
   evidence:
   - session record 2026-12-24
@@ -1619,14 +1660,15 @@
   depends_on:
   - spawn-cost
   - secrets-proxy
+  - accounts-any-model
   replaced_by: []
   lane: local
-  start: 2026-12-24
+  start: ''
   end: ''
   folded: []
   overview: false
   plain: A user adds a provider's address and key once and can use its models in all their sandboxes, without an agent seeing the key.
-  notes: 'Being designed. Two ways, chosen by the administrator: used directly, or through LiteLLM with a separate area for each user. Open: which addresses are allowed, and how the costs count. Done when: a model behind a user''s own key answers in that user''s sandboxes only.'
+  notes: 'Designed: through LiteLLM by default, so that costs are counted, under names only this user''s sandboxes may call; without LiteLLM the proxy adds the key. The user''s own spending does not count against the administrator''s budget. Done when: a model behind a user''s own key answers in that user''s sandboxes only.'
 
 - id: frontend-project-flow
   title: New project really opens a project
@@ -1654,7 +1696,7 @@
   title: See web apps from a sandbox
   track: frontend
   kind: feature
-  state: in-progress
+  state: blocked
   outcome: unrated
   evidence:
   - session record 2026-12-24
@@ -1663,14 +1705,15 @@
   depends_on:
   - frontend-gateway
   - frontend-content-policy
+  - frontend-preview-domain
   replaced_by: []
   lane: local
-  start: 2026-12-24
+  start: ''
   end: ''
   folded: []
   overview: true
   plain: A web app that an agent starts can be opened in the user's browser. Today Paseo shows a link that points to the user's own computer.
-  notes: 'Design started: a plugin of its own that tunnels the requests. A page from a sandbox must never reach the user''s signed-in session. Done when: a dev server in a sandbox opens in the browser, for its owner only.'
+  notes: 'Designed: a plugin of its own on the home server uses the tunnel Paseo already has; each sandbox and port gets its own address on a separate domain. Done when: a dev server in a sandbox opens in the browser, for its owner only.'
 
 - id: frontend-start-stopped
   title: Start a stopped sandbox in place

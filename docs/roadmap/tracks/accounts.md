@@ -16,22 +16,23 @@ flowchart TB
     accounts_per_user_decision{{"✔ Accounts belong to<br/>the user"}}
     accounts_sign_in_dialog["▶ Sign-in dialog<br/>instead of a terminal"]
     accounts_model_selector["▶ Sign in at the model<br/>selector"]
-    accounts_own_keys["▶ Own API keys for<br/>models"]
+    accounts_any_model["▶ Any model in any<br/>agent"]
+    accounts_chatgpt_shared["○ Share one ChatGPT<br/>login"]
+    accounts_own_keys["⛔ Own API keys for<br/>models"]
     accounts_per_user["⛔ Sign in once for all<br/>sandboxes"]
     accounts_switcher["⛔ Several accounts of<br/>one provider"]
-    accounts_chatgpt_shared["○ Share one ChatGPT<br/>login"]
     accounts_per_sandbox ~~~ accounts_login_buttons
     accounts_login_buttons ~~~ accounts_github
     accounts_login_buttons ~~~ accounts_dialog_decision
     accounts_login_buttons ~~~ accounts_per_user_decision
     accounts_github ~~~ accounts_sign_in_dialog
     accounts_dialog_decision ~~~ accounts_model_selector
-    accounts_per_user_decision ~~~ accounts_own_keys
-    accounts_sign_in_dialog ~~~ accounts_per_user
-    accounts_model_selector ~~~ accounts_per_user
-    accounts_own_keys ~~~ accounts_per_user
-    accounts_per_user ~~~ accounts_switcher
-    accounts_per_user ~~~ accounts_chatgpt_shared
+    accounts_per_user_decision ~~~ accounts_any_model
+    accounts_sign_in_dialog ~~~ accounts_chatgpt_shared
+    accounts_model_selector ~~~ accounts_own_keys
+    accounts_any_model ~~~ accounts_own_keys
+    accounts_chatgpt_shared ~~~ accounts_per_user
+    accounts_own_keys ~~~ accounts_switcher
     accounts_per_sandbox -.-> accounts_per_user
     accounts_per_sandbox --> accounts_login_buttons
     accounts_login_buttons --> accounts_github
@@ -39,11 +40,12 @@ flowchart TB
     accounts_per_sandbox --> accounts_per_user_decision
     accounts_dialog_decision --> accounts_sign_in_dialog
     accounts_login_buttons --> accounts_model_selector
+    accounts_per_user_decision --> accounts_chatgpt_shared
+    accounts_any_model --> accounts_own_keys
     accounts_per_user_decision --> accounts_per_user
     accounts_sign_in_dialog --> accounts_per_user
-    accounts_per_user --> accounts_switcher
-    accounts_model_selector --> accounts_switcher
-    accounts_per_user_decision --> accounts_chatgpt_shared
+    accounts_own_keys --> accounts_per_user
+    accounts_own_keys --> accounts_switcher
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -61,9 +63,9 @@ flowchart TB
     class accounts_per_sandbox,accounts_login_buttons unrated
     class accounts_github waiting
     class accounts_dialog_decision,accounts_per_user_decision decided
-    class accounts_sign_in_dialog,accounts_model_selector,accounts_own_keys inprog
-    class accounts_per_user,accounts_switcher blocked
+    class accounts_sign_in_dialog,accounts_model_selector,accounts_any_model inprog
     class accounts_chatgpt_shared next
+    class accounts_own_keys,accounts_per_user,accounts_switcher blocked
 ```
 <!-- END GENERATED: track-accounts -->
 
@@ -79,10 +81,11 @@ flowchart TB
 | `accounts-per-user-decision` | Accounts belong to the user | owner-decision | owner | done | n/a | 2026-12-24 | 2026-12-24 | accounts-per-sandbox |  |  |  | session record 2026-12-24 |
 | `accounts-sign-in-dialog` | Sign-in dialog instead of a terminal | feature | local | in-progress | unrated | 2026-12-24 |  | accounts-dialog-decision |  |  |  | branch project-flow |
 | `accounts-model-selector` | Sign in at the model selector | feature | local | in-progress | unrated | 2026-12-24 |  | accounts-login-buttons |  |  |  | branch sign-in-patches |
-| `accounts-per-user` | Sign in once for all sandboxes | feature | local | blocked | unrated |  |  | accounts-per-user-decision, accounts-sign-in-dialog, secrets-proxy |  |  |  |  |
-| `accounts-switcher` | Several accounts of one provider | feature | local | blocked | unrated |  |  | accounts-per-user, accounts-model-selector |  |  |  |  |
+| `accounts-per-user` | Sign in once for all sandboxes | feature | local | blocked | unrated |  |  | accounts-per-user-decision, accounts-sign-in-dialog, secrets-proxy, accounts-own-keys |  |  |  |  |
+| `accounts-switcher` | Several accounts of one provider | feature | local | blocked | unrated |  |  | accounts-own-keys |  |  |  |  |
 | `accounts-chatgpt-shared` | Share one ChatGPT login | research | none | next | unrated |  |  | accounts-per-user-decision |  |  |  |  |
-| `accounts-own-keys` | Own API keys for models | feature | local | in-progress | unrated | 2026-12-24 |  | spawn-cost, secrets-proxy |  |  |  | session record 2026-12-24 |
+| `accounts-any-model` | Any model in any agent | feature | local | in-progress | unrated | 2026-12-24 |  | spawn-cost |  |  |  | branch litellm-routes |
+| `accounts-own-keys` | Own API keys for models | feature | local | blocked | unrated |  |  | spawn-cost, secrets-proxy, accounts-any-model |  |  |  | session record 2026-12-24 |
 
 ### Details per node
 
@@ -95,10 +98,11 @@ flowchart TB
 | `accounts-per-user-decision` | Accounts belong to the user |  |  | A user signs in to an account once and all their sandboxes can use it. Several accounts of one provider are possible, and signing in again always is. | Decided on 24 December 2026 instead of several projects in one sandbox or a shared disk with the login. ADR 0009 needs a successor. |  |  |  |  |
 | `accounts-sign-in-dialog` | Sign-in dialog instead of a terminal |  |  | A button opens the provider's page, and the code goes into a plain dialog. The vendor's own command still runs underneath. | Built on branch project-flow (ADR 0027, proposed), being tested. Done when: a real sign-in to Claude, Codex and GitHub works through it on the cluster. |  |  |  |  |
 | `accounts-model-selector` | Sign in at the model selector |  |  | The sign-in button sits where a user picks a model and notices that none is available. The sign-ins become a plugin of their own. | Needs changes to Paseo itself, on branch sign-in-patches. Done when: a user without a login gets from the model selector to a signed-in agent. |  |  |  |  |
-| `accounts-per-user` | Sign in once for all sandboxes |  |  | The login is made in a temporary sandbox, kept with the user, and used by all their sandboxes. Signing in again is possible at any time. | Plan for Claude: the proxy adds the real login, the sandbox holds a stand-in. Done when: a second sandbox uses Claude without a new sign-in, and a renewed login reaches running sandboxes. Needs an ADR that replaces 0009. |  |  |  |  |
-| `accounts-switcher` | Several accounts of one provider |  |  | For example a work and a private Claude account, each its own entry in the model selector. | Done when: two Claude accounts can be used side by side and swapped at the model selector. |  |  |  |  |
-| `accounts-chatgpt-shared` | Share one ChatGPT login |  |  | Codex allows a login file on one machine only, so handing one login to all sandboxes needs another way. Until then Codex is signed in per sandbox. | Done when: a way is found and written down, or the limit is accepted. |  |  |  |  |
-| `accounts-own-keys` | Own API keys for models |  |  | A user adds a provider's address and key once and can use its models in all their sandboxes, without an agent seeing the key. | Being designed. Two ways, chosen by the administrator: used directly, or through LiteLLM with a separate area for each user. Open: which addresses are allowed, and how the costs count. Done when: a model behind a user's own key answers in that user's sandboxes only. |  |  |  |  |
+| `accounts-per-user` | Sign in once for all sandboxes |  |  | The login is made in a temporary sandbox, kept with the user, and used by all their sandboxes. Signing in again is possible at any time. | Plan: LiteLLM holds the login and counts the usage, a sandbox holds a stand-in; without LiteLLM the proxy adds the login. Not tried with a real subscription yet. Done when: a second sandbox uses Claude without a new sign-in, and a renewed login reaches running sandboxes. Needs an ADR that replaces 0009. |  |  |  |  |
+| `accounts-switcher` | Several accounts of one provider |  |  | For example a work and a private Claude account, each its own entry in the model selector. | The first version takes a one-year Claude token that the user makes with claude setup-token and pastes once, so it needs no sign-in sandbox. Done when: two Claude accounts can be used side by side and swapped at the model selector. |  |  |  |  |
+| `accounts-chatgpt-shared` | Share one ChatGPT login |  |  | Codex allows a login file on one machine only, so handing one login to all sandboxes needs another way. Until then Codex is signed in per sandbox. | Way to try: the controller alone renews the login and gives LiteLLM only the short-lived access token. Found by reading the source, not tried. Done when: that works with a real account, or the limit is accepted. |  |  |  |  |
+| `accounts-any-model` | Any model in any agent |  |  | Claude Code and Codex can use the same models as OpenCode, for example DeepSeek. LiteLLM translates between the formats and counts the costs. | Both agents reach LiteLLM, which refuses them today. The request filter has to cover their formats first, or an agent could avoid the costs or send a key elsewhere. Done when: both finish a small task with a shared model and its cost is counted. |  |  |  |  |
+| `accounts-own-keys` | Own API keys for models |  |  | A user adds a provider's address and key once and can use its models in all their sandboxes, without an agent seeing the key. | Designed: through LiteLLM by default, so that costs are counted, under names only this user's sandboxes may call; without LiteLLM the proxy adds the key. The user's own spending does not count against the administrator's budget. Done when: a model behind a user's own key answers in that user's sandboxes only. |  |  |  |  |
 
 ### Folded items per node
 

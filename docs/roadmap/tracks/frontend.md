@@ -23,12 +23,12 @@ flowchart TB
     frontend_content_policy["⏳ Stop leaks through<br/>the browser"]
     frontend_defect_second_use>"⚠ Second try was still<br/>confusing"]
     frontend_project_flow["▶ New project really<br/>opens a project"]
-    frontend_web_preview["▶ See web apps from a<br/>sandbox"]
     frontend_t3_test[/"⏸ Test T3 Code in a<br/>pod"/]
     frontend_maka_test[/"⏸ Test Apache Maka in<br/>a pod"/]
     frontend_api_keys["⛔ API keys for IDEs"]
     frontend_defect_deleted_page>"⚠ Deleted sandbox<br/>leaves endless spinner"]
     frontend_leave_deleted_page[/"⏸ Leave a deleted<br/>sandbox's page"/]
+    frontend_web_preview["⛔ See web apps from a<br/>sandbox"]
     frontend_start_stopped["⛔ Start a stopped<br/>sandbox in place"]
     frontend_sandbox_status["○ Show a sandbox's<br/>real state"]
     frontend_notifications["○ Tell users when<br/>agents need them"]
@@ -51,21 +51,24 @@ flowchart TB
     frontend_sandbox_first ~~~ frontend_content_policy
     frontend_defect_browser_leaks ~~~ frontend_defect_second_use
     frontend_defect_browser_leaks ~~~ frontend_project_flow
-    frontend_content_policy ~~~ frontend_web_preview
-    frontend_defect_second_use ~~~ frontend_t3_test
-    frontend_project_flow ~~~ frontend_maka_test
-    frontend_web_preview ~~~ frontend_api_keys
+    frontend_content_policy ~~~ frontend_t3_test
+    frontend_defect_second_use ~~~ frontend_maka_test
+    frontend_project_flow ~~~ frontend_api_keys
     frontend_t3_test ~~~ frontend_defect_deleted_page
     frontend_maka_test ~~~ frontend_defect_deleted_page
-    frontend_api_keys ~~~ frontend_leave_deleted_page
+    frontend_api_keys ~~~ frontend_defect_deleted_page
+    frontend_defect_deleted_page ~~~ frontend_leave_deleted_page
+    frontend_defect_deleted_page ~~~ frontend_web_preview
     frontend_defect_deleted_page ~~~ frontend_start_stopped
-    frontend_defect_deleted_page ~~~ frontend_sandbox_status
-    frontend_leave_deleted_page ~~~ frontend_notifications
+    frontend_leave_deleted_page ~~~ frontend_sandbox_status
+    frontend_web_preview ~~~ frontend_notifications
     frontend_start_stopped ~~~ frontend_hide_unusable
     frontend_sandbox_status ~~~ frontend_repository_input
     frontend_notifications ~~~ frontend_session_expired
     frontend_hide_unusable ~~~ frontend_one_name
     frontend_repository_input ~~~ frontend_upstream_patches
+    frontend_session_expired ~~~ frontend_upstream_patches
+    frontend_one_name ~~~ frontend_upstream_patches
     frontend_paseo_test --> frontend_home_test
     frontend_home_server -.-> frontend_defect_browser_leaks
     frontend_plugin_patch --> frontend_gateway
@@ -78,10 +81,10 @@ flowchart TB
     frontend_gateway --> frontend_content_policy
     frontend_defect_browser_leaks --> frontend_content_policy
     frontend_sandbox_first --> frontend_project_flow
-    frontend_content_policy --> frontend_web_preview
     frontend_plugin --> frontend_api_keys
     frontend_sandbox_first --> frontend_leave_deleted_page
     frontend_defect_deleted_page --> frontend_leave_deleted_page
+    frontend_content_policy --> frontend_web_preview
     frontend_project_flow --> frontend_start_stopped
     frontend_plugin --> frontend_sandbox_status
     frontend_home_server --> frontend_notifications
@@ -90,7 +93,7 @@ flowchart TB
     frontend_home_server --> frontend_session_expired
     frontend_project_flow --> frontend_one_name
     frontend_plugin_patch --> frontend_upstream_patches
-    linkStyle 30,37 stroke:#e69500,stroke-width:3px,stroke-dasharray:2 3
+    linkStyle 33,40 stroke:#e69500,stroke-width:3px,stroke-dasharray:2 3
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -106,14 +109,14 @@ flowchart TB
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class frontend_openagents dead
-    class frontend_paseo_test,frontend_home_test,frontend_project_flow,frontend_web_preview inprog
+    class frontend_paseo_test,frontend_home_test,frontend_project_flow inprog
     class frontend_home_server,frontend_plugin_patch,frontend_defect_first_use,frontend_defect_browser_leaks succ
     class frontend_one_platform decided
     class frontend_gateway,frontend_content_policy waiting
     class frontend_plugin,frontend_sandbox_first unrated
     class frontend_defect_second_use,frontend_defect_deleted_page finding
     class frontend_t3_test,frontend_maka_test,frontend_leave_deleted_page parked
-    class frontend_api_keys,frontend_start_stopped,frontend_one_name blocked
+    class frontend_api_keys,frontend_web_preview,frontend_start_stopped,frontend_one_name blocked
     class frontend_sandbox_status,frontend_notifications,frontend_hide_unusable,frontend_repository_input,frontend_session_expired,frontend_upstream_patches next
 ```
 <!-- END GENERATED: track-frontend -->
@@ -143,8 +146,9 @@ flowchart TB
 | `frontend-defect-browser-leaks` | Sandbox content could leak data | defect | local | done | unrated | 2026-12-23 | 2026-12-24 |  |  |  |  | docs/adr/0025-a-content-security-policy-at-the-gateway.md; PR #9 |
 | `frontend-defect-deleted-page` | Deleted sandbox leaves endless spinner | defect | local | next | unrated |  |  |  |  |  |  | commit 80b9d23 |
 | `frontend-leave-deleted-page` | Leave a deleted sandbox's page | experiment | local | parked | unrated | 2026-12-24 |  | frontend-sandbox-first, frontend-defect-deleted-page |  |  |  | PR #11; branch leave-deleted-sandbox |
+| `frontend-preview-domain` | A second domain for previews | owner-decision | owner | next | n/a |  |  | frontend-gateway |  |  |  |  |
 | `frontend-project-flow` | New project really opens a project | feature | local | in-progress | unrated | 2026-12-24 |  | frontend-sandbox-first |  |  |  | branch project-flow |
-| `frontend-web-preview` | See web apps from a sandbox | feature | local | in-progress | unrated | 2026-12-24 |  | frontend-gateway, frontend-content-policy |  |  |  | session record 2026-12-24 |
+| `frontend-web-preview` | See web apps from a sandbox | feature | local | blocked | unrated |  |  | frontend-gateway, frontend-content-policy, frontend-preview-domain |  |  |  | session record 2026-12-24 |
 | `frontend-start-stopped` | Start a stopped sandbox in place | feature | local | blocked | unrated |  |  | frontend-project-flow |  |  |  |  |
 | `frontend-sandbox-status` | Show a sandbox's real state | feature | local | next | unrated |  |  | frontend-plugin |  |  |  |  |
 | `frontend-notifications` | Tell users when agents need them | feature | local | next | unrated |  |  | frontend-home-server |  |  |  |  |
@@ -179,8 +183,9 @@ flowchart TB
 | `frontend-defect-browser-leaks` | Sandbox content could leak data |  |  | Outside images and HTML previews from a sandbox could carry data out through the user's browser, and terminal output could read the clipboard. Both are closed. | Found by a review on 23 December 2026, before a second user was let in. Closed by "Stop leaks through the browser". |  |  |  |  |
 | `frontend-defect-deleted-page` | Deleted sandbox leaves endless spinner |  |  | When a sandbox is deleted while one of its pages is open, that page loads forever. Clicking "Sandboxes" gets out of it. | Done when: the page gives way to the Sandboxes screen, and pages of sandboxes that still exist stay open. |  |  |  |  |
 | `frontend-leave-deleted-page` | Leave a deleted sandbox's page |  |  | A first fix for the endless spinner. It also threw users out of sandboxes that still exist, so it was not merged. | Pull request 11, still an open draft; the cause is unknown. In its own words: "Not to be merged as it is". Look again when the cause is found. |  |  |  |  |
+| `frontend-preview-domain` | A second domain for previews |  |  | Web apps from a sandbox need a domain of their own, because on a subdomain the browser could hand them the user's sign-in. | Done when: the owner names a domain, or drops the preview. |  |  |  |  |
 | `frontend-project-flow` | New project really opens a project |  |  | "New project" creates the sandbox, waits for it and opens the project, instead of stopping at a sandbox. | Built on branch project-flow, being tested. Done when: the owner gets from sign-in to a working agent without help. |  |  |  |  |
-| `frontend-web-preview` | See web apps from a sandbox |  |  | A web app that an agent starts can be opened in the user's browser. Today Paseo shows a link that points to the user's own computer. | Design started: a plugin of its own that tunnels the requests. A page from a sandbox must never reach the user's signed-in session. Done when: a dev server in a sandbox opens in the browser, for its owner only. |  |  |  |  |
+| `frontend-web-preview` | See web apps from a sandbox |  |  | A web app that an agent starts can be opened in the user's browser. Today Paseo shows a link that points to the user's own computer. | Designed: a plugin of its own on the home server uses the tunnel Paseo already has; each sandbox and port gets its own address on a separate domain. Done when: a dev server in a sandbox opens in the browser, for its owner only. |  |  |  |  |
 | `frontend-start-stopped` | Start a stopped sandbox in place |  |  | Opening a project whose sandbox is stopped leads nowhere today. It should offer a start button. | Done when: a stopped project can be started and opened from its own page. |  |  |  |  |
 | `frontend-sandbox-status` | Show a sandbox's real state |  |  | Say clearly what is wrong or outdated: warnings also while a sandbox runs, the real disk size, an old version, a full cluster. | Done when: each of these four cases shows a plain message on the sandbox's card. |  |  |  |  |
 | `frontend-notifications` | Tell users when agents need them |  |  | A message on the phone or in the browser when an agent is done or has a question. | Done when: a finished turn reaches a phone and a browser whose page is closed. |  |  |  |  |
