@@ -1,12 +1,12 @@
-import { useHosts, type PluginScreenProps } from "@getpaseo/plugin/client";
+import { useHosts, useWorkspaces, type PluginScreenProps } from "@getpaseo/plugin/client";
 import { Loading, ScrollView, SettingsCard } from "@getpaseo/plugin/client/ui";
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { ApiError, type Disk, type Options, type Workspace } from "./api";
 import { Button, message, Note, useAction, type Theme } from "./controls";
-import { api, useArrived, useOptions, useOverview, useRefresh } from "./data";
+import { api, useOptions, useOverview, useRefresh } from "./data";
 import { AccessDialog, CreateDialog, DeleteDialog, DeleteKeptDialog, DiskDialog, RestoreDialog, SignInDialog, StopDialog } from "./dialogs";
-import { accounts, costText, diskKey, nextStep, repositoryText, sizeText, stateLabel, type Account } from "./model";
+import { accounts, costText, diskKey, folder, isRecent, nextStep, repositoryText, setUnsigned, sizeText, stateLabel, unsigned, type Account } from "./model";
 import { open } from "./open";
 
 type Navigation = PluginScreenProps["navigation"];
@@ -37,6 +37,10 @@ export function WorkspacesScreen({ theme, layout, navigation, params }: PluginSc
   );
 }
 
+// What Paseo's web app has on top of the plugin SDK's types, which leave the DOM out.
+declare const localStorage: { getItem(key: string): string | null; setItem(key: string, value: string): void } | undefined;
+const store = () => (typeof localStorage === "undefined" ? undefined : localStorage);
+
 // `create` changes each time something else in Paseo asks for a new sandbox.
 function Workspaces({ theme, navigation, create }: { theme: Theme; navigation: Navigation; create: string | undefined }) {
   // Disks asked to be deleted: they stay listed until they are gone.
@@ -46,10 +50,8 @@ function Workspaces({ theme, navigation, create }: { theme: Theme; navigation: N
   const [asked, setAsked] = useState<Asked>(null);
   const close = () => setAsked(null);
   useEffect(() => {
-    if (create) setAsked({ what: "create" });
+    if (isRecent(create, Date.now())) setAsked({ what: "create" });
   }, [create]);
-  // Created here, and so not signed in to anything yet.
-  const [created, setCreated] = useState<ReadonlySet<string>>(new Set());
   const signedOut = overview.error instanceof ApiError && overview.error.signedOut;
   const problem = overview.error ? (
     <Note theme={theme} tone="danger" testID="kaw-error">
@@ -68,6 +70,8 @@ function Workspaces({ theme, navigation, create }: { theme: Theme; navigation: N
   }
 
   const { me, workspaces, disks } = overview.data;
+  // Read at each render: it changes only with something that renders anew.
+  const fresh = unsigned(store());
   // A restored disk can stay listed for a moment. A sandbox with a problem hasn't taken it.
   const kept = disks.filter((disk) => !workspaces.some((w) => w.name === disk.name && w.phase !== "Error"));
   return (
@@ -98,9 +102,12 @@ function Workspaces({ theme, navigation, create }: { theme: Theme; navigation: N
           workspace={workspace}
           options={options.data}
           navigation={navigation}
-          next={created.has(workspace.name) ? nextStep(workspace.phase === "Running", Boolean(me.cost)) : ""}
+          next={fresh.includes(workspace.name) ? nextStep(workspace.phase === "Running", Boolean(me.cost)) : ""}
           ask={(what) => setAsked({ what, workspace })}
-          signIn={(account, instead = false) => setAsked({ what: "signin", account, workspace, instead })}
+          signIn={(account, instead = false) => {
+            setUnsigned(store(), workspace.name, false);
+            setAsked({ what: "signin", account, workspace, instead });
+          }}
         />
       ))}
       {kept.length ? (
@@ -129,7 +136,7 @@ function Workspaces({ theme, navigation, create }: { theme: Theme; navigation: N
         <CreateDialog
           theme={theme}
           disks={kept}
-          onCreated={(name) => setCreated((names) => new Set(names).add(name))}
+          onCreated={(name) => setUnsigned(store(), name, true)}
           onRestore={(disk) => setAsked({ what: "restore", disk })}
           onClose={close}
         />
@@ -166,9 +173,18 @@ function Card({
   const { name, phase, repository, cost } = workspace;
   const running = phase === "Running";
   const online = host?.status === "online";
-  const unsure = running && Boolean(workspace.repositoryMissing);
-  const arrived = useArrived(workspace, unsure && online);
-  const missing = unsure && arrived === false;
+  // The last start says whether it cloned. Cloned since, by signing in, shows in what Paseo knows
+  // about the folder it has open: asking it that changes nothing.
+  const directory = folder(workspace);
+  const repositories = useWorkspaces({
+    hosts: [workspace.serverID],
+    where: (w) => w.directory === directory && w.projectKind === "git",
+  });
+  const missing = running && Boolean(workspace.repositoryMissing) && repositories.length === 0;
+  // The one green button is the next step: with no repository GitHub, in a new sandbox the first
+  // agent's sign-in, else Open.
+  const step = !running ? undefined : missing ? "github" : next ? accounts[0].id : undefined;
+  const [more, setMore] = useState(false);
   const github = accounts.find((account) => account.id === "github")!;
   const id = (what: string) => `kaw-${what}-${name}`;
   const stateColor = {
@@ -218,13 +234,15 @@ function Card({
           </Note>
         ) : null}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
-          {navigation ? (
+          {workspace.powerState !== "On" ? (
+            <Button theme={theme} testID={id("start")} kind="primary" label="Start" disabled={busy} onPress={start} />
+          ) : navigation ? (
             <Button
               theme={theme}
               testID={id("open")}
-              kind={missing ? "secondary" : "primary"}
+              kind={step ? "secondary" : "primary"}
               label="Open"
-              disabled={busy || !running || !online || (unsure && arrived === undefined)}
+              disabled={busy || !running || !online}
               onPress={() => (missing ? signIn(github, true) : run(() => open(workspace, navigation)))}
             />
           ) : null}
@@ -234,24 +252,25 @@ function Card({
                   key={account.id}
                   theme={theme}
                   testID={id(`signin-${account.id}`)}
-                  kind={missing && account.id === "github" ? "primary" : "secondary"}
+                  kind={step === account.id ? "primary" : "secondary"}
                   label={`Sign in to ${account.label}`}
                   disabled={busy || !online}
                   onPress={() => signIn(account)}
                 />
               ))
             : null}
-          {workspace.powerState === "On" ? (
-            <Button theme={theme} testID={id("stop")} label="Stop" disabled={busy} onPress={() => ask("stop")} />
-          ) : (
-            <Button theme={theme} testID={id("start")} label="Start" disabled={busy} onPress={start} />
-          )}
-          {options && (options.grants.length || workspace.grants.length) ? (
-            <Button theme={theme} testID={id("access")} label="Access" disabled={busy} onPress={() => ask("access")} />
-          ) : null}
-          <Button theme={theme} testID={id("disk")} label="Add disk space" disabled={busy} onPress={() => ask("disk")} />
-          <Button theme={theme} testID={id("delete")} kind="danger" label="Delete" disabled={busy} onPress={() => ask("delete")} />
+          <Button theme={theme} testID={id("more")} label={more ? "Less" : "More"} onPress={() => setMore(!more)} />
         </View>
+        {more ? (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {workspace.powerState === "On" ? <Button theme={theme} testID={id("stop")} label="Stop" disabled={busy} onPress={() => ask("stop")} /> : null}
+            {options && (options.grants.length || workspace.grants.length) ? (
+              <Button theme={theme} testID={id("access")} label="Access" disabled={busy} onPress={() => ask("access")} />
+            ) : null}
+            <Button theme={theme} testID={id("disk")} label="Add disk space" disabled={busy} onPress={() => ask("disk")} />
+            <Button theme={theme} testID={id("delete")} kind="danger" label="Delete" disabled={busy} onPress={() => ask("delete")} />
+          </View>
+        ) : null}
       </View>
     </SettingsCard>
   );

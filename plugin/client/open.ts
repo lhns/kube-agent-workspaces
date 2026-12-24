@@ -5,25 +5,15 @@ import { folder, signInScript, signInTitle, type Account } from "./model";
 
 type Navigation = NonNullable<PluginScreenProps["navigation"]>;
 
-async function openAs(workspace: Workspace, directory: string) {
-  const opened = await getPaseoClient(workspace.serverID).workspaces.open(directory);
+// The repository's folder, or the one of the sandbox's name. A sandbox from before may have
+// neither, only /workspace.
+async function openFolder(workspace: Workspace) {
+  const client = getPaseoClient(workspace.serverID);
+  const opened = await client.workspaces.open(folder(workspace)).catch(() => client.workspaces.open("/workspace"));
   // Paseo names it after the folder, which says nothing about which workspace it is. A name the
   // user gave stays.
   if (opened.name === opened.directory?.split("/").pop()) await opened.setTitle(workspace.name).catch(() => {});
   return opened;
-}
-
-// The repository's folder, if the clone is there.
-function openFolder(workspace: Workspace) {
-  return openAs(workspace, folder(workspace)).catch(() => openAs(workspace, "/workspace"));
-}
-
-// Whether the repository's folder is there: Paseo refuses to open one that isn't.
-export function cloned(workspace: Workspace): Promise<boolean> {
-  return openAs(workspace, folder(workspace)).then(
-    () => true,
-    () => false,
-  );
 }
 
 export async function open(workspace: Workspace, navigation: Navigation): Promise<void> {

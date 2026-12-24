@@ -90,12 +90,21 @@ func (w Workspace) PVC(size resource.Quantity) *corev1.PersistentVolumeClaim {
 	return pvc
 }
 
-// cloneScript clones the sandbox's repository unless its folder is there. It gets everything as
-// variables, so URL and ref stay data, and clones aside and renames, so a broken clone is not
-// taken for a finished one. A few attempts cover passing network errors. The init container runs
-// it, and in the session container the image's kaw-github-login, from KAW_CLONE_SCRIPT.
+// cloneScript clones the sandbox's repository unless its folder holds one. It gets everything as
+// variables, so URL and ref stay data. It clones aside and then moves the content into the folder,
+// .git last, so a broken clone is not taken for a finished one. The folder itself stays, as a
+// terminal or Paseo may have it open; one with other files is left alone. A few attempts cover
+// passing network errors. The init container runs it, and in the session container the image's
+// kaw-github-login, from KAW_CLONE_SCRIPT.
 const cloneScript = `set -eu
-[ -e "$KAW_REPO_DIR" ] && exit 0
+[ -e "$KAW_REPO_DIR/.git" ] && exit 0
+empty() {
+  [ ! -e "$KAW_REPO_DIR" ] && return
+  [ -d "$KAW_REPO_DIR" ] && [ -z "$(ls -A -- "$KAW_REPO_DIR")" ] && return
+  echo "$KAW_REPO_DIR has files in it, so the repository was not cloned there" >&2
+  exit 1
+}
+empty
 case "$KAW_REPO_REF" in -*) echo "ref must not start with -" >&2; exit 1 ;; esac
 tmp=".clone-$KAW_REPO_DIR"
 trap 'rm -rf -- "$tmp"' EXIT
@@ -106,11 +115,19 @@ for try in 1 2 3; do
   sleep "${KAW_CLONE_PAUSE:-3}"
 done
 if [ -n "$KAW_REPO_REF" ]; then git -C "$tmp" checkout "$KAW_REPO_REF" --; fi
-mv -- "$tmp" "$KAW_REPO_DIR"
+# A clone takes a while: something may have been written there meanwhile.
+empty
+mkdir -p -- "$KAW_REPO_DIR"
+for f in "$tmp"/* "$tmp"/.[!.]* "$tmp"/..?*; do
+  { [ -e "$f" ] || [ -L "$f" ]; } && [ "$f" != "$tmp/.git" ] || continue
+  mv -- "$f" "$KAW_REPO_DIR"/
+done
+mv -- "$tmp/.git" "$KAW_REPO_DIR"/
 `
 
 // initCloneScript runs cloneScript, its first argument. It never fails: a private repository
-// can only be cloned after signing in, which needs a started sandbox.
+// can only be cloned after signing in, which needs a started sandbox. The folder is there either
+// way, so that the sandbox opens in the same one before and after.
 const initCloneScript = `# The proxy starts at the same time as the sandbox: wait while nothing answers there (curl
 # exit codes 7 and 28), not for any particular answer.
 n=0
@@ -121,6 +138,7 @@ while [ -n "${HTTPS_PROXY:-}" ] && [ "$n" -lt 30 ]; do
   sleep 2
 done
 sh -c "$1" && exit 0
+mkdir -p -- "$KAW_REPO_DIR" || true
 echo "` + notCloned + `" | tee /dev/termination-log >&2
 exit 0
 `

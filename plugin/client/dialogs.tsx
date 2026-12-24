@@ -4,7 +4,7 @@ import { View } from "react-native";
 import type { Disk, Options, Workspace } from "./api";
 import { Button, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useRefresh } from "./data";
-import { emptyForm, newWorkspace, repositoryText, signInWarning, sizeText, sizeValue, toggle, type Account, type CreateForm } from "./model";
+import { derivedName, emptyForm, formName, newWorkspace, repositoryText, signInWarning, sizeText, sizeValue, toggle, type Account, type CreateForm } from "./model";
 import { signIn } from "./open";
 
 // A dialog that does one thing and closes when the server accepted it.
@@ -109,13 +109,15 @@ export function CreateDialog({
   const [more, setMore] = useState(false);
   const set = (change: Partial<CreateForm>) => setForm((f) => ({ ...f, ...change }));
   const { profiles, profile } = useProfile(options.data, form.profile);
-  const kept = disks.find((disk) => disk.name === form.name.trim());
+  const name = formName(form);
+  const derived = derivedName(form.url);
+  const kept = disks.find((disk) => disk.name === name);
   return (
     <Dialog
       theme={theme}
       title="New sandbox"
       action="Create"
-      ready={form.name.trim() !== "" && !kept}
+      ready={name !== "" && !kept}
       onSubmit={async () => {
         const asked = newWorkspace({ ...form, profile: profile?.name ?? "" });
         await api.create(asked);
@@ -126,7 +128,13 @@ export function CreateDialog({
       <SettingsCard>
         <SettingsInput testID="kaw-url" label="Repository" hint="The sandbox's project: its code is copied in. Leave empty to start without one." placeholder="https://github.com/you/project" onChangeText={(url) => set({ url })} />
         <SettingsInput testID="kaw-ref" label="Branch (optional)" placeholder="main" onChangeText={(ref) => set({ ref })} />
-        <SettingsInput testID="kaw-name" label="Name" hint="Lower-case letters, numbers and dashes" placeholder="my-project" onChangeText={(name) => set({ name })} />
+        <SettingsInput
+          testID="kaw-name"
+          label="Name"
+          hint={derived ? "Leave empty to use the name shown" : "Lower-case letters, numbers and dashes"}
+          placeholder={derived || "my-project"}
+          onChangeText={(name) => set({ name })}
+        />
       </SettingsCard>
       {kept ? (
         <View style={{ gap: 8, alignItems: "flex-start" }}>

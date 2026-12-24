@@ -274,10 +274,10 @@ index d7d7c56..5a25c1d 100644
 +  return { home, plugin, work: plugin ? hosts.filter((host) => host.serverId !== home) : hosts };
 +}
 diff --git a/packages/app/src/runtime/host-runtime.test.ts b/packages/app/src/runtime/host-runtime.test.ts
-index 3739414..ee190bc 100644
+index 3739414..83daefd 100644
 --- a/packages/app/src/runtime/host-runtime.test.ts
 +++ b/packages/app/src/runtime/host-runtime.test.ts
-@@ -3650,6 +3650,84 @@ describe("HostRuntimeStore", () => {
+@@ -3650,6 +3650,155 @@ describe("HostRuntimeStore", () => {
      }
    });
  
@@ -358,6 +358,77 @@ index 3739414..ee190bc 100644
 +      store.syncHosts([]);
 +    }
 +  });
++
++  // The real client delivers no list on a disconnect, and asks again after a reconnect.
++  it.each(["was never reached", "disconnected after its list"])(
++    "keeps every host while its origin %s",
++    async (when) => {
++      const never = when === "was never reached";
++      const origin = new FakeDaemonClient();
++      origin.connectedHosts = true;
++      origin.hostDirectory = Promise.resolve({
++        self: { serverId: "srv_origin", label: "origin" },
++        hosts: never
++          ? []
++          : [
++              {
++                registrationId: "reg_kept",
++                serverId: "srv_kept",
++                label: "kept",
++                source: { id: "user", key: "kept" },
++                metadata: {},
++                enabled: true,
++                status: "online" as const,
++                targetDescription: "relay",
++                lastOnlineAt: null,
++                nextRetryAt: null,
++                error: null,
++              },
++            ],
++      });
++      const store = new HostRuntimeStore({
++        storage: createMemoryHostRuntimeStorage({
++          "@paseo:e2e": "1",
++          "@paseo:daemon-registry": JSON.stringify([
++            makeHost({
++              serverId: "srv_origin",
++              connections: [
++                { id: "direct:origin:6767", type: "directTcp", endpoint: "origin:6767" },
++              ],
++            }),
++            makeHost({
++              serverId: "srv_kept",
++              connections: [{ id: "via:srv_origin", type: "routed", originServerId: "srv_origin" }],
++            }),
++          ]),
++        }),
++        deps: {
++          getClientId: async () => "cid_unreachable",
++          createClient: () => new FakeDaemonClient() as unknown as DaemonClient,
++          connectToDaemon: async ({ host }) => {
++            if (never && host.serverId === "srv_origin") throw new Error("unreachable");
++            if (host.serverId === "srv_origin") origin.setConnectionState({ status: "connected" });
++            return {
++              client: (host.serverId === "srv_origin"
++                ? origin
++                : makeConnectedProbeClient(5)) as unknown as DaemonClient,
++              serverId: host.serverId,
++              hostname: host.label,
++            };
++          },
++        },
++      });
++      try {
++        await store.boot();
++        await new Promise((resolve) => setTimeout(resolve, 50));
++        origin.setConnectionState({ status: "disconnected", reason: "Connection lost" });
++        await new Promise((resolve) => setTimeout(resolve, 50));
++        expect(store.getHosts().map((host) => host.serverId)).toEqual(["srv_origin", "srv_kept"]);
++      } finally {
++        store.syncHosts([]);
++      }
++    },
++  );
 +
    it.each(["active", "inactive", "background"] as const)(
      "keeps reconnect enabled through inactive/background and resumes immediately (mounted %s)",
