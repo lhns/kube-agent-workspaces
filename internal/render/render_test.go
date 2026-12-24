@@ -389,7 +389,7 @@ func TestAllowedHosts(t *testing.T) {
 	}
 	w.Profile.AllowedHosts = []string{"proxy.golang.org"}
 	tls := ProxyConfigs(w.Profile, nil, nil)[configFileTLS]
-	for _, want := range []string{rule, "host: storage.googleapis.com", "- GET", "- HEAD"} {
+	for _, want := range []string{rule, "host: storage.googleapis.com", "- CONNECT", "- GET", "- HEAD"} {
 		if !strings.Contains(tls, want) {
 			t.Error("missing", want, tls)
 		}
