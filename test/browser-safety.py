@@ -27,7 +27,8 @@ def check(name, step, pg):
         print("FAIL", name, flush=True)
         traceback.print_exc()
     try:
-        pg.screenshot(path=f"{SHOTS}/{name.replace(' ', '-')}.png")
+        # Artifacts take no colons in file names.
+        pg.screenshot(path=f"{SHOTS}/{re.sub('[^A-Za-z0-9]+', '-', name)}.png")
     except Exception:
         traceback.print_exc()
 
@@ -221,8 +222,14 @@ def guarded(p):
         if not explorer.count():
             pg.get_by_test_id("workspace-explorer-toggle").locator("visible=true").first.click()
         explorer.get_by_role("button", name=re.compile("Working tree diff", re.I)).first.click()
-        explorer.locator('[data-testid^="diff-tree-file-"][data-testid$="-toggle"]').first.click()
-        expect(explorer.get_by_text("answer = 41").first).to_be_visible()
+        toggle = explorer.locator('[data-testid^="diff-tree-file-"][data-testid$="-toggle"]').first
+        expect(toggle).to_be_visible()
+        # The old line is only in the diff. Its words are in elements of their own.
+        old = lambda: "answer = 41" in pg.locator("body").inner_text()
+        pg.wait_for_timeout(3000)
+        if not old():
+            toggle.click()
+        until(pg, "the old line in the diff", old, 30)
 
     def plugin():
         pg.goto(GATEWAY + "/", wait_until="domcontentloaded")
