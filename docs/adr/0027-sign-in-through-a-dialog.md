@@ -8,7 +8,7 @@ Sign-ins happen in the sandbox ([0009](0009-subscription-logins-stay-in-the-pod.
 
 ## Decision
 
-The user chose a dialog that takes the code. It runs the vendor's unmodified command in a terminal that isn't shown, reads the terminal's screen for the link and the one-time code, and types the code the user pastes into it. Tokens and credential files are never read; the pasted code is never stored or logged. The terminal is ended after a successful sign-in, and after two minutes in any case. Only links to the vendor's own sign-in pages are shown.
+The user chose a dialog that takes the code. It runs the vendor's unmodified command in a terminal that isn't shown, reads the terminal's screen for the link and the one-time code, and types the code the user pastes into it. Tokens and credential files are never read; the pasted code is never stored or logged. The command may run for 15 minutes, GitHub's with its clone for 30. The terminal is ended after a successful sign-in, and else two minutes after the command ended. Only links to the vendor's own sign-in pages are shown.
 
 ## Consequences
 
