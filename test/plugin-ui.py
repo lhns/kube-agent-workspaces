@@ -657,7 +657,9 @@ def restore(pg, api):
     pg.wait_for_timeout(2000)
     wanted("notes")
     stays(pg, 15)
-    open_screen(pg)
+    # The settings have a sidebar of their own, without the Sandboxes entry.
+    pg.go_back()
+    expect(tid("kaw-new")).to_be_visible()
     expect(tid("kaw-setup-notes")).to_have_count(0, timeout=60000)
     expect(rows(pg)).to_have_count(1)
     stays(pg)
