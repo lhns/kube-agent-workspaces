@@ -264,14 +264,14 @@ At its first task omp also sends about twenty requests that are refused with 400
 
 ## Question 10: what accounts per user would rest on
 
-**Mostly not run yet.** The scripts are `test/litellm/q10*.py`, started by `q10.sh`; the Docker host stopped answering before they produced output, so they have never run.
+`test/litellm/q10.sh` (2026-12-24): LiteLLM 1.114.2 with the chart's filter, models added while it runs, a mock, and a fake Anthropic API with a made-up setup-token. No real provider was called.
 
 | | Question | Result |
 |---|---|---|
-| a | A key with `aliases` and `models` of one account | not run |
-| b | A model added with `/model/new`, its key changed, a restart, `os.environ/` in it | not run. The source lets a proxy admin store `os.environ/` references, so expect them to resolve and refuse them |
-| c | Which prefix serves all formats from chat completions only | `custom_openai/` does, all three routes, streamed and not (above). The source sends `openai/` to `/responses`; the other prefixes are not run |
-| d | Spend of a second user `x.own` against `x`'s budget | not run |
-| e | A setup-token as an `anthropic/` key: headers, betas, cache marks, thinking, tools, 429 and 401 | not run |
-| f | A word of a prompt in the database and the log | not run |
+| a | A key with `aliases` and `models` of one account | Works on all three routes and `count_tokens`: the alias and the full name reach the model. Another user's model, an alias pointing at it and a shared model the key doesn't name get 403. `/v1/models` lists only the key's model and its alias |
+| b | A model added with `/model/new`, its key changed, a restart, `os.environ/` in it | Both the model and the changed key apply at once and survive a restart. **`os.environ/` in `api_key` or `api_base` of a stored model is resolved**: a secret of LiteLLM's environment reached the provider, and a key reached a server named by a variable. Whoever builds the parameters from a user's input must refuse such values |
+| c | Which prefix serves all formats from chat completions only | `custom_openai/` and `lm_studio/`, all three routes, streamed and not. `openai/` sends `/v1/messages` and `/v1/responses` to the server's `/responses`; `hosted_vllm/`, `litellm_proxy/` and `openrouter/` send `/v1/responses` there; `deepseek/` sends `/v1/messages` to `/anthropic/v1/messages`; `openai_like/` serves none |
+| d | Spend of a second user `x.own` against `x`'s budget | None: the key and `x.own` had 0.084, `x` had 0 |
+| e | A setup-token as an `anthropic/` key | Sent as bearer token, no `x-api-key`. Body unchanged (system, tools, thinking, effort, context management, cache marks with `ttl`). The client's `anthropic-beta` passes and `oauth-2025-04-20` is added. Chat completions and Responses reach `/v1/messages` too. A 429 is tried 3 times and arrives without `retry-after`; a good call right after works. After one 401 the model cools down: the next calls get 429 "no deployments available" |
+| f | A word of a prompt in the database and the log | Stored by a successful call: nowhere. **A provider error that quotes the prompt stores it**, in `metadata` of `LiteLLM_SpendLogs`, and writes it to the log with its trace |
 | g | Claude Code and Codex do a tool task | both do (above) |
