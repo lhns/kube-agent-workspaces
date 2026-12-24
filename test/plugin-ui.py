@@ -391,6 +391,8 @@ def remove_project(pg):
     shot(pg, "remove-project")
     on(pg, "kaw-cancel").click()
     expect(on(pg, "kaw-confirm")).to_have_count(0)
+    # Nothing was archived meanwhile.
+    expect(project(pg, key)).to_be_visible()
 
 
 def accounts(pg, api):
@@ -985,6 +987,8 @@ def first(pg, api):
     tid("kaw-confirm").click()
     expect(tid("kaw-empty")).to_be_visible()
     assert api.sent("DELETE") == [("workspaces/notes", None)], api.sent("DELETE")
+    if PATCHED:  # its project goes at once, while the home server still lists the sandbox
+        expect(project(pg, f"host:{notes_id}:/workspace/notes")).to_have_count(0, timeout=15000)
     # The host sync takes their hosts away. Our build drops them and their projects with them;
     # stock Paseo keeps them in the browser.
     wanted()

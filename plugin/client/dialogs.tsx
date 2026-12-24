@@ -5,7 +5,7 @@ import type { Disk, Options, Workspace } from "./api";
 import { Button, inputStyle, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useRefresh } from "./data";
 import { addDeleting, derivedName, emptyForm, forgetNewProject, formName, newWorkspace, repositoryText, sizeText, sizeValue, toggle, unlisted, type CreateForm } from "./model";
-import { store } from "./open";
+import { hideSandbox, store } from "./open";
 
 // What Enter in one of a dialog's fields does.
 const Enter = createContext<() => void>(() => {});
@@ -195,6 +195,7 @@ export function CreateDialog({
       ready={name !== "" && !kept}
       onSubmit={async () => {
         const workspace = await api.create(newWorkspace({ ...form, profile: profile?.name ?? "" }, longest));
+        hideSandbox(workspace.serverID, false);
         forget();
         onCreated(workspace);
       }}
@@ -275,7 +276,9 @@ export function RestoreDialog({ theme, disk, onCreated, onClose }: { theme: Them
       title={`Restore ${disk.name}?`}
       action="Restore"
       onSubmit={async () => {
-        onCreated(await api.create({ name: disk.name, restore: true, ...(profile ? { profile: profile.name } : {}), ...(grants.length ? { grants } : {}) }));
+        const workspace = await api.create({ name: disk.name, restore: true, ...(profile ? { profile: profile.name } : {}), ...(grants.length ? { grants } : {}) });
+        hideSandbox(workspace.serverID, false);
+        onCreated(workspace);
       }}
       onClose={onClose}
     >
@@ -349,6 +352,7 @@ export function DeleteDialog({ theme, workspace, onClose }: { theme: Theme; work
   const remove = async () => {
     await api.remove(workspace.name);
     addDeleting(store(), workspace);
+    hideSandbox(workspace.serverID, true);
     forgetNewProject(store(), workspace.name);
     // Its disk is listed a moment after the workspace is gone.
     setTimeout(() => void refresh(), 3000);

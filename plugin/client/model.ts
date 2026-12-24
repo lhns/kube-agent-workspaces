@@ -67,6 +67,18 @@ export interface CreateForm {
 
 export const emptyForm: CreateForm = { name: "", url: "", ref: "", profile: "", storage: "", grants: [] };
 
+// The sandboxes whose projects our Paseo takes out of the sidebar (patches/paseo/0012): those
+// being deleted, until the server they are reached through no longer lists them. The time ends the
+// hiding of one that wasn't deleted after all.
+const HIDDEN = "kaw-hidden-hosts";
+
+export function hideHost(store: Store | undefined, serverID: string, hide: boolean, now: number): void {
+  if (!store) return;
+  const kept = Object.entries(JSON.parse(store.getItem(HIDDEN) ?? "{}") as Record<string, number>);
+  const others = kept.filter(([id, until]) => id !== serverID && until > now);
+  store.setItem(HIDDEN, JSON.stringify(Object.fromEntries(hide ? [...others, [serverID, now + 5 * 60_000]] : others)));
+}
+
 // The sandbox's message as its card shows it: that the repository wasn't cloned (internal/render),
 // the card says in its own words.
 export function cardMessage(message: string): string {

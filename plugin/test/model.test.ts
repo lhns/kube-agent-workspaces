@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Workspace } from "../client/api.ts";
-import { cardMessage, addNewProject, forgetNewProject, newProjects, newProjectsText, onNewProjects, pruneProjects, stayed, watchProjects, costText, diskKey, dollars, emptyForm, folder, guard, newWorkspace, pollInterval, sizeText, sizeValue, toggle, repositoryText, derivedName, onGitHub, unlisted, formName, isRecent, addDeleting, isDeleting, placeOf, pruneDeleting, setupText, waitsAt } from "../client/model.ts";
+import { cardMessage, hideHost, addNewProject, forgetNewProject, newProjects, newProjectsText, onNewProjects, pruneProjects, stayed, watchProjects, costText, diskKey, dollars, emptyForm, folder, guard, newWorkspace, pollInterval, sizeText, sizeValue, toggle, repositoryText, derivedName, onGitHub, unlisted, formName, isRecent, addDeleting, isDeleting, placeOf, pruneDeleting, setupText, waitsAt } from "../client/model.ts";
 
 const ws = (w: Partial<Workspace>): Workspace => ({
   name: "a",
@@ -243,4 +243,17 @@ test("a deleted sandbox is remembered until it is gone", () => {
   assert.equal(isDeleting(store, old), true);
   pruneDeleting(store, []);
   assert.equal(isDeleting(store, old), false);
+});
+
+test("a sandbox being deleted is hidden until it is restored, or for a while", () => {
+  const kept = new Map<string, string>();
+  const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+  const hidden = () => Object.keys(JSON.parse(kept.get("kaw-hidden-hosts") ?? "{}"));
+  hideHost(store, "srv_a", true, 1000);
+  hideHost(store, "srv_b", true, 2000);
+  assert.deepEqual(hidden(), ["srv_a", "srv_b"]);
+  hideHost(store, "srv_b", false, 3000);
+  assert.deepEqual(hidden(), ["srv_a"]);
+  hideHost(store, "srv_c", true, 400000);
+  assert.deepEqual(hidden(), ["srv_c"]);
 });

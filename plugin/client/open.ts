@@ -1,12 +1,14 @@
 // Going from our screens to a workspace in Paseo.
 import { getPaseoClient, type PluginPaseoApi, type PluginScreenProps } from "@getpaseo/plugin/client";
 import type { Workspace } from "./api";
-import { folder, forgetNewProject, newProjects, placeOf, waitsAt, type Store } from "./model";
+import { folder, forgetNewProject, hideHost, newProjects, placeOf, waitsAt, type Store } from "./model";
 
 type Navigation = NonNullable<PluginScreenProps["navigation"]>;
 
 // What Paseo's web app has on top of the plugin SDK's types, which leave the DOM out.
-declare const window: { location: { pathname: string; search: string } };
+declare const window: { location: { pathname: string; search: string }; dispatchEvent(event: object): void };
+declare const Event: new (type: string) => object;
+declare const localStorage: Store | undefined;
 declare const sessionStorage: Store | undefined;
 
 // Per tab, and kept over a reload.
@@ -44,6 +46,12 @@ export const onScreen = () => place() !== null;
 let navigation: Navigation | undefined;
 export function lendNavigation(lent: Navigation | undefined): void {
   if (lent) navigation = lent;
+}
+
+// Takes a sandbox's project out of the sidebar, or lets it back.
+export function hideSandbox(serverID: string, hide: boolean): void {
+  hideHost(typeof localStorage === "undefined" ? undefined : localStorage, serverID, hide, Date.now());
+  window.dispatchEvent(new Event("kaw-hidden-hosts"));
 }
 
 // Lent by the plugin when it starts.
