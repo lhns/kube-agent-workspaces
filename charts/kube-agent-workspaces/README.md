@@ -72,7 +72,7 @@ or terminals and leads to the Sandboxes screen instead, and the plugin refuses t
   It must not strip or override `Content-Security-Policy` or `Referrer-Policy`: the gateway sets
   them so that what sandboxes show can't send data elsewhere from the user's browser
   ([ADR 0025](../../docs/adr/0025-a-content-security-policy-at-the-gateway.md)). HTML previews are
-  static because of it, and outside images show only their alt text.
+  static because of it, and outside images don't load.
 - With kube-vnet, a way in: `gateway.podLabels` or a `VirtualNetworkBinding` that lets the
   proxy's pods reach the gateway's.
 

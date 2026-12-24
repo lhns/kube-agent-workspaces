@@ -224,8 +224,8 @@ def guarded(p):
         explorer.get_by_role("button", name=re.compile("Working tree diff", re.I)).first.click()
         toggle = explorer.locator('[data-testid^="diff-tree-file-"][data-testid$="-toggle"]').first
         expect(toggle).to_be_visible()
-        # The old line is only in the diff. Its words are in elements of their own.
-        old = lambda: "answer = 41" in pg.locator("body").inner_text()
+        # The old line is only in the diff. Its words and spaces are in elements of their own.
+        old = lambda: "answer=41" in re.sub(r"\s", "", pg.locator("body").text_content())
         pg.wait_for_timeout(3000)
         if not old():
             toggle.click()

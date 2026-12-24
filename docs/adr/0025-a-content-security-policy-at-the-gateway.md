@@ -14,8 +14,8 @@ What a header can't do is patched in Paseo (`patches/paseo/0004`): the terminal 
 
 ## Consequences
 
-- HTML previews are static: their scripts don't run.
-- Outside images show only their alt text.
+- HTML previews are static: their scripts don't run. One that refreshes itself elsewhere turns blank.
+- Outside images don't load: a Markdown preview shows a placeholder in their place, a chat nothing.
 - Paseo's online changelog doesn't load, nor anything else from another server.
 - `'unsafe-eval'` and inline styles stay: Paseo needs them. The policy limits where data can go, it is not a defence against injected code by itself.
 - The Mermaid hash changes with Paseo releases; `test/mermaid-hash.sh` fails when it does.
