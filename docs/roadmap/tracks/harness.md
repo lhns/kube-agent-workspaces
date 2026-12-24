@@ -35,7 +35,7 @@ flowchart TB
 <!-- BEGIN GENERATED: table-harness -->
 | id | title | kind | lane | state | outcome | start | end | depends_on | replaced_by | qualified_by | headline | evidence |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `harness-open-model-test` | Compare OpenCode and omp | experiment | cluster | in-progress | unrated | 2026-12-22 |  | frontend-paseo-test |  |  |  |  |
+| `harness-open-model-test` | Compare OpenCode and omp | experiment | cluster | in-progress | unrated | 2026-12-22 |  | frontend-paseo-test |  |  |  | docs/test-results.md; test/compare |
 | `harness-open-model-choice` | Choose the open-model harness | owner-decision | owner | blocked | n/a |  |  | harness-open-model-test |  |  |  |  |
 | `harness-acp-layer` | One interface to every harness | research | upstream | parked | unrated |  |  | sandbox-image |  |  |  | docs/adr/0005-acp-as-the-exit-door.md |
 
@@ -46,4 +46,9 @@ flowchart TB
 | `harness-open-model-test` | Compare OpenCode and omp |  |  | Give both harnesses the same task on the same open model, including the /goal command. | First task: a tie, all four runs passed all hidden tests (docs/test-results.md, B10). Still to compare: permission prompts, /goal and a harder task. |  |  |  |  |
 | `harness-open-model-choice` | Choose the open-model harness |  |  | OpenCode or omp. Pi was left out because it has no permissions or subagents. | Done when: ADR 0011 is accepted or replaced. |  |  |  |  |
 | `harness-acp-layer` | One interface to every harness |  |  | ACP is an open standard between a frontend and a coding agent. With it, any frontend could be put on top of any agent, instead of each frontend having its own way to drive each agent. | Look again when the conditions in ADR 0005 hold. Done when: Claude Code, Codex and the open-model harness work over ACP without losing prompts, questions or resuming. |  |  |  |  |
+
+### Folded items per node
+
+- `harness-open-model-test`: Compare OpenCode and omp
+  - First OpenCode and omp comparison (2026-12-22, commit d2e5190)
 <!-- END GENERATED: table-harness -->

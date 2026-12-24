@@ -10,6 +10,19 @@ Scope: research, naming, design approval.
 ```mermaid
 flowchart TB
     ops_survey["✔ Survey of existing<br/>projects"]
+    ops_name{{"✔ Name the project"}}
+    ops_cluster_access{{"✔ Give access to a<br/>test namespace"}}
+    ops_defect_untested_path>"⚠ Tests never walked<br/>the whole path"]
+    ops_usability_audit["✔ Search for what else<br/>annoys"]
+    ops_ci_runner["○ Run the tests on own<br/>machines"]
+    ops_survey ~~~ ops_cluster_access
+    ops_name ~~~ ops_defect_untested_path
+    ops_name ~~~ ops_usability_audit
+    ops_cluster_access ~~~ ops_ci_runner
+    ops_defect_untested_path ~~~ ops_ci_runner
+    ops_usability_audit ~~~ ops_ci_runner
+    ops_survey --> ops_cluster_access
+    ops_survey --> ops_ci_runner
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -24,7 +37,10 @@ flowchart TB
     classDef decided fill:#ece0f7,stroke:#7b3fb5,stroke-dasharray:2 2,color:#111
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
-    class ops_survey unrated
+    class ops_survey,ops_usability_audit unrated
+    class ops_name,ops_cluster_access decided
+    class ops_defect_untested_path finding
+    class ops_ci_runner next
 ```
 <!-- END GENERATED: track-ops -->
 
@@ -37,6 +53,9 @@ flowchart TB
 | `ops-name` | Name the project | owner-decision | owner | done | n/a | 2026-12-22 | 2026-12-22 |  |  |  |  | README.md |
 | `ops-accept-design` | Confirm the proposed decisions | owner-decision | owner | next | n/a |  |  | ops-survey |  |  |  |  |
 | `ops-cluster-access` | Give access to a test namespace | owner-decision | owner | done | n/a | 2026-12-22 | 2026-12-22 | ops-survey |  |  |  | test/manifests/access.yaml; docs/test-results.md |
+| `ops-defect-untested-path` | Tests never walked the whole path | defect | local | in-progress | unrated | 2026-12-23 |  |  |  |  |  | PR #5; test/plugin-ui.sh |
+| `ops-usability-audit` | Search for what else annoys | research | none | done | unrated | 2026-12-24 | 2026-12-24 | frontend-sandbox-first |  |  |  | session record 2026-12-24 |
+| `ops-ci-runner` | Run the tests on own machines | feature | cluster | next | unrated |  |  | ops-survey |  |  |  |  |
 
 ### Details per node
 
@@ -44,8 +63,11 @@ flowchart TB
 |---|---|---|---|---|---|---|---|---|---|
 | `ops-survey` | Survey of existing projects |  |  | Looked for ready-made parts for every layer, so that little has to be built. Read from source, nothing run. |  |  |  |  |  |
 | `ops-name` | Name the project |  |  | kube-agent-workspaces, a plain name in line with the owner's kube-webtop-workspaces. |  |  |  |  |  |
-| `ops-accept-design` | Confirm the proposed decisions |  |  | ADRs 0001–0006, 0008, 0009, 0011, 0013 and 0015 are proposals until the owner confirms them. | Done when: each file in docs/adr is accepted, changed or rejected. The tests can start before that. |  |  |  |  |
+| `ops-accept-design` | Confirm the proposed decisions |  |  | ADRs 0001–0006, 0008, 0009, 0011, 0013, 0015 and 0020–0026 are proposals until the owner confirms them. | Done when: each file in docs/adr is accepted, changed or rejected. Most are already built. 0009 needs a successor now that accounts belong to the user; 0027 is still on a branch. |  |  |  |  |
 | `ops-cluster-access` | Give access to a test namespace |  |  | One namespace and one limited account, so that the tests can run on the cluster. | Done when: test/manifests/access.yaml is applied and the tester account works. |  |  |  |  |
+| `ops-defect-untested-path` | Tests never walked the whole path |  |  | The browser tests used a made-up server and made-up sign-in commands, so what confused the owner on first use was not seen before. | First step: the sign-in dialog is tested against the real output of the vendors' commands (branch project-flow). Done when: a test creates a project, signs in as far as it can without an account, starts an agent and deletes it again, with the real parts. |  |  |  |  |
+| `ops-usability-audit` | Search for what else annoys |  |  | A walk through code and test pictures for everything else that would bother a user. It found about twenty points; all are on this roadmap. | Read from code and pictures, not tried on the cluster. |  |  |  |  |
+| `ops-ci-runner` | Run the tests on own machines |  |  | GitHub's paid test minutes ran out twice and held up releases. Machines of our own would run the long tests. | Done when: the long tests run there and a release needs no paid minutes. |  |  |  |  |
 
 ### Folded items per node
 
@@ -54,4 +76,5 @@ flowchart TB
   - Protocols and standards
   - Subscription rules
   - Kubernetes agent platforms
+  - Design, decisions, roadmap and first tests (2026-12-22, commit b89d869)
 <!-- END GENERATED: table-ops -->

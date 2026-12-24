@@ -5,6 +5,7 @@ page: docs/roadmap.md
 tracks:
   sandbox:  {name: "sandbox", scope: "gVisor pods, image, namespace, network policy"}
   frontend: {name: "frontend", scope: "the UI and how it reaches the pods"}
+  accounts: {name: "accounts", scope: "sign-ins with Claude, ChatGPT and GitHub, own API keys"}
   harness:  {name: "harnesses", scope: "Claude Code, Codex and the harness for open models"}
   guard:    {name: "guard", scope: "callguard in every harness"}
   secrets:  {name: "secrets", scope: "injecting proxy and tokens"}
@@ -20,4 +21,14 @@ kinds:
 
 lanes: [cluster, local, owner, upstream, none]
 
-overview: {min: 5, max: 24}
+# About 5 to 7 picks per day of work, plus what is being built now.
+overview: {min: 15, max: 26}
+
+# The whole history lies in a few weeks.
+layout: {band: week}
+
+history:
+  main: origin/main
+  weak_refs:
+    adr: 'ADR[- ]?0*(\d{1,4})'
+    pr: '#(\d+)\b'

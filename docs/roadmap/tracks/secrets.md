@@ -9,14 +9,23 @@ Scope: injecting proxy and tokens.
 <!-- BEGIN GENERATED: track-secrets -->
 ```mermaid
 flowchart TB
+    secrets_proxy_choice{{"✔ iron-proxy handles<br/>the secrets"}}
     secrets_proxy_test[/"▶ Test credentials<br/>through iron-proxy"/]
-    secrets_proxy["▶ One proxy for each<br/>sandbox"]
-    secrets_github["⛔ Short-lived GitHub<br/>tokens"]
-    secrets_services["⛔ Reach Kubernetes and<br/>own services"]
+    secrets_vendor_traffic{{"✔ Keep Claude and<br/>ChatGPT traffic<br/>encrypted"}}
+    secrets_proxy["✔ One proxy for each<br/>sandbox"]
+    secrets_github["○ Short-lived GitHub<br/>tokens"]
+    secrets_services["○ Reach Kubernetes and<br/>own services"]
     secrets_ssh["⛔ SSH login for<br/>sandboxes"]
-    secrets_proxy_test ~~~ secrets_github
+    secrets_proxy_choice ~~~ secrets_proxy_test
+    secrets_proxy_choice ~~~ secrets_vendor_traffic
+    secrets_proxy_test ~~~ secrets_proxy
+    secrets_vendor_traffic ~~~ secrets_proxy
+    secrets_proxy ~~~ secrets_github
     secrets_proxy ~~~ secrets_services
     secrets_proxy ~~~ secrets_ssh
+    secrets_proxy_choice --> secrets_proxy_test
+    secrets_proxy_choice --> secrets_vendor_traffic
+    secrets_vendor_traffic --> secrets_proxy
     secrets_proxy --> secrets_github
     secrets_proxy --> secrets_services
     secrets_proxy --> secrets_ssh
@@ -34,8 +43,11 @@ flowchart TB
     classDef decided fill:#ece0f7,stroke:#7b3fb5,stroke-dasharray:2 2,color:#111
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
-    class secrets_proxy_test,secrets_proxy inprog
-    class secrets_github,secrets_services,secrets_ssh blocked
+    class secrets_proxy_choice,secrets_vendor_traffic decided
+    class secrets_proxy_test inprog
+    class secrets_proxy succ
+    class secrets_github,secrets_services next
+    class secrets_ssh blocked
 ```
 <!-- END GENERATED: track-secrets -->
 
@@ -45,11 +57,11 @@ flowchart TB
 | id | title | kind | lane | state | outcome | start | end | depends_on | replaced_by | qualified_by | headline | evidence |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `secrets-proxy-choice` | iron-proxy handles the secrets | owner-decision | owner | done | n/a | 2026-12-22 | 2026-12-22 | ops-survey |  |  |  | docs/adr/0010-iron-proxy-for-other-secrets.md |
-| `secrets-proxy` | One proxy for each sandbox | feature | cluster | in-progress | unrated | 2026-12-22 |  | secrets-vendor-traffic, spawn-controller |  |  |  |  |
-| `secrets-github` | Short-lived GitHub tokens | feature | cluster | blocked | unrated |  |  | secrets-proxy |  |  |  |  |
+| `secrets-proxy` | One proxy for each sandbox | feature | cluster | done | successful | 2026-12-22 | 2026-12-23 | secrets-vendor-traffic, spawn-controller |  | spawn-defect-leaks |  | docs/test-results.md |
+| `secrets-github` | Short-lived GitHub tokens | feature | cluster | next | unrated |  |  | secrets-proxy |  |  |  |  |
 | `secrets-proxy-test` | Test credentials through iron-proxy | experiment | cluster | in-progress | unrated | 2026-12-22 |  | secrets-proxy-choice, sandbox-harness-test |  |  |  | docs/test-results.md |
 | `secrets-vendor-traffic` | Keep Claude and ChatGPT traffic encrypted | owner-decision | owner | done | n/a | 2026-12-22 | 2026-12-22 | secrets-proxy-choice |  |  |  | docs/adr/0016-shape-of-the-workspace-resource.md |
-| `secrets-services` | Reach Kubernetes and own services | feature | cluster | blocked | unrated |  |  | secrets-proxy |  |  |  |  |
+| `secrets-services` | Reach Kubernetes and own services | feature | cluster | next | unrated |  |  | secrets-proxy |  |  |  |  |
 | `secrets-ssh-issuer` | OpenBao for SSH certificates | owner-decision | owner | next | n/a |  |  | ops-survey |  |  |  |  |
 | `secrets-ssh` | SSH login for sandboxes | feature | cluster | blocked | unrated |  |  | secrets-proxy, secrets-ssh-issuer |  |  |  |  |
 
@@ -58,11 +70,19 @@ flowchart TB
 | id | title | verdict | headline | in plain words | notes | confirmed | waiting on | queue order | order reason |
 |---|---|---|---|---|---|---|---|---|---|
 | `secrets-proxy-choice` | iron-proxy handles the secrets |  |  | An existing proxy adds the real credentials outside the pod, instead of building one for switchboard now. |  |  |  |  |  |
-| `secrets-proxy` | One proxy for each sandbox |  |  | Every sandbox has its own identity and its own proxy that holds its credentials. | Done when: an API key works from a sandbox that never holds it, and deleting the sandbox ends the access. Built. The placeholder swap passes on a local cluster (hack/e2e.sh), isolation on the real one (test E). Not yet: a real key in a workspace there. |  |  |  |  |
-| `secrets-github` | Short-lived GitHub tokens |  |  | Each sandbox can push only to its own repositories, with tokens that expire. | Done when: a push works to an allowed repository and fails to another. |  |  |  |  |
+| `secrets-proxy` | One proxy for each sandbox | OpenCode and omp answered through the workspace's proxy with only a placeholder for the key. |  | Every sandbox has its own identity and its own proxy that holds its credentials. | Test E3 on 23 December 2026 closed it: a real model key works from a sandbox that only holds a placeholder. That access ends with the proxy was shown in test D5. |  |  |  |  |
+| `secrets-github` | Short-lived GitHub tokens |  |  | Each sandbox can push only to its own repositories, with tokens that expire. | Done when: a push works to an allowed repository and fails to another. The GitHub sign-in in the sandbox (ADR 0024) also allows pushes, but to everything the login covers; this is the narrower way. |  |  |  |  |
 | `secrets-proxy-test` | Test credentials through iron-proxy |  |  | The proxy adds real credentials outside the sandbox. Check that every harness works through it and that nothing gets around it. | Done when: checks D1 to D8 in docs/test-plan.md have recorded results. D2 passed with all four harnesses. Still open: the proof for Codex's WebSocket (D6) and memory during a session (D8). |  |  |  |  |
 | `secrets-vendor-traffic` | Keep Claude and ChatGPT traffic encrypted |  |  | The proxy opens all traffic or none. A second proxy that only checks host names would leave this traffic closed. | Decided in ADR 0016: a second proxy that only checks host names. |  |  |  |  |
 | `secrets-services` | Reach Kubernetes and own services |  |  | Services check the sandbox's identity and see which user owns it. | Done when: a sandbox reaches only what it was granted, and the log names sandbox and owner. |  |  |  |  |
 | `secrets-ssh-issuer` | OpenBao for SSH certificates |  |  | OpenBao is a secrets server that could issue SSH certificates valid for minutes. It would be one more sensitive service to run. | Done when: ADR 0015 is accepted or replaced. |  |  |  |  |
 | `secrets-ssh` | SSH login for sandboxes |  |  | A sandbox logs in to other machines with a certificate that names it and its owner. | Done when: login works on a granted host, fails elsewhere, and stops after the sandbox is deleted. |  |  |  |  |
+
+### Folded items per node
+
+- `secrets-proxy`: One proxy for each sandbox
+  - Wait 10 minutes for a slow model (2026-12-23, commit 78b8878)
+- `secrets-proxy-test`: Test credentials through iron-proxy
+  - Model calls through the proxies recorded (2026-12-22, commit eb5a9d2)
+  - A key for a service inside the cluster (2026-12-22, commit 050015d)
 <!-- END GENERATED: table-secrets -->

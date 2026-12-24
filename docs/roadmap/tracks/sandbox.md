@@ -14,19 +14,28 @@ flowchart TB
     sandbox_harness_test[/"✔ Test the harnesses<br/>in gVisor"/]
     sandbox_namespace["✔ Namespace for long-<br/>lived workspaces"]
     sandbox_image["✔ Workspace container<br/>image"]
+    sandbox_patch_gvisor{{"✔ Patch gVisor on the<br/>workers"}}
     sandbox_gvisor_build["✔ Build and roll out<br/>patched gVisor"]
+    sandbox_basics["▶ Everyday work<br/>without surprises"]
     sandbox_openshell[/"⏸ OpenShell as the<br/>sandbox layer"/]
     sandbox_remote_codex[/"⏸ Codex outside, its<br/>commands inside"/]
+    sandbox_own_settings["○ Own settings in<br/>every sandbox"]
     sandbox_loopback_bug ~~~ sandbox_namespace
     sandbox_parallel_bug ~~~ sandbox_image
-    sandbox_harness_test ~~~ sandbox_gvisor_build
-    sandbox_namespace ~~~ sandbox_openshell
-    sandbox_image ~~~ sandbox_remote_codex
+    sandbox_harness_test ~~~ sandbox_patch_gvisor
+    sandbox_namespace ~~~ sandbox_gvisor_build
+    sandbox_image ~~~ sandbox_basics
+    sandbox_patch_gvisor ~~~ sandbox_openshell
     sandbox_gvisor_build ~~~ sandbox_remote_codex
+    sandbox_basics ~~~ sandbox_own_settings
+    sandbox_openshell ~~~ sandbox_own_settings
     sandbox_harness_test --> sandbox_namespace
     sandbox_harness_test --> sandbox_image
-    sandbox_harness_test --> sandbox_gvisor_build
+    sandbox_harness_test --> sandbox_patch_gvisor
+    sandbox_patch_gvisor --> sandbox_gvisor_build
+    sandbox_image --> sandbox_basics
     sandbox_harness_test --> sandbox_remote_codex
+    sandbox_image --> sandbox_own_settings
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -44,7 +53,10 @@ flowchart TB
     class sandbox_loopback_bug,sandbox_harness_test,sandbox_gvisor_build succ
     class sandbox_parallel_bug finding
     class sandbox_namespace,sandbox_image unrated
+    class sandbox_patch_gvisor decided
+    class sandbox_basics inprog
     class sandbox_openshell,sandbox_remote_codex parked
+    class sandbox_own_settings next
 ```
 <!-- END GENERATED: track-sandbox -->
 
@@ -61,7 +73,9 @@ flowchart TB
 | `sandbox-image` | Workspace container image | feature | local | done | unrated | 2026-12-22 | 2026-12-22 | sandbox-harness-test |  |  |  | docs/test-results.md |
 | `sandbox-remote-codex` | Codex outside, its commands inside | experiment | cluster | parked | unrated |  |  | sandbox-harness-test |  |  |  | docs/research/remote-hands.md |
 | `sandbox-patch-gvisor` | Patch gVisor on the workers | owner-decision | owner | done | n/a | 2026-12-22 | 2026-12-22 | sandbox-harness-test |  |  |  | docs/test-results.md |
-| `sandbox-gvisor-build` | Build and roll out patched gVisor | feature | local | done | successful | 2026-12-22 | 2026-12-22 | sandbox-patch-gvisor |  |  |  | docs/test-results.md |
+| `sandbox-gvisor-build` | Build and roll out patched gVisor | feature | local | done | successful | 2026-12-22 | 2026-12-22 | sandbox-patch-gvisor |  |  | 0 of 2256 parallel sandboxes failed | docs/test-results.md |
+| `sandbox-basics` | Everyday work without surprises | feature | local | in-progress | unrated | 2026-12-24 |  | sandbox-image |  |  |  | branch sandbox-basics |
+| `sandbox-own-settings` | Own settings in every sandbox | feature | local | next | unrated |  |  | sandbox-image |  |  |  |  |
 
 ### Details per node
 
@@ -75,5 +89,29 @@ flowchart TB
 | `sandbox-image` | Workspace container image |  |  | One image with the harnesses and the frontend's server at fixed versions. The ACP adapters and callguard are not in it yet. | Pinned harnesses only, callguard later. It carries both OpenCode and omp until one is chosen. It must run without AVX2; every new version is checked with test/no-avx2.sh. |  |  |  |  |
 | `sandbox-remote-codex` | Codex outside, its commands inside |  |  | Keep Codex and its login on a trusted machine and run only its commands in a pod. | Look again when a pod must run untrusted code without holding a login. |  |  |  |  |
 | `sandbox-patch-gvisor` | Patch gVisor on the workers |  |  | A pending upstream change fixes the failures of parallel Codex commands. The owner decided to run it before its release. |  |  |  |  |  |
-| `sandbox-gvisor-build` | Build and roll out patched gVisor | On three patched workers, 0 of 2256 parallel sandboxes failed. |  | The cluster's own gVisor release plus this one fix, built as the same kind of archive that the workers already download. | Published as cluster-20261207.4-p1 in lhns/gvisor-windows, sha256 ee65b713ae05719bf14162f67b6a312b8c3b35667a57210e3dc649907d088c50. In its build test the official release failed 26 of 160 parallel sandboxes, the patched one 0. Done when: the parallel test in docs/test-plan.md passes on a patched worker. |  |  |  |  |
+| `sandbox-gvisor-build` | Build and roll out patched gVisor | On three patched workers, 0 of 2256 parallel sandboxes failed. | 0 of 2256 parallel sandboxes failed | The cluster's own gVisor release plus this one fix, built as the same kind of archive that the workers already download. | Published as cluster-20261207.4-p1 in lhns/gvisor-windows, sha256 ee65b713ae05719bf14162f67b6a312b8c3b35667a57210e3dc649907d088c50. In its build test the official release failed 26 of 160 parallel sandboxes, the patched one 0. Done when: the parallel test in docs/test-plan.md passes on a patched worker. |  |  |  |  |
+| `sandbox-basics` | Everyday work without surprises |  |  | Codex gets internet access, agents continue after a restart, more languages can install packages, and a sandbox says when it ran out of memory. | On branch sandbox-basics. Done when: a Python project installs its packages, and an agent goes on after a stop and start. |  |  |  |  |
+| `sandbox-own-settings` | Own settings in every sandbox |  |  | A user's own instructions, skills and tool connections (CLAUDE.md, MCP) are missing in every new sandbox and should come along. | Done when: a setting made once is there in a new sandbox. |  |  |  |  |
+
+### Folded items per node
+
+- `sandbox-harness-test`: Test the harnesses in gVisor
+  - Harness versions and the Paseo preference recorded (2026-12-22, commit 95a32c8)
+- `sandbox-image`: Workspace container image
+  - Image with pinned harnesses (2026-12-22, commit d86ef28, commit 155dc37, commit d39f94b)
+  - Private images can be pulled (2026-12-22, commit b4ba3d2, commit 2a9a076)
+  - Tests and publishing on GitHub (2026-12-22, commit fbda50e, commit 5a54e83, commit 779ebfd, commit 59e8b26)
+  - Works on CPUs without AVX2 (2026-12-22, commit bc43460, commit 28d3447)
+  - Pull request 1 merged (2026-12-22, commit 84b6560, commit db604aa, commit 0f27bc7, commit 31981e0)
+- `sandbox-gvisor-build`: Build and roll out patched gVisor
+  - Published build recorded (2026-12-22, commit bf4beb4)
+  - Parallel test passes on the cluster (2026-12-22, commit 0cbb64c)
+- `sandbox-basics`: Everyday work without surprises
+  - Codex may use the network
+  - Agents resume after a restart
+  - More package hosts and tools
+  - A note for agents about the limits
+  - Git identity
+  - Out-of-memory message
+  - 20 GB disk by default
 <!-- END GENERATED: table-sandbox -->
