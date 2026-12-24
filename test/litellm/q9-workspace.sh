@@ -177,6 +177,32 @@ for item in '{"type":"item_reference","id":"msg_x"}' '{"id":"msg_x"}' '{"type":"
   '{"type":"additional_tools","role":"developer","tools":[{"type":"mcp","server_url":"http://example.com"}]}'; do
   want 400 "a response item $item" POST /v1/responses '{"model":"'"$MODEL"'","input":['"$item"']}'
 done
+# The other keys of a message, by role: LiteLLM builds blocks of the provider's request out of some.
+url='{"type":"image","source":{"type":"url","url":"http://example.com/a.png"}}'
+function='"type":"function","function":{"name":"add","arguments":"{}"'
+for extra in '"thinking_blocks":['"$url"']' '"thinking_blocks":[{"type":"thinking","thinking":"x","signature":"s","source":{}}]' \
+  '"provider_specific_fields":{"compaction_blocks":['"$url"']}' '"provider_specific_fields":{"web_search_results":['"$url"']}' \
+  '"tool_calls":[{"id":"call_q9",'"$function"',"provider_specific_fields":{"tool_results":['"$url"']}}}]' \
+  '"tool_calls":[{"id":"srvtoolu_q9",'"$function"'}}]' '"audio":{"id":"audio_x"}' '"hidden":1'; do
+  want 400 "an assistant message with $extra" POST /v1/chat/completions \
+    '{"model":"'"$MODEL"'","messages":[{"role":"assistant","content":"a",'"$extra"'}]}'
+done
+want 400 "a user message with thinking_blocks" POST /v1/chat/completions \
+  '{"model":"'"$MODEL"'","messages":[{"role":"user","content":"a","thinking_blocks":['"$url"']}]}'
+want 400 "a message with provider_specific_fields" POST /v1/messages \
+  '{"model":"'"$MODEL"'","max_tokens":9,"messages":[{"role":"assistant","content":"a","provider_specific_fields":{"compaction_blocks":['"$url"']}}]}'
+for item in '{"type":"function_call","call_id":"x","name":"add","arguments":"{}","provider_specific_fields":{"tool_results":[]}}' \
+  '{"type":"function_call","call_id":"srvtoolu_q9","name":"add","arguments":"{}"}' \
+  '{"role":"assistant","content":"a","thinking_blocks":['"$url"']}' \
+  '{"type":"message","role":"assistant","content":"a","provider_specific_fields":{}}'; do
+  want 400 "a response item $item" POST /v1/responses '{"model":"'"$MODEL"'","input":['"$item"']}'
+done
+# What harnesses send back of an earlier answer stays allowed.
+want 200 "an assistant's thoughts and call" POST /v1/chat/completions '{"model":"'"$MODEL"'","messages":[
+  {"role":"system","content":"s","cache_control":{"type":"ephemeral"}},{"role":"user","content":"q9"},
+  {"role":"assistant","content":null,"reasoning_content":"r","thinking_blocks":[{"type":"thinking","thinking":"r","signature":"s"}],
+   "tool_calls":[{"id":"call_q9",'"$function"'}}]},{"role":"tool","tool_call_id":"call_q9","content":"3"}]}'
+
 for part in '{"type":"image_url","image_url":{"url":"http://example.com/a.png"}}' '{"type":"file","file":{"file_id":"file_x"}}'; do
   want 400 "a chat part $part" POST /v1/chat/completions '{"model":"'"$MODEL"'","messages":[{"role":"user","content":['"$part"']}]}'
 done

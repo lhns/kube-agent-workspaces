@@ -71,12 +71,109 @@ def blocks(content, kinds):
         blocks(block.get("content"), kinds)
 
 
-def messages(body, kinds):
-    value = body.get("messages", [])
-    if not isinstance(value, list) or not all(isinstance(m, dict) for m in value):
-        raise refuse("messages that are not a list of objects")
-    for message in value:
+# The keys of messages and of what is in them, too, are lists of what is allowed: out of others,
+# such as provider_specific_fields, LiteLLM builds blocks of the provider's request that
+# nothing here would look into.
+
+def only(value, keys, what):
+    if not isinstance(value, dict) or not set(value) <= set(keys.split()):
+        raise refuse(what)
+
+
+def listed(value, what):
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise refuse(what + " that is not a list")
+    return value
+
+
+def text(value, keys, what):
+    for key in keys.split():
+        if not isinstance(value.get(key), (str, type(None))):
+            raise refuse(what)
+
+
+def signature(value):
+    """What Gemini wants back with a tool call."""
+    if value.get("provider_specific_fields") is not None:
+        only(value["provider_specific_fields"], "thought_signature", "these provider_specific_fields")
+        text(value["provider_specific_fields"], "thought_signature", "this thought_signature")
+
+
+def client_call(call_id):
+    """LiteLLM rebuilds a call of Anthropic's own server tools from this prefix."""
+    if not isinstance(call_id, (str, type(None))) or (call_id or "").startswith("srvtoolu_"):
+        raise refuse("this tool call id")
+
+
+def function(value):
+    if value is not None:
+        only(value, "name arguments provider_specific_fields", "this function call")
+        text(value, "name arguments", "this function call")
+        signature(value)
+
+
+def tool_calls(value):
+    for call in listed(value, "tool_calls"):
+        only(call, "id type index function custom cache_control provider_specific_fields", "this tool call")
+        client_call(call.get("id"))
+        cache(call)
+        signature(call)
+        function(call.get("function"))
+        if call.get("custom") is not None:
+            only(call["custom"], "name input", "this tool call")
+            text(call["custom"], "name input", "this tool call")
+
+
+def cache(value):
+    if value.get("cache_control") is not None:
+        only(value["cache_control"], "type ttl", "this cache_control")
+        text(value["cache_control"], "type ttl", "this cache_control")
+
+
+def thinking(value):
+    """The model's signed thoughts, sent back as they came."""
+    for block in listed(value, "thinking_blocks"):
+        kind = block.get("type") if isinstance(block, dict) else None
+        if kind not in ("thinking", "redacted_thinking"):
+            raise refuse("a thinking block of this type")
+        only(block, "type thinking signature data cache_control", "this thinking block")
+        text(block, "thinking signature data", "this thinking block")
+        cache(block)
+
+
+# Chat completions: what OpenCode and omp send, and the same of the API, by role.
+TEXT = "role content name cache_control"
+CHAT_ROLES = {
+    "system": TEXT, "developer": TEXT, "user": TEXT, "function": TEXT,
+    "tool": TEXT + " tool_call_id",
+    "assistant": TEXT + """ refusal tool_calls function_call
+        reasoning reasoning_content reasoning_text reasoning_details thinking_blocks""",
+}
+
+
+def chat_message(message, role):
+    text(message, "name tool_call_id refusal reasoning reasoning_content reasoning_text", "this message")
+    client_call(message.get("tool_call_id"))
+    cache(message)
+    tool_calls(message.get("tool_calls"))
+    function(message.get("function_call"))
+    thinking(message.get("thinking_blocks"))
+    for detail in listed(message.get("reasoning_details"), "reasoning_details"):
+        only(detail, "type id format index data text summary signature", "these reasoning_details")
+        if not all(isinstance(v, (str, int, type(None))) for v in detail.values()):
+            raise refuse("these reasoning_details")
+
+
+def messages(body, roles, kinds):
+    for message in listed(body.get("messages", []), "messages"):
+        role = message.get("role") if isinstance(message, dict) else None
+        if not isinstance(role, str) or role not in roles:
+            raise refuse("a message of this role")
+        only(message, roles[role], "a field of a " + role + " message")
         blocks(message.get("content"), kinds)
+        yield message, role
 
 
 def tools(value, allowed):
@@ -98,7 +195,8 @@ def chat_tool(tool):
 
 
 def check_chat(body):
-    messages(body, CHAT_BLOCKS)
+    for message, role in messages(body, CHAT_ROLES, CHAT_BLOCKS):
+        chat_message(message, role)
     tools(body.get("tools"), chat_tool)
 
 
@@ -113,8 +211,12 @@ def messages_tool(tool):
     return kind in (None, "custom") or isinstance(kind, str) and kind.startswith(CLIENT_TOOLS)
 
 
+# The Messages API has no other keys, and Claude Code sends none.
+MESSAGES_ROLES = dict.fromkeys(("user", "assistant", "system"), "role content")
+
+
 def check_messages(body):
-    messages(body, MESSAGES_BLOCKS)
+    list(messages(body, MESSAGES_ROLES, MESSAGES_BLOCKS))
     blocks(body.get("system"), MESSAGES_BLOCKS)
     tools(body.get("tools"), messages_tool)
     # LiteLLM takes metadata.user_id as the end user and reads tags and more out of other
@@ -136,9 +238,22 @@ def check_messages(body):
 
 
 RESPONSES_BLOCKS = "input_text output_text input_image input_file refusal reasoning_text summary_text text".split()
-# item_reference, and web search, MCP and other calls of a server's tools, are left out.
-RESPONSES_ITEMS = """message reasoning function_call function_call_output custom_tool_call custom_tool_call_output
-tool_search_call tool_search_output local_shell_call local_shell_call_output additional_tools""".split()
+# The items of input and their keys: what Codex sends, and the same of the API. item_reference,
+# and web search, MCP and other calls of a server's tools, are left out.
+ITEM = "type id status call_id "
+RESPONSES_ITEMS = {
+    "message": "type id status role content phase cache_control",
+    "reasoning": "type id status summary content encrypted_content",
+    "function_call": ITEM + "name namespace arguments cache_control provider_specific_fields",
+    "function_call_output": ITEM + "name output cache_control",
+    "custom_tool_call": ITEM + "name namespace input",
+    "custom_tool_call_output": ITEM + "name output",
+    "local_shell_call": ITEM + "action",
+    "local_shell_call_output": ITEM + "output",
+    "tool_search_call": ITEM + "execution arguments",
+    "tool_search_output": ITEM + "execution tools",
+    "additional_tools": "type id role tools",
+}
 
 
 def responses_tool(tool):
@@ -160,8 +275,13 @@ def check_responses(body):
         raise refuse("an input that is neither text nor a list")
     for item in items:
         # Without a type it is a message; with neither, a reference to a stored item.
-        if not isinstance(item, dict) or item.get("type", "message" if "role" in item else None) not in RESPONSES_ITEMS:
+        kind = item.get("type", "message" if "role" in item else None) if isinstance(item, dict) else None
+        if not isinstance(kind, str) or kind not in RESPONSES_ITEMS:
             raise refuse("an input item of this type")
+        only(item, RESPONSES_ITEMS[kind], "a field of a " + kind + " item")
+        client_call(item.get("call_id"))
+        cache(item)
+        signature(item)
         tools(item.get("tools"), responses_tool)
         for part in ("content", "output", "summary"):
             blocks(item.get(part), RESPONSES_BLOCKS)
