@@ -36,7 +36,7 @@ def browser(p, profile, base):
     c = p.chromium.launch_persistent_context(
         f"/tmp/{profile}", headless=True, viewport={"width": 1400, "height": 900},
         args=[f"--unsafely-treat-insecure-origin-as-secure={DIRECT}"])
-    c.expose_function("kawViolation", violations.append)
+    c.expose_function("kawViolation", lambda v: violations.append(v))
     c.add_init_script("""
         document.addEventListener('securitypolicyviolation', (e) =>
           window.kawViolation?.(`${location.protocol} ${e.effectiveDirective} ${e.blockedURI.slice(0, 120)}`));
@@ -59,14 +59,16 @@ def welcome(pg, base):
     """The first visit: Paseo's welcome dialog, and the sandbox's host from the home server."""
     pg.goto(base + "/", wait_until="domcontentloaded")
     skip = pg.get_by_test_id("onboarding-modal").get_by_text("Skip setup").first
+    # Only a Paseo without our patches asks before it runs the plugin.
+    allow = pg.get_by_test_id("plugin-execution-approval-allow").first
     end = time.time() + 25
     while time.time() < end:
-        if skip.is_visible():
-            try:
-                skip.click(timeout=2000)
-                break
-            except TimeoutError:
-                pass
+        for button in (skip, allow):
+            if button.is_visible():
+                try:
+                    button.click(timeout=2000)
+                except TimeoutError:
+                    pass
         pg.wait_for_timeout(500)
     online(pg, base)
 

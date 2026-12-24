@@ -79,6 +79,12 @@ jobs:
             base="$IMAGE:$(bash hack/paseo-base.sh tag)"
           fi
           echo "BASE=$base" >>"$GITHUB_ENV"
+      # A build of the base leaves too little for the tests' images.
+      - name: make room for the images
+        run: |
+          docker builder prune --all --force >/dev/null
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
       # The tests run the images' code: without the login.
       - id: image
         run: docker build -t "kaw-paseo:$VERSION" --build-arg "BASE=$BASE" plugin
