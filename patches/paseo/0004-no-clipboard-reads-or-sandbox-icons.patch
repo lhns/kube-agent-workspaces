@@ -31,7 +31,7 @@ index 9556be7..a479e3e 100644
    for (const entry of entries) {
      if (entry.iconSvg) icons.set(entry.provider, entry.iconSvg);
 diff --git a/packages/app/src/plugins/catalog-sync.test.ts b/packages/app/src/plugins/catalog-sync.test.ts
-index aeefd72..9092a32 100644
+index 34abd90..c9b0098 100644
 --- a/packages/app/src/plugins/catalog-sync.test.ts
 +++ b/packages/app/src/plugins/catalog-sync.test.ts
 @@ -1,6 +1,7 @@
@@ -42,7 +42,7 @@ index aeefd72..9092a32 100644
  import type { HostRuntimeSnapshot } from "@/runtime/host-runtime";
  import type { DaemonServerInfo } from "@/stores/session-store";
  import { createPluginAudioOutput } from "./audio-output";
-@@ -864,3 +865,22 @@ it("ends the trust when the host is reached at another address", async () => {
+@@ -886,3 +887,22 @@ it("ends the trust when the host is reached at another address", async () => {
    await expect.poll(() => h.running()).toEqual([]);
    expect(h.approvals.isApproved("host-a", bundled)).toBe(false);
  });
@@ -66,7 +66,7 @@ index aeefd72..9092a32 100644
 +  expect(of("icons-home")).toBe("<svg/>");
 +});
 diff --git a/packages/app/src/plugins/catalog-sync.ts b/packages/app/src/plugins/catalog-sync.ts
-index d9105ed..d482300 100644
+index 1122e05..2b3d06b 100644
 --- a/packages/app/src/plugins/catalog-sync.ts
 +++ b/packages/app/src/plugins/catalog-sync.ts
 @@ -1,5 +1,6 @@
@@ -76,8 +76,8 @@ index d9105ed..d482300 100644
  import { hostSupportsFeature } from "@/runtime/host-features";
  import { isHostRuntimeConnected, type HostRuntimeSnapshot } from "@/runtime/host-runtime";
  import type { DaemonServerInfo } from "@/stores/session-store";
-@@ -133,8 +134,10 @@ export function startPluginCatalogSync(deps: PluginCatalogSyncDeps): () => void
-       );
+@@ -130,8 +131,10 @@ export function startPluginCatalogSync(deps: PluginCatalogSyncDeps): () => void
+       BUNDLED_PLUGIN_IDS.forEach((id) => deps.approvals?.setTrusted?.(serverId, id, trusted));
      }
      let supported = serverInfo ? hostSupportsFeature(serverInfo, "plugins") : null;
 -    if (entry.routed) supported = false;
