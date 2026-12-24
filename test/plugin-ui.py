@@ -673,9 +673,13 @@ def first(pg, api):
     accounts(pg, api)
     github(pg, api)
 
-    # Away from the screen, and with the tab hidden, nothing is asked.
+    # Away from the screen, and with the tab hidden, nothing is asked. Back goes to a sandbox that
+    # is still there: the page of a deleted one gives way to the screen.
+    pg.locator(f'[data-testid^="sidebar-workspace-row-{notes_id}:"]').first.click()
+    pg.wait_for_url(re.compile(f"/h/{re.escape(notes_id)}/workspace/"))
     open_screen(pg)
     pg.go_back()
+    pg.wait_for_url(re.compile(f"/h/{re.escape(notes_id)}/workspace/"))
     expect(tid("kaw-new")).not_to_be_visible()
     pg.wait_for_timeout(2000)
     before = len(api.requests)

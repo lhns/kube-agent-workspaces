@@ -119,7 +119,7 @@ func TestChartCRD(t *testing.T) {
 func TestChartUserLimits(t *testing.T) {
 	limited := append(slices.Clone(gatewayValues), "--set", "config.userLimits.sandboxes=3", "--set", "config.userLimits.storage=50Gi")
 	out, err := renderChart(t, limited...)
-	for _, want := range []string{"sandboxes: 3", "storage: 50Gi", "strategy: {type: Recreate}"} {
+	for _, want := range []string{"sandboxes: 3", "storage: 50Gi", "rollingUpdate: {maxSurge: 0, maxUnavailable: 1}"} {
 		if err != nil || !strings.Contains(out, want) {
 			t.Error(err, "misses", want)
 		}
@@ -128,7 +128,7 @@ func TestChartUserLimits(t *testing.T) {
 		t.Error("two gateways with limits:", err)
 	}
 	// Without limits nothing changes.
-	if out, err := renderChart(t, append(slices.Clone(gatewayValues), "--set", "gateway.replicas=2")...); err != nil || strings.Contains(out, "Recreate}") {
+	if out, err := renderChart(t, append(slices.Clone(gatewayValues), "--set", "gateway.replicas=2")...); err != nil || strings.Contains(out, "maxSurge") {
 		t.Error(err)
 	}
 }
