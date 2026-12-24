@@ -52,6 +52,13 @@ func TestParseErrors(t *testing.T) {
 		"reserved env":    {prof + "grants: [{name: a, hosts: [x.com], secret: {name: s, key: k}, env: https_proxy}]", "reserved"},
 		"secret key":      {prof + "grants: [{name: a, hosts: [x.com], secret: {name: s}, env: A}]", "name and key"},
 		"prefix":          {prof + "grants: [{name: a, hosts: [x.com], secret: {name: s, key: k}, env: A}, {name: a-b, hosts: [x.com], secret: {name: s, key: k}, env: B}]", "prefix"},
+		"no sandboxes":    {prof + "userLimits: {sandboxes: 0}", "must be positive"},
+		"total storage":   {prof + "userLimits: {storage: lots}", "not a size"},
+		"unknown limit":   {prof + "userLimits: {chats: 1}", "chats"},
+		"no groups":       {"profiles: {default: {image: i, groups: []}}", "groups"},
+		"blank group":     {prof + "grants: [{name: a, hosts: [x.com], groups: ['']}]", "groups"},
+		"group list":      {prof + "grants: [{name: a, hosts: [x.com], groups: ['a,b']}]", "groups"},
+		"our variable":    {prof + "grants: [{name: a, hosts: [x.com], secret: {name: s, key: k}, env: KAW_REPO_URL}]", "reserved"},
 		"gateway network": {prof + "home: {gatewayNetwork: A_B}", "gatewayNetwork"},
 		"home storage":    {prof + "home: {storage: lots}", "not a size"},
 		"public URL":      {prof + "home: {publicHost: 'https://x.com'}", "publicHost"},
@@ -62,6 +69,29 @@ func TestParseErrors(t *testing.T) {
 	} {
 		if _, err := Parse([]byte(tc.yaml)); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: got %v, want %q", name, err, tc.want)
+		}
+	}
+}
+
+func TestLimitsAndGroups(t *testing.T) {
+	c, err := Parse([]byte("profiles: {default: {image: i, groups: [a]}}\nuserLimits: {sandboxes: 3, storage: 20Gi}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *c.UserLimits.Sandboxes != 3 || c.UserLimits.Storage != "20Gi" {
+		t.Error(c.UserLimits)
+	}
+	for name, tc := range map[string]struct {
+		allowed, groups []string
+		want            bool
+	}{
+		"everyone": {nil, nil, true},
+		"member":   {[]string{"a", "b"}, []string{"c", "b"}, true},
+		"not":      {[]string{"a"}, []string{"c"}, false},
+		"no group": {[]string{"a"}, nil, false},
+	} {
+		if Admits(tc.allowed, tc.groups) != tc.want {
+			t.Error(name)
 		}
 	}
 }

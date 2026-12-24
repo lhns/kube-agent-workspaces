@@ -94,17 +94,24 @@ func TestAgainstAPIServer(t *testing.T) {
 
 	expect(t, e.change("POST", "workspaces", `{"name":"demo","storage":"2Gi"}`), 201, `"powerState":"On"`, `"phase":"Starting"`)
 	expect(t, e.change("POST", "workspaces", `{"name":"demo"}`), 409, codeConflict)
-	expect(t, e.change("POST", "workspaces", `{"name":"ref","repository":{"url":"https://github.com/a/b","ref":"-x"}}`), 400, codeInvalid)
+	// The cluster's words, without the object's name.
+	rec := e.change("POST", "workspaces", `{"name":"ref","repository":{"url":"https://github.com/a/b","ref":"-x"}}`)
+	expect(t, rec, 400, codeInvalid)
+	if strings.Contains(rec.Body.String(), names.Suffix("alice")) {
+		t.Error(rec.Body)
+	}
 	expect(t, e.change("PATCH", "workspaces/demo", `{"powerState":"Off","storage":"3Gi"}`), 200, `"powerState":"Off"`, `"storage":"3Gi"`)
 	expect(t, e.change("PATCH", "workspaces/demo", `{"storage":"1Gi"}`), 400, "can only grow")
-	expect(t, e.change("POST", "workspaces", `{"name":"`+strings.Repeat("a", 32)+`"}`), 201)
+	// The longest name makes an object that the CRD takes.
+	expect(t, e.change("POST", "workspaces", `{"name":"`+strings.Repeat("a", names.MaxName(testNS))+`"}`), 201)
+	expect(t, e.change("POST", "workspaces", `{"name":"demo"}`, asBob...), 201, `"name":"demo"`)
 
 	// A workspace that is replaced between the ownership check and the write stays untouched.
 	stale := &v1alpha1.Workspace{}
-	key := client.ObjectKey{Namespace: testNS, Name: "demo"}
+	key := client.ObjectKey{Namespace: testNS, Name: names.Object("demo", "alice")}
 	must(t, admin.Get(ctx, key, stale))
 	must(t, admin.Delete(ctx, stale.DeepCopy()))
-	must(t, admin.Create(ctx, workspace("demo", "bob")))
+	must(t, admin.Create(ctx, workspace(key.Name, "bob")))
 	for _, method := range []string{"PATCH", "DELETE"} {
 		behind := h.o.Client
 		h.o.Client = &staleGet{Client: behind, ws: stale}
@@ -138,6 +145,21 @@ func TestAgainstAPIServer(t *testing.T) {
 	changed.Spec.Workspace = "demo"
 	if err := admin.Update(ctx, changed); !apierrors.IsInvalid(err) {
 		t.Error("request changed:", err)
+	}
+
+	// A restore passes the CRD, and what it names stays.
+	must(t, admin.Get(ctx, client.ObjectKeyFromObject(u), u))
+	u.Status.Disks = []v1alpha1.Disk{{
+		Name: "back", Storage: "2Gi", UID: "uid-back", CreatedAt: metav1.Now(),
+		Repository: &v1alpha1.Repository{URL: "https://github.com/a/b"},
+	}}
+	must(t, admin.Status().Update(ctx, u))
+	expect(t, e.change("POST", "workspaces", `{"name":"back","restore":true}`), 201, `"storage":"2Gi"`, `"url":"https://github.com/a/b"`)
+	restored := &v1alpha1.Workspace{}
+	must(t, admin.Get(ctx, client.ObjectKey{Namespace: testNS, Name: "back"}, restored))
+	restored.Spec.RestoreVolumeUID = ""
+	if err := admin.Update(ctx, restored); !apierrors.IsInvalid(err) {
+		t.Error("restoreVolumeUID removed:", err)
 	}
 
 	// The Role reaches no further.

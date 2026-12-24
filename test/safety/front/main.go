@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Command front is the gateway for test/browser-safety.sh: the real handler on a fake
+// cluster, signed in as alice, as the sign-in proxy would have her.
+package main
+
+import (
+	"flag"
+	"log"
+	"net/http"
+	"net/url"
+	"time"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+
+	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
+	"github.com/lhns/kube-agent-workspaces/internal/config"
+	"github.com/lhns/kube-agent-workspaces/internal/gateway"
+	"github.com/lhns/kube-agent-workspaces/internal/names"
+)
+
+func main() {
+	listen := flag.String("listen", "localhost:8080", "listen address")
+	home := flag.String("home", "http://home:6767", "the home server")
+	box := flag.String("box", "", "server ID of the sandbox")
+	flag.Parse()
+	target, err := url.Parse(*home)
+	check(err)
+	cfg, err := config.Parse([]byte(`
+profiles:
+  default: {image: img:1, storage: 2Gi}
+home: {publicHost: localhost}
+`))
+	check(err)
+	scheme, err := v1alpha1.Scheme()
+	check(err)
+	const ns = "kaw"
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(
+		&v1alpha1.User{
+			ObjectMeta: metav1.ObjectMeta{Name: names.User("alice"), Namespace: ns},
+			Spec:       v1alpha1.UserSpec{Name: "alice"},
+			Status: v1alpha1.UserStatus{
+				Conditions: []metav1.Condition{{Type: v1alpha1.ConditionReady, Status: metav1.ConditionTrue, Reason: "Running"}},
+				Disks:      []v1alpha1.Disk{{Name: "old", Storage: "1Gi", UID: "disk-old"}},
+			},
+		},
+		&v1alpha1.Workspace{
+			ObjectMeta: metav1.ObjectMeta{Name: "box", Namespace: ns},
+			Spec:       v1alpha1.WorkspaceSpec{Owner: "alice", Profile: "default", PowerState: v1alpha1.PowerOn},
+			Status:     v1alpha1.WorkspaceStatus{Phase: v1alpha1.PhaseRunning, ServerID: *box},
+		},
+	).Build()
+	h, err := gateway.New(gateway.Options{
+		Namespace: ns, Config: cfg, TrustedCIDRs: []string{"127.0.0.0/8", "::1/128"},
+		Client: c, Users: c, Home: func(string) *url.URL { return target },
+	})
+	check(err)
+	s := &http.Server{Addr: *listen, ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			r.Header.Set("Remote-User", "alice")
+			h.ServeHTTP(w, r)
+		})}
+	log.Fatal(s.ListenAndServe())
+}
+
+func check(err error) {
+	if err != nil {
+		log.Fatal(err)
+	}
+}

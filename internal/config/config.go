@@ -37,6 +37,15 @@ type Config struct {
 	ImagePullSecrets []corev1.LocalObjectReference `json:"imagePullSecrets,omitempty"`
 	// LiteLLM, if set, gives every workspace a model key with a budget.
 	LiteLLM *LiteLLM `json:"litellm,omitempty"`
+	// UserLimits bound what one user may have. The gateway enforces them.
+	UserLimits UserLimits `json:"userLimits,omitzero"`
+}
+
+// UserLimits are the most one user may have. An absent one is no limit.
+type UserLimits struct {
+	Sandboxes *int `json:"sandboxes,omitempty"`
+	// Storage is the total size of the volumes, kept disks included.
+	Storage string `json:"storage,omitempty"`
 }
 
 // LiteLLM is the proxy that holds the provider keys and counts the costs.
@@ -97,6 +106,8 @@ type Profile struct {
 	VendorHosts []string `json:"vendorHosts"`
 	// AllowedHosts are reachable through the proxy that opens TLS, in addition to grant hosts.
 	AllowedHosts []string `json:"allowedHosts"`
+	// Groups, if set, are the groups whose members alone may use it through the gateway.
+	Groups []string `json:"groups,omitempty"`
 }
 
 // Grant opens hosts, optionally with a secret that only the proxy gets.
@@ -108,6 +119,8 @@ type Grant struct {
 	Header string `json:"header,omitempty"`
 	// Env is the sandbox variable that holds the placeholder.
 	Env string `json:"env,omitempty"`
+	// Groups, if set, are the groups whose members alone may use it through the gateway.
+	Groups []string `json:"groups,omitempty"`
 }
 
 // SecretRef names a key of a Secret in the controller's namespace.
@@ -221,7 +234,18 @@ func (c *Config) validate() error {
 				fail("profile %q: allowed host %q is not a host name or *.domain", name, h)
 			}
 		}
+		if !validGroups(p.Groups) {
+			fail("profile %q: groups must be names, or left out to admit everyone", name)
+		}
 		vendor = append(vendor, p.VendorHosts...)
+	}
+	if n := c.UserLimits.Sandboxes; n != nil && *n < 1 {
+		fail("userLimits: sandboxes must be positive")
+	}
+	if s := c.UserLimits.Storage; s != "" {
+		if q, err := resource.ParseQuantity(s); err != nil || q.Sign() <= 0 {
+			fail("userLimits: storage %q is not a size", s)
+		}
 	}
 	seen := map[string]bool{}
 	for _, g := range c.Grants {
@@ -232,6 +256,9 @@ func (c *Config) validate() error {
 			fail("grant %q is defined twice", g.Name)
 		}
 		seen[g.Name] = true
+		if !validGroups(g.Groups) {
+			fail("grant %q: groups must be names, or left out to admit everyone", g.Name)
+		}
 		if len(g.Hosts) == 0 {
 			fail("grant %q: hosts are required", g.Name)
 		}
@@ -256,7 +283,7 @@ func (c *Config) validate() error {
 		if !headerName.MatchString(g.Header) {
 			fail("grant %q: invalid header %q", g.Name, g.Header)
 		}
-		if !envName.MatchString(g.Env) || slices.Contains(reservedEnv, strings.ToUpper(g.Env)) || strings.HasPrefix(g.Env, "PASEO_") {
+		if !envName.MatchString(g.Env) || slices.Contains(reservedEnv, strings.ToUpper(g.Env)) || strings.HasPrefix(g.Env, "PASEO_") || strings.HasPrefix(g.Env, "KAW_") {
 			fail("grant %q: env %q is missing, invalid or reserved", g.Name, g.Env)
 		}
 		// The proxy replaces substrings, so one placeholder must not contain another.
@@ -345,6 +372,19 @@ func MatchHost(patterns []string, host string) bool {
 // AllowsRepository reports whether a clone from host gets through one of the proxies.
 func AllowsRepository(p Profile, grants []Grant, host string) bool {
 	return MatchHost(TLSHosts(p, grants), host) || MatchHost(p.VendorHosts, host)
+}
+
+// validGroups refuses what would admit nobody by accident: an empty list or a name that the
+// comma-separated header cannot carry.
+func validGroups(groups []string) bool {
+	return groups == nil || len(groups) > 0 && !slices.ContainsFunc(groups, func(g string) bool {
+		return g == "" || g != strings.TrimSpace(g) || strings.Contains(g, ",")
+	})
+}
+
+// Admits reports whether a member of the groups may use a profile or grant of those allowed.
+func Admits(allowed, groups []string) bool {
+	return len(allowed) == 0 || slices.ContainsFunc(groups, func(g string) bool { return slices.Contains(allowed, g) })
 }
 
 // Resolve looks up what a workspace asks for. Grants come back in a stable order.

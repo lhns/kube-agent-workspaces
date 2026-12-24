@@ -114,3 +114,21 @@ func TestChartCRD(t *testing.T) {
 		}
 	}
 }
+
+// Limits count on one gateway: the chart allows no second. Needs helm.
+func TestChartUserLimits(t *testing.T) {
+	limited := append(slices.Clone(gatewayValues), "--set", "config.userLimits.sandboxes=3", "--set", "config.userLimits.storage=50Gi")
+	out, err := renderChart(t, limited...)
+	for _, want := range []string{"sandboxes: 3", "storage: 50Gi", "strategy: {type: Recreate}"} {
+		if err != nil || !strings.Contains(out, want) {
+			t.Error(err, "misses", want)
+		}
+	}
+	if out, err := renderChart(t, append(limited, "--set", "gateway.replicas=2")...); err == nil || !strings.Contains(out, "gateway.replicas 1") {
+		t.Error("two gateways with limits:", err)
+	}
+	// Without limits nothing changes.
+	if out, err := renderChart(t, append(slices.Clone(gatewayValues), "--set", "gateway.replicas=2")...); err != nil || strings.Contains(out, "Recreate}") {
+		t.Error(err)
+	}
+}

@@ -56,6 +56,8 @@ upgrade() { # USER ORIGIN, prints the status line of a WebSocket upgrade through
   { as_user "$1" -i -N --max-time 5 -H "Origin: $2" -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
     -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$gw/ws" 2>/dev/null || true; } | head -1
 }
+# obj USER NAME is the object of the sandbox that USER made through the gateway as NAME (ADR 0026).
+obj() { printf '%s-%s' "$2" "$(printf %s "$1" | sha256sum | cut -c1-6)"; }
 home_of() { k get users -o "jsonpath={.items[?(@.spec.name=='$1')].metadata.name}"; }
 # home_paseo USER ARGS... runs the CLI against the user's home server.
 home_paseo() {
@@ -243,7 +245,7 @@ config:
         requests: {cpu: 100m, memory: 512Mi}
         limits: {memory: 3Gi}
       vendorHosts: [api.anthropic.com]
-      allowedHosts: [github.com, example.com]
+      allowedHosts: [github.com, api.github.com, example.com]
   grants:
     - name: dummy
       hosts: [httpbin.org]
@@ -279,6 +281,29 @@ echo
 step "the repository is cloned at the ref"
 [ "$(in_sandbox git -C /workspace/Hello-World rev-parse --abbrev-ref HEAD)" = test ] || fail "wrong branch"
 in_sandbox ls /workspace/Hello-World
+# What kaw-github-login runs after signing in: the script reaches the session container intact.
+in_sandbox sh -c 'rm -rf /workspace/Hello-World && cd /workspace && sh -c "$KAW_CLONE_SCRIPT"'
+[ "$(in_sandbox git -C /workspace/Hello-World rev-parse --abbrev-ref HEAD)" = test ] || fail "second clone"
+
+step "sign-in to GitHub through the proxy"
+if in_sandbox test -x /usr/local/bin/kaw-github-login; then
+  # Nobody can sign in here: it prints the code and the address and waits.
+  out=$(in_sandbox timeout 30 kaw-github-login 2>&1 || true)
+  echo "$out"
+  grep -q 'https://github.com/login/device' <<<"$out" || fail "no sign-in address"
+else
+  echo "NOT PROVEN: $PASEO has no kaw-github-login"
+fi
+
+step "a repository that can't be cloned doesn't keep a sandbox from starting"
+kaw create noclone --owner tester --repo https://example.com/nobody/private.git --size 1Gi --wait
+# An empty folder of the repository's name, which the session user can write in, and no leftover.
+k exec noclone -c session-server -- sh -c 'cd /workspace/private && test -z "$(ls -A)" && touch probe && test ! -e /workspace/.clone-private' || fail "the folder of a failed clone"
+says_not_cloned() { grep -q 'not cloned' <<<"$(of_ws noclone '{.status.message}')"; }
+wait_for 60 "the status says so" says_not_cloned
+# What the gateway turns into repositoryMissing.
+[ "$(of_ws noclone '{.status.conditions[?(@.type=="RepositoryCloned")].status}')" = False ] || fail "no RepositoryCloned condition"
+kaw delete noclone
 
 step "proxy: allowed and refused hosts"
 code() { in_sandbox curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$@" || true; }
@@ -370,8 +395,6 @@ for user in alice bob; do
   out=$(change "$user" POST workspaces "{\"name\":\"e2e-$user\",\"storage\":\"1Gi\"}")
   grep -qx 201 <<<"$out" || fail "create: $out"
 done
-out=$(change bob POST workspaces '{"name":"e2e-alice"}')
-grep -q '"conflict"' <<<"$out" || fail "taken name: $out"
 grep -q 400 <<<"$(change bob POST workspaces '{"name":"x","owner":"alice"}')" || fail "owner accepted"
 [ "$(status alice -X DELETE "$api/workspaces/e2e-alice")" = 403 ] || fail "change without token"
 for user in alice bob; do
@@ -421,6 +444,23 @@ else
   echo "NOT PROVEN: $HOME_IMAGE has no plugin"
 fi
 
+step "gateway: two users, one name"
+server_id_of() { as_user "$1" "$api/workspaces/$2" | sed -n 's/.*"serverID":"\([^"]*\)".*/\1/p'; }
+out=$(change bob POST workspaces '{"name":"e2e-alice","storage":"1Gi"}')
+grep -qx 201 <<<"$out" || fail "another's name: $out"
+grep -qx 409 <<<"$(change bob POST workspaces '{"name":"e2e-alice"}')" || fail "own name used twice"
+wait_for 300 "bob's e2e-alice Running" ws_is bob e2e-alice Running
+ws_is alice e2e-alice Running || fail "alice's stopped"
+[ "$(server_id_of alice e2e-alice)" != "$(server_id_of bob e2e-alice)" ] || fail "one sandbox for two users"
+for user in alice bob; do
+  ! grep -qF "$(obj "$user" e2e-alice)" <<<"$(as_user "$user" "$api/workspaces")" || fail "object name shown to $user"
+  wait_for 180 "e2e-alice online at $user's" host_is "$user" e2e-alice online
+done
+! grep -qF "$(server_id_of bob e2e-alice)" <<<"$(hosts alice)" || fail "alice's home server knows bob's"
+# The folder and the host name are the user's name for it.
+k exec "$(obj bob e2e-alice)" -c session-server -- sh -c 'test -d /workspace/e2e-alice && [ "$(hostname)" = e2e-alice ]' || fail "folder or host name"
+grep -qx 202 <<<"$(change bob DELETE workspaces/e2e-alice)" || fail "delete bob's e2e-alice"
+
 step "gateway: stop, start and delete"
 grep -qx 200 <<<"$(change alice PATCH workspaces/e2e-alice '{"powerState":"Off"}')" || fail "stop"
 wait_for 300 "e2e-alice Off" ws_is alice e2e-alice Off
@@ -432,7 +472,7 @@ wait_for 180 "host online again" host_is alice e2e-alice online
 # An entry the user made is theirs.
 home_paseo alice add elsewhere.invalid:6767 --label by-hand
 out=$(change alice DELETE workspaces/e2e-alice)
-grep -q '"volume":"e2e-alice-home"' <<<"$out" || fail "delete: $out"
+grep -q "\"volume\":\"$(obj alice e2e-alice)-home\"" <<<"$out" || fail "delete: $out"
 wait_for 180 "host removed" no_host alice e2e-alice
 grep -q '^by-hand ' <<<"$(hosts alice)" || fail "the user's own entry was removed"
 grep -qx 202 <<<"$(change bob DELETE workspaces/e2e-bob)" || fail "delete bob's"
@@ -450,19 +490,47 @@ grep -qx 404 <<<"$(change alice DELETE disks/e2e-bob)" || fail "another's disk"
 kaw create demo2 --owner alice --size 1Gi >/dev/null
 wait_for 120 "demo2's volume" k get pvc demo2-home
 grep -qx 409 <<<"$(change alice DELETE disks/demo2)" || fail "disk in use"
+# Without a repository there is a folder of the sandbox's name, on a new volume.
+wait_for 300 "demo2 Running" ws_is alice demo2 Running
+k exec demo2 -c session-server -- touch /workspace/demo2/probe || fail "no folder to write in"
 kaw delete demo2
 wait_for 60 "demo2 listed" listed alice demo2
 out=$(change alice DELETE disks/e2e-alice)
 grep -qx 202 <<<"$out" || fail "delete disk: $out"
-wait_for 180 "volume gone" gone pvc e2e-alice-home
+wait_for 180 "volume gone" gone pvc "$(obj alice e2e-alice)-home"
 wait_for 60 "request done" no_requests
 ! listed alice e2e-alice || fail "still listed"
-k get pvc e2e-bob-home demo2-home >/dev/null || fail "another volume went"
+k get pvc "$(obj bob e2e-bob)-home" "$(obj bob e2e-alice)-home" demo2-home >/dev/null || fail "another volume went"
+listed bob e2e-alice || fail "bob's disk of the same name went"
 # The name is free again.
 out=$(change alice POST workspaces '{"name":"e2e-alice","storage":"1Gi"}')
 grep -qx 201 <<<"$out" || fail "name reused: $out"
 wait_for 300 "e2e-alice Running again" ws_is alice e2e-alice Running
 grep -qx 202 <<<"$(change alice DELETE workspaces/e2e-alice)" || fail "delete again"
+step "gateway: a deleted sandbox is restored from its disk"
+server_of() { as_user alice "$api/workspaces/e2e-back" | sed -n 's/.*"serverID":"\([^"]*\)".*/\1/p'; }
+in_back() { k exec "$(obj alice e2e-back)" -c session-server -- "$@"; }
+out=$(change alice POST workspaces '{"name":"e2e-back","storage":"1Gi","repository":{"url":"https://github.com/octocat/Hello-World","ref":"test"}}')
+grep -qx 201 <<<"$out" || fail "create: $out"
+wait_for 300 "e2e-back Running" ws_is alice e2e-back Running
+in_back sh -c 'echo survived >/workspace/Hello-World/survives'
+first=$(server_of)
+grep -qx 202 <<<"$(change alice DELETE workspaces/e2e-back)" || fail "delete e2e-back"
+wait_for 60 "e2e-back listed" listed alice e2e-back
+grep -q '"url":"https://github.com/octocat/Hello-World"' <<<"$(disks_of alice)" || fail "no repository: $(disks_of alice)"
+out=$(change alice POST workspaces '{"name":"e2e-back","restore":true}')
+grep -qx 201 <<<"$out" || fail "restore: $out"
+grep -q '"url":"https://github.com/octocat/Hello-World"' <<<"$out" || fail "restored without repository: $out"
+wait_for 300 "e2e-back restored" ws_is alice e2e-back Running
+[ "$(in_back cat /workspace/Hello-World/survives)" = survived ] || fail "the file is gone"
+! listed alice e2e-back || fail "still listed as kept"
+second=$(server_of)
+[ "$second" != "$first" ] || fail "same server ID"
+# The volume remembers the first ID; the new one must win.
+wait_for 180 "the restored sandbox online" host_is alice e2e-back online
+grep -q "^e2e-back online $second$" <<<"$(hosts alice)" || fail "server ID: $(hosts alice)"
+grep -qx 202 <<<"$(change alice DELETE workspaces/e2e-back)" || fail "delete the restored one"
+
 # The gateway only asks (ADR 0020).
 gateway_sa=system:serviceaccount:$NS:kaw-kube-agent-workspaces-gateway
 for verb in get list delete; do

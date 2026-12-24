@@ -44,15 +44,22 @@ config:
     image: ghcr.io/lhns/kube-agent-workspaces/paseo:0.22.2-<commit>
 ```
 
-### The Workspaces plugin
+### The Sandboxes plugin
 
-Users manage their workspaces and see model costs in Paseo, under **Manage workspaces** in the sidebar.
+Users manage their sandboxes (the `Workspace` resources) and see model costs in Paseo, under
+**Sandboxes** in the sidebar.
 The [plugin](../../plugin) is built into our Paseo image and calls the user API from the browser.
 The controller lists it in every home server's `config.json` before Paseo starts, and keeps the
 user's other settings. With another image nothing changes.
 
-Paseo asks each user to allow the plugin once per browser and home server, not again for new
-versions. A user who blocks it can change that under Settings → Plugins.
+Our Paseo build doesn't ask before it runs this plugin from the home server that served the page;
+it does for every other plugin, and never runs a sandbox's. Stock Paseo asks each user to allow it
+once per browser and home server, not again for new versions. Either way a user can block or allow
+it under Settings → Plugins.
+
+Work happens only in sandboxes: our Paseo build doesn't offer the home server for projects, agents
+or terminals and leads to the Sandboxes screen instead, and the plugin refuses them there
+([ADR 0023](../../docs/adr/0023-the-home-server-holds-no-work.md)).
 
 ### What you provide
 
@@ -62,14 +69,56 @@ versions. A user who blocks it can change that under Settings → Plugins.
 - A route (Ingress or HTTPRoute, not part of this chart) to the Service `<release>-gateway`, port
   8080, with TLS, sign-in and WebSockets. It must pass on `Host` and `X-Forwarded-Proto`, and
   **replace** the identity headers, never append to what the client sent.
+  It must not strip or override `Content-Security-Policy` or `Referrer-Policy`: the gateway sets
+  them so that what sandboxes show can't send data elsewhere from the user's browser
+  ([ADR 0025](../../docs/adr/0025-a-content-security-policy-at-the-gateway.md)). HTML previews are
+  static because of it, and outside images don't load.
 - With kube-vnet, a way in: `gateway.podLabels` or a `VirtualNetworkBinding` that lets the
   proxy's pods reach the gateway's.
 
 Anyone who can connect from a trusted address can be any user. Never list a range that holds
 sandboxes or home servers.
 
-Not there yet: any signed-in user can ask for any grant and profile, and for any number and size
-of workspaces. Limit the total with a `ResourceQuota`.
+### Limits
+
+By default any signed-in user can ask for every grant and profile, and for any number and size of
+sandboxes. All of these are optional:
+
+```yaml
+config:
+  userLimits:
+    sandboxes: 5      # at once, per user
+    storage: 100Gi    # per user: the volumes of their sandboxes and their kept disks
+  profiles:
+    big:
+      image: ...
+      groups: [agents-admins]   # only members of one of them
+  grants:
+    - name: deepseek
+      hosts: [api.deepseek.com]
+      groups: [agents-paid]
+```
+
+- The gateway enforces them; who writes `Workspace` objects directly is not limited.
+- Groups come from the same header as `requiredGroup`. A profile or grant without `groups` is for
+  everyone.
+- Running sandboxes stay when a limit or a group changes.
+- With `userLimits` the gateway must have one replica, and is stopped before its successor starts.
+- The storage limit is soft by a moment: a disk counts once the controller has listed it. Limit
+  the total with a `ResourceQuota`.
+
+## Private repositories
+
+A repository is cloned before anyone can sign in, so a private one is skipped at the start and its folder stays empty. "Sign
+in to GitHub" on the sandbox in the plugin, or `kaw-github-login` in its terminal (in our
+workspace image), signs in with a code and then clones it. It also sets git's name and noreply
+address if the user hasn't. The login stays in the sandbox's home volume
+([ADR 0024](../../docs/adr/0024-github-sign-in-in-the-sandbox.md)).
+
+It needs `github.com` and `api.github.com` in the profile's `allowedHosts`. The default profile of
+this chart has both. An installation with its own `allowedHosts` must add `api.github.com` (and
+`github.com`), and use a workspace image with `gh`. Running sandboxes get all of it at their next
+start; until then their status asks for it.
 
 ## Model costs
 
@@ -124,8 +173,11 @@ workspace.
 
 ## Behaviour worth knowing
 
+- A sandbox made through the gateway is the `Workspace` `<name>-<six hex digits of the owner>`, where `<name>` is what its user
+  calls it ([ADR 0026](../../docs/adr/0026-names-per-user.md)). Below, and for `kubectl` and `kaw`, `<name>` is the object's.
 - The volume `<name>-home` stays when its workspace is deleted, also after uninstalling. A new
-  workspace of the same name is refused until it is gone. Its user can delete it in the plugin
+  workspace of the same name is refused until it is gone, unless it restores it
+  ([user API](../../docs/user-api.md), or `spec.restoreVolumeUID`). Its user can restore or delete it in the plugin
   ([ADR 0020](../../docs/adr/0020-the-gateway-asks-the-controller-deletes-disks.md)); a volume
   whose workspace was deleted before its owner was recorded is removed by hand.
 - The controller deletes nothing but those volumes and the `DiskDeletion`s that ask for it.

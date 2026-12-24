@@ -1,0 +1,478 @@
+Keep work off the home server: a project starts with its sandbox.
+
+Base: Paseo v0.22.2, on top of 0001 and 0002. Reason: the home server that serves the page has no
+harness, but Paseo offered it like any host, asked to set it up, and kept the hosts and projects of
+deleted sandboxes. Without our plugin on that server, everything is as before (ADR 0023).
+Apply with: git apply
+
+diff --git a/packages/app/src/app/new.tsx b/packages/app/src/app/new.tsx
+index a08d56f..d2b89cf 100644
+--- a/packages/app/src/app/new.tsx
++++ b/packages/app/src/app/new.tsx
+@@ -1,10 +1,12 @@
+ import { useLocalSearchParams } from "expo-router";
+-import { useMemo } from "react";
++import { useIsFocused } from "expo-router/react-navigation";
++import { useEffect, useMemo } from "react";
+ import { HostRouteBootstrapBoundary } from "@/components/host-route-bootstrap-boundary";
+ import {
+   ComposerEditingScope,
+   WorkspaceComposerEditingSessionsProvider,
+ } from "@/composer/editing-session";
++import { useSandboxesEntry } from "@/hosts/work-hosts";
+ import { NewWorkspaceScreen } from "@/screens/new-workspace-screen";
+ import { buildNewWorkspaceDraftKey } from "@/stores/draft-keys";
+ 
+@@ -40,6 +42,15 @@ export default function NewWorkspaceRoute() {
+   const draftKey = buildNewWorkspaceDraftKey(draftId);
+   const sessionTabIds = useMemo(() => [draftKey], [draftKey]);
+ 
++  const { loading, openSandboxes, hosts } = useSandboxesEntry();
++  const leaves = hosts.length === 0 && openSandboxes !== null;
++  const isFocused = useIsFocused();
++  useEffect(() => {
++    // Replaced, so that Back doesn't return here.
++    if (leaves && isFocused) openSandboxes({ replace: true });
++  }, [isFocused, leaves, openSandboxes]);
++  if (loading || leaves) return null;
++
+   return (
+     <HostRouteBootstrapBoundary>
+       <WorkspaceComposerEditingSessionsProvider
+diff --git a/packages/app/src/components/schedules/schedule-form-sheet.tsx b/packages/app/src/components/schedules/schedule-form-sheet.tsx
+index 6a9216a..dae4ecf 100644
+--- a/packages/app/src/components/schedules/schedule-form-sheet.tsx
++++ b/packages/app/src/components/schedules/schedule-form-sheet.tsx
+@@ -44,7 +44,7 @@ import {
+ import { useScheduleMutations } from "@/hooks/use-schedule-mutations";
+ import { useAggregatedAgents } from "@/hooks/use-aggregated-agents";
+ import { useProjects } from "@/hooks/use-projects";
+-import { useHosts } from "@/runtime/host-runtime";
++import { useWorkHosts } from "@/hosts/work-hosts";
+ import { useSessionStore } from "@/stores/session-store";
+ import { buildScheduleProjectTargets } from "@/schedules/schedule-project-targets";
+ import { useScheduleFormModel } from "@/schedules/use-schedule-form-model";
+@@ -244,7 +244,7 @@ function OpenScheduleFormSheet({
+   const { t } = useTranslation();
+   const controlSize: ControlSize = "md";
+   const { projects } = useProjects();
+-  const hostProfiles = useHosts();
++  const hostProfiles = useWorkHosts();
+   const hosts = useStoreWithEqualityFn(
+     useSessionStore,
+     useMemo(() => selectScheduleHosts(hostProfiles), [hostProfiles]),
+diff --git a/packages/app/src/hooks/use-open-add-project.ts b/packages/app/src/hooks/use-open-add-project.ts
+index 018494c..19f1c41 100644
+--- a/packages/app/src/hooks/use-open-add-project.ts
++++ b/packages/app/src/hooks/use-open-add-project.ts
+@@ -1,5 +1,9 @@
++import { useSandboxesEntry } from "@/hosts/work-hosts";
+ import { useAddProjectFlowStore } from "@/stores/add-project-flow-store";
+ 
+ export function useOpenAddProject(): (preferredHostId?: string) => void {
+-  return useAddProjectFlowStore((state) => state.open);
++  const openFlow = useAddProjectFlowStore((state) => state.open);
++  const { openSandboxes } = useSandboxesEntry();
++  // A project starts with its sandbox.
++  return openSandboxes ? () => openSandboxes({ create: true }) : openFlow;
+ }
+diff --git a/packages/app/src/hosts/host-chooser.tsx b/packages/app/src/hosts/host-chooser.tsx
+index 935938f..49d7e8d 100644
+--- a/packages/app/src/hosts/host-chooser.tsx
++++ b/packages/app/src/hosts/host-chooser.tsx
+@@ -12,6 +12,7 @@ import { HostStatusDot } from "@/components/host-status-dot";
+ import { isWeb } from "@/constants/platform";
+ import { useLocalDaemonServerId } from "@/hooks/use-is-local-daemon";
+ import { resolveHostIcon } from "@/hosts/appearance";
++import { useSandboxesEntry } from "@/hosts/work-hosts";
+ import { HostConnectionLine, HostIconGlyph, HostLatencyLabel } from "@/hosts/host-icon";
+ import { OverlayLayerProvider, useGlobalOverlayLayer } from "@/lib/overlay-root";
+ import { getHostRuntimeStore, useHosts } from "@/runtime/host-runtime";
+@@ -65,7 +66,7 @@ function matchesHostQuery(host: HostProfile, query: string): boolean {
+ 
+ export function useHostChooser() {
+   const openAddHost = useOpenAddHost();
+-  const hosts = useHosts();
++  const { hosts, openSandboxes } = useSandboxesEntry();
+   const localServerId = useLocalDaemonServerId();
+   const open = useHostChooserStore((state) => state.open);
+ 
+@@ -78,6 +79,8 @@ export function useHostChooser() {
+       if (availableHosts.length === 0) {
+         if (input.onNoHosts) {
+           input.onNoHosts();
++        } else if (openSandboxes) {
++          openSandboxes();
+         } else {
+           openAddHost({ onDismiss: input.onDismiss });
+         }
+@@ -97,7 +100,7 @@ export function useHostChooser() {
+       });
+       return true;
+     },
+-    [hosts, localServerId, open, openAddHost],
++    [hosts, localServerId, open, openAddHost, openSandboxes],
+   );
+ }
+ 
+diff --git a/packages/app/src/hosts/work-hosts.ts b/packages/app/src/hosts/work-hosts.ts
+new file mode 100644
+index 0000000..b09d987
+--- /dev/null
++++ b/packages/app/src/hosts/work-hosts.ts
+@@ -0,0 +1,52 @@
++import { router, type Href } from "expo-router";
++import { useCallback, useEffect, useMemo, useState } from "react";
++import { splitHome } from "@/plugins/bundled";
++import { openPluginScreen } from "@/plugins/navigation";
++import { useInstalledPlugins, usePluginCatalogStatus } from "@/plugins/registry";
++import { useHostRuntimeIsConnected, useHosts } from "@/runtime/host-runtime";
++
++// The plugin catalog may never settle, so waiting for it has an end.
++const PLUGIN_WAIT_MS = 10_000;
++
++/**
++ * Where work starts in a kube-agent-workspaces web app: a project starts with its sandbox, on the
++ * plugin's screen. While the plugin isn't running, everything here is Paseo's own behaviour.
++ */
++export function useSandboxesEntry() {
++  const all = useHosts();
++  const plugins = useInstalledPlugins();
++  const { home, plugin, work } = useMemo(() => splitHome(all, plugins), [all, plugins]);
++  const connected = useHostRuntimeIsConnected(home ?? "");
++  const status = usePluginCatalogStatus(home);
++  const open = useCallback(
++    (options: { create?: boolean; replace?: boolean } = {}) => {
++      if (!plugin) return;
++      openPluginScreen({
++        plugin,
++        // A new value each time, so that the screen opens its dialog again.
++        screen: {
++          screenId: "workspaces",
++          ...(options.create ? { params: { new: String(Date.now()) } } : {}),
++        },
++        ...(options.replace ? { navigate: (route) => router.replace(route as Href) } : {}),
++      });
++    },
++    [plugin],
++  );
++  const waiting = connected && status === "loading";
++  const [waitedEnough, setWaitedEnough] = useState(false);
++  useEffect(() => {
++    if (!waiting) return;
++    const timer = setTimeout(() => setWaitedEnough(true), PLUGIN_WAIT_MS);
++    return () => clearTimeout(timer);
++  }, [waiting]);
++  return {
++    hosts: work,
++    openSandboxes: plugin ? open : null,
++    loading: waiting && !waitedEnough,
++  };
++}
++
++export function useWorkHosts() {
++  return useSandboxesEntry().hosts;
++}
+diff --git a/packages/app/src/onboarding/internal/use-setup-host.ts b/packages/app/src/onboarding/internal/use-setup-host.ts
+index 0680e8a..fa312d3 100644
+--- a/packages/app/src/onboarding/internal/use-setup-host.ts
++++ b/packages/app/src/onboarding/internal/use-setup-host.ts
+@@ -1,11 +1,16 @@
+ import { useLocalDaemonServerIdState } from "@/hooks/use-is-local-daemon";
++import { getIsElectron, isWeb } from "@/constants/platform";
+ import { useHosts } from "@/runtime/host-runtime";
+ 
+ /**
+  * The host setup configures: the desktop's built-in daemon, otherwise the first saved host.
++ * Never in a browser: there it would set up the home server, which holds no work.
+  * Null while the desktop daemon is still reporting its id, or when there is no host at all.
+  */
+-export function useSetupHostServerId(): string | null {
++export const useSetupHostServerId: () => string | null =
++  isWeb && !getIsElectron() ? () => null : useSetupHost;
++
++function useSetupHost(): string | null {
+   const localDaemon = useLocalDaemonServerIdState();
+   const hosts = useHosts();
+   if (localDaemon.status === "loading") return null;
+diff --git a/packages/app/src/plugins/bundled.test.ts b/packages/app/src/plugins/bundled.test.ts
+new file mode 100644
+index 0000000..c2bef7c
+--- /dev/null
++++ b/packages/app/src/plugins/bundled.test.ts
+@@ -0,0 +1,47 @@
++import { afterEach, expect, it, vi } from "vitest";
++import { BUNDLED_PLUGIN_ID, splitHome } from "./bundled";
++
++afterEach(() => vi.unstubAllGlobals());
++
++const direct = (serverId: string, endpoint: string) => ({
++  serverId,
++  connections: [{ type: "directTcp", endpoint }],
++});
++const via = { serverId: "box", connections: [{ type: "routed" }] };
++const plugin = { serverId: "home", id: BUNDLED_PLUGIN_ID };
++
++function ids(hosts: ReturnType<typeof direct>[] | (typeof via)[]) {
++  return hosts.map((host) => host.serverId);
++}
++
++it.each([
++  ["http://home:6767/", "home:6767"],
++  ["https://agents.example.com/", "agents.example.com:443"],
++  ["https://agents.example.com:443/", "agents.example.com"],
++])("leaves the home server out: page %s, endpoint %s", (page, endpoint) => {
++  const url = new URL(page);
++  vi.stubGlobal("location", { protocol: url.protocol, host: url.host });
++  const split = splitHome([direct("home", endpoint), via], [plugin]);
++  expect(split.plugin).toBe(plugin);
++  expect(ids(split.work)).toEqual(["box"]);
++});
++
++it("keeps every host without our plugin on the serving server", () => {
++  vi.stubGlobal("location", { protocol: "http:", host: "home:6767" });
++  const hosts = [direct("home", "home:6767"), via];
++  for (const plugins of [
++    [],
++    [{ serverId: "home", id: "other" }],
++    [{ ...plugin, serverId: "box" }],
++  ]) {
++    const split = splitHome(hosts, plugins);
++    expect(split.plugin).toBeNull();
++    expect(ids(split.work)).toEqual(["home", "box"]);
++  }
++});
++
++it("keeps a host that didn't serve the page, even with our plugin", () => {
++  vi.stubGlobal("location", { protocol: "http:", host: "home:6767" });
++  const split = splitHome([direct("home", "elsewhere:6767"), via], [plugin]);
++  expect(ids(split.work)).toEqual(["home", "box"]);
++});
+diff --git a/packages/app/src/plugins/bundled.ts b/packages/app/src/plugins/bundled.ts
+index d7d7c56..5a25c1d 100644
+--- a/packages/app/src/plugins/bundled.ts
++++ b/packages/app/src/plugins/bundled.ts
+@@ -17,3 +17,20 @@ export function servedThisPage(endpoint: string): boolean {
+   };
+   return canonical(endpoint) === canonical(page.host);
+ }
++
++/**
++ * The server that served this page and runs our plugin is the home server: it holds no work, so it
++ * is not among the hosts work can start on. Without the plugin every host is, as in Paseo itself.
++ */
++export function splitHome<
++  Host extends { serverId: string; connections: readonly { type: string; endpoint?: string }[] },
++  Plugin extends { serverId: string; id: string },
++>(hosts: Host[], plugins: readonly Plugin[]) {
++  const home = hosts.find((host) =>
++    host.connections.some(
++      (c) => c.type === "directTcp" && c.endpoint !== undefined && servedThisPage(c.endpoint),
++    ),
++  )?.serverId;
++  const plugin = plugins.find((p) => p.serverId === home && p.id === BUNDLED_PLUGIN_ID) ?? null;
++  return { home, plugin, work: plugin ? hosts.filter((host) => host.serverId !== home) : hosts };
++}
+diff --git a/packages/app/src/runtime/host-runtime.test.ts b/packages/app/src/runtime/host-runtime.test.ts
+index 3739414..83daefd 100644
+--- a/packages/app/src/runtime/host-runtime.test.ts
++++ b/packages/app/src/runtime/host-runtime.test.ts
+@@ -3650,6 +3650,155 @@ describe("HostRuntimeStore", () => {
+     }
+   });
+ 
++  it.each([
++    { name: "drops a host its origin no longer lists", listed: ["srv_kept"], kept: ["srv_kept"] },
++    { name: "drops the last listed one too", listed: [], kept: [] },
++    {
++      name: "keeps every host while an entry has no server ID",
++      listed: [""],
++      kept: ["srv_kept", "srv_gone"],
++    },
++    {
++      name: "keeps every host until the list arrives",
++      listed: null,
++      kept: ["srv_kept", "srv_gone"],
++    },
++  ])("$name", async ({ listed, kept }) => {
++    const origin = new FakeDaemonClient();
++    origin.connectedHosts = true;
++    origin.setConnectionState({ status: "connected" });
++    origin.hostDirectory = listed
++      ? Promise.resolve({
++          self: { serverId: "srv_origin", label: "origin" },
++          hosts: listed.map((serverId) => ({
++            registrationId: `reg_${serverId}`,
++            serverId: serverId || null,
++            label: serverId,
++            source: { id: "user", key: serverId },
++            metadata: {},
++            enabled: true,
++            status: "online" as const,
++            targetDescription: "relay",
++            lastOnlineAt: null,
++            nextRetryAt: null,
++            error: null,
++          })),
++        })
++      : new Promise<HostDirectory>(() => {});
++    const via = { id: "via:srv_origin", type: "routed" as const, originServerId: "srv_origin" };
++    const own = { id: "direct:own:6767", type: "directTcp" as const, endpoint: "own:6767" };
++    const store = new HostRuntimeStore({
++      storage: createMemoryHostRuntimeStorage({
++        "@paseo:e2e": "1",
++        "@paseo:daemon-registry": JSON.stringify([
++          makeHost({
++            serverId: "srv_origin",
++            connections: [{ id: "direct:origin:6767", type: "directTcp", endpoint: "origin:6767" }],
++          }),
++          makeHost({ serverId: "srv_kept", connections: [via] }),
++          makeHost({ serverId: "srv_gone", connections: [via] }),
++          makeHost({ serverId: "srv_own", connections: [own, via] }),
++        ]),
++      }),
++      deps: {
++        getClientId: async () => "cid_pruning",
++        createClient: () => new FakeDaemonClient() as unknown as DaemonClient,
++        connectToDaemon: async ({ host }) => ({
++          client: (host.serverId === "srv_origin"
++            ? origin
++            : makeConnectedProbeClient(5)) as unknown as DaemonClient,
++          serverId: host.serverId,
++          hostname: host.label,
++        }),
++      },
++    });
++    const hostIds = () => store.getHosts().map((host) => host.serverId);
++    try {
++      await store.boot();
++      await waitForHostOnline(store, "srv_origin");
++      await new Promise((resolve) => setTimeout(resolve, 50));
++      await vi.waitFor(() => expect(hostIds()).toEqual(["srv_origin", ...kept, "srv_own"]));
++      // A host with a connection of its own stays, without the route that is gone.
++      const unlisted = listed !== null && !listed.includes("");
++      expect(
++        store.getHosts().find((host) => host.serverId === "srv_own")?.connections,
++      ).toHaveLength(unlisted ? 1 : 2);
++    } finally {
++      store.syncHosts([]);
++    }
++  });
++
++  // The real client delivers no list on a disconnect, and asks again after a reconnect.
++  it.each(["was never reached", "disconnected after its list"])(
++    "keeps every host while its origin %s",
++    async (when) => {
++      const never = when === "was never reached";
++      const origin = new FakeDaemonClient();
++      origin.connectedHosts = true;
++      origin.hostDirectory = Promise.resolve({
++        self: { serverId: "srv_origin", label: "origin" },
++        hosts: never
++          ? []
++          : [
++              {
++                registrationId: "reg_kept",
++                serverId: "srv_kept",
++                label: "kept",
++                source: { id: "user", key: "kept" },
++                metadata: {},
++                enabled: true,
++                status: "online" as const,
++                targetDescription: "relay",
++                lastOnlineAt: null,
++                nextRetryAt: null,
++                error: null,
++              },
++            ],
++      });
++      const store = new HostRuntimeStore({
++        storage: createMemoryHostRuntimeStorage({
++          "@paseo:e2e": "1",
++          "@paseo:daemon-registry": JSON.stringify([
++            makeHost({
++              serverId: "srv_origin",
++              connections: [
++                { id: "direct:origin:6767", type: "directTcp", endpoint: "origin:6767" },
++              ],
++            }),
++            makeHost({
++              serverId: "srv_kept",
++              connections: [{ id: "via:srv_origin", type: "routed", originServerId: "srv_origin" }],
++            }),
++          ]),
++        }),
++        deps: {
++          getClientId: async () => "cid_unreachable",
++          createClient: () => new FakeDaemonClient() as unknown as DaemonClient,
++          connectToDaemon: async ({ host }) => {
++            if (never && host.serverId === "srv_origin") throw new Error("unreachable");
++            if (host.serverId === "srv_origin") origin.setConnectionState({ status: "connected" });
++            return {
++              client: (host.serverId === "srv_origin"
++                ? origin
++                : makeConnectedProbeClient(5)) as unknown as DaemonClient,
++              serverId: host.serverId,
++              hostname: host.label,
++            };
++          },
++        },
++      });
++      try {
++        await store.boot();
++        await new Promise((resolve) => setTimeout(resolve, 50));
++        origin.setConnectionState({ status: "disconnected", reason: "Connection lost" });
++        await new Promise((resolve) => setTimeout(resolve, 50));
++        expect(store.getHosts().map((host) => host.serverId)).toEqual(["srv_origin", "srv_kept"]);
++      } finally {
++        store.syncHosts([]);
++      }
++    },
++  );
++
+   it.each(["active", "inactive", "background"] as const)(
+     "keeps reconnect enabled through inactive/background and resumes immediately (mounted %s)",
+     async (currentState) => {
+diff --git a/packages/app/src/runtime/host-runtime.ts b/packages/app/src/runtime/host-runtime.ts
+index d500e47..9dca125 100644
+--- a/packages/app/src/runtime/host-runtime.ts
++++ b/packages/app/src/runtime/host-runtime.ts
+@@ -3110,6 +3110,14 @@ export class HostRuntimeStore {
+             this.acquireDirectoryDemand(target.serverId),
+           );
+       }
++      // An entry without an ID may be one of ours that was added again and hasn't answered yet.
++      if (directory.hosts.some((target) => !target.serverId)) return;
++      const listed = new Set(directory.hosts.map((target) => target.serverId));
++      const route = `via:${serverId}`;
++      for (const host of this.hosts) {
++        if (listed.has(host.serverId) || !host.connections.some(({ id }) => id === route)) continue;
++        void this.removeConnection(host.serverId, route);
++      }
+     };
+     const unsubscribe = observation.subscribe({
+       snapshot: apply,
+diff --git a/packages/app/src/screens/new-workspace-screen.tsx b/packages/app/src/screens/new-workspace-screen.tsx
+index 0872663..795b752 100644
+--- a/packages/app/src/screens/new-workspace-screen.tsx
++++ b/packages/app/src/screens/new-workspace-screen.tsx
+@@ -41,9 +41,9 @@ import {
+   useHostRuntimeClient,
+   useHostRuntimeConnectionStatuses,
+   useHostRuntimeIsConnected,
+-  useHosts,
+   type HostRuntimeConnectionStatus,
+ } from "@/runtime/host-runtime";
++import { useWorkHosts } from "@/hosts/work-hosts";
+ import { useHostFeature, useHostFeatureMap } from "@/runtime/host-features";
+ import type { HostProfile } from "@/types/host-connection";
+ import {
+@@ -776,7 +776,7 @@ function useNewWorkspaceInitialContext({
+   projectId,
+   displayName: displayNameProp,
+ }: NewWorkspaceScreenProps): NewWorkspaceInitialContextState {
+-  const allHosts = useHosts();
++  const allHosts = useWorkHosts();
+   const allServerIds = useMemo(() => allHosts.map((h) => h.serverId), [allHosts]);
+   const projects = useHostProjects(allServerIds);
+   const routeDisplayName = displayNameProp?.trim() ?? "";

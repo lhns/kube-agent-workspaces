@@ -114,6 +114,13 @@ spec:
                 required:
                 - url
                 type: object
+              restoreVolumeUID:
+                description: |-
+                  RestoreVolumeUID is the UID of a kept volume of this name that the workspace takes over
+                  instead of getting an empty one. Immutable.
+                maxLength: 64
+                minLength: 1
+                type: string
               storage:
                 description: Storage is the volume size, for example 10Gi. It can
                   only grow. Empty means the profile's default.
@@ -234,6 +241,10 @@ spec:
         - message: repository is immutable
           rule: has(self.spec.repository) == has(oldSelf.spec.repository) && (!has(self.spec.repository)
             || self.spec.repository == oldSelf.spec.repository)
+        - message: restoreVolumeUID is immutable
+          rule: has(self.spec.restoreVolumeUID) == has(oldSelf.spec.restoreVolumeUID)
+            && (!has(self.spec.restoreVolumeUID) || self.spec.restoreVolumeUID ==
+            oldSelf.spec.restoreVolumeUID)
         - message: storage can only grow
           rule: '!has(oldSelf.spec.storage) || (has(self.spec.storage) && quantity(self.spec.storage).compareTo(quantity(oldSelf.spec.storage))
             >= 0)'

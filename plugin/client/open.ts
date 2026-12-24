@@ -5,7 +5,8 @@ import { folder, signInScript, signInTitle, type Account } from "./model";
 
 type Navigation = NonNullable<PluginScreenProps["navigation"]>;
 
-// The repository's folder, if the clone is there.
+// The repository's folder, or the one of the sandbox's name. A sandbox from before may have
+// neither, only /workspace.
 async function openFolder(workspace: Workspace) {
   const client = getPaseoClient(workspace.serverID);
   const opened = await client.workspaces.open(folder(workspace)).catch(() => client.workspaces.open("/workspace"));

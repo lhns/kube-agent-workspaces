@@ -4,13 +4,23 @@ Coding-agent workspaces on Kubernetes: Claude Code, Codex and open models behind
 
 **Status (2026-12-23): installed on the cluster, and workspaces are isolated from each other.** Sign-in through the gateway and cost tracking with LiteLLM are switched on; the first sign-in in a browser is still to come. See the [test results](docs/test-results.md) for what is proven and the [plan](docs/plan.md) for what comes next.
 
+## Words
+
+| Word | Means |
+| --- | --- |
+| **Sandbox** | ours: an isolated machine for one project, with its own sign-ins, files and costs. In Kubernetes the resource is called `Workspace` |
+| **Project** | Paseo's: a folder or repository. Default: one sandbox per project |
+| **Workspace** | Paseo's: one task in a project, listed under it |
+| **Agent tab** | a chat with a coding agent in a Paseo workspace |
+| **Terminal** | a shell in the sandbox |
+
 ## The recommendation
 
 Run each harness whole, inside a gVisor pod managed by agent-sandbox, and use Paseo as the frontend. Users sign in through Authelia and own any number of sandboxes. Each sandbox has its own identity and its own proxy that holds its credentials.
 
 | Layer | Choice | Still to build |
 | --- | --- | --- |
-| Frontend | Paseo with one small patch, one home server per user, our plugin to manage workspaces | API keys in the plugin |
+| Frontend | Paseo with four small patches, one home server per user, our plugin to manage sandboxes | API keys in the plugin |
 | Sign-in | Authelia, through a gateway | nothing |
 | Harnesses | Claude Code and Codex on their subscriptions, OpenCode or omp for open models, chosen by test | choosing the open-model harness, ACP adapters |
 | Sandbox | agent-sandbox with gVisor, long-lived pods, each with its own volume | nothing |

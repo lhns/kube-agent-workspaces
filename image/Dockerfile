@@ -11,6 +11,9 @@ ARG OPENCODE_VERSION=2.6.6
 ARG OMP_VERSION=19.8.8
 # The release asset's digest; change together with OMP_VERSION.
 ARG OMP_SHA256=a6a53f1c4f9df12cb8d0b26ab323add15ac4e8fb8e1f1f35edfeb81c00d5608b
+ARG GH_VERSION=2.108.0
+# Of the linux_amd64 archive, from the release's checksums file; change together with GH_VERSION.
+ARG GH_SHA256=09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends bubblewrap ca-certificates curl git openssh-client ripgrep \
@@ -37,6 +40,14 @@ RUN mkdir /tmp/install \
 ADD --checksum=sha256:${OMP_SHA256} --chmod=0755 \
     https://github.com/can1357/oh-my-pi/releases/download/v${OMP_VERSION}/omp-linux-x64 /opt/harness/bin/omp
 
+# The GitHub CLI, which signs users in to GitHub; git uses its login for github.com. Unpacked
+# as root in one layer, so the archive doesn't stay.
+RUN curl -fsSL -o /tmp/gh.tar.gz "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_amd64.tar.gz" \
+ && echo "${GH_SHA256}  /tmp/gh.tar.gz" | sha256sum -c - \
+ && tar -xzf /tmp/gh.tar.gz -C /usr/local/bin --strip-components=2 --no-same-owner "gh_${GH_VERSION}_linux_amd64/bin/gh" \
+ && rm /tmp/gh.tar.gz \
+ && git config --system credential.https://github.com.helper '!/usr/local/bin/gh auth git-credential'
+
 RUN writable=$(find /opt/harness ! -type l \( ! -user root -o -perm /022 \) -print) \
  && if [ -n "$writable" ]; then echo "not root-only: $writable"; exit 1; fi
 
@@ -45,8 +56,9 @@ RUN mkdir -p /etc/codex /etc/kaw
 COPY --chmod=0644 codex-config.toml /etc/codex/config.toml
 COPY --chmod=0644 paseo-config.json /etc/kaw/paseo-config.json
 COPY --chmod=0644 omp.yml /etc/kaw/omp.yml
-COPY --chmod=0644 litellm-setup.js omp-litellm.js /etc/kaw/
+COPY --chmod=0644 paseo-setup.js litellm-setup.js omp-litellm.js /etc/kaw/
 COPY --chmod=0755 entrypoint.sh /usr/local/bin/kaw-entrypoint
+COPY --chmod=0755 kaw-github-login /usr/local/bin/kaw-github-login
 
 # Relay off, and speech off (dictation downloads a model on first start).
 # Harness self-updates off; Codex's switch is in codex-config.toml, omp's in omp.yml.
@@ -54,6 +66,9 @@ ENV PASEO_RELAY_ENABLED=false \
     PASEO_DICTATION_ENABLED=false \
     PASEO_VOICE_MODE_ENABLED=false \
     DISABLE_UPDATES=1 \
+    GH_NO_UPDATE_NOTIFIER=1 \
+    GH_NO_EXTENSION_UPDATE_NOTIFIER=1 \
+    GH_TELEMETRY=false \
     OPENCODE_DISABLE_AUTOUPDATE=true \
     PI_CONFIG_FILES=/etc/kaw/omp.yml \
     OPENCODE_CONFIG=/home/paseo/.kaw/opencode.json

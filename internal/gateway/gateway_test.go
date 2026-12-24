@@ -453,7 +453,7 @@ func TestAPILifecycle(t *testing.T) {
 	expect(t, e.change("POST", "workspaces", `{"name":"demo","repository":{"url":"https://github.com/a/b","ref":"main"},"grants":["deepseek"]}`),
 		201, `"name":"demo"`, `"profile":"default"`, `"storage":"2Gi"`, `"ref":"main"`)
 	ws := &v1alpha1.Workspace{}
-	key := client.ObjectKey{Namespace: testNS, Name: "demo"}
+	key := client.ObjectKey{Namespace: testNS, Name: names.Object("demo", "alice")}
 	if err := e.c.Get(t.Context(), key, ws); err != nil || ws.Spec.Owner != "alice" {
 		t.Fatal(ws.Spec, err)
 	}
@@ -463,7 +463,7 @@ func TestAPILifecycle(t *testing.T) {
 	expect(t, e.change("PATCH", "workspaces/demo", `{}`), 200, `"storage":"3Gi"`)
 	expect(t, e.do("GET", "/.kaw/api/v1/workspaces/demo", ""), 200, `"storage":"3Gi"`)
 	expect(t, e.do("GET", "/.kaw/api/v1/workspaces", ""), 200, `"name":"demo"`)
-	expect(t, e.change("DELETE", "workspaces/demo", ""), 202, `"volume":"demo-home"`)
+	expect(t, e.change("DELETE", "workspaces/demo", ""), 202, `"volume":"`+names.Volume(key.Name)+`"`)
 	expect(t, e.do("GET", "/.kaw/api/v1/workspaces/demo", ""), 404, codeNotFound)
 	expect(t, e.do("PUT", "/.kaw/api/v1/workspaces/demo", ""), 405)
 }
@@ -486,8 +486,8 @@ func TestOthersWorkspacesLookMissing(t *testing.T) {
 	if err := e.c.Get(t.Context(), client.ObjectKey{Namespace: testNS, Name: "theirs"}, ws); err != nil || ws.Spec.Owner != "bob" || ws.Spec.PowerState != v1alpha1.PowerOn {
 		t.Fatal("changed", ws.Spec, err)
 	}
-	// Only the name's being taken shows.
-	expect(t, e.change("POST", "workspaces", `{"name":"theirs"}`), 409, codeConflict)
+	// Not even the name shows as taken.
+	expect(t, e.change("POST", "workspaces", `{"name":"theirs"}`), 201)
 }
 
 func TestRequestBodies(t *testing.T) {

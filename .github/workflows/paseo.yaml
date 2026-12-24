@@ -1,10 +1,10 @@
 # Our Paseo build for the home servers: the upstream release plus patches/paseo and our plugin.
-# Published only from main, after the plugin tests.
+# Published only from main, after the browser tests.
 name: paseo
 
 on:
   pull_request:
-    paths: &paths [patches/paseo/**, hack/paseo-base.sh, plugin/**, internal/render/homeplugin.js, test/c5-plugins.sh, test/plugin-ui.*, .github/workflows/paseo.yaml]
+    paths: &paths [patches/paseo/**, hack/paseo-base.sh, plugin/**, internal/render/homeplugin.js, internal/render/hostsync.js, image/paseo-setup.js, test/c5-plugins.sh, test/plugin-ui.*, internal/gateway/**, test/browser-safety.*, test/safety/**, test/mermaid-hash.sh, .github/workflows/paseo.yaml]
 
   push:
     branches: [main]
@@ -55,16 +55,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       # First: it takes a minute, a build of the base half an hour.
+      - name: the gateway's policy allows the pinned release's Mermaid frame
+        run: bash test/mermaid-hash.sh
+      - run: CGO_ENABLED=0 go build -o "$RUNNER_TEMP/front" ./test/safety/front
       - name: check the plugin
         working-directory: plugin
         run: npm ci --ignore-scripts --no-audit --no-fund && npm run typecheck && npm test
       - env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      # A build of the base and the tests' images don't fit beside the runner's own tools.
+      - name: make room
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
       - name: the patched base, from the registry or built
         run: |
           base=$(bash hack/paseo-base.sh find)
@@ -73,11 +82,24 @@ jobs:
             base="$IMAGE:$(bash hack/paseo-base.sh tag)"
           fi
           echo "BASE=$base" >>"$GITHUB_ENV"
+      # Its build cache leaves too little for the tests' images.
+      - run: docker builder prune --all --force >/dev/null && df -h /
       # The tests run the images' code: without the login.
-      - run: docker build -t "kaw-paseo:$VERSION" --build-arg "BASE=$BASE" plugin
+      - id: image
+        run: docker build -t "kaw-paseo:$VERSION" --build-arg "BASE=$BASE" plugin
       - run: docker logout ghcr.io
       - run: bash test/c5-plugins.sh "kaw-paseo:$VERSION"
       - run: bash test/plugin-ui.sh "kaw-paseo:$VERSION" plugin-screenshots
+      # Also after a failure above: a build of the base is too long to learn one thing per run.
+      - name: what sandboxes show can't get out of the browser
+        if: ${{ !cancelled() && steps.image.outcome == 'success' }}
+        run: bash test/browser-safety.sh "kaw-paseo:$VERSION" "$RUNNER_TEMP/front" safety-screenshots
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: safety-screenshots
+          path: safety-screenshots
+          if-no-files-found: ignore
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

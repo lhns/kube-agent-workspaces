@@ -4,6 +4,7 @@ package names
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -81,6 +82,49 @@ func TestCheckWorkspace(t *testing.T) {
 	} {
 		if err := CheckWorkspace("ns", in); (err == nil) != ok {
 			t.Errorf("%q: %v", in, err)
+		}
+	}
+}
+
+func TestObjectAndPlain(t *testing.T) {
+	a, b := Object("notes", "alice"), Object("notes", "bob")
+	if a == b || !regexp.MustCompile(`^notes-[0-9a-f]{6}$`).MatchString(a) || !strings.HasPrefix(User("alice"), "alice-"+a[len("notes-"):]) {
+		t.Fatal(a, b, User("alice"))
+	}
+	for object, want := range map[string]string{
+		a:                     "notes",
+		b:                     b, // another's suffix is part of the name
+		"notes":               "notes",
+		Suffix("alice"):       Suffix("alice"),
+		Object(a, "alice"):    a, // trimmed once
+		"x" + Suffix("alice"): "x",
+	} {
+		if got := Plain(object, "alice"); got != want {
+			t.Errorf("%s: %q, want %q", object, got, want)
+		}
+	}
+}
+
+func TestCheckName(t *testing.T) {
+	// The namespace's length decides once the object name would not fit kube-vnet's label.
+	for namespace, max := range map[string]int{"ns": 25, "agent-workspaces": 25, strings.Repeat("n", 20): 25, strings.Repeat("n", 30): 15} {
+		if got := MaxName(namespace); got != max {
+			t.Errorf("%s: %d, want %d", namespace, got, max)
+		}
+		long := strings.Repeat("a", max)
+		if err := CheckName(namespace, long); err != nil {
+			t.Error(err)
+		}
+		if err := CheckWorkspace(namespace, Object(long, "alice")); err != nil {
+			t.Error(err)
+		}
+		if err := CheckName(namespace, long+"a"); err == nil || !strings.Contains(err.Error(), strconv.Itoa(max)) {
+			t.Error(namespace, err)
+		}
+	}
+	for _, bad := range []string{"", "A", "1a", "a_b", "a-", "a-proxy", "home-a"} {
+		if CheckName("ns", bad) == nil {
+			t.Errorf("%q accepted", bad)
 		}
 	}
 }

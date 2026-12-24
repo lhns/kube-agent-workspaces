@@ -83,16 +83,29 @@ func TestSandboxPod(t *testing.T) {
 		}
 	}
 	clone := s.InitContainers[1]
-	if got := envOf(clone)["REPO_REF"]; got != "v$$(HOME)" {
-		t.Errorf("ref not escaped: %q", got)
+	for name, c := range map[string]corev1.Container{"clone": clone, "session": s.Containers[0]} {
+		e := envOf(c)
+		if e["KAW_REPO_REF"] != "v$$(HOME)" || e["KAW_REPO_URL"] != "https://github.com/a/b.git" || e["KAW_REPO_DIR"] != "b" {
+			t.Errorf("%s: %v", name, e)
+		}
 	}
-	if strings.Contains(clone.Command[2], "github.com") {
+	if envOf(clone)["GIT_TERMINAL_PROMPT"] != "0" || env["GIT_TERMINAL_PROMPT"] != "" {
+		t.Error("only the start may not ask")
+	}
+	// One script, in the session container for kaw-github-login.
+	if got := strings.ReplaceAll(env["KAW_CLONE_SCRIPT"], "$$", "$"); got != cloneScript || clone.Command[4] != cloneScript {
+		t.Error("another script", got)
+	}
+	if strings.Contains(strings.Join(clone.Command, " "), "a/b") {
 		t.Error("URL interpolated into the script")
 	}
 
 	w := testWorkspace()
 	w.Profile.VendorHosts, w.RepoURL = nil, ""
 	s = w.PodTemplate("10.0.0.9").Spec
+	if _, ok := envOf(s.Containers[0])["KAW_CLONE_SCRIPT"]; ok {
+		t.Error("clone script without a repository")
+	}
 	if !slices.Equal(s.HostAliases[0].Hostnames, []string{"demo-proxy"}) || len(s.InitContainers) != 1 {
 		t.Error("no vendor hosts and no repository")
 	}
@@ -157,7 +170,56 @@ func TestCA(t *testing.T) {
 	}
 }
 
-// TestCloneScript runs the init script against a local repository. It needs sh and git.
+func TestFolderInit(t *testing.T) {
+	w := testWorkspace()
+	first := func() corev1.Container { return w.PodTemplate("10.0.0.9").Spec.InitContainers[0] }
+	mounts := func(c corev1.Container) bool {
+		return slices.ContainsFunc(c.VolumeMounts, func(m corev1.VolumeMount) bool { return m.MountPath == "/workspace" })
+	}
+	// With a repository its clone is the folder.
+	if c := first(); mounts(c) || envOf(c)["FOLDER"] != "" {
+		t.Error("folder although there is a repository", c)
+	}
+	w.RepoURL = ""
+	if c := first(); !mounts(c) || c.WorkingDir != "/workspace" || envOf(c)["FOLDER"] != "demo" ||
+		!strings.Contains(c.Command[2], bundleScript) || !strings.Contains(c.Command[2], folderScript) {
+		t.Error("no folder", c)
+	}
+}
+
+// TestFolderScript needs sh.
+func TestFolderScript(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no sh")
+	}
+	run := func(dir string) {
+		t.Helper()
+		c := exec.Command(sh, "-c", folderScript)
+		c.Dir = dir
+		c.Env = append(os.Environ(), "FOLDER=demo")
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatal(err, string(out))
+		}
+	}
+	empty := t.TempDir()
+	run(empty)
+	run(empty) // every start
+	if s, err := os.Stat(filepath.Join(empty, "demo")); err != nil || !s.IsDir() {
+		t.Error("no folder", err)
+	}
+	// Files directly in the workspace folder keep it the place to open.
+	used := t.TempDir()
+	if err := os.WriteFile(filepath.Join(used, ".file"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run(used)
+	if _, err := os.Stat(filepath.Join(used, "demo")); err == nil {
+		t.Error("folder next to existing files")
+	}
+}
+
+// TestCloneScript runs the clone and init scripts against a local repository. It needs sh and git.
 func TestCloneScript(t *testing.T) {
 	sh, err := exec.LookPath("sh")
 	if err != nil {
@@ -189,13 +251,32 @@ func TestCloneScript(t *testing.T) {
 	commit("two")
 
 	work := t.TempDir()
-	run := func(ref, dir string) error {
-		c := exec.Command(sh, "-c", cloneScript)
+	script := func(url, ref, dir string, args ...string) error {
+		c := exec.Command(sh, args...)
 		c.Dir = work
-		c.Env = append(os.Environ(), "REPO_URL="+filepath.ToSlash(origin), "REPO_REF="+ref, "REPO_DIR="+dir)
+		c.Env = append(os.Environ(), "KAW_REPO_URL="+url, "KAW_REPO_REF="+ref, "KAW_REPO_DIR="+dir,
+			"KAW_CLONE_PAUSE=0", "HTTPS_PROXY=", "GIT_TERMINAL_PROMPT=0")
 		out, err := c.CombinedOutput()
 		t.Logf("%q: %s", ref, out)
 		return err
+	}
+	run := func(ref, dir string) error { return script(filepath.ToSlash(origin), ref, dir, "-c", cloneScript) }
+	gone := filepath.ToSlash(filepath.Join(origin, "gone"))
+	// Signing in to GitHub only helps with a repository there.
+	for url, hinted := range map[string]bool{"https://github.com/a/b": true, "https://example.org/github.com/b": false} {
+		c := exec.Command(sh, "-c", initCloneScript, "sh", "exit 1")
+		c.Dir = work
+		c.Env = append(os.Environ(), "KAW_REPO_URL="+url, "KAW_REPO_DIR=hint", "HTTPS_PROXY=")
+		if out, err := c.CombinedOutput(); err != nil || !strings.Contains(string(out), notCloned) ||
+			strings.Contains(string(out), "kaw-github-login") != hinted {
+			t.Errorf("%s: %s %v", url, out, err)
+		}
+	}
+	partial := func() {
+		t.Helper()
+		if left, _ := filepath.Glob(filepath.Join(work, "*bad")); len(left) > 0 {
+			t.Error("left behind", left)
+		}
 	}
 	for ref, want := range map[string]string{"": "two", "side": "side", "v1": "one", first: "one"} {
 		if err := run(ref, "r"+want+ref); err != nil {
@@ -209,18 +290,86 @@ func TestCloneScript(t *testing.T) {
 		if run(ref, "bad") == nil {
 			t.Errorf("%q accepted", ref)
 		}
-		if _, err := os.Stat(filepath.Join(work, "bad")); err == nil {
-			t.Errorf("%q left a finished-looking clone", ref)
-		}
+		partial()
 	}
-	// A retry after the failure clones over the leftovers; an existing directory is left alone.
+	if script(gone, "", "bad", "-c", cloneScript) == nil {
+		t.Error("a repository that isn't there was cloned")
+	}
+	partial()
+	// At the start a failure is only reported, and leaves the folder, empty.
+	if err := script(gone, "", "bad", "-c", initCloneScript, "sh", cloneScript); err != nil {
+		t.Error("the start fails with the clone:", err)
+	}
+	folder := filepath.Join(work, "bad")
+	before, err := os.Stat(folder)
+	if left, _ := os.ReadDir(folder); err != nil || len(left) != 0 {
+		t.Fatal("no empty folder", err, left)
+	}
+	// Leftovers of an interrupted clone don't disturb. A later clone fills that very folder,
+	// hidden files included, and a finished one is left alone.
+	if err := os.MkdirAll(filepath.Join(work, ".clone-bad", "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	git("checkout", "main")
+	if err := os.WriteFile(filepath.Join(origin, ".hidden"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	git("add", ".hidden")
+	git("commit", "-m", "hidden")
 	if err := run("", "bad"); err != nil {
 		t.Fatal(err)
 	}
 	if err := run("v1", "bad"); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(filepath.Join(work, "bad", "f")); string(b) != "two" {
+	if b, _ := os.ReadFile(filepath.Join(folder, "f")); string(b) != "two" {
 		t.Errorf("existing clone changed: %s", b)
+	}
+	after, err := os.Stat(folder)
+	if err != nil || !os.SameFile(before, after) {
+		t.Error("the folder was replaced", err)
+	}
+	for _, name := range []string{".git", ".hidden"} {
+		if _, err := os.Stat(filepath.Join(folder, name)); err != nil {
+			t.Error(err)
+		}
+	}
+	if left, _ := filepath.Glob(filepath.Join(work, ".clone-*")); len(left) > 0 {
+		t.Error("left behind", left)
+	}
+	// Other files are neither overwritten nor taken for a clone.
+	if err := os.MkdirAll(filepath.Join(work, "mine"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "mine", "f"), []byte("own"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if run("", "mine") == nil {
+		t.Error("cloned over files")
+	}
+	if b, _ := os.ReadFile(filepath.Join(work, "mine", "f")); string(b) != "own" {
+		t.Errorf("file changed: %s", b)
+	}
+}
+
+// The folder and the host name a sandbox shows are the name its owner gave it.
+func TestPlainName(t *testing.T) {
+	spec := func(plain string) corev1.PodSpec {
+		w := testWorkspace()
+		w.RepoURL, w.RepoRef, w.RepoDir, w.Plain = "", "", "", plain
+		return w.PodTemplate("10.0.0.9").Spec
+	}
+	s := spec("notes")
+	if s.Hostname != "notes" || envOf(s.InitContainers[0])["FOLDER"] != "notes" {
+		t.Error(s.Hostname, envOf(s.InitContainers[0]))
+	}
+	// An object named as its owner named it renders as before, so that its pod stays.
+	for _, plain := range []string{"", "demo"} {
+		if s := spec(plain); s.Hostname != "" || envOf(s.InitContainers[0])["FOLDER"] != "demo" {
+			t.Error(s.Hostname, envOf(s.InitContainers[0]))
+		}
+	}
+	if s := spec("localhost"); s.Hostname != "" {
+		t.Error(s.Hostname)
 	}
 }

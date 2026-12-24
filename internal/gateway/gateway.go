@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -68,6 +69,8 @@ type Handler struct {
 	o       Options
 	trusted []netip.Prefix
 	proxy   *httputil.ReverseProxy
+	// locks holds a mutex per user, see lock.
+	locks sync.Map
 }
 
 type targetKey struct{}
@@ -105,8 +108,13 @@ func New(o Options) (*Handler, error) {
 	}
 	h.proxy = &httputil.ReverseProxy{
 		Rewrite:        h.rewrite,
-		ModifyResponse: modifyResponse,
+		ModifyResponse: h.modifyResponse,
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			if errors.Is(err, errPage) {
+				slog.Error("proxy", "path", r.URL.Path, "error", err)
+				badPage(w, r)
+				return
+			}
 			slog.Debug("proxy", "path", r.URL.Path, "error", err)
 			notReady(w, r)
 		},
@@ -144,21 +152,24 @@ func (h *Handler) identity(r *http.Request) string {
 	return user
 }
 
-func (h *Handler) member(r *http.Request) bool {
-	if len(h.o.RequiredGroups) == 0 {
-		return true
-	}
+// groups are the signed-in user's, as the sign-in proxy names them.
+func (h *Handler) groups(r *http.Request) []string {
 	v := r.Header.Values(h.o.GroupsHeader)
 	if len(v) != 1 {
-		return false
+		return nil
 	}
+	var out []string
 	for g := range strings.SplitSeq(v[0], ",") {
-		// A blank name is no group, on either side.
-		if g = strings.TrimSpace(g); g != "" && slices.Contains(h.o.RequiredGroups, g) {
-			return true
+		// A blank name is no group.
+		if g = strings.TrimSpace(g); g != "" {
+			out = append(out, g)
 		}
 	}
-	return false
+	return out
+}
+
+func (h *Handler) member(r *http.Request) bool {
+	return config.Admits(h.o.RequiredGroups, h.groups(r))
 }
 
 // hasReserved reports whether any reading of the decoded path has the gateway's segment:
@@ -169,6 +180,10 @@ func hasReserved(path string) bool {
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// On everything, the gateway's and the home server's alike. Not no-referrer: browsers
+	// would then send "Origin: null" with a POST, which the origin checks refuse.
+	w.Header().Set("Referrer-Policy", "same-origin")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if !h.peerTrusted(r) {
 		writeError(w, http.StatusForbidden, codeForbidden, "this address may not use the gateway")
 		return
@@ -179,7 +194,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !h.member(r) {
-		writeError(w, http.StatusForbidden, codeForbidden, "your account may not use workspaces")
+		writeError(w, http.StatusForbidden, codeForbidden, "your account may not use sandboxes")
 		return
 	}
 	if !strings.HasPrefix(r.URL.Path, "/") {
@@ -274,11 +289,14 @@ func (h *Handler) rewrite(pr *httputil.ProxyRequest) {
 		}
 	}
 	pr.Out.Trailer = nil
+	askWhole(pr.Out.Header)
 }
 
-// modifyResponse keeps a home server from setting the gateway's cookies.
-func modifyResponse(res *http.Response) error {
-	res.Header.Set("X-Content-Type-Options", "nosniff")
+// modifyResponse keeps a home server from setting the gateway's cookies, and adds the policy.
+func (h *Handler) modifyResponse(res *http.Response) error {
+	// ServeHTTP has set them: the home server's would come on top.
+	res.Header.Del("X-Content-Type-Options")
+	res.Header.Del("Referrer-Policy")
 	cookies := res.Header.Values("Set-Cookie")
 	res.Header.Del("Set-Cookie")
 	for _, c := range cookies {
@@ -289,5 +307,5 @@ func modifyResponse(res *http.Response) error {
 			res.Header.Add("Set-Cookie", c)
 		}
 	}
-	return nil
+	return setPolicy(res, h.o.Config.Home.PublicHost)
 }

@@ -20,7 +20,7 @@ func testHome() Home {
 		User: "alice-12345678", Namespace: "ns", UID: "uid-u",
 		Config:      config.Home{Image: "home:1", Storage: "1Gi", GatewayNetwork: "gateway", PublicHost: "kaw.example.com", RuntimeClassName: "gvisor"},
 		PullSecrets: []corev1.LocalObjectReference{{Name: "pull"}},
-		Workspaces:  []HomeWorkspace{{"b", "uid-b"}, {"a", "uid-a"}},
+		Workspaces:  []HomeWorkspace{{Name: "b", UID: "uid-b"}, {Name: "a", UID: "uid-a"}},
 	}
 }
 
@@ -64,6 +64,13 @@ func TestHome(t *testing.T) {
 	want := `{"workspaces":[{"name":"a","serverID":"` + names.ServerID("uid-a") + `","address":"a.ns.svc:6767"},{"name":"b",`
 	if !strings.HasPrefix(data[workspacesKey], want) || data[hostSyncKey] == "" {
 		t.Error(data[workspacesKey])
+	}
+	// The label is the plain name, the address the object's.
+	own := testHome()
+	own.Workspaces = []HomeWorkspace{{Name: "notes-abc123", Plain: "notes", UID: "uid-n"}}
+	want = `{"workspaces":[{"name":"notes","serverID":"` + names.ServerID("uid-n") + `","address":"notes-abc123.ns.svc:6767"}]}`
+	if got := own.ConfigMap().Data[workspacesKey]; got != want {
+		t.Error(got)
 	}
 	empty := testHome()
 	empty.Workspaces = nil

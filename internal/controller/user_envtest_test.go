@@ -50,6 +50,27 @@ func waitUser(t *testing.T, name string, want v1alpha1.Phase, message string) *v
 	return u
 }
 
+func TestTwoOwnersUseOneName(t *testing.T) {
+	ctx := need(t)
+	for _, owner := range []string{"gina", "hank"} {
+		check(suite.c.Create(ctx, newWS(names.Object("notes", owner), ownedBy(owner))))
+	}
+	for _, owner := range []string{"gina", "hank"} {
+		object := names.Object("notes", owner)
+		startPods(t, object)
+		waitPhase(t, object, v1alpha1.PhaseRunning, "")
+		// The home server shows the owner's name and connects to the object's.
+		eventually(t, owner+"'s list", func() bool {
+			list := hostList(t, names.User(owner))
+			return strings.Contains(list, `"name":"notes",`) && strings.Contains(list, `"address":"`+object+`.`)
+		})
+		spec := sandboxSpec(t, object)
+		if host, _, _ := unstructured.NestedString(spec, "spec", "podTemplate", "spec", "hostname"); host != "notes" {
+			t.Errorf("host name %q", host)
+		}
+	}
+}
+
 // homeObjects are a User's children.
 func homeObjects() map[string]client.Object {
 	vnet := &unstructured.Unstructured{}

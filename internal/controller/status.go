@@ -94,6 +94,35 @@ func waiting(p corev1.Pod) string {
 	return ""
 }
 
+// initMessage is what an init container that succeeded has to say, such as that the
+// repository was not cloned.
+func initMessage(p corev1.Pod) string {
+	for _, s := range p.Status.InitContainerStatuses {
+		if t := s.State.Terminated; t != nil && t.ExitCode == 0 && t.Message != "" {
+			return strings.TrimSpace(t.Message)
+		}
+	}
+	return ""
+}
+
+// cloneCondition records what the clone container said, if it has run.
+func cloneCondition(conditions *[]metav1.Condition, p corev1.Pod, generation int64) {
+	for _, s := range p.Status.InitContainerStatuses {
+		t := s.State.Terminated
+		if s.Name != "clone" || t == nil || t.ExitCode != 0 {
+			continue
+		}
+		c := metav1.Condition{
+			Type: v1alpha1.ConditionRepositoryCloned, Status: metav1.ConditionTrue, Reason: "Cloned",
+			ObservedGeneration: generation,
+		}
+		if t.Message != "" {
+			c.Status, c.Reason, c.Message = metav1.ConditionFalse, "NotCloned", strings.TrimSpace(t.Message)
+		}
+		meta.SetStatusCondition(conditions, c)
+	}
+}
+
 // missingVariables lists the variables of the desired session container that the running pod
 // does not have: a pod's environment is fixed until it is started again.
 func missingVariables(desired *unstructured.Unstructured, pod *corev1.Pod) []string {
@@ -152,10 +181,16 @@ func (r *Reconciler) updateStatus(ctx context.Context, ws *v1alpha1.Workspace, o
 	if st.Message == "" {
 		st.Message = obs.warning
 	}
+	if st.Message == "" && !in.off && in.sandbox != nil {
+		st.Message = initMessage(*in.sandbox)
+	}
 	if in.problem == "" && !in.off && in.sandbox != nil && obs.sandbox != nil {
 		if m := missingVariables(obs.sandbox, in.sandbox); len(m) > 0 {
-			st.Message = fmt.Sprintf("stop and start the workspace to set %s", strings.Join(m, ", "))
+			st.Message = fmt.Sprintf("stop and start the sandbox to set %s", strings.Join(m, ", "))
 		}
+	}
+	if in.sandbox != nil {
+		cloneCondition(&st.Conditions, *in.sandbox, ws.Generation)
 	}
 	st.ServerID = names.ServerID(string(ws.UID))
 	st.URL = fmt.Sprintf("http://%s.%s.svc:%d", ws.Name, ws.Namespace, render.SessionPort)

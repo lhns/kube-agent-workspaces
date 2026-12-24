@@ -6,12 +6,15 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -71,6 +74,11 @@ func (b blocked) Error() string { return b.msg }
 
 func blockedf(format string, args ...any) error { return blocked{fmt.Sprintf(format, args...)} }
 
+// pending is something that passes by itself. The workspace stays Starting.
+type pending struct{ msg string }
+
+func (p pending) Error() string { return p.msg }
+
 func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 	sandbox := &unstructured.Unstructured{}
 	sandbox.SetGroupVersionKind(sandboxGVK)
@@ -128,6 +136,10 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (reco
 	if apierrors.IsConflict(err) {
 		return reconcile.Result{RequeueAfter: time.Second}, nil
 	}
+	var p pending
+	if errors.As(err, &p) {
+		obs.warning, err = p.msg, nil
+	}
 	var b blocked
 	if err != nil && !errors.As(err, &b) {
 		// Retried with backoff, but a full quota or a refused object should show.
@@ -149,6 +161,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (reco
 func (r *Reconciler) workspace(ws *v1alpha1.Workspace) (render.Workspace, error) {
 	w := render.Workspace{
 		Name: ws.Name, Namespace: ws.Namespace, UID: string(ws.UID),
+		Plain: names.Plain(ws.Name, ws.Spec.Owner),
 		Owner: names.User(ws.Spec.Owner), ProxyImage: r.Config.ProxyImage,
 		HomeNetwork: names.Home(names.User(ws.Spec.Owner)),
 		PullSecrets: r.Config.ImagePullSecrets,
@@ -178,7 +191,7 @@ func (r *Reconciler) sync(ctx context.Context, ws *v1alpha1.Workspace) (observed
 	running := ws.Spec.PowerState != v1alpha1.PowerOff
 
 	// First: a workspace that can't run may be deleted, and its disk must be its owner's then.
-	if err := r.labelOwner(ctx, ws); err != nil {
+	if err := r.markVolume(ctx, ws); err != nil {
 		return obs, err
 	}
 
@@ -256,7 +269,7 @@ func (r *Reconciler) ensureNameFree(ctx context.Context, ws *v1alpha1.Workspace)
 		return client.IgnoreNotFound(err)
 	}
 	if ref := metav1.GetControllerOf(svc); ref == nil || ref.Kind != sandboxGVK.Kind || ref.Name != ws.Name {
-		return blockedf("Service %s exists and is not this workspace's: use another name", ws.Name)
+		return blockedf("Service %s exists and is not this sandbox's: use another name", ws.Name)
 	}
 	return nil
 }
@@ -280,8 +293,8 @@ func (r *Reconciler) addLLM(ctx context.Context, ws *v1alpha1.Workspace, w *rend
 	return client.IgnoreNotFound(err)
 }
 
-// ensureVolume creates the volume or grows it. It never deletes one, never takes over another's
-// and sets no owner reference. A refused growth is returned as a warning.
+// ensureVolume creates the volume or grows it. It never deletes one, takes over another's only
+// if the workspace names it to restore, and sets no owner reference. A refused growth is returned as a warning.
 func (r *Reconciler) ensureVolume(ctx context.Context, ws *v1alpha1.Workspace, w render.Workspace) (string, error) {
 	want := w.Profile.Storage
 	if ws.Spec.Storage != "" {
@@ -295,16 +308,26 @@ func (r *Reconciler) ensureVolume(ctx context.Context, ws *v1alpha1.Workspace, w
 	pvc := &corev1.PersistentVolumeClaim{}
 	err = r.APIReader.Get(ctx, client.ObjectKey{Namespace: ws.Namespace, Name: names.Volume(ws.Name)}, pvc)
 	if apierrors.IsNotFound(err) {
+		// Never an empty volume in place of the one that was asked for.
+		if ws.Spec.RestoreVolumeUID != "" {
+			return "", blockedf("the disk to restore does not exist")
+		}
 		return "", r.Create(ctx, w.PVC(size))
 	}
 	if err != nil {
 		return "", err
 	}
 	if pvc.Labels[names.LabelUID] != string(ws.UID) {
-		if pvc.DeletionTimestamp != nil {
+		switch {
+		case ws.Spec.RestoreVolumeUID != "":
+			if err := r.restore(ctx, ws, w, pvc); err != nil {
+				return "", err
+			}
+		case pvc.DeletionTimestamp != nil:
 			return "", blockedf("the old disk of this name is still being deleted")
+		default:
+			return "", blockedf("a deleted sandbox of this name left its disk: delete that disk, or use another name")
 		}
-		return "", blockedf("a deleted workspace of this name left its disk: delete that disk, or use another name")
 	}
 	// A changed profile default leaves existing volumes alone.
 	if ws.Spec.Storage == "" || size.Cmp(pvc.Spec.Resources.Requests[corev1.ResourceStorage]) <= 0 {
@@ -319,18 +342,58 @@ func (r *Reconciler) ensureVolume(ctx context.Context, ws *v1alpha1.Workspace, w
 	return "", err
 }
 
-// labelOwner marks the workspace's volume as its owner's: volumes from before the label too.
-func (r *Reconciler) labelOwner(ctx context.Context, ws *v1alpha1.Workspace) error {
+// restore gives the kept volume of this name to the workspace: the one it names, if it is a
+// disk of the owner that nothing uses any more. Its earlier workspace is gone, as this one has
+// the name now.
+func (r *Reconciler) restore(ctx context.Context, ws *v1alpha1.Workspace, w render.Workspace, pvc *corev1.PersistentVolumeClaim) error {
+	switch {
+	case pvc.UID != ws.Spec.RestoreVolumeUID:
+		return blockedf("the disk to restore does not exist: the volume of this name is another one")
+	case !isDisk(pvc, w.Owner):
+		return blockedf("volume %s is not a disk of this user", pvc.Name)
+	case pvc.DeletionTimestamp != nil:
+		return blockedf("the disk to restore is being deleted")
+	}
+	var pods corev1.PodList
+	if err := r.APIReader.List(ctx, &pods, client.InNamespace(ws.Namespace)); err != nil {
+		return err
+	}
+	if pod := mountedBy(pods.Items, pvc.Name); pod != nil {
+		return pending{fmt.Sprintf("pod %s still has the disk mounted", pod.Name)}
+	}
+	// UID and resourceVersion bind the patch to what was checked: a deletion that was asked
+	// for at the same time and this cannot both happen.
+	patch, err := json.Marshal(map[string]any{"metadata": map[string]any{
+		"uid": pvc.UID, "resourceVersion": pvc.ResourceVersion,
+		"labels": map[string]string{names.LabelUID: string(ws.UID)},
+	}})
+	if err != nil {
+		return err
+	}
+	return r.Patch(ctx, pvc, client.RawPatch(types.MergePatchType, patch))
+}
+
+// markVolume records on the workspace's volume its owner and repository: on volumes from before
+// that too.
+func (r *Reconciler) markVolume(ctx context.Context, ws *v1alpha1.Workspace) error {
 	pvc := &corev1.PersistentVolumeClaim{}
 	if err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: ws.Namespace, Name: names.Volume(ws.Name)}, pvc); err != nil {
 		return client.IgnoreNotFound(err)
 	}
-	owner := names.User(ws.Spec.Owner)
-	if pvc.Labels[names.LabelUID] != string(ws.UID) || pvc.Labels[names.LabelOwner] == owner {
+	if pvc.Labels[names.LabelUID] != string(ws.UID) {
 		return nil
 	}
 	orig := pvc.DeepCopy()
-	pvc.Labels[names.LabelOwner] = owner
+	pvc.Labels[names.LabelOwner] = names.User(ws.Spec.Owner)
+	if repo := ws.Spec.Repository; repo != nil {
+		if pvc.Annotations == nil {
+			pvc.Annotations = map[string]string{}
+		}
+		maps.Copy(pvc.Annotations, names.RepositoryAnnotations(repo.URL, repo.Ref))
+	}
+	if equality.Semantic.DeepEqual(orig, pvc) {
+		return nil
+	}
 	return r.Patch(ctx, pvc, client.MergeFrom(orig))
 }
 
@@ -354,7 +417,7 @@ func (r *Reconciler) ensureCA(ctx context.Context, ws *v1alpha1.Workspace, w ren
 		return nil, err
 	}
 	if !metav1.IsControlledBy(secret, ws) {
-		return nil, blockedf("Secret %s exists and does not belong to this workspace", secret.Name)
+		return nil, blockedf("Secret %s exists and does not belong to this sandbox", secret.Name)
 	}
 	if len(secret.Data[render.CACertKey]) == 0 || len(secret.Data[render.CAKeyKey]) == 0 {
 		return nil, blockedf("Secret %s has no CA; delete it to make a new one", secret.Name)

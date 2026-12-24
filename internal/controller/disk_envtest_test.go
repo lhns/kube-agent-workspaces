@@ -132,3 +132,71 @@ func TestKeptDisk(t *testing.T) {
 		return suite.c.Get(ctx, key("kept-home"), pvc) == nil && pvc.UID != old && pvc.DeletionTimestamp == nil
 	})
 }
+
+// A new workspace takes over the kept disk it names, once nothing mounts it any more.
+func TestRestoreDisk(t *testing.T) {
+	ctx := need(t)
+	owner := names.User("rosa")
+	mine := func(w *v1alpha1.Workspace) { w.Spec.Owner = "rosa" }
+	listed := func() *v1alpha1.Disk {
+		u := &v1alpha1.User{}
+		if suite.c.Get(ctx, key(owner), u) != nil {
+			return nil
+		}
+		i := slices.IndexFunc(u.Status.Disks, func(d v1alpha1.Disk) bool { return d.Name == "back" })
+		if i < 0 {
+			return nil
+		}
+		return &u.Status.Disks[i]
+	}
+
+	ws := newWS("back", mine, func(w *v1alpha1.Workspace) {
+		w.Spec.Repository = &v1alpha1.Repository{URL: "https://github.com/a/b", Ref: "v1"}
+	})
+	check(suite.c.Create(ctx, ws))
+	pvc := &corev1.PersistentVolumeClaim{}
+	get(t, "back-home", pvc)
+	if pvc.Annotations[names.AnnotationRepository] != "https://github.com/a/b" || pvc.Annotations[names.AnnotationRef] != "v1" {
+		t.Fatal("no repository on the volume", pvc.Annotations)
+	}
+	uid := pvc.UID
+	// The controller makes the User of an owner only while a sandbox of theirs exists.
+	eventually(t, "the owner's User", func() bool { return suite.c.Get(ctx, key(owner), &v1alpha1.User{}) == nil })
+	check(suite.c.Delete(ctx, ws))
+	eventually(t, "disk listed with its repository", func() bool {
+		d := listed()
+		return d != nil && d.Repository != nil && d.Repository.URL == "https://github.com/a/b" && d.Repository.Ref == "v1"
+	})
+
+	pod := &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{Name: "back-leftover", Namespace: testNS, Labels: map[string]string{names.LabelName: "back"}},
+		Spec: corev1.PodSpec{
+			Containers: []corev1.Container{{Name: "c", Image: "img:1"}},
+			Volumes: []corev1.Volume{{Name: "data", VolumeSource: corev1.VolumeSource{
+				PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: "back-home"},
+			}}},
+		},
+	}
+	check(suite.c.Create(ctx, pod))
+	again := newWS("back", mine, func(w *v1alpha1.Workspace) { w.Spec.RestoreVolumeUID = uid })
+	check(suite.c.Create(ctx, again))
+	waitPhase(t, "back", v1alpha1.PhaseStarting, "still has the disk mounted")
+	check(suite.c.Delete(ctx, pod, client.GracePeriodSeconds(0)))
+	eventually(t, "volume taken over", func() bool {
+		return suite.c.Get(ctx, key("back-home"), pvc) == nil && pvc.Labels[names.LabelUID] == string(again.UID)
+	})
+	if pvc.UID != uid {
+		t.Fatal("another volume")
+	}
+	eventually(t, "disk no longer listed", func() bool { return listed() == nil })
+	if err := update(t, "back", func(w *v1alpha1.Workspace) { w.Spec.RestoreVolumeUID = "other" }); !apierrors.IsInvalid(err) {
+		t.Error("restoreVolumeUID changed:", err)
+	}
+
+	// Without the volume there is no new, empty one.
+	check(suite.c.Create(ctx, newWS("never", mine, func(w *v1alpha1.Workspace) { w.Spec.RestoreVolumeUID = "no-such" })))
+	waitPhase(t, "never", v1alpha1.PhaseError, "does not exist")
+	if err := suite.c.Get(ctx, key("never-home"), pvc); !apierrors.IsNotFound(err) {
+		t.Error("a volume was made", err)
+	}
+}

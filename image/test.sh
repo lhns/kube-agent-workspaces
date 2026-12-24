@@ -72,6 +72,16 @@ check_version claude "$(version CLAUDE_CODE_VERSION)"
 check_version codex "$(version CODEX_VERSION)"
 check_version opencode "$(version OPENCODE_VERSION)"
 check_version omp "$(version OMP_VERSION)"
+check_version gh "$(version GH_VERSION)"
+
+helper=$(run git config --get credential.https://github.com.helper) || fail "git has no credential helper"
+[ "$helper" = '!/usr/local/bin/gh auth git-credential' ] || fail "credential helper is '$helper'"
+ok "git asks gh for github.com"
+# Not signed in, git fails at once rather than asking.
+out=$(run sh -c 'GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote https://github.com/lhns/no-such-repository-kaw 2>&1') &&
+  fail "a repository that doesn't exist was read"
+grep -q 'terminal prompts disabled' <<<"$out" || fail "git didn't give up on the sign-in: $out"
+ok "git without a login fails without asking"
 
 writable=$(run sh -c 'find /opt/harness /etc/codex /etc/kaw /usr/local/bin ! -type l -writable') ||
   fail "can't search the harness paths"
@@ -105,6 +115,10 @@ for p in claude codex opencode omp; do
   grep -qE "^$p .* available +Enabled " <<<"$providers" || fail "provider $p isn't available"
 done
 ok "providers claude, codex, opencode, omp available"
+for p in copilot pi antigravity mistral-vibe muse; do
+  ! grep -qE "^$p .* +Enabled " <<<"$providers" || fail "provider $p is offered, and the image doesn't have it"
+done
+ok "no providers the image doesn't have"
 
 # The daemon's own view, not the environment variable. The CLI gives the daemon 1.5 s to
 # answer and leaves the details out if it doesn't, so ask until they are there.
@@ -132,8 +146,35 @@ waits_with_link() { # COMMAND
   run sh -c "pkill -f '$1' || true" 2>/dev/null || true
   ok "$1 prints $link and waits"
 }
+# What follows a sign-in, with a stand-in for a gh that is signed in.
+run mkdir /tmp/gh
+fake_gh() { # WHAT-API-DOES
+  run sh -c 'printf "#!/bin/sh\n[ \"\$1\" != api ] || { %s; }\n" "$1" >/tmp/gh/gh && chmod 755 /tmp/gh/gh' sh "$1"
+}
+login() { run sh -c 'PATH=/tmp/gh:$PATH kaw-github-login'; }
+run git config --global user.name Mine
+fake_gh 'printf "7\\noctocat\\nThe Octocat\\n"'
+login || fail "kaw-github-login with a login"
+[ "$(run git config --global user.name)" = Mine ] || fail "a set user.name was changed"
+[ "$(run git config --global user.email)" = 7+octocat@users.noreply.github.com ] || fail "user.email isn't the noreply address"
+run git config --global --unset user.name
+run git config --global --unset user.email
+fake_gh 'printf "7\\noctocat\\n"'
+login || fail "kaw-github-login for an account without a name"
+[ "$(run git config --global user.name)" = octocat ] || fail "no login as the name"
+run git config --global --unset user.name
+run git config --global --unset user.email
+for broken in 'exit 1' 'echo 7'; do
+  fake_gh "$broken"
+  login || fail "an account that can't be read fails the sign-in"
+  ! run git config --global user.name && ! run git config --global user.email || fail "an identity out of nowhere"
+done
+ok "kaw-github-login sets git's identity where unset"
 waits_with_link "claude auth login"
 waits_with_link "codex login --device-auth"
+waits_with_link "kaw-github-login"
+! run grep -q 'Press Enter' /tmp/login || fail "kaw-github-login asks a question"
+ok "kaw-github-login asks nothing"
 # Started again, so that nothing of them is left.
 start
 
@@ -186,6 +227,27 @@ grep -q '"omp"' <<<"$before" && ! grep -q '"enabled": true' <<<"$before" || fail
 start
 [ "$(run cat "$config")" = "$before" ] || fail "the second start changed an existing config.json"
 ok "second start keeps the existing config.json"
+
+# A volume from before the terminal profiles were switched off, and one with the user's own.
+setting() { run node -p "JSON.stringify(require('$config').daemon.terminalProfiles)"; }
+edit() { run node -e "const fs=require('fs'),c=require('$config');$1;fs.writeFileSync('$config',JSON.stringify(c))"; }
+[ "$(setting)" = '[]' ] || fail "new config has terminal profiles: $(setting)"
+edit 'delete c.daemon.terminalProfiles'
+start
+[ "$(setting)" = '[]' ] || fail "an older config didn't get the setting: $(setting)"
+[ "$(run stat -c '%u %a' "$config")" = "1000 600" ] || fail "changed config has the wrong owner or mode"
+own='[{"id":"mine","name":"Mine","command":"sh"}]'
+edit "c.daemon.terminalProfiles=$own"
+start
+[ "$(setting)" = "$own" ] || fail "the user's terminal profiles changed: $(setting)"
+ok "terminal profiles: off unless the user has their own"
+
+# The same for the providers the image doesn't have.
+switches() { run node -p "const p=require('$config').agents.providers;[p.pi?.enabled,p.muse?.enabled].join()"; }
+edit 'delete c.agents.providers.pi;c.agents.providers.muse={enabled:true}'
+start
+[ "$(switches)" = false,true ] || fail "providers in an older config: $(switches)"
+ok "absent providers: off unless the user switched them"
 
 # The LiteLLM provider from the variables the controller sets.
 ours='/home/paseo/.kaw/opencode.json /home/paseo/.omp/agent/extensions/kaw-litellm.js'
