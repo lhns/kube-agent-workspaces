@@ -71,15 +71,17 @@ export function Note({
   children,
   tone = "muted",
   testID,
+  center = false,
 }: {
   theme: Theme;
   children: string;
   tone?: "muted" | "normal" | "danger";
   testID?: string;
+  center?: boolean;
 }) {
   const color = { muted: theme.colors.foregroundMuted, normal: theme.colors.foreground, danger: theme.colors.statusDanger }[tone];
   return (
-    <Text testID={testID} style={{ color, fontSize: theme.fontSize?.base ?? 14, lineHeight: 20 }}>
+    <Text testID={testID} style={{ color, fontSize: theme.fontSize?.base ?? 14, lineHeight: 20, textAlign: center ? "center" : "auto" }}>
       {children}
     </Text>
   );

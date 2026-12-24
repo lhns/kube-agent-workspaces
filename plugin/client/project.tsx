@@ -116,7 +116,7 @@ function Spinning({ theme, text }: { theme: Theme; text: string }) {
   return (
     <>
       <ActivityIndicator size="large" color={theme.colors.foregroundMuted} />
-      <Note theme={theme} tone="normal" testID="kaw-project-status">
+      <Note theme={theme} center tone="normal" testID="kaw-project-status">
         {text}
       </Note>
     </>
@@ -135,7 +135,7 @@ function Project({ theme, name, navigation, sandboxes }: { theme: Theme; name: s
   const leave = <Button theme={theme} testID="kaw-project-sandboxes" label="Go to Sandboxes" onPress={sandboxes} />;
   const stop = (text: string, tone: "normal" | "danger" = "normal") => (
     <>
-      <Note theme={theme} tone={tone} testID="kaw-project-status">
+      <Note theme={theme} center tone={tone} testID="kaw-project-status">
         {text}
       </Note>
       {leave}
@@ -152,10 +152,10 @@ function Project({ theme, name, navigation, sandboxes }: { theme: Theme; name: s
   if (workspace.phase === "Error") {
     return (
       <>
-        <Note theme={theme} tone="danger" testID="kaw-project-status">
+        <Note theme={theme} center tone="danger" testID="kaw-project-status">
           The sandbox has a problem.
         </Note>
-        {workspace.message ? <Note theme={theme}>{workspace.message}</Note> : null}
+        {workspace.message ? <Note theme={theme} center>{workspace.message}</Note> : null}
         {leave}
       </>
     );
@@ -166,11 +166,11 @@ function Project({ theme, name, navigation, sandboxes }: { theme: Theme; name: s
       <>
         <Spinning theme={theme} text={setupText(workspace)} />
         {workspace.message ? (
-          <Note theme={theme} testID="kaw-project-message">
+          <Note theme={theme} center testID="kaw-project-message">
             {workspace.message}
           </Note>
         ) : null}
-        <Note theme={theme}>This can take a few minutes. You can leave this page: the project stays in the sidebar.</Note>
+        <Note theme={theme} center>This can take a few minutes. You can leave this page: the project stays in the sidebar.</Note>
       </>
     );
   }
@@ -193,7 +193,7 @@ function Ready({ theme, workspace, waited, navigation }: { theme: Theme; workspa
   if (missing) {
     body = (
       <>
-        <Note theme={theme} tone="normal" testID="kaw-project-status">
+        <Note theme={theme} center tone="normal" testID="kaw-project-status">
           {missingText(wantsGitHub)}
         </Note>
         {wantsGitHub && navigation ? (
@@ -208,7 +208,7 @@ function Ready({ theme, workspace, waited, navigation }: { theme: Theme; workspa
   } else {
     body = (
       <>
-        <Note theme={theme} tone="normal" testID="kaw-project-status">
+        <Note theme={theme} center tone="normal" testID="kaw-project-status">
           {failed ? "The project couldn't be opened." : "Your project is ready."}
         </Note>
         {openButton(failed ? "Try again" : "Open project", "primary")}
@@ -219,7 +219,7 @@ function Ready({ theme, workspace, waited, navigation }: { theme: Theme; workspa
     <>
       {body}
       {failed ? (
-        <Note theme={theme} tone="danger" testID="kaw-project-error">
+        <Note theme={theme} center tone="danger" testID="kaw-project-error">
           {failed}
         </Note>
       ) : null}

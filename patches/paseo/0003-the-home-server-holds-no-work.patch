@@ -61,6 +61,87 @@ index 6a9216a..dae4ecf 100644
    const hosts = useStoreWithEqualityFn(
      useSessionStore,
      useMemo(() => selectScheduleHosts(hostProfiles), [hostProfiles]),
+diff --git a/packages/app/src/components/sidebar/empty-states.browser.test.tsx b/packages/app/src/components/sidebar/empty-states.browser.test.tsx
+index 49b0645..d2c457f 100644
+--- a/packages/app/src/components/sidebar/empty-states.browser.test.tsx
++++ b/packages/app/src/components/sidebar/empty-states.browser.test.tsx
+@@ -11,6 +11,9 @@ import { DEFAULT_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH } from "@/stores/panel-store";
+ import { useSidebarViewStore } from "@/stores/sidebar-view-store";
+ import { SidebarFilterEmptyState, SidebarProjectEmptyState } from "./empty-states";
+ 
++const sandboxes = vi.hoisted(() => ({ openSandboxes: null as (() => void) | null }));
++vi.mock("@/hosts/work-hosts", () => ({ useSandboxesEntry: () => sandboxes }));
++
+ // App sources compile against the classic JSX runtime, which expects React on the global.
+ beforeEach(() => vi.stubGlobal("React", React));
+ 
+@@ -52,6 +55,7 @@ afterEach(async () => {
+   }
+   useSidebarViewStore.getState().clearLabelFilter();
+   useSidebarViewStore.getState().clearProjectFilters();
++  sandboxes.openSandboxes = null;
+   if (testI18n.hasResourceBundle("de", "translation")) {
+     testI18n.removeResourceBundle("de", "translation");
+   }
+@@ -184,6 +188,18 @@ describe("SidebarProjectEmptyState", () => {
+     expect(lead).toBeCloseTo(21, 0);
+   });
+ 
++  it("leaves out Add project where a project starts with its sandbox", async () => {
++    sandboxes.openSandboxes = noop;
++    const { rootEl } = await mountInSidebar(
++      "en",
++      DEFAULT_SIDEBAR_WIDTH,
++      <SidebarProjectEmptyState />,
++      "sidebar-project-empty-state",
++    );
++    expect(getAllByRole(rootEl, "button")).toHaveLength(1);
++    getByRole(rootEl, "button", { name: "Import session" });
++  });
++
+   it("invokes onAddProject and onImportSession on click", async () => {
+     const onAddProject = vi.fn();
+     const onImportSession = vi.fn();
+diff --git a/packages/app/src/components/sidebar/empty-states.tsx b/packages/app/src/components/sidebar/empty-states.tsx
+index 56095d8..0d39150 100644
+--- a/packages/app/src/components/sidebar/empty-states.tsx
++++ b/packages/app/src/components/sidebar/empty-states.tsx
+@@ -15,6 +15,7 @@ import {
+ } from "@/components/sidebar/sidebar-metrics";
+ import { DensityIcon } from "@/components/ui/density-icon";
+ import { PressHighlight as Pressable } from "@/components/ui/press-highlight";
++import { useSandboxesEntry } from "@/hosts/work-hosts";
+ import { useSidebarViewStore } from "@/stores/sidebar-view-store";
+ import { density, densityIconBox } from "@/styles/density";
+ 
+@@ -110,16 +111,20 @@ export function SidebarProjectEmptyState({
+   onImportSession?: () => void;
+ }) {
+   const { t } = useTranslation();
++  // Where a project starts with its sandbox, the plugin's "New project" above does this.
++  const { openSandboxes } = useSandboxesEntry();
+ 
+   return (
+     <View style={styles.list} testID="sidebar-project-empty-state">
+-      <SidebarEmptyActionRow
+-        icon={FolderPlus}
+-        title={t("sidebar.actions.addProject")}
+-        description={t("sidebar.project.empty.addProjectDescription")}
+-        onPress={onAddProject}
+-        testID="sidebar-empty-add-project"
+-      />
++      {openSandboxes ? null : (
++        <SidebarEmptyActionRow
++          icon={FolderPlus}
++          title={t("sidebar.actions.addProject")}
++          description={t("sidebar.project.empty.addProjectDescription")}
++          onPress={onAddProject}
++          testID="sidebar-empty-add-project"
++        />
++      )}
+       <SidebarEmptyActionRow
+         icon={Import}
+         title={t("importSession.title")}
 diff --git a/packages/app/src/hooks/use-open-add-project.ts b/packages/app/src/hooks/use-open-add-project.ts
 index 018494c..19f1c41 100644
 --- a/packages/app/src/hooks/use-open-add-project.ts

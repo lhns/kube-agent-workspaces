@@ -256,4 +256,9 @@ test("a sandbox being deleted is hidden until it is restored, or for a while", (
   assert.deepEqual(hidden(), ["srv_a"]);
   hideHost(store, "srv_c", true, 400000);
   assert.deepEqual(hidden(), ["srv_c"]);
+  for (const broken of ["{", "null"]) {
+    kept.set("kaw-hidden-hosts", broken);
+    hideHost(store, "srv_d", true, 1000);
+    assert.deepEqual(hidden(), ["srv_d"]);
+  }
 });

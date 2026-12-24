@@ -369,6 +369,9 @@ def new_project(pg):
     tid = lambda t: on(pg, t)
     # Where a new browser lands.
     expect(tid("kaw-new")).to_be_visible()
+    # The sidebar's "New project" is the one way to a project; Paseo's own row for it is gone.
+    expect(tid("sidebar-empty-import-session")).to_be_visible()
+    expect(tid("sidebar-empty-add-project")).to_have_count(0)
     shot(pg, "landed")
     # Twice: the screen stays mounted.
     for _ in range(2):

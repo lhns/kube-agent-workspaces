@@ -74,7 +74,11 @@ const HIDDEN = "kaw-hidden-hosts";
 
 export function hideHost(store: Store | undefined, serverID: string, hide: boolean, now: number): void {
   if (!store) return;
-  const kept = Object.entries(JSON.parse(store.getItem(HIDDEN) ?? "{}") as Record<string, number>);
+  // A broken value counts as none: this runs after the server took a request.
+  let kept: [string, number][] = [];
+  try {
+    kept = Object.entries(JSON.parse(store.getItem(HIDDEN) ?? "{}") as Record<string, number>);
+  } catch {}
   const others = kept.filter(([id, until]) => id !== serverID && until > now);
   store.setItem(HIDDEN, JSON.stringify(Object.fromEntries(hide ? [...others, [serverID, now + 5 * 60_000]] : others)));
 }
