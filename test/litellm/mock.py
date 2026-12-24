@@ -1,8 +1,11 @@
 """Fake OpenAI-compatible provider. It never leaves the test network.
 
+It offers chat completions only; other paths are logged and get 404.
+
+A task marked [tool] with tools in the request is answered with a tool call, then with its result.
 A marker in the last user message picks the behaviour of one request:
 [nousage] no usage at all, [midfail] drop the connection halfway, [stall] stop sending halfway,
-[slow] 20 chunks over about 5 s, [fail] HTTP 500.
+[slow] 20 chunks over about 5 s, [fail] HTTP 500, [echo] HTTP 400 that quotes the message.
 GET /_log returns what was received and sent, POST /_reset clears it.
 """
 import json
@@ -32,6 +35,27 @@ def text_of(message):
     if isinstance(content, list):
         return " ".join(p.get("text", "") for p in content if isinstance(p, dict))
     return content or ""
+
+
+HELLO = "Hello from the mock."
+# The shell of Claude Code and of Codex, and what each is asked to run.
+# The shells of OpenCode and omp are both "bash".
+SHELL = {"Bash": {"command": "echo kaw-tool-ran"}, "exec_command": {"cmd": "echo kaw-tool-ran"},
+         "bash": {"command": "echo kaw-tool-ran", "description": "prints"}}
+SHELL["shell"] = SHELL["bash"]
+
+
+def tool_turn(tools, messages, users):
+    """For a task marked [tool]: a call of a tool, and after its result a text quoting it."""
+    if not tools or not any("[tool]" in u for u in users):
+        return None, HELLO
+    results = [text_of(m) for m in messages if m.get("role") == "tool"]
+    if results:
+        return None, "The tool said: " + results[-1][:200]
+    names = [t.get("function", {}).get("name") for t in tools]
+    name = next((n for n in names if n in SHELL), names[0])
+    return {"id": "call_" + uuid.uuid4().hex[:24], "type": "function",
+            "function": {"name": name, "arguments": json.dumps(SHELL.get(name, {"a": 1}))}}, HELLO
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -64,7 +88,8 @@ class Handler(BaseHTTPRequestHandler):
             req = json.loads(raw or b"{}")
         except ValueError:
             req = {}
-        users = [text_of(m) for m in req.get("messages", []) if m.get("role") == "user"]
+        messages = req.get("messages", [])
+        users = [text_of(m) for m in messages if m.get("role") == "user"]
         marker = users[-1] if users else ""
         stream = bool(req.get("stream"))
         entry = {
@@ -75,25 +100,32 @@ class Handler(BaseHTTPRequestHandler):
         }
         with LOCK:
             LOG.append(entry)
+        # Only chat completions, as at many servers: LiteLLM must translate the other formats.
+        if not self.path.endswith("/chat/completions"):
+            return self.reply(404, {"error": {"message": "mock: no such path", "type": "invalid_request_error"}})
         # Unique, as at a real provider: LiteLLM names its spend log row after it.
         req["_id"] = "chatcmpl-" + uuid.uuid4().hex
         if "[fail]" in marker:
             return self.reply(500, {"error": {"message": "mock failure", "type": "server_error"}})
+        if "[echo]" in marker:
+            return self.reply(400, {"error": {"message": "cannot take: " + marker, "type": "invalid_request_error"}})
         usage = None if "[nousage]" in marker else USAGE
+        call, text = tool_turn(req.get("tools") or [], messages, users)
         if not stream:
             if "[slow]" in marker:
                 time.sleep(5)
             body = {
                 "id": req["_id"], "object": "chat.completion", "created": int(time.time()), "model": req.get("model"),
-                "choices": [{"index": 0, "finish_reason": "stop",
-                             "message": {"role": "assistant", "content": "Hello from the mock."}}],
+                "choices": [{"index": 0, "finish_reason": "tool_calls" if call else "stop",
+                             "message": {"role": "assistant", "content": None if call else text,
+                                         **({"tool_calls": [call]} if call else {})}}],
             }
             if usage:
                 body["usage"] = usage
             entry["usage_sent"], entry["done"] = bool(usage), True
             return self.reply(200, body)
         try:
-            self.stream(req, marker, usage, entry)
+            self.stream(req, marker, usage, entry, call, text)
         except OSError:
             entry["peer_closed"] = True
             self.close_connection = True
@@ -112,15 +144,20 @@ class Handler(BaseHTTPRequestHandler):
         if select.select([self.connection], [], [], seconds)[0] and not self.connection.recv(1, 2):  # MSG_PEEK
             raise ConnectionResetError
 
-    def stream(self, req, marker, usage, entry):
+    def stream(self, req, marker, usage, entry, call, text):
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Transfer-Encoding", "chunked")
         self.end_headers()
         count = 20 if "[slow]" in marker else 4
-        for i in range(count):
-            self.event(req, [{"index": 0, "delta": {"role": "assistant", "content": "word%d " % i},
-                              "finish_reason": None}])
+        deltas = ["word%d " % i for i in range(count)] if text == HELLO else [text]
+        deltas = [{"role": "assistant", "content": d} for d in deltas]
+        if call:
+            # With thoughts, so that the harness has them to send back.
+            deltas = [{"role": "assistant", "reasoning_content": "thinking"},
+                      {"role": "assistant", "tool_calls": [{"index": 0, **call}]}]
+        for i, delta in enumerate(deltas):
+            self.event(req, [{"index": 0, "delta": delta, "finish_reason": None}])
             entry["chunks_sent"] += 1
             if i == 1 and "[midfail]" in marker:
                 self.close_connection = True  # no terminating chunk
@@ -129,7 +166,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.pause(600)
             if "[slow]" in marker:
                 self.pause(0.25)
-        self.event(req, [{"index": 0, "delta": {}, "finish_reason": "stop"}])
+        self.event(req, [{"index": 0, "delta": {}, "finish_reason": "tool_calls" if call else "stop"}])
         # Like the real APIs: usage only if asked for.
         if usage and (req.get("stream_options") or {}).get("include_usage"):
             self.event(req, [], usage=usage)

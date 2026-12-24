@@ -35,4 +35,14 @@ The [test](../test-results-litellm.md) with a fake provider confirms the decisio
 - A limit is soft: a crash or database outage loses calls. It also refuses parallel calls early, so limits should be several dollars.
 - LiteLLM needs about 1 GiB of memory and several minutes to start.
 
-Still open: real providers and the interfaces Claude Code and Codex use. The path through the workspace's proxy is tested by `test/litellm/q9-workspace.sh`.
+Still open: real providers. The path through the workspace's proxy is tested by `test/litellm/q9-workspace.sh`.
+
+## Claude Code and Codex
+
+Workspace keys may also call `/v1/messages`, `/v1/messages/count_tokens` and `/v1/responses`. Consequences:
+
+- The filter is the gate, not the key's `allowed_routes`: LiteLLM reads those as prefixes, so it also refuses everything under them, the websocket of `/v1/responses` included.
+- Its lists of fields and tool types follow the harness versions in the image; check them when a version changes.
+- No tool that runs at a server, web search included: Codex needs `web_search = "disabled"`, and Claude Code's WebSearch fails.
+- The controller opens the new routes only once LiteLLM refuses a probe field, because an upgrade's old LiteLLM keeps serving without the filter.
+- A server that offers only chat completions needs a `custom_openai/` model; see the test results.

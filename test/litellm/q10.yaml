@@ -1,0 +1,25 @@
+# Question 10: routes.yaml with models that can be added while it runs.
+model_list:
+  # Offers chat completions only. custom_openai makes LiteLLM translate the other formats;
+  # openai/ would send them to the server's /responses.
+  - model_name: mock
+    litellm_params:
+      model: custom_openai/mock
+      api_base: http://kaw-llm-mock:8000/v1
+      api_key: sk-mock-upstream
+      input_cost_per_token: 0.000001
+      output_cost_per_token: 0.000002
+  - model_name: other
+    litellm_params:
+      model: custom_openai/other
+      api_base: http://kaw-llm-mock:8000/v1
+      api_key: sk-mock-upstream
+      input_cost_per_token: 0.000001
+      output_cost_per_token: 0.000002
+litellm_settings:
+  block_requests_for_models_without_pricing: true
+general_settings:
+  custom_auth: kaw_filter.auth
+  custom_auth_run_common_checks: true
+  store_model_in_db: true
+  supported_db_objects: [models]

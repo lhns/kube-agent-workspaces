@@ -9,8 +9,10 @@ import (
 	"log/slog"
 	"math"
 	"slices"
+	"sync/atomic"
 	"time"
 
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -42,8 +44,13 @@ const (
 	metaUID       = "kaw-uid"
 )
 
-// keyRoutes are all a workspace's key may call.
-var keyRoutes = []string{"/chat/completions", "/v1/chat/completions", "/models", "/v1/models"}
+// keyRoutes are all a workspace's key may call. LiteLLM takes each as a prefix; the chart's
+// filter refuses what lies under one (kaw_filter.py).
+var (
+	chatRoutes = []string{"/chat/completions", "/v1/chat/completions", "/models", "/v1/models"}
+	// What Claude Code and Codex call.
+	keyRoutes = append(slices.Clone(chatRoutes), "/v1/messages", "/v1/messages/count_tokens", "/v1/responses")
+)
 
 // How often LiteLLM is asked again: for the spend, after a failure and for leftovers.
 var (
@@ -59,6 +66,30 @@ type KeyReconciler struct {
 	Namespace string
 	Config    *config.LiteLLM
 	LLM       llm.API
+	// filtered is set once LiteLLM was seen to check the calls of Claude Code and Codex.
+	filtered atomic.Bool
+}
+
+// routes are the ones to give a key now. An upgrade restarts the controller long before
+// LiteLLM's new pod is ready, and the old one would let those calls through unchecked. It may
+// answer beside the new one, so the probe counts only once the chart's Deployment, named as
+// the Service, has no other pods left.
+func (r *KeyReconciler) routes(ctx context.Context) ([]string, error) {
+	if !r.filtered.Load() {
+		var d appsv1.Deployment
+		switch err := r.Get(ctx, client.ObjectKey{Namespace: r.Namespace, Name: r.Config.Service}, &d); {
+		case client.IgnoreNotFound(err) != nil:
+			return chatRoutes, err
+		case err == nil && !deploymentReady(&d):
+			return chatRoutes, nil
+		}
+		ok, err := r.LLM.FiltersModelCalls(ctx)
+		if err != nil || !ok {
+			return chatRoutes, err
+		}
+		r.filtered.Store(true)
+	}
+	return keyRoutes, nil
 }
 
 func (r *KeyReconciler) SetupWithManager(mgr ctrl.Manager) error {
@@ -196,9 +227,13 @@ func (r *KeyReconciler) sync(ctx context.Context, ws *v1alpha1.Workspace) (*v1al
 	if err != nil {
 		return nil, err
 	}
+	routes, err := r.routes(ctx)
+	if err != nil {
+		return nil, err
+	}
 	key := llm.Key{
 		// Aliases are unique, and names of workspaces are used again.
-		Alias: ws.Name + "-" + string(ws.UID), UserID: user, Routes: keyRoutes, MaxBudget: budget,
+		Alias: ws.Name + "-" + string(ws.UID), UserID: user, Routes: routes, MaxBudget: budget,
 		Metadata: map[string]string{metaNamespace: ws.Namespace, metaWorkspace: ws.Name, metaUID: string(ws.UID)},
 	}
 	for _, m := range r.Config.Models {
