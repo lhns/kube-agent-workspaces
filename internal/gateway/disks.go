@@ -12,6 +12,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/validation"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
 	"github.com/lhns/kube-agent-workspaces/internal/names"
@@ -26,7 +27,10 @@ type Disk struct {
 	Repository *Repository `json:"repository,omitempty"`
 }
 
-var errNoDisk = apiError{http.StatusNotFound, codeNotFound, "there is no such disk"}
+var (
+	errNoDisk    = apiError{http.StatusNotFound, codeNotFound, "there is no such disk"}
+	errDiskInUse = apiError{http.StatusConflict, codeConflict, "the disk is in use by its sandbox"}
+)
 
 // disks are the ones the controller listed on the user's User.
 func disks(u *v1alpha1.User) any {
@@ -60,7 +64,7 @@ func (h *Handler) noDisk(ctx context.Context, user, name string) error {
 		return err
 	}
 	if ws != nil {
-		return apiError{http.StatusConflict, codeConflict, "the disk is in use by its sandbox"}
+		return errDiskInUse
 	}
 	return errNoDisk
 }
@@ -76,6 +80,13 @@ func (h *Handler) deleteDisk(r *http.Request, u *v1alpha1.User, name string) (in
 		return 0, nil, h.noDisk(r.Context(), u.Spec.Name, name)
 	}
 	object, uid := u.Status.Disks[i].Name, u.Status.Disks[i].UID
+	// The list may still have a disk that a restore is about to take over.
+	ws := &v1alpha1.Workspace{}
+	if err := h.o.Client.Get(r.Context(), client.ObjectKey{Namespace: h.o.Namespace, Name: object}, ws); client.IgnoreNotFound(err) != nil {
+		return 0, nil, err
+	} else if err == nil && ws.Spec.Owner == u.Spec.Name && ws.Spec.RestoreVolumeUID == uid {
+		return 0, nil, errDiskInUse
+	}
 	err := h.o.Client.Create(r.Context(), &v1alpha1.DiskDeletion{
 		ObjectMeta: metav1.ObjectMeta{Name: names.DiskDeletion(string(uid)), Namespace: h.o.Namespace},
 		Spec:       v1alpha1.DiskDeletionSpec{User: u.Name, Workspace: object, VolumeUID: uid},

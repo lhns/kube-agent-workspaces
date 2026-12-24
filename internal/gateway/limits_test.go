@@ -55,6 +55,10 @@ func TestRestoreTakesWhatTheDiskHas(t *testing.T) {
 	expect(t, e.change("POST", "workspaces", `{"name":"plain","restore":true,"storage":"3Gi"}`), 201, `"storage":"3Gi"`, `"repository":null`)
 	// The list may still have it for a moment.
 	expect(t, e.change("POST", "workspaces", `{"name":"demo","restore":true}`), 409, codeConflict)
+	expect(t, e.change("DELETE", "disks/demo", ""), 409, "in use")
+	if all := deletions(t, e); len(all) != 0 {
+		t.Error("asked to delete a disk that is being restored", all)
+	}
 }
 
 func TestNameOfAKeptDiskNeedsRestore(t *testing.T) {

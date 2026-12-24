@@ -123,6 +123,11 @@ func TestJudge(t *testing.T) {
 		}
 		return &w
 	}
+	restoring := func(owner string, deleted bool) *v1alpha1.Workspace {
+		w := ws("new", deleted)
+		w.Spec = v1alpha1.WorkspaceSpec{Owner: owner, RestoreVolumeUID: "v-a"}
+		return w
+	}
 	type test struct {
 		spec         v1alpha1.DiskDeletionSpec
 		mod          func(*corev1.PersistentVolumeClaim)
@@ -139,6 +144,9 @@ func TestJudge(t *testing.T) {
 		"another name":                  {mod: func(p *corev1.PersistentVolumeClaim) { p.Labels[names.LabelName] = "b" }, refuse: true},
 		"its workspace":                 {ws: ws("w-a", false), refuse: true},
 		"its workspace going":           {ws: ws("w-a", true), wait: true},
+		"being restored":                {ws: restoring("alice", false), pods: mounting(corev1.PodRunning), refuse: true},
+		"its restore going":             {ws: restoring("alice", true), wait: true},
+		"restored by another user":      {ws: restoring("bob", false)},
 		"a pod shutting down":           {pods: mounting(corev1.PodRunning), wait: true},
 		"going already":                 {mod: func(p *corev1.PersistentVolumeClaim) { p.DeletionTimestamp = &now }, wait: true},
 	}

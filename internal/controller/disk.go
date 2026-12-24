@@ -145,7 +145,8 @@ func judge(d v1alpha1.DiskDeletionSpec, pvc *corev1.PersistentVolumeClaim, ws *v
 		return "the volume of that name is another one", ""
 	case !isDisk(pvc, d.User) || pvc.Labels[names.LabelName] != d.Workspace:
 		return "it is not a disk of this user's workspace", ""
-	case ws != nil && usedBy(pvc, ws):
+	// A restore that has not taken the volume over yet counts like its owner.
+	case ws != nil && (usedBy(pvc, ws) || restoredBy(pvc, ws)):
 		if ws.DeletionTimestamp.IsZero() {
 			return "its workspace exists", ""
 		}
