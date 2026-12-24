@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -70,9 +71,18 @@ type KeyReconciler struct {
 }
 
 // routes are the ones to give a key now. An upgrade restarts the controller long before
-// LiteLLM's new pod is ready, and the old one would let those calls through unchecked.
+// LiteLLM's new pod is ready, and the old one would let those calls through unchecked. It may
+// answer beside the new one, so the probe counts only once the chart's Deployment, named as
+// the Service, has no other pods left.
 func (r *KeyReconciler) routes(ctx context.Context) ([]string, error) {
 	if !r.filtered.Load() {
+		var d appsv1.Deployment
+		switch err := r.Get(ctx, client.ObjectKey{Namespace: r.Namespace, Name: r.Config.Service}, &d); {
+		case client.IgnoreNotFound(err) != nil:
+			return chatRoutes, err
+		case err == nil && !deploymentReady(&d):
+			return chatRoutes, nil
+		}
 		ok, err := r.LLM.FiltersModelCalls(ctx)
 		if err != nil || !ok {
 			return chatRoutes, err
