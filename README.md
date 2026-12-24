@@ -20,7 +20,7 @@ Run each harness whole, inside a gVisor pod managed by agent-sandbox, and use Pa
 
 | Layer | Choice | Still to build |
 | --- | --- | --- |
-| Frontend | Paseo with one small patch, one home server per user, our plugin to manage sandboxes | API keys in the plugin |
+| Frontend | Paseo with four small patches, one home server per user, our plugin to manage sandboxes | API keys in the plugin |
 | Sign-in | Authelia, through a gateway | nothing |
 | Harnesses | Claude Code and Codex on their subscriptions, OpenCode or omp for open models, chosen by test | choosing the open-model harness, ACP adapters |
 | Sandbox | agent-sandbox with gVisor, long-lived pods, each with its own volume | nothing |

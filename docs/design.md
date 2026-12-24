@@ -97,6 +97,13 @@ The reasons and alternatives are in the ADRs.
 | [0017](adr/0017-one-front-door-and-one-api.md) | One front door and one API | Accepted |
 | [0018](adr/0018-litellm-for-paid-models.md) | LiteLLM for paid models, one key per workspace | Accepted |
 | [0019](adr/0019-a-user-resource-with-a-home-server.md) | A `User` resource with a home server | Accepted |
+| [0020](adr/0020-the-gateway-asks-the-controller-deletes-disks.md) | The gateway only asks for a kept disk to be deleted | Proposed |
+| [0021](adr/0021-api-keys-for-tools-outside.md) | API keys for tools outside | Proposed |
+| [0022](adr/0022-call-it-a-sandbox.md) | Call it a sandbox | Proposed |
+| [0023](adr/0023-the-home-server-holds-no-work.md) | The home server holds no work | Proposed |
+| [0024](adr/0024-github-sign-in-in-the-sandbox.md) | GitHub sign-in in the sandbox | Proposed |
+| [0025](adr/0025-a-content-security-policy-at-the-gateway.md) | A Content-Security-Policy at the gateway | Proposed |
+| [0026](adr/0026-names-per-user.md) | Sandbox names belong to their user | Proposed |
 
 Locally on Windows, the same image can run under Docker through agent-workspace. Paseo can also run natively for repositories that don't need isolation.
 
