@@ -214,9 +214,11 @@ flowchart TB
 | Browser before native apps | ○ next | The browser works with the Authelia login. Desktop and phone apps would need pairing for each device. |
 | A home server for each user | ✔ done · unrated | Each user gets their own Paseo server that lists only their workspaces, on a private network. |
 | Sign in and reach the UI | ⏳ waiting | A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes. |
-| Manage workspaces and costs in the UI | ⏳ waiting | One page in Paseo where users create, open, stop and delete their workspaces and see what their models cost. |
+| Manage sandboxes and costs | ⏳ waiting | One page in Paseo where users create, open, stop, restore and delete their sandboxes and see what their models cost. |
 | API keys for IDEs | ⛔ blocked | Users create a key for a tool outside the platform, with an expiry, a budget and chosen models. Paid models only, never a subscription. |
-| Sign in to Claude and Codex in the UI | ⏳ waiting | Users connect their own accounts from the UI instead of a terminal. The login is the vendor's own, and stays in the workspace. |
+| Sign-in buttons for the accounts | ⏳ waiting | Users connect their own accounts from the UI instead of a terminal. The login is the vendor's own, and stays in the workspace. |
+| Start a project with its sandbox | ⏳ waiting | A project is created together with its isolated machine, and nothing can be put where no agent can run. |
+| Stop leaks through the browser | ⏳ waiting | What an agent shows in a file or chat cannot send data out through the browser or read the clipboard. |
 | Compare OpenCode and omp | ▶ in progress | Give both harnesses the same task on the same open model, including the /goal command. |
 | Choose the open-model harness | ⛔ blocked | OpenCode or omp. Pi was left out because it has no permissions or subagents. |
 | One interface to every harness | ⏸ parked | ACP is an open standard between a frontend and a coding agent. With it, any frontend could be put on top of any agent, instead of each frontend having its own way to drive each agent. |
@@ -270,13 +272,15 @@ _None._
 
 - `frontend-gateway`: Sign in and reach the UI
 
-**the version with pull request 6 on the cluster**
+**the version with pull request 7 on the cluster**
 
-- `frontend-plugin`: Manage workspaces and costs in the UI
+- `frontend-plugin`: Manage sandboxes and costs
+- `frontend-sandbox-first`: Start a project with its sandbox
+- `frontend-content-policy`: Stop leaks through the browser
 
 **a real sign-in through the button on the cluster**
 
-- `frontend-account-login`: Sign in to Claude and Codex in the UI
+- `frontend-account-login`: Sign-in buttons for the accounts
 <!-- END GENERATED: built-waiting -->
 
 ## Waiting on the owner
@@ -294,7 +298,7 @@ _None._
 <!-- BEGIN GENERATED: timeline -->
 [The timeline](roadmap/timeline.md) shows every dated node as a bar from its start to its end.
 
-Generated on 2026-12-23.
+Generated on 2026-12-24.
 <!-- END GENERATED: timeline -->
 
 ## Done, by month
@@ -335,7 +339,7 @@ Generated on 2026-12-23.
 Each track has its own page with its tree, node table and per-node details.
 
 - [sandbox - sandbox](roadmap/tracks/sandbox.md): 9 nodes (6 done, 1 in progress, 2 parked)
-- [frontend - frontend](roadmap/tracks/frontend.md): 13 nodes (2 done, 5 in progress, 1 next, 2 blocked, 2 parked, 1 abandoned)
+- [frontend - frontend](roadmap/tracks/frontend.md): 15 nodes (2 done, 7 in progress, 1 next, 2 blocked, 2 parked, 1 abandoned)
 - [harness - harnesses](roadmap/tracks/harness.md): 3 nodes (1 in progress, 1 blocked, 1 parked)
 - [guard - guard](roadmap/tracks/guard.md): 2 nodes (1 in progress, 1 blocked)
 - [secrets - secrets](roadmap/tracks/secrets.md): 8 nodes (2 done, 2 in progress, 1 next, 3 blocked)

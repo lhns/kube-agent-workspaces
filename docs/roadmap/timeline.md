@@ -4,7 +4,7 @@
 
 [Back to the page](../roadmap.md)
 
-Generated on 2026-12-23. Open bars end on that date.
+Generated on 2026-12-24. Open bars end on that date.
 
 <!-- BEGIN GENERATED: timeline -->
 ```mermaid
@@ -13,7 +13,7 @@ gantt
     axisFormat %Y-%m-%d
     section sandbox - sandbox
     Codex sandbox failed in gVisor :sandbox_loopback_bug, 2026-10-07, 2026-11-05
-    Parallel Codex commands can fail :active, sandbox_parallel_bug, 2026-11-19, 2026-12-23
+    Parallel Codex commands can fail :active, sandbox_parallel_bug, 2026-11-19, 2026-12-24
     Test the harnesses in gVisor :sandbox_harness_test, 2026-12-22, 2026-12-22
     Namespace for long-lived workspaces :sandbox_namespace, 2026-12-22, 2026-12-22
     Workspace container image :sandbox_image, 2026-12-22, 2026-12-22
@@ -21,25 +21,27 @@ gantt
     Build and roll out patched gVisor :sandbox_gvisor_build, 2026-12-22, 2026-12-22
     section frontend - frontend
     OpenAgents as the frontend :crit, frontend_openagents, 2026-12-22, 2026-12-22
-    Test one Paseo sandbox :active, frontend_paseo_test, 2026-12-22, 2026-12-23
-    Test one UI for two sandboxes :active, frontend_home_test, 2026-12-22, 2026-12-23
+    Test one Paseo sandbox :active, frontend_paseo_test, 2026-12-22, 2026-12-24
+    Test one UI for two sandboxes :active, frontend_home_test, 2026-12-22, 2026-12-24
     A home server for each user :frontend_home_server, 2026-12-22, 2026-12-22
-    Sign in and reach the UI :active, frontend_gateway, 2026-12-22, 2026-12-23
-    Manage workspaces and costs in the UI :active, frontend_plugin, 2026-12-23, 2026-12-23
+    Sign in and reach the UI :active, frontend_gateway, 2026-12-22, 2026-12-24
+    Manage sandboxes and costs :active, frontend_plugin, 2026-12-23, 2026-12-24
     Block plugins that come from sandboxes :frontend_plugin_patch, 2026-12-22, 2026-12-22
-    Sign in to Claude and Codex in the UI :active, frontend_account_login, 2026-12-23, 2026-12-23
+    Sign-in buttons for the accounts :active, frontend_account_login, 2026-12-23, 2026-12-24
+    Start a project with its sandbox :active, frontend_sandbox_first, 2026-12-23, 2026-12-24
+    Stop leaks through the browser :active, frontend_content_policy, 2026-12-23, 2026-12-24
     section harness - harnesses
-    Compare OpenCode and omp :active, harness_open_model_test, 2026-12-22, 2026-12-23
+    Compare OpenCode and omp :active, harness_open_model_test, 2026-12-22, 2026-12-24
     section guard - guard
-    callguard support for Codex :active, guard_codex_adapter, 2026-12-22, 2026-12-23
+    callguard support for Codex :active, guard_codex_adapter, 2026-12-22, 2026-12-24
     section secrets - secrets
     iron-proxy handles the secrets :secrets_proxy_choice, 2026-12-22, 2026-12-22
-    One proxy for each sandbox :active, secrets_proxy, 2026-12-22, 2026-12-23
-    Test credentials through iron-proxy :active, secrets_proxy_test, 2026-12-22, 2026-12-23
+    One proxy for each sandbox :active, secrets_proxy, 2026-12-22, 2026-12-24
+    Test credentials through iron-proxy :active, secrets_proxy_test, 2026-12-22, 2026-12-24
     Keep Claude and ChatGPT traffic encrypt… :secrets_vendor_traffic, 2026-12-22, 2026-12-22
     section spawn - spawning
     Controller that creates sandboxes :spawn_controller, 2026-12-22, 2026-12-22
-    Command line tool for sandboxes :active, spawn_cli, 2026-12-22, 2026-12-23
+    Command line tool for sandboxes :active, spawn_cli, 2026-12-22, 2026-12-24
     Helm chart :spawn_chart, 2026-12-22, 2026-12-22
     Track cost per workspace :spawn_cost, 2026-12-22, 2026-12-23
     Test LiteLLM keys and budgets :spawn_cost_test, 2026-12-22, 2026-12-22

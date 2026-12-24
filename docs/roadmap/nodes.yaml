@@ -600,7 +600,7 @@
     user loses access.'
   waiting_on: a second user
 - id: frontend-plugin
-  title: Manage workspaces and costs in the UI
+  title: Manage sandboxes and costs
   track: frontend
   kind: feature
   state: in-progress
@@ -618,12 +618,12 @@
   end: ''
   folded: []
   overview: false
-  plain: One page in Paseo where users create, open, stop and delete their workspaces and see what their models
-    cost.
-  notes: 'Built in pull requests 5 and 6 and part of our Paseo image; kept disks can be deleted there since pull
-    request 6 (ADR 0020). Tested in a browser against a fake API. The owner created a first workspace on the cluster
-    with it on 23 December 2026. Done when: a signed-in user can do all of it on the cluster.'
-  waiting_on: the version with pull request 6 on the cluster
+  plain: One page in Paseo where users create, open, stop, restore and delete their sandboxes and see what their
+    models cost.
+  notes: 'Built in pull requests 5 to 7 and part of our Paseo image. Tested in a browser against a fake API. The
+    owner used it on the cluster on 23 December 2026 and got lost: see "Start a project with its sandbox". Done
+    when: a signed-in user can do all of it on the cluster.'
+  waiting_on: the version with pull request 7 on the cluster
 - id: secrets-proxy-test
   title: Test credentials through iron-proxy
   track: secrets
@@ -929,6 +929,7 @@
 - outcome: unrated
   evidence:
   - plugin/client/open.ts
+  - image/kaw-github-login
   - test/plugin-ui.sh
   verdict_quote: ''
   headline: ''
@@ -938,7 +939,7 @@
   folded: *id006
   overview: false
   id: frontend-account-login
-  title: Sign in to Claude and Codex in the UI
+  title: Sign-in buttons for the accounts
   track: frontend
   kind: feature
   state: in-progress
@@ -947,7 +948,62 @@
   lane: local
   plain: Users connect their own accounts from the UI instead of a terminal. The login is the vendor's own, and
     stays in the workspace.
-  notes: 'Built in pull request 6. A button starts the vendor''s own sign-in command in a terminal of the workspace;
-    our code never handles the login, which Anthropic''s terms require. Each workspace has its own login. Done when:
-    a new user signs in to both without typing a command.'
+  notes: 'Built in pull requests 6 and 7. A button starts the vendor''s own sign-in command in a terminal of the
+    sandbox; our code never handles the login, which Anthropic''s terms require. Each sandbox has its own login.
+    After the GitHub sign-in (ADR 0024) a private repository is cloned; an agent there can use every repository
+    the login covers. Done when: a new user signs in to each without typing a command, and a private repository
+    is cloned and pushed to.'
   waiting_on: a real sign-in through the button on the cluster
+- id: frontend-sandbox-first
+  title: Start a project with its sandbox
+  track: frontend
+  kind: feature
+  state: in-progress
+  outcome: unrated
+  evidence:
+  - docs/adr/0022-call-it-a-sandbox.md
+  - docs/adr/0023-the-home-server-holds-no-work.md
+  - docs/adr/0026-names-per-user.md
+  - patches/paseo
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-plugin
+  replaced_by: []
+  lane: local
+  start: '2026-12-23'
+  end: ''
+  folded: []
+  overview: false
+  plain: A project is created together with its isolated machine, and nothing can be put where no agent can run.
+  notes: 'On first use, "workspace" meant two things, new projects landed on the home server where no model exists,
+    and a deleted sandbox left a project that could not be removed. Ours is now called a sandbox (ADR 0022), the
+    home server holds no work (ADR 0023), our plugin needs no approval, and names are separate per user (ADR 0026).
+    Built in pull request 7. Done when: the owner gets from sign-in to a working agent without help.'
+  waiting_on: the version with pull request 7 on the cluster
+- id: frontend-content-policy
+  title: Stop leaks through the browser
+  track: frontend
+  kind: feature
+  state: in-progress
+  outcome: unrated
+  evidence:
+  - internal/gateway/policy.go
+  - test/browser-safety.sh
+  - docs/adr/0025-a-content-security-policy-at-the-gateway.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-gateway
+  replaced_by: []
+  lane: local
+  start: '2026-12-23'
+  end: ''
+  folded: []
+  overview: false
+  plain: What an agent shows in a file or chat cannot send data out through the browser or read the clipboard.
+  notes: 'A review on 23 December 2026 found that outside images and self-navigating HTML previews reached outside
+    servers past the proxy, and that terminal output could read the clipboard. The gateway now sets a Content-Security-Policy
+    (ADR 0025) and a patch stops the clipboard read. The browser test shows both leaks without the fix and none
+    with it, in Chromium only. Done when: it runs on the cluster and was tried in Firefox and Safari.'
+  waiting_on: the version with pull request 7 on the cluster
