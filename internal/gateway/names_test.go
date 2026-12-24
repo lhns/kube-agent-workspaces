@@ -123,6 +123,7 @@ func TestLongKeptDisk(t *testing.T) {
 func TestNameLength(t *testing.T) {
 	e := newEnv(t, nil, userWith())
 	max := names.MaxName(testNS)
+	expect(t, e.do("GET", "/.kaw/api/v1/options", ""), 200, `"maxNameLength":25`)
 	expect(t, e.change("POST", "workspaces", `{"name":"`+strings.Repeat("a", max)+`"}`), 201)
 	expect(t, e.change("POST", "workspaces", `{"name":"`+strings.Repeat("a", max+1)+`"}`), 400, "at most 25 characters")
 }

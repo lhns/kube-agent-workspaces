@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Workspace } from "../client/api.ts";
-import { nextStep, accounts, costText, diskKey, dollars, emptyForm, folder, guard, newWorkspace, pollInterval, sizeText, signInScript, sizeValue, toggle, repositoryText, signInWarning, derivedName, onGitHub, formName, isRecent, setUnsigned, unsigned } from "../client/model.ts";
+import { nextStep, accounts, costText, diskKey, dollars, emptyForm, folder, guard, newWorkspace, pollInterval, sizeText, signInScript, sizeValue, toggle, repositoryText, signInWarning, derivedName, onGitHub, unlisted, formName, isRecent, setUnsigned, unsigned } from "../client/model.ts";
 
 const ws = (w: Partial<Workspace>): Workspace => ({
   name: "a",
@@ -121,6 +121,9 @@ test("a name from the repository", () => {
   assert.equal(of("My_Repo.js/"), "my-repo-js");
   assert.equal(of("42-answers"), "answers");
   assert.equal(of("a".repeat(24) + "-b"), "a".repeat(24));
+  // The server says how long a name may be.
+  assert.equal(derivedName("https://h/o/abcdef", 4), "abcd");
+  assert.equal(formName({ ...emptyForm, url: "https://h/o/abc-def" }, 4), "abc");
   assert.equal(of("x-proxy-proxy"), "x");
   // Nothing to go by, or a name the server keeps for itself.
   for (const none of ["123", "---", "home-page"]) assert.equal(of(none), "", none);
@@ -153,4 +156,10 @@ test("which new sandboxes nobody signed in to", () => {
 test("only GitHub's repositories need the GitHub sign-in", () => {
   assert.equal(onGitHub("https://github.com/a/b"), true);
   for (const url of ["https://gitlab.com/a/b", "https://github.com.example.org/a/b", "https://example.org/github.com/b"]) assert.equal(onGitHub(url), false, url);
+});
+
+test("grants a sandbox holds that are no longer offered", () => {
+  const offered = [{ name: "a", hosts: [] }];
+  assert.deepEqual(unlisted(offered, ["a", "gone"]), ["gone"]);
+  assert.deepEqual(unlisted(offered, ["a"]), []);
 });

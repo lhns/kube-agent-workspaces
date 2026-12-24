@@ -232,7 +232,7 @@ func (h *Handler) options(groups []string) any {
 			grants = append(grants, grant{g.Name, g.Hosts})
 		}
 	}
-	return map[string]any{"profiles": profiles, "grants": grants}
+	return map[string]any{"profiles": profiles, "grants": grants, "maxNameLength": names.MaxName(h.o.Namespace)}
 }
 
 func (h *Handler) list(r *http.Request, user string) (int, any, error) {

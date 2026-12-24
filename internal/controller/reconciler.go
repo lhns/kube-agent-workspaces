@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -388,7 +389,7 @@ func (r *Reconciler) markVolume(ctx context.Context, ws *v1alpha1.Workspace) err
 		if pvc.Annotations == nil {
 			pvc.Annotations = map[string]string{}
 		}
-		pvc.Annotations[names.AnnotationRepository], pvc.Annotations[names.AnnotationRef] = repo.URL, repo.Ref
+		maps.Copy(pvc.Annotations, names.RepositoryAnnotations(repo.URL, repo.Ref))
 	}
 	if equality.Semantic.DeepEqual(orig, pvc) {
 		return nil

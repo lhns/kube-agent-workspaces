@@ -55,7 +55,7 @@ func (w Workspace) RepositoryAnnotations() map[string]string {
 	if w.RepoURL == "" {
 		return nil
 	}
-	return map[string]string{names.AnnotationRepository: w.RepoURL, names.AnnotationRef: w.RepoRef}
+	return names.RepositoryAnnotations(w.RepoURL, w.RepoRef)
 }
 
 func (w Workspace) selector(role string) map[string]string {

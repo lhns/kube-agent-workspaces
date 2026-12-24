@@ -169,10 +169,7 @@ func (h *Handler) groups(r *http.Request) []string {
 }
 
 func (h *Handler) member(r *http.Request) bool {
-	if len(h.o.RequiredGroups) == 0 {
-		return true
-	}
-	return slices.ContainsFunc(h.groups(r), func(g string) bool { return slices.Contains(h.o.RequiredGroups, g) })
+	return config.Admits(h.o.RequiredGroups, h.groups(r))
 }
 
 // hasReserved reports whether any reading of the decoded path has the gateway's segment:

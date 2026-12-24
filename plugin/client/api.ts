@@ -41,6 +41,8 @@ export interface Disk {
 export interface Options {
   profiles: { name: string; storage: string }[];
   grants: { name: string; hosts: string[] }[];
+  // A gateway from before doesn't say.
+  maxNameLength?: number;
 }
 
 export interface NewWorkspace {

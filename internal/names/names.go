@@ -84,6 +84,11 @@ func User(name string) string {
 
 var notLabel = regexp.MustCompile(`[^a-z0-9]+`)
 
+// RepositoryAnnotations are what a volume keeps of what was cloned onto it.
+func RepositoryAnnotations(url, ref string) map[string]string {
+	return map[string]string{AnnotationRepository: url, AnnotationRef: ref}
+}
+
 // Suffix ends the object names of a user's sandboxes, so that two users can use one name: the
 // start of the hash that names their User.
 func Suffix(owner string) string {

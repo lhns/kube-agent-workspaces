@@ -1,5 +1,5 @@
 // What the screen shows, without React, so that it can be tested.
-import type { Cost, Disk, NewWorkspace, Phase, Workspace } from "./api";
+import type { Cost, Disk, NewWorkspace, Options, Phase, Workspace } from "./api";
 
 export const stateLabel: Record<Phase, string> = {
   Off: "Stopped",
@@ -128,21 +128,20 @@ function repositoryDir(url: string): string {
 
 // The name a new sandbox gets from its repository: what the server accepts (internal/names), or
 // "" when the URL gives nothing to go by and a name has to be typed.
-export function derivedName(url: string): string {
+export function derivedName(url: string, longest = 25): string {
   const full = url.trim();
   if (!/^https:\/\/[^/]+\/+[^/]/i.test(full)) return "";
   const name = repositoryDir(full)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^[^a-z]+/, "")
-    // names.MaxName, for a namespace of up to 20 characters.
-    .slice(0, 25)
+    .slice(0, longest)
     .replace(/(-proxy|-)+$/, "");
   return name.startsWith("home-") ? "" : name;
 }
 
-export function formName(form: CreateForm): string {
-  return form.name.trim() || derivedName(form.url);
+export function formName(form: CreateForm, longest?: number): string {
+  return form.name.trim() || derivedName(form.url, longest);
 }
 
 // Whether something that asked for the new-sandbox dialog did so just now: the request stays in
@@ -175,11 +174,11 @@ export function setUnsigned(store: Store | undefined, name: string, on: boolean)
 }
 
 // Empty fields are left out, so that the server's defaults apply.
-export function newWorkspace(form: CreateForm): NewWorkspace {
+export function newWorkspace(form: CreateForm, longest?: number): NewWorkspace {
   const url = form.url.trim();
   const ref = form.ref.trim();
   return {
-    name: formName(form),
+    name: formName(form, longest),
     ...(url ? { repository: { url, ...(ref ? { ref } : {}) } } : {}),
     ...(form.profile ? { profile: form.profile } : {}),
     ...(form.storage.trim() ? { storage: sizeValue(form.storage) } : {}),
@@ -197,6 +196,11 @@ export function folder(workspace: Workspace): string {
 export function toggle(list: string[], name: string, on: boolean): string[] {
   const rest = list.filter((n) => n !== name);
   return on ? [...rest, name].sort() : rest;
+}
+
+// What a sandbox holds that the user can't be offered (any more).
+export function unlisted(offered: Options["grants"], held: string[]): string[] {
+  return held.filter((name) => !offered.some((grant) => grant.name === name));
 }
 
 // One action at a time: a second press before the screen has caught up does nothing.

@@ -4,7 +4,7 @@ import { View } from "react-native";
 import type { Disk, Options, Workspace } from "./api";
 import { Button, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useRefresh } from "./data";
-import { derivedName, emptyForm, formName, newWorkspace, repositoryText, signInWarning, sizeText, sizeValue, toggle, type Account, type CreateForm } from "./model";
+import { derivedName, emptyForm, formName, newWorkspace, repositoryText, signInWarning, sizeText, sizeValue, toggle, unlisted, type Account, type CreateForm } from "./model";
 import { signIn } from "./open";
 
 // A dialog that does one thing and closes when the server accepted it.
@@ -62,9 +62,21 @@ function Dialog({
 }
 
 function Grants({ options, chosen, onChange }: { options: Options; chosen: string[]; onChange(grants: string[]): void }) {
-  if (!options.grants.length) return null;
+  // Listed only while on: it can be switched off, not on again.
+  const gone = unlisted(options.grants, chosen);
+  if (!options.grants.length && !gone.length) return null;
   return (
     <SettingsCard>
+      {gone.map((name) => (
+        <SettingsSwitch
+          key={name}
+          testID={`kaw-grant-${name}`}
+          label={name}
+          hint="No longer offered to you"
+          value
+          onValueChange={() => onChange(toggle(chosen, name, false))}
+        />
+      ))}
       {options.grants.map((grant) => (
         <SettingsSwitch
           key={grant.name}
@@ -109,8 +121,9 @@ export function CreateDialog({
   const [more, setMore] = useState(false);
   const set = (change: Partial<CreateForm>) => setForm((f) => ({ ...f, ...change }));
   const { profiles, profile } = useProfile(options.data, form.profile);
-  const name = formName(form);
-  const derived = derivedName(form.url);
+  const longest = options.data?.maxNameLength;
+  const name = formName(form, longest);
+  const derived = derivedName(form.url, longest);
   const kept = disks.find((disk) => disk.name === name);
   return (
     <Dialog
@@ -119,7 +132,7 @@ export function CreateDialog({
       action="Create"
       ready={name !== "" && !kept}
       onSubmit={async () => {
-        const asked = newWorkspace({ ...form, profile: profile?.name ?? "" });
+        const asked = newWorkspace({ ...form, profile: profile?.name ?? "" }, longest);
         await api.create(asked);
         onCreated(asked.name);
       }}
