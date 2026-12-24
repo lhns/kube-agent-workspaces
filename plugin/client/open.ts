@@ -12,7 +12,7 @@ declare const localStorage: Store | undefined;
 export const store = () => (typeof localStorage === "undefined" ? undefined : localStorage);
 
 // The repository's folder, or the one of the sandbox's name. A sandbox from before may have
-// neither, only /workspace; one just created has its folder, so there a failure is one.
+// neither, only /workspace; one just created has its folder, so there a failure is first taken as one.
 async function openFolder(workspace: Workspace, fallback = true) {
   const client = getPaseoClient(workspace.serverID);
   const opened = await client.workspaces.open(folder(workspace)).catch((error) => {
@@ -70,7 +70,8 @@ export async function openNewProject(workspace: Workspace, navigation: Navigatio
   try {
     for (let attempt = 1; entry(); attempt++) {
       try {
-        const opened = await openFolder(workspace, false);
+        // A sandbox restored from before may not have the folder, only /workspace: the last try takes it.
+        const opened = await openFolder(workspace, attempt >= 10);
         while (dialogs > 0) await pause(500);
         const project = entry();
         if (!project) return;

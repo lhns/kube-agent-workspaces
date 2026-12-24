@@ -133,7 +133,7 @@ export function SignInDialog({ theme, serverId, directory, name, account, onDone
   const again = Boolean(sent && lines && asksAgain(lines, sent.lines));
   const checking = Boolean(sent && !again && waited < 20000);
   const gone = Boolean(seen && !seen.offline && !lines);
-  const silent = !end && !gone && !signIn?.link && age > 30000;
+  const silent = !end && !gone && !signIn?.link && !signIn?.cloning && age > 30000;
   const host = signIn?.link ? new URL(signIn.link).hostname : "";
 
   const send = () => {
@@ -218,6 +218,9 @@ export function SignInDialog({ theme, serverId, directory, name, account, onDone
   } else if (gone) {
     body = say("The sign-in was interrupted.", "danger");
     actions = retry("Try again");
+  } else if (signIn?.cloning) {
+    body = say("You are signed in. Copying the repository in…");
+    actions = terminal;
   } else if (!signIn?.link) {
     body = say(silent ? "The sign-in link didn't show up." : "Getting the sign-in link…", "muted");
     if (silent) {
@@ -261,9 +264,7 @@ export function SignInDialog({ theme, serverId, directory, name, account, onDone
     );
   } else {
     const github = account.id === "github";
-    body = signIn.cloning ? (
-      say("You are signed in. Copying the repository in…")
-    ) : (
+    body = (
       <>
         {signIn.code ? (
           <>
