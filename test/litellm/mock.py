@@ -6,6 +6,7 @@ A task marked [tool] with tools in the request is answered with a tool call, the
 A marker in the last user message picks the behaviour of one request:
 [nousage] no usage at all, [midfail] drop the connection halfway, [stall] stop sending halfway,
 [slow] 20 chunks over about 5 s, [fail] HTTP 500, [echo] HTTP 400 that quotes the message.
+A key with "refused" in it gets 401, the model "gone" 404.
 GET /_log returns what was received and sent, POST /_reset clears it.
 """
 import json
@@ -100,6 +101,10 @@ class Handler(BaseHTTPRequestHandler):
         }
         with LOCK:
             LOG.append(entry)
+        if "refused" in (self.headers.get("Authorization") or "") + (self.headers.get("x-api-key") or ""):
+            return self.reply(401, {"error": {"message": "mock: bad key", "type": "authentication_error"}})
+        if req.get("model") == "gone":
+            return self.reply(404, {"error": {"message": "mock: no such model", "type": "not_found_error"}})
         # Only chat completions, as at many servers: LiteLLM must translate the other formats.
         if not self.path.endswith("/chat/completions"):
             return self.reply(404, {"error": {"message": "mock: no such path", "type": "invalid_request_error"}})
