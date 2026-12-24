@@ -499,8 +499,9 @@ list_providers
 grep -q 'Claude Code · vendor/first' <<<"$providers" && grep -q 'Codex · vendor/first' <<<"$providers" ||
   fail "Paseo doesn't list the entries: $providers"
 # Codex reads the catalog that entry names, and finds the model in it.
-run sh -c 'codex -c "model_catalog_json=\"$HOME/.kaw/codex-models.json\"" debug models' | grep -q '"slug":"vendor/first"' ||
+catalog=$(run sh -c 'codex -c "model_catalog_json=\"$HOME/.kaw/codex-models.json\"" debug models') ||
   fail "Codex doesn't read the catalog"
+grep -q '"slug":"vendor/first"' <<<"$catalog" || fail "the model isn't in Codex's catalog"
 edit "c.agents.providers['kaw-codex-vendor-first'].enabled=false;c.agents.providers.mine={extends:'codex',label:'mine'}"
 start "${llm[@]}" -e "$offered"
 [ "$(entry "p['kaw-codex-vendor-first'].enabled")" = false ] || fail "a switched-off entry came back"

@@ -232,7 +232,7 @@ Codex needs `web_search = "disabled"`: with its defaults every request is refuse
 
 ### Results
 
-- Every other field, tool type, content block and spelling of the path tried is refused: 258 checks of `q9-workspace.sh`, all passed. The refusal of a name written twice and its check were added afterwards and have not run against LiteLLM.
+- Every other field, tool type, content block and spelling of the path tried is refused: `routes.sh` on 2026-12-24 printed 291 checks, all passed.
 - A tool call and its result go through both routes, streamed and not, to the chat completions of the mock.
 - A call on each of the three routes, streamed and not, costs $0.014 on the key and on its user. A used-up key or user budget refuses all three (HTTP 422), another model is refused with 403, `count_tokens` is free and estimated locally.
 - Claude Code and Codex each ran a shell command and reported its output, through LiteLLM from the workspace image.
@@ -250,7 +250,7 @@ Against the filter as it was before, a `Host` header such as `x/?a=1` changed no
 
 ### Upgrades
 
-LiteLLM starts the new pod first, and the old one serves for minutes without the new filter, while the controller is already new. It would open the routes unfiltered, so it first sends a field no filter allows to `/v1/messages` and adds them only once that is refused by name. The filter of the release before answers that probe differently (checked).
+LiteLLM starts the new pod first, and the old one serves for minutes without the new filter, while the controller is already new. It would open the routes unfiltered, so it first sends a field no filter allows to `/v1/messages` and adds them only once that is refused by name. The filter of the release before answers that probe differently (checked). An old pod may still answer for some seconds beside a new one, so the controller also waits until LiteLLM's rollout is complete before it probes (tested with a fake cluster only).
 
 ### What a message may carry
 
@@ -270,7 +270,7 @@ At its first task omp also sends about twenty requests that are refused with 400
 |---|---|---|
 | a | A key with `aliases` and `models` of one account | Works on all three routes and `count_tokens`: the alias and the full name reach the model. Another user's model, an alias pointing at it and a shared model the key doesn't name get 403. `/v1/models` lists only the key's model and its alias |
 | b | A model added with `/model/new`, its key changed, a restart, `os.environ/` in it | Both the model and the changed key apply at once and survive a restart. **`os.environ/` in `api_key` or `api_base` of a stored model is resolved**: a secret of LiteLLM's environment reached the provider, and a key reached a server named by a variable. Whoever builds the parameters from a user's input must refuse such values |
-| c | Which prefix serves all formats from chat completions only | `custom_openai/` and `lm_studio/`, all three routes, streamed and not. `openai/` sends `/v1/messages` and `/v1/responses` to the server's `/responses`; `hosted_vllm/`, `litellm_proxy/` and `openrouter/` send `/v1/responses` there; `deepseek/` sends `/v1/messages` to `/anthropic/v1/messages`; `openai_like/` serves none |
+| c | Which prefix serves all formats from chat completions only | `custom_openai/` and `lm_studio/`, all three routes, streamed and not. `openai/` sends `/v1/messages` and `/v1/responses` to the server's `/responses`; `hosted_vllm/`, `litellm_proxy/` and `openrouter/` send `/v1/responses` there (seen unstreamed; where a failed call left the model cooling down, the other cells show nothing, as with `deepseek/` on `/v1/responses`); `deepseek/` sends `/v1/messages` to `/anthropic/v1/messages`; `openai_like/` serves none |
 | d | Spend of a second user `x.own` against `x`'s budget | None: the key and `x.own` had 0.084, `x` had 0 |
 | e | A setup-token as an `anthropic/` key | Sent as bearer token, no `x-api-key`. Body unchanged (system, tools, thinking, effort, context management, cache marks with `ttl`). The client's `anthropic-beta` passes and `oauth-2025-04-20` is added. Chat completions and Responses reach `/v1/messages` too. A 429 is tried 3 times and arrives without `retry-after`; a good call right after works. After one 401 the model cools down: the next calls get 429 "no deployments available" |
 | f | A word of a prompt in the database and the log | Stored by a successful call: nowhere. **A provider error that quotes the prompt stores it**, in `metadata` of `LiteLLM_SpendLogs`, and writes it to the log with its trace |
