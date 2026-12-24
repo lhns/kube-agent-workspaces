@@ -130,7 +130,8 @@ With our workspace image and the chart's default profile
   Java, Maven, Gradle, Ruby, uv and more into the home volume. `allowedHosts` holds what those
   fetch from, by group; a tool mise gets from elsewhere is refused by the proxy. These were tried
   through the proxy: pip, npm, yarn (also 4, through corepack), Go modules, cargo, Maven, Gradle,
-  gems and uv.
+  gems and uv. What a user installs comes first on the PATH, except before the harnesses, `gh`
+  and `mise`.
 - **Know the limits.** Every harness reads a note about them, from a system-wide place
   (`image/agent-notes.md`); the user's own instruction files are left alone. The hosts are in
   `KAW_ALLOWED_HOSTS`, as they were at the sandbox's start.
@@ -155,7 +156,8 @@ the cluster has no room for it.
 - **Own `storage`** of a profile stays. The default is now 20Gi (was 5Gi). Existing volumes keep
   their size unless their `Workspace` asks for more; the gateway counts an existing sandbox
   without `spec.storage` with the profile's size, so raise `userLimits.storage` to match, or
-  users may be refused new ones while their disks are smaller than counted.
+  users may be refused new ones while their disks are smaller than counted. For the same reason
+  the user API refuses to grow such a sandbox to less than 20Gi.
 - Running sandboxes get all of this at their next start.
 - The image grows by about 540 MB.
 
