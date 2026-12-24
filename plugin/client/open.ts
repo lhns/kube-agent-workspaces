@@ -1,15 +1,24 @@
-// Going from the screen to a workspace in Paseo, and to a terminal in it.
+// Going from the screen to a workspace in Paseo.
 import { getPaseoClient, type PluginScreenProps } from "@getpaseo/plugin/client";
 import type { Workspace } from "./api";
-import { folder, signInScript, signInTitle, type Account } from "./model";
+import { folder, forgetNewProject, newProjects, stayed, watchProjects, type Store } from "./model";
 
 type Navigation = NonNullable<PluginScreenProps["navigation"]>;
 
+// What Paseo's web app has on top of the plugin SDK's types, which leave the DOM out.
+declare const window: { location: { pathname: string } };
+declare const localStorage: Store | undefined;
+
+export const store = () => (typeof localStorage === "undefined" ? undefined : localStorage);
+
 // The repository's folder, or the one of the sandbox's name. A sandbox from before may have
-// neither, only /workspace.
-async function openFolder(workspace: Workspace) {
+// neither, only /workspace; one just created has its folder, so there a failure is one.
+async function openFolder(workspace: Workspace, fallback = true) {
   const client = getPaseoClient(workspace.serverID);
-  const opened = await client.workspaces.open(folder(workspace)).catch(() => client.workspaces.open("/workspace"));
+  const opened = await client.workspaces.open(folder(workspace)).catch((error) => {
+    if (!fallback) throw error;
+    return client.workspaces.open("/workspace");
+  });
   // Paseo names it after the folder, which says nothing about which workspace it is. A name the
   // user gave stays.
   if (opened.name === opened.directory?.split("/").pop()) await opened.setTitle(workspace.name).catch(() => {});
@@ -18,23 +27,65 @@ async function openFolder(workspace: Workspace) {
 
 export async function open(workspace: Workspace, navigation: Navigation): Promise<void> {
   const opened = await openFolder(workspace);
+  forgetNewProject(store(), workspace.name);
   navigation.openWorkspace({ serverId: workspace.serverID, workspaceId: opened.id });
 }
 
-// What Paseo's web app has on top of the plugin SDK's types, which leave the DOM out.
-declare const window: { location: { assign(url: string): void } };
+// The plugin's screen, in any of the copies Paseo keeps of it.
+const onScreen = () => window.location.pathname.includes("/plugin/");
 
-// Runs the vendor's sign-in in a terminal of the workspace, or goes to the one still open.
-export async function signIn(workspace: Workspace, account: Account): Promise<void> {
-  const opened = await openFolder(workspace);
-  const title = signInTitle(account);
-  const { entries } = await opened.terminals.list();
-  const id =
-    entries.find((terminal) => terminal.name === title)?.id ??
-    (await opened.terminals.create({ name: title, command: "sh", args: ["-c", signInScript(account)] })).id;
-  // By loading the workspace's page, as a link to the terminal would. Asking the running app
-  // doesn't do: a workspace it has shown before doesn't get a tab for a new terminal, and a
-  // plugin's workspace layout only reaches workspaces of the home server.
-  const page = `/h/${encodeURIComponent(workspace.serverID)}/workspace/${encodeURIComponent(opened.id)}`;
-  window.location.assign(`${page}?open=terminal:${encodeURIComponent(id)}`);
+// Looks whether the user leaves while a project is being set up. Not tied to a copy of the
+// screen, which may be gone by then.
+let watching: ReturnType<typeof setInterval> | undefined;
+export function watchNewProjects(): void {
+  const look = () => {
+    watchProjects(store(), onScreen(), Date.now());
+    if (!newProjects(store()).length) {
+      clearInterval(watching);
+      watching = undefined;
+    }
+  };
+  if (watching !== undefined) return;
+  watching = setInterval(look, 1000);
+  look();
+}
+
+// A dialog the user is in is not to be pulled away from under them.
+let dialogs = 0;
+export function holdOpening(): () => void {
+  dialogs++;
+  return () => void dialogs--;
+}
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const opening = new Set<string>();
+
+// Opens a new sandbox's project, once: in front of the user if they still wait on the screen,
+// else only into the sidebar. A host that just came online may not answer at once.
+export async function openNewProject(workspace: Workspace, navigation: Navigation): Promise<void> {
+  const { name, serverID } = workspace;
+  const entry = () => newProjects(store()).find((p) => p.name === name);
+  if (opening.has(name) || !entry()) return;
+  opening.add(name);
+  try {
+    for (let attempt = 1; entry(); attempt++) {
+      try {
+        const opened = await openFolder(workspace, false);
+        while (dialogs > 0) await pause(500);
+        const project = entry();
+        if (!project) return;
+        forgetNewProject(store(), name);
+        if (onScreen() && stayed(project, Date.now())) navigation.openWorkspace({ serverId: serverID, workspaceId: opened.id });
+        return;
+      } catch (error) {
+        if (attempt >= 10) {
+          forgetNewProject(store(), name);
+          throw error;
+        }
+        await pause(3000);
+      }
+    }
+  } finally {
+    opening.delete(name);
+  }
 }

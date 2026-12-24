@@ -13,6 +13,7 @@ export function Button({
   testID,
   disabled = false,
   kind = "secondary",
+  small = false,
 }: {
   theme: Theme;
   label: string;
@@ -20,6 +21,7 @@ export function Button({
   testID: string;
   disabled?: boolean;
   kind?: "primary" | "secondary" | "danger";
+  small?: boolean;
 }) {
   const primary = kind === "primary";
   return (
@@ -30,10 +32,10 @@ export function Button({
       disabled={disabled}
       onPress={onPress}
       style={{
-        minHeight: 36,
+        minHeight: small ? 28 : 36,
         justifyContent: "center",
         alignItems: "center",
-        paddingHorizontal: 14,
+        paddingHorizontal: small ? 10 : 14,
         borderRadius: 8,
         borderWidth: 1,
         borderColor: primary ? theme.colors.accent : theme.colors.border,
@@ -44,7 +46,7 @@ export function Button({
       <Text
         style={{
           color: primary ? theme.colors.accentForeground : kind === "danger" ? theme.colors.statusDanger : theme.colors.foreground,
-          fontSize: theme.fontSize?.base ?? 14,
+          fontSize: small ? (theme.fontSize?.sm ?? 13) : (theme.fontSize?.base ?? 14),
           fontWeight: "500",
         }}
       >

@@ -4,8 +4,8 @@ import { View } from "react-native";
 import type { Disk, Options, Workspace } from "./api";
 import { Button, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useRefresh } from "./data";
-import { derivedName, emptyForm, formName, newWorkspace, repositoryText, signInWarning, sizeText, sizeValue, toggle, unlisted, type Account, type CreateForm } from "./model";
-import { signIn } from "./open";
+import { derivedName, emptyForm, forgetNewProject, formName, newWorkspace, repositoryText, sizeText, sizeValue, toggle, unlisted, type CreateForm } from "./model";
+import { store } from "./open";
 
 // A dialog that does one thing and closes when the server accepted it.
 function Dialog({
@@ -128,7 +128,7 @@ export function CreateDialog({
   return (
     <Dialog
       theme={theme}
-      title="New sandbox"
+      title="New project"
       action="Create"
       ready={name !== "" && !kept}
       onSubmit={async () => {
@@ -138,8 +138,11 @@ export function CreateDialog({
       }}
       onClose={onClose}
     >
+      <Note theme={theme} testID="kaw-own-sandbox">
+        The project runs in its own sandbox.
+      </Note>
       <SettingsCard>
-        <SettingsInput testID="kaw-url" label="Repository" hint="The sandbox's project: its code is copied in. Leave empty to start without one." placeholder="https://github.com/you/project" onChangeText={(url) => set({ url })} />
+        <SettingsInput testID="kaw-url" label="Repository" hint="Its code is copied in. Leave empty to start without one." placeholder="https://github.com/you/project" onChangeText={(url) => set({ url })} />
         <SettingsInput testID="kaw-ref" label="Branch (optional)" placeholder="main" onChangeText={(ref) => set({ ref })} />
         <SettingsInput
           testID="kaw-name"
@@ -183,7 +186,7 @@ export function CreateDialog({
 }
 
 // Type and access are not remembered with the disk, so they are asked as for a new sandbox.
-export function RestoreDialog({ theme, disk, onClose }: { theme: Theme; disk: Disk; onClose(): void }) {
+export function RestoreDialog({ theme, disk, onCreated, onClose }: { theme: Theme; disk: Disk; onCreated(name: string): void; onClose(): void }) {
   const options = useOptions();
   const [chosen, setChosen] = useState("");
   const [grants, setGrants] = useState<string[]>([]);
@@ -193,7 +196,10 @@ export function RestoreDialog({ theme, disk, onClose }: { theme: Theme; disk: Di
       theme={theme}
       title={`Restore ${disk.name}?`}
       action="Restore"
-      onSubmit={() => api.create({ name: disk.name, restore: true, ...(profile ? { profile: profile.name } : {}), ...(grants.length ? { grants } : {}) })}
+      onSubmit={async () => {
+        await api.create({ name: disk.name, restore: true, ...(profile ? { profile: profile.name } : {}), ...(grants.length ? { grants } : {}) });
+        onCreated(disk.name);
+      }}
       onClose={onClose}
     >
       <Note theme={theme} tone="normal">
@@ -246,7 +252,16 @@ export function DiskDialog({ theme, workspace, onClose }: { theme: Theme; worksp
 
 export function StopDialog({ theme, workspace, onClose }: { theme: Theme; workspace: Workspace; onClose(): void }) {
   return (
-    <Dialog theme={theme} title={`Stop ${workspace.name}?`} action="Stop" onSubmit={() => api.patch(workspace.name, { powerState: "Off" })} onClose={onClose}>
+    <Dialog
+      theme={theme}
+      title={`Stop ${workspace.name}?`}
+      action="Stop"
+      onSubmit={async () => {
+        await api.patch(workspace.name, { powerState: "Off" });
+        forgetNewProject(store(), workspace.name);
+      }}
+      onClose={onClose}
+    >
       <Note theme={theme} tone="normal">
         Agents that are running in it end. Your files stay, and you can start it again.
       </Note>
@@ -258,6 +273,7 @@ export function DeleteDialog({ theme, workspace, onClose }: { theme: Theme; work
   const refresh = useRefresh();
   const remove = async () => {
     await api.remove(workspace.name);
+    forgetNewProject(store(), workspace.name);
     // Its disk is listed a moment after the workspace is gone.
     setTimeout(() => void refresh(), 3000);
   };
@@ -298,41 +314,6 @@ export function DeleteKeptDialog({ theme, disk, onDeleted, onClose }: { theme: T
       <SettingsCard>
         <SettingsInput testID="kaw-confirm-name" label={`Type ${disk.name} to confirm`} onChangeText={setTyped} />
       </SettingsCard>
-    </Dialog>
-  );
-}
-
-export function SignInDialog({
-  theme,
-  workspace,
-  account,
-  without,
-  onClose,
-}: {
-  theme: Theme;
-  workspace: Workspace;
-  account: Account;
-  // Set when this is asked in place of opening, as the repository isn't there.
-  without?: (() => Promise<unknown>) | undefined;
-  onClose(): void;
-}) {
-  return (
-    <Dialog
-      theme={theme}
-      title={`Sign in to ${account.label}`}
-      action="Sign in"
-      onSubmit={() => signIn(workspace, account)}
-      other={without ? { label: "Open without it", onSubmit: without } : undefined}
-      onClose={onClose}
-    >
-      {without ? (
-        <Note theme={theme} tone="normal">
-          The repository isn't here yet. Signing in copies it into the sandbox.
-        </Note>
-      ) : null}
-      <Note theme={theme} tone="normal">
-        {signInWarning(account, workspace.name)}
-      </Note>
     </Dialog>
   );
 }
