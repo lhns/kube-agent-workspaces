@@ -23,6 +23,7 @@ import (
 func main() {
 	listen := flag.String("listen", "localhost:8080", "listen address")
 	home := flag.String("home", "http://home:6767", "the home server")
+	box := flag.String("box", "", "server ID of the sandbox")
 	flag.Parse()
 	target, err := url.Parse(*home)
 	check(err)
@@ -39,13 +40,15 @@ home: {publicHost: localhost}
 		&v1alpha1.User{
 			ObjectMeta: metav1.ObjectMeta{Name: names.User("alice"), Namespace: ns},
 			Spec:       v1alpha1.UserSpec{Name: "alice"},
-			Status: v1alpha1.UserStatus{Conditions: []metav1.Condition{
-				{Type: v1alpha1.ConditionReady, Status: metav1.ConditionTrue, Reason: "Running"},
-			}},
+			Status: v1alpha1.UserStatus{
+				Conditions: []metav1.Condition{{Type: v1alpha1.ConditionReady, Status: metav1.ConditionTrue, Reason: "Running"}},
+				Disks:      []v1alpha1.Disk{{Name: "old", Storage: "1Gi", UID: "disk-old"}},
+			},
 		},
 		&v1alpha1.Workspace{
 			ObjectMeta: metav1.ObjectMeta{Name: "box", Namespace: ns},
 			Spec:       v1alpha1.WorkspaceSpec{Owner: "alice", Profile: "default", PowerState: v1alpha1.PowerOn},
+			Status:     v1alpha1.WorkspaceStatus{Phase: v1alpha1.PhaseRunning, ServerID: *box},
 		},
 	).Build()
 	h, err := gateway.New(gateway.Options{

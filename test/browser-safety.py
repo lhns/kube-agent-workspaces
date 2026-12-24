@@ -236,10 +236,28 @@ def guarded(p):
         expect(pg.get_by_test_id("kaw-new").locator("visible=true")).to_be_visible()
         expect(pg.get_by_test_id("kaw-open-box").locator("visible=true")).to_be_visible()
 
+    def restore_and_github():
+        # Whatever the policy refuses from here on is ours, unless it is what a file or the agent
+        # asks of the outside again.
+        seen = len(violations)
+        tid = lambda t: pg.get_by_test_id(t).locator("visible=true")
+        tid("kaw-kept-restore-old").click()
+        expect(pg.get_by_text("The sandbox comes back with its files")).to_be_visible()
+        tid("kaw-confirm").click()
+        expect(tid("kaw-state-old")).to_be_visible()
+        tid("kaw-signin-github-box").click()
+        with pg.expect_event("load"):
+            tid("kaw-confirm").click()
+        pg.wait_for_function("() => window.kawShown()", timeout=60000)
+        on_screen("github-stand-in", "You are signed in to GitHub.")
+        ours = [v for v in violations[seen:] if "outside" not in v]
+        assert not ours, f"the policy refused: {ours}"
+
     for name, step in (("policy header", header), ("UI connects", connects), ("Markdown, KaTeX, Mermaid, images", markdown),
                        ("HTML preview with meta refresh", html_refresh), ("HTML preview with a script", html_script),
                        ("terminal", terminal), ("Ctrl+V", ctrl_v), ("OSC 52", osc52), ("agent chat", chat),
-                       ("file editor", editor), ("diff view", diff), ("plugin page", plugin), ("nothing left", quiet)):
+                       ("file editor", editor), ("diff view", diff), ("plugin page", plugin),
+                       ("Restore and GitHub sign-in", restore_and_github), ("nothing left", quiet)):
         check(name, step, pg)
 
     # For the reader: what the policy refused. Outside images and previews' scripts are meant.

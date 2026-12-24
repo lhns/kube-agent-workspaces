@@ -59,6 +59,8 @@ docker cp "$here/test/safety/agent.js" kaw-safety-box:/tmp/agent.js
 docker cp "$here/test/safety/sandbox.sh" kaw-safety-box:/tmp/sandbox.sh
 docker exec -u paseo kaw-safety-box sh -c 'cp /tmp/agent.js ~/agent.js && bash /tmp/sandbox.sh'
 docker exec -u paseo kaw-safety-box node -e 'const fs=require("fs"),f=process.env.HOME+"/.paseo/config.json",c=JSON.parse(fs.readFileSync(f));c.agents={...c.agents,providers:{stub:{extends:"acp",label:"Stub",command:["node","/home/paseo/agent.js"]}}};fs.writeFileSync(f,JSON.stringify(c))'
+# Stands for the image's kaw-github-login, which this image doesn't have.
+docker exec -u root kaw-safety-box sh -c 'printf "#!/bin/sh\necho github-stand-in\n" >/usr/local/bin/kaw-github-login && chmod 755 /usr/local/bin/kaw-github-login'
 docker restart kaw-safety-box >/dev/null
 ready box
 json() { python3 -c "import json,sys; d=json.load(sys.stdin); print((d[0] if isinstance(d,list) else d)['$1'])"; }
@@ -84,7 +86,7 @@ docker exec kaw-safety-ui mkdir /tmp/shots
 docker cp "$here/test/browser-safety.py" kaw-safety-ui:/tmp/browser-safety.py
 docker cp "$front" kaw-safety-ui:/tmp/front
 # Beside the browser: localhost is a secure context, which the clipboard needs.
-docker exec -d kaw-safety-ui sh -c 'chmod 755 /tmp/front && exec /tmp/front > /tmp/front.log 2>&1'
+docker exec -d kaw-safety-ui sh -c "chmod 755 /tmp/front && exec /tmp/front -box $box_id > /tmp/front.log 2>&1"
 
 docker exec kaw-safety-ui python3 /tmp/browser-safety.py "$box_id" "$workspace" "$agent"
 echo PASS
