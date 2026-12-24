@@ -23,6 +23,33 @@ const waitingPage = `<!doctype html>
 </html>
 `
 
+const badPageBody = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Not shown</title>
+</head>
+<body style="font-family: sans-serif; margin: 20% auto; max-width: 30em; text-align: center">
+<h1>This page cannot be shown safely</h1>
+<p>Your home server sent a page for which no content security policy can be made.</p>
+</body>
+</html>
+`
+
+// badPage answers for a page the gateway will not pass on without a policy.
+func badPage(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("Cache-Control", "no-store")
+	h.Set(cspHeader, policy("", nil, true))
+	if !isNavigation(r) {
+		writeError(w, http.StatusBadGateway, codeUnavailable, "your home server sent a page that cannot be shown safely")
+		return
+	}
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusBadGateway)
+	_, _ = io.WriteString(w, badPageBody)
+}
+
 // isNavigation reports whether a browser will show the response as a page.
 func isNavigation(r *http.Request) bool {
 	if r.Method != http.MethodGet || r.Header.Get("Upgrade") != "" {
@@ -46,5 +73,6 @@ func notReady(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set(cspHeader, policy("", nil, true))
 	_, _ = io.WriteString(w, waitingPage)
 }

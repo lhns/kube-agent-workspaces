@@ -1,0 +1,179 @@
+Terminal output can't read the clipboard, and sandboxes' provider icons are ignored.
+
+Base: Paseo v0.22.2, on top of 0003. Reason: ADR 0025. Both come from agents in sandboxes: OSC 52
+in their output would paste the user's clipboard into the sandbox, and their SVG is drawn into the
+page. Apply with: git apply
+
+diff --git a/packages/app/src/data/provider-icons.ts b/packages/app/src/data/provider-icons.ts
+index 9556be7..a479e3e 100644
+--- a/packages/app/src/data/provider-icons.ts
++++ b/packages/app/src/data/provider-icons.ts
+@@ -5,10 +5,21 @@ export const providerSnapshotIcons = createStore<ReadonlyMap<string, ReadonlyMap
+   () => new Map(),
+ );
+ 
++// Hosts reached through another daemon are sandboxes. Their SVG would be drawn into the page,
++// where it can cover the app, so their providers keep the built-in icons.
++const sandboxes = new Set<string>();
++
++export function ignoreProviderIcons(serverId: string): void {
++  if (sandboxes.has(serverId)) return;
++  replaceProviderSnapshotIcons(serverId, []);
++  sandboxes.add(serverId);
++}
++
+ export function replaceProviderSnapshotIcons(
+   serverId: string,
+   entries: readonly Pick<ProviderSnapshotEntry, "provider" | "iconSvg">[],
+ ): void {
++  if (sandboxes.has(serverId)) return;
+   const icons = new Map<string, string>();
+   for (const entry of entries) {
+     if (entry.iconSvg) icons.set(entry.provider, entry.iconSvg);
+diff --git a/packages/app/src/plugins/catalog-sync.test.ts b/packages/app/src/plugins/catalog-sync.test.ts
+index aeefd72..9092a32 100644
+--- a/packages/app/src/plugins/catalog-sync.test.ts
++++ b/packages/app/src/plugins/catalog-sync.test.ts
+@@ -1,6 +1,7 @@
+ import appPackage from "../../package.json";
+ import { afterEach, expect, it, vi } from "vitest";
+ import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
++import { providerSnapshotIcons, replaceProviderSnapshotIcons } from "@/data/provider-icons";
+ import type { HostRuntimeSnapshot } from "@/runtime/host-runtime";
+ import type { DaemonServerInfo } from "@/stores/session-store";
+ import { createPluginAudioOutput } from "./audio-output";
+@@ -864,3 +865,22 @@ it("ends the trust when the host is reached at another address", async () => {
+   await expect.poll(() => h.running()).toEqual([]);
+   expect(h.approvals.isApproved("host-a", bundled)).toBe(false);
+ });
++
++it("ignores the provider icons of a host reached through another daemon", async () => {
++  const h = createHarness();
++  const icons = [{ provider: "p", iconSvg: "<svg/>" }];
++  const of = (serverId: string) => providerSnapshotIcons.getState().get(serverId)?.get("p");
++  // Also those that arrived before the connection was known.
++  replaceProviderSnapshotIcons("icons-sandbox", icons);
++  h.hosts.setHost("icons-sandbox", {
++    client: new FakeDaemonClient("a"),
++    connected: true,
++    connection: routed,
++  });
++  h.hosts.setHost("icons-home", { client: new FakeDaemonClient("b"), connected: true });
++  h.start();
++  replaceProviderSnapshotIcons("icons-sandbox", icons);
++  replaceProviderSnapshotIcons("icons-home", icons);
++  expect(of("icons-sandbox")).toBeUndefined();
++  expect(of("icons-home")).toBe("<svg/>");
++});
+diff --git a/packages/app/src/plugins/catalog-sync.ts b/packages/app/src/plugins/catalog-sync.ts
+index d9105ed..d482300 100644
+--- a/packages/app/src/plugins/catalog-sync.ts
++++ b/packages/app/src/plugins/catalog-sync.ts
+@@ -1,5 +1,6 @@
+ import type { AudioEngine } from "@/audio";
+ import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
++import { ignoreProviderIcons } from "@/data/provider-icons";
+ import { hostSupportsFeature } from "@/runtime/host-features";
+ import { isHostRuntimeConnected, type HostRuntimeSnapshot } from "@/runtime/host-runtime";
+ import type { DaemonServerInfo } from "@/stores/session-store";
+@@ -133,8 +134,10 @@ export function startPluginCatalogSync(deps: PluginCatalogSyncDeps): () => void
+       );
+     }
+     let supported = serverInfo ? hostSupportsFeature(serverInfo, "plugins") : null;
+-    if (entry.routed) supported = false;
+-    else if (entry.routed === null && client) supported = null;
++    if (entry.routed) {
++      supported = false;
++      ignoreProviderIcons(serverId);
++    } else if (entry.routed === null && client) supported = null;
+     if (supported === false) {
+       if (!entry.unsupported) {
+         entry.unsupported = true;
+diff --git a/packages/app/src/terminal/runtime/terminal-emulator-runtime.test.ts b/packages/app/src/terminal/runtime/terminal-emulator-runtime.test.ts
+index 7b1568b..99b147e 100644
+--- a/packages/app/src/terminal/runtime/terminal-emulator-runtime.test.ts
++++ b/packages/app/src/terminal/runtime/terminal-emulator-runtime.test.ts
+@@ -87,6 +87,7 @@ vi.mock("@xterm/xterm", () => ({
+ import {
+   createTerminalResizeEvent,
+   encodeTerminalOutput,
++  osc52Provider,
+   TerminalEmulatorRuntime,
+   type TerminalClipboard,
+ } from "./terminal-emulator-runtime";
+@@ -739,3 +740,38 @@ describe("terminal-emulator-runtime clipboard shortcuts", () => {
+     await vi.waitFor(() => expect(paste).toHaveBeenCalledWith("clipboard text"));
+   });
+ });
++
++describe("OSC 52 from terminal output", () => {
++  type Selection = Parameters<ReturnType<typeof osc52Provider>["readText"]>[0];
++
++  function provider() {
++    const written: string[] = [];
++    let reads = 0;
++    const clipboard: TerminalClipboard = {
++      readText: async () => {
++        reads += 1;
++        return "secret";
++      },
++      read: async () => [],
++      writeText: async (text) => {
++        written.push(text);
++      },
++    };
++    return { osc52: osc52Provider(clipboard), written, reads: () => reads };
++  }
++
++  it("never reads the clipboard", async () => {
++    const p = provider();
++    for (const selection of ["c", "p"]) {
++      expect(await p.osc52.readText(selection as Selection)).toBe("");
++    }
++    expect(p.reads()).toBe(0);
++  });
++
++  it("sets the system clipboard and nothing else", async () => {
++    const p = provider();
++    await p.osc52.writeText("c" as Selection, "copied");
++    await p.osc52.writeText("p" as Selection, "primary");
++    expect(p.written).toEqual(["copied"]);
++  });
++});
+diff --git a/packages/app/src/terminal/runtime/terminal-emulator-runtime.ts b/packages/app/src/terminal/runtime/terminal-emulator-runtime.ts
+index 6cf4277..ff81dd4 100644
+--- a/packages/app/src/terminal/runtime/terminal-emulator-runtime.ts
++++ b/packages/app/src/terminal/runtime/terminal-emulator-runtime.ts
+@@ -1,4 +1,4 @@
+-import { ClipboardAddon } from "@xterm/addon-clipboard";
++import { ClipboardAddon, type IClipboardProvider } from "@xterm/addon-clipboard";
+ import { FitAddon } from "@xterm/addon-fit";
+ import { ImageAddon } from "@xterm/addon-image";
+ import { SearchAddon } from "@xterm/addon-search";
+@@ -210,6 +210,17 @@ const browserClipboard: TerminalClipboard = {
+   writeText: (text) => getBrowserClipboard()?.writeText(text) ?? rejectUnavailableClipboard(),
+ };
+ 
++// OSC 52 is part of the output, which comes from agents in sandboxes: it may set the clipboard,
++// never read it.
++export function osc52Provider(clipboard: TerminalClipboard): IClipboardProvider {
++  return {
++    readText: () => "",
++    // As xterm's own: the system clipboard only. A refused write must not stall the output.
++    writeText: (selection, text) =>
++      `${selection}` === "c" ? clipboard.writeText(text).catch(() => {}) : undefined,
++  };
++}
++
+ async function readClipboardImage(clipboard: TerminalClipboard): Promise<TerminalFile | null> {
+   for (const item of await clipboard.read()) {
+     const mimeType = item.types.find((type) => type.startsWith("image/"));
+@@ -615,7 +626,7 @@ export class TerminalEmulatorRuntime {
+     terminal.onScroll(() => {
+       if (this.findQuery) this.emitFindResult();
+     });
+-    terminal.loadAddon(new ClipboardAddon());
++    terminal.loadAddon(new ClipboardAddon(undefined, osc52Provider(this.clipboard)));
+     try {
+       terminal.loadAddon(new LigaturesAddon());
+     } catch {

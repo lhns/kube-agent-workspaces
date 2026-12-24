@@ -69,6 +69,10 @@ or terminals and leads to the Sandboxes screen instead, and the plugin refuses t
 - A route (Ingress or HTTPRoute, not part of this chart) to the Service `<release>-gateway`, port
   8080, with TLS, sign-in and WebSockets. It must pass on `Host` and `X-Forwarded-Proto`, and
   **replace** the identity headers, never append to what the client sent.
+  It must not strip or override `Content-Security-Policy` or `Referrer-Policy`: the gateway sets
+  them so that what sandboxes show can't send data elsewhere from the user's browser
+  ([ADR 0025](../../docs/adr/0025-a-content-security-policy-at-the-gateway.md)). HTML previews are
+  static because of it, and outside images don't load.
 - With kube-vnet, a way in: `gateway.podLabels` or a `VirtualNetworkBinding` that lets the
   proxy's pods reach the gateway's.
 
