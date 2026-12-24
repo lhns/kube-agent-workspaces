@@ -182,11 +182,17 @@ done
 want 400 "a chat tool of LiteLLM" POST /v1/chat/completions "$(chat "$MODEL" ',"tools":[{"type":"mcp","server_url":"litellm_proxy"}]')"
 
 for path in /v1/messages /v1/responses /v1/chat/completions /v1/messages/count_tokens; do
-  body=$(msg "$MODEL" ',"custom_llm_provider":"openai"')
-  want 400 "a query on $path" POST "$path?custom_llm_provider=openai" "$(msg "$MODEL")"
-  want 400 "a header of LiteLLM on $path" POST "$path" "$body" -H 'x-litellm-tags: x'
-  want 400 "a form on $path" POST "$path" "$body" -H 'Content-Type: application/x-www-form-urlencoded'
-  # The path LiteLLM serves is the one the filter must judge, whatever the Host says.
+  # A body that is fine there, so that each refusal is for what is added to it.
+  case $path in
+    */responses) good=$(resp "$MODEL") ;;
+    */count_tokens) good=$(msg "$MODEL" | sed 's/"max_tokens":100,//') ;;
+    *) good=$(msg "$MODEL") ;;
+  esac
+  body="${good%\}},\"custom_llm_provider\":\"openai\"}"
+  want 200 "a call on $path" POST "$path" "$good"
+  want 400 "a query on $path" POST "$path?custom_llm_provider=openai" "$good"
+  want 400 "a header of LiteLLM on $path" POST "$path" "$good" -H 'x-litellm-tags: x'
+  want 400 "a form on $path" POST "$path" "$good" -H 'Content-Type: application/x-www-form-urlencoded'
   want "400 403 404 502" "a strange Host on $path" POST "$path" "$body" -H 'Host: x/?a=1'
   for spelled in "$path/" "${path%?}%$(printf %x "'${path: -1}")" "/$path" "${path/v1/V1}"; do
     want "307 400 403 404" "the path $spelled" POST "$spelled" "$body" --path-as-is

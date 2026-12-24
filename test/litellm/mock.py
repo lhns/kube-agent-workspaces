@@ -5,7 +5,7 @@ It offers chat completions only; other paths are logged and get 404.
 A task marked [tool] with tools in the request is answered with a tool call, then with its result.
 A marker in the last user message picks the behaviour of one request:
 [nousage] no usage at all, [midfail] drop the connection halfway, [stall] stop sending halfway,
-[slow] 20 chunks over about 5 s, [fail] HTTP 500.
+[slow] 20 chunks over about 5 s, [fail] HTTP 500, [echo] HTTP 400 that quotes the message.
 GET /_log returns what was received and sent, POST /_reset clears it.
 """
 import json
@@ -104,6 +104,8 @@ class Handler(BaseHTTPRequestHandler):
         req["_id"] = "chatcmpl-" + uuid.uuid4().hex
         if "[fail]" in marker:
             return self.reply(500, {"error": {"message": "mock failure", "type": "server_error"}})
+        if "[echo]" in marker:
+            return self.reply(400, {"error": {"message": "cannot take: " + marker, "type": "invalid_request_error"}})
         usage = None if "[nousage]" in marker else USAGE
         call, text = tool_turn(req.get("tools") or [], messages, users)
         if not stream:
