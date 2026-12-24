@@ -98,6 +98,10 @@ config:
         - sh.rustup.rs
         # Go: modules, checksums and the toolchain. With proxy.golang.org the proxy also lets
         # reads of its own folder of storage.googleapis.com through, where large modules are.
+        # With these two a sandbox can send data to any server, without an account: they fetch a
+        # module they don't know from the address in its name, so the path asked for arrives there.
+        # Leave both out where that matters (ADR 0029); Go then needs GOPROXY=direct and
+        # GOSUMDB=off, and gets only modules from allowed hosts.
         - proxy.golang.org
         - sum.golang.org
         - dl.google.com
