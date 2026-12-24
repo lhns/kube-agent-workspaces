@@ -1,0 +1,318 @@
+No localhost links for hosts reached through another daemon.
+
+Base: Paseo v0.22.2, on top of 0005. Reason: a sandbox's http://localhost:<port> opened in the web
+app is the user's own computer. Its services get no link, and a loopback address clicked in the
+terminal or the chat says so instead of opening, also while the sandbox is offline. The desktop app
+tunnels these and is unchanged.
+Apply with: git apply
+
+diff --git a/packages/app/src/assistant-file-links/use-file-link.test.tsx b/packages/app/src/assistant-file-links/use-file-link.test.tsx
+index 4ffb913..e877aba 100644
+--- a/packages/app/src/assistant-file-links/use-file-link.test.tsx
++++ b/packages/app/src/assistant-file-links/use-file-link.test.tsx
+@@ -6,6 +6,10 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+ import React, { useCallback, useMemo, useState, type ReactNode } from "react";
+ import { afterEach, describe, expect, it, vi } from "vitest";
+ import type { ToastApi } from "@/components/toast-host";
++import { getHostRuntimeStore, type HostRuntimeSnapshot } from "@/runtime/host-runtime";
++import type { HostProfile } from "@/types/host-connection";
++import { openExternalUrl } from "@/utils/open-external-url";
++import { SANDBOX_LINK_MESSAGE } from "@/utils/sandbox-link";
+ import type { InlinePathTarget } from "./parse";
+ import { AssistantFileLinkResolverProvider } from "./provider";
+ import type { DirectorySuggestionResult } from "./resolver";
+@@ -425,3 +429,48 @@ describe("inspecting a link before acting on it", () => {
+ });
+ 
+ const WorkspaceSwitchContext = React.createContext<(workspaceRoot: string) => void>(() => {});
++
++describe("a loopback address in chat", () => {
++  afterEach(() => {
++    vi.restoreAllMocks();
++    vi.mocked(openExternalUrl).mockClear();
++  });
++
++  async function openLoopback(type: "routed" | "directTcp" | "offline") {
++    vi.spyOn(getHostRuntimeStore(), "getSnapshot").mockReturnValue({
++      activeConnection: type === "offline" ? null : { type, endpoint: "home", display: "home" },
++    } as HostRuntimeSnapshot);
++    vi.spyOn(getHostRuntimeStore(), "getHosts").mockReturnValue([
++      { serverId: "server-1", connections: [{ type: "routed" }] } as unknown as HostProfile,
++    ]);
++    const toast = createToast();
++    const { result } = renderHook(() => useAssistantFileLinkActions(), {
++      wrapper: createWrapper({
++        client: { getDirectorySuggestions: async () => resolvedSuggestions([]) },
++        openedFiles: [],
++        toast,
++      }),
++    });
++    await act(async () => {
++      result.current.open({ href: "http://localhost:3000", text: "app" }, "preferred");
++    });
++    return toast;
++  }
++
++  it("says it can't be opened for a host reached through another daemon", async () => {
++    const toast = await openLoopback("routed");
++    expect(openExternalUrl).not.toHaveBeenCalled();
++    expect(toast.show).toHaveBeenCalledWith(SANDBOX_LINK_MESSAGE);
++  });
++
++  it("says so too while such a host is offline", async () => {
++    await openLoopback("offline");
++    expect(openExternalUrl).not.toHaveBeenCalled();
++  });
++
++  it("opens it for a directly connected host", async () => {
++    const toast = await openLoopback("directTcp");
++    expect(openExternalUrl).toHaveBeenCalledWith("http://localhost:3000");
++    expect(toast.show).not.toHaveBeenCalled();
++  });
++});
+diff --git a/packages/app/src/assistant-file-links/use-file-link.ts b/packages/app/src/assistant-file-links/use-file-link.ts
+index c408d3c..8a34963 100644
+--- a/packages/app/src/assistant-file-links/use-file-link.ts
++++ b/packages/app/src/assistant-file-links/use-file-link.ts
+@@ -5,6 +5,8 @@ import { useStableEvent } from "@/hooks/use-stable-event";
+ import type { OpenFileDisposition } from "@/workspace/file-open";
+ import { shouldRouteWorkspaceUrlToProxiedBrowser } from "@/desktop/browser/proxy";
+ import { openExternalUrl } from "@/utils/open-external-url";
++import { hostConnection, isSandboxLoopbackUrl, SANDBOX_LINK_MESSAGE } from "@/utils/sandbox-link";
++import { getHostRuntimeStore } from "@/runtime/host-runtime";
+ import { formatFileLinkTooltipPath } from "./tooltip-path";
+ import { normalizeInlinePathTarget, type InlinePathTarget } from "./parse";
+ import { resolveInlinePathDestination } from "./path-open";
+@@ -468,6 +470,13 @@ async function dispatchExternalUrl(input: {
+     current.onOpenBrowserUrl(input.url);
+     return;
+   }
++  const connection = current.serverId
++    ? hostConnection(getHostRuntimeStore(), current.serverId)
++    : null;
++  if (isSandboxLoopbackUrl(input.url, connection)) {
++    current.toast?.show(SANDBOX_LINK_MESSAGE);
++    return;
++  }
+   try {
+     await openExternalUrl(input.url);
+   } catch (error) {
+diff --git a/packages/app/src/components/markdown/link-menu/internal/surface.tsx b/packages/app/src/components/markdown/link-menu/internal/surface.tsx
+index 12039d8..93f55dd 100644
+--- a/packages/app/src/components/markdown/link-menu/internal/surface.tsx
++++ b/packages/app/src/components/markdown/link-menu/internal/surface.tsx
+@@ -23,6 +23,8 @@ import { useToast } from "@/contexts/toast-context";
+ import { openUrlInWorkspaceBrowser } from "@/desktop/browser/open-url-in-workspace";
+ import { ICON_SIZE, type Theme } from "@/styles/theme";
+ import { openExternalUrl } from "@/utils/open-external-url";
++import { hostConnection, isSandboxLoopbackUrl, SANDBOX_LINK_MESSAGE } from "@/utils/sandbox-link";
++import { getHostRuntimeStore } from "@/runtime/host-runtime";
+ import { useWorkspaceFileActions, WorkspaceFileActionItems } from "@/workspace/file-actions";
+ import type { OpenedLink } from "./types";
+ 
+@@ -54,11 +56,17 @@ function UrlLinkMenu({ link }: { link: Extract<OpenedLink, { kind: "link" }> }):
+       });
+   }, [linkKind, url, workspace]);
+   const openLink = useCallback(() => {
++    const serverId = workspace?.workspace?.serverId;
++    const connection = serverId ? hostConnection(getHostRuntimeStore(), serverId) : null;
++    if (isSandboxLoopbackUrl(url, connection)) {
++      toast.show(SANDBOX_LINK_MESSAGE);
++      return;
++    }
+     void openExternalUrl(url).catch((error) => {
+       console.warn("[LinkMenu] Failed to open external URL", error);
+       toast.error(t("workspace.linkActions.openFailed"));
+     });
+-  }, [t, toast, url]);
++  }, [t, toast, url, workspace]);
+   const copy = useCallback(() => {
+     void Clipboard.setStringAsync(url).then(
+       () => toast.copied(t("workspace.linkActions.linkCopiedLabel")),
+diff --git a/packages/app/src/components/terminal-pane.tsx b/packages/app/src/components/terminal-pane.tsx
+index 302d65a..a70874a 100644
+--- a/packages/app/src/components/terminal-pane.tsx
++++ b/packages/app/src/components/terminal-pane.tsx
+@@ -23,7 +23,11 @@ import {
+   type TerminalInputModeState,
+ } from "@getpaseo/protocol/terminal-input-mode";
+ import { useTranslation } from "react-i18next";
+-import { useHostRuntimeClient, useHostRuntimeIsConnected } from "@/runtime/host-runtime";
++import {
++  getHostRuntimeStore,
++  useHostRuntimeClient,
++  useHostRuntimeIsConnected,
++} from "@/runtime/host-runtime";
+ import { hasSoftwareKeyboard } from "@/keyboard";
+ import { useKeyboardShiftStyle } from "@/keyboard/shift";
+ import { useAppActivelyVisible } from "@/hooks/use-app-visible";
+@@ -110,6 +114,7 @@ import type {
+ import type { OpenFileDisposition } from "@/workspace/file-open";
+ import { shouldRouteWorkspaceUrlToProxiedBrowser } from "@/desktop/browser/proxy";
+ import { openExternalUrl } from "@/utils/open-external-url";
++import { hostConnection, isSandboxLoopbackUrl, SANDBOX_LINK_MESSAGE } from "@/utils/sandbox-link";
+ 
+ interface TerminalPaneProps {
+   serverId: string;
+@@ -1248,9 +1253,14 @@ export function TerminalPane({
+         onOpenBrowserUrl(url);
+         return;
+       }
++      const connection = hostConnection(getHostRuntimeStore(), serverId);
++      if (isSandboxLoopbackUrl(url, connection)) {
++        toast.show(SANDBOX_LINK_MESSAGE);
++        return;
++      }
+       await openExternalUrl(url);
+     },
+-    [onOpenBrowserUrl, serverId],
++    [onOpenBrowserUrl, serverId, toast],
+   );
+ 
+   if (!client || !isConnected) {
+diff --git a/packages/app/src/utils/sandbox-link.test.ts b/packages/app/src/utils/sandbox-link.test.ts
+new file mode 100644
+index 0000000..36a131c
+--- /dev/null
++++ b/packages/app/src/utils/sandbox-link.test.ts
+@@ -0,0 +1,58 @@
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { getIsElectron } from "@/constants/platform";
++import type { ActiveConnection } from "@/runtime/host-runtime";
++import { hostConnection, isSandboxLoopbackUrl } from "./sandbox-link";
++
++vi.mock("@/constants/platform", async (importOriginal) => ({
++  ...(await importOriginal<typeof import("@/constants/platform")>()),
++  getIsElectron: vi.fn(() => false),
++}));
++
++afterEach(() => vi.mocked(getIsElectron).mockReturnValue(false));
++
++const routed: ActiveConnection = { type: "routed", endpoint: "home", display: "home" };
++
++describe("isSandboxLoopbackUrl", () => {
++  it.each([
++    "http://localhost:3000",
++    "https://127.0.0.1/path",
++    "http://[::1]:8080/",
++    "http://0.0.0.0:5173",
++    "http://[::]:5173",
++    "http://web.localhost:6767",
++  ])("holds back %s of a routed host", (url) => {
++    expect(isSandboxLoopbackUrl(url, routed)).toBe(true);
++  });
++
++  it.each(["https://example.com", "http://10.0.0.2:3000", "file:///etc/hosts", "not a url"])(
++    "lets %s through",
++    (url) => {
++      expect(isSandboxLoopbackUrl(url, routed)).toBe(false);
++    },
++  );
++
++  it("leaves other connections and the desktop app as they are", () => {
++    const url = "http://localhost:3000";
++    const direct: ActiveConnection = { type: "directTcp", endpoint: "box:6767", display: "box" };
++    expect(isSandboxLoopbackUrl(url, direct)).toBe(false);
++    expect(isSandboxLoopbackUrl(url, null)).toBe(false);
++    vi.mocked(getIsElectron).mockReturnValue(true);
++    expect(isSandboxLoopbackUrl(url, routed)).toBe(false);
++  });
++});
++
++describe("hostConnection", () => {
++  type Store = Parameters<typeof hostConnection>[0];
++  const store = (active: ActiveConnection | null, stored: string[]) =>
++    ({
++      getSnapshot: () => ({ activeConnection: active }),
++      getHosts: () => [{ serverId: "box", connections: stored.map((type) => ({ type })) }],
++    }) as unknown as Store;
++
++  it("takes the active connection, else a stored route", () => {
++    expect(hostConnection(store(routed, []), "box")).toBe(routed);
++    expect(hostConnection(store(null, ["directTcp", "routed"]), "box")?.type).toBe("routed");
++    expect(hostConnection(store(null, ["directTcp"]), "box")).toBeNull();
++    expect(hostConnection(store(null, ["routed"]), "other")).toBeNull();
++  });
++});
+diff --git a/packages/app/src/utils/sandbox-link.ts b/packages/app/src/utils/sandbox-link.ts
+new file mode 100644
+index 0000000..531929a
+--- /dev/null
++++ b/packages/app/src/utils/sandbox-link.ts
+@@ -0,0 +1,43 @@
++import { getIsElectron } from "@/constants/platform";
++import { isLoopbackHost } from "@/desktop/browser/proxy";
++import type { ActiveConnection, HostRuntimeStore } from "@/runtime/host-runtime";
++
++export const SANDBOX_LINK_MESSAGE =
++  "This address is inside the sandbox and can't be opened from here yet.";
++
++/**
++ * The connection of a host that decides what its loopback addresses mean. With the host offline
++ * there's no active one, so a stored route through another daemon counts.
++ */
++export function hostConnection(
++  store: Pick<HostRuntimeStore, "getSnapshot" | "getHosts">,
++  serverId: string,
++): Pick<ActiveConnection, "type"> | null {
++  return (
++    store.getSnapshot(serverId)?.activeConnection ??
++    store
++      .getHosts()
++      .find((host) => host.serverId === serverId)
++      ?.connections.find((connection) => connection.type === "routed") ??
++    null
++  );
++}
++
++/**
++ * Whether `url` is a loopback address of a host reached through another daemon, a sandbox. A browser
++ * would open it on the user's own computer instead. The desktop app tunnels it.
++ */
++export function isSandboxLoopbackUrl(
++  url: string,
++  connection: Pick<ActiveConnection, "type"> | null,
++): boolean {
++  if (connection?.type !== "routed" || getIsElectron()) return false;
++  try {
++    const { protocol, hostname } = new URL(url);
++    if (protocol !== "http:" && protocol !== "https:") return false;
++    // Dev servers print the address they listen on, which browsers open as this computer.
++    return isLoopbackHost(hostname) || hostname === "0.0.0.0" || hostname === "[::]";
++  } catch {
++    return false;
++  }
++}
+diff --git a/packages/app/src/utils/workspace-script-links.test.ts b/packages/app/src/utils/workspace-script-links.test.ts
+index 429ea48..ba1e402 100644
+--- a/packages/app/src/utils/workspace-script-links.test.ts
++++ b/packages/app/src/utils/workspace-script-links.test.ts
+@@ -96,4 +96,8 @@ describe("resolveWorkspaceScriptLink", () => {
+     expect(stripUrlProtocol("http://localhost:3000")).toBe("localhost:3000");
+     expect(stripUrlProtocol("https://demo.trycloudflare.com")).toBe("demo.trycloudflare.com");
+   });
++
++  it("has no link for a service of a host reached through another daemon", () => {
++    expect(resolveLink({ type: "routed", endpoint: "home", display: "home" })).toBeNull();
++  });
+ });
+diff --git a/packages/app/src/utils/workspace-script-links.ts b/packages/app/src/utils/workspace-script-links.ts
+index e1e480c..02f0f82 100644
+--- a/packages/app/src/utils/workspace-script-links.ts
++++ b/packages/app/src/utils/workspace-script-links.ts
+@@ -1,6 +1,7 @@
+ import { parseHostPort } from "@getpaseo/protocol/daemon-endpoints";
+ import type { WorkspaceScriptPayload } from "@getpaseo/protocol/messages";
+ import type { ActiveConnection } from "@/runtime/host-runtime";
++import { isSandboxLoopbackUrl } from "./sandbox-link";
+ 
+ export interface WorkspaceScriptLinkTarget {
+   label: string;
+@@ -50,6 +51,6 @@ export function resolveWorkspaceScriptLink(input: {
+   }
+ 
+   const url = buildLocalServiceUrl(activeConnection, script.port);
+-  if (!url) return null;
++  if (!url || isSandboxLoopbackUrl(url, activeConnection)) return null;
+   return { label: stripUrlProtocol(url), url };
+ }

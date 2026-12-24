@@ -3,10 +3,10 @@ name: image
 
 on:
   pull_request:
-    paths: [image/**, test/no-avx2-emulated.sh, .github/workflows/image.yaml]
+    paths: [image/**, plugin/client/signin/signin.ts, test/no-avx2-emulated.sh, .github/workflows/image.yaml]
   push:
     branches: [main]
-    paths: [image/**, test/no-avx2-emulated.sh, .github/workflows/image.yaml]
+    paths: [image/**, plugin/client/signin/signin.ts, test/no-avx2-emulated.sh, .github/workflows/image.yaml]
 
 permissions:
   contents: read

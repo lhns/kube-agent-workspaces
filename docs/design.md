@@ -105,6 +105,7 @@ The reasons and alternatives are in the ADRs.
 | [0024](adr/0024-github-sign-in-in-the-sandbox.md) | GitHub sign-in in the sandbox | Proposed |
 | [0025](adr/0025-a-content-security-policy-at-the-gateway.md) | A Content-Security-Policy at the gateway | Proposed |
 | [0026](adr/0026-names-per-user.md) | Sandbox names belong to their user | Proposed |
+| [0027](adr/0027-sign-in-through-a-dialog.md) | Sign in through a dialog | Proposed |
 
 Locally on Windows, the same image can run under Docker through agent-workspace. Paseo can also run natively for repositories that don't need isolation.
 

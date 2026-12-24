@@ -19,24 +19,39 @@ gantt
     Workspace container image :sandbox_image, 2026-12-22, 2026-12-22
     Patch gVisor on the workers :sandbox_patch_gvisor, 2026-12-22, 2026-12-22
     Build and roll out patched gVisor :sandbox_gvisor_build, 2026-12-22, 2026-12-22
+    Everyday work without surprises :active, sandbox_basics, 2026-12-24, 2026-12-24
     section frontend - frontend
     OpenAgents as the frontend :crit, frontend_openagents, 2026-12-22, 2026-12-22
     Test one Paseo sandbox :active, frontend_paseo_test, 2026-12-22, 2026-12-24
     Test one UI for two sandboxes :active, frontend_home_test, 2026-12-22, 2026-12-24
     A home server for each user :frontend_home_server, 2026-12-22, 2026-12-22
     Sign in and reach the UI :active, frontend_gateway, 2026-12-22, 2026-12-24
-    Manage sandboxes and costs :active, frontend_plugin, 2026-12-23, 2026-12-24
+    Manage sandboxes and costs :frontend_plugin, 2026-12-23, 2026-12-23
     Block plugins that come from sandboxes :frontend_plugin_patch, 2026-12-22, 2026-12-22
-    Sign-in buttons for the accounts :active, frontend_account_login, 2026-12-23, 2026-12-24
-    Start a project with its sandbox :active, frontend_sandbox_first, 2026-12-23, 2026-12-24
+    Start a project with its sandbox :frontend_sandbox_first, 2026-12-23, 2026-12-24
     Stop leaks through the browser :active, frontend_content_policy, 2026-12-23, 2026-12-24
+    One platform with one sign-in :frontend_one_platform, 2026-12-22, 2026-12-22
+    First use got the owner lost :frontend_defect_first_use, 2026-12-23, 2026-12-24
+    Second try was still confusing :active, frontend_defect_second_use, 2026-12-24, 2026-12-24
+    Sandbox content could leak data :frontend_defect_browser_leaks, 2026-12-23, 2026-12-24
+    Leave a deleted sandbox's page :frontend_leave_deleted_page, 2026-12-24, 2026-12-24
+    New project really opens a project :active, frontend_project_flow, 2026-12-24, 2026-12-24
+    section accounts - accounts
+    One sign-in for each sandbox :accounts_per_sandbox, 2026-12-22, 2026-12-22
+    Sign-in buttons in the page :accounts_login_buttons, 2026-12-23, 2026-12-24
+    Sign in to GitHub :active, accounts_github, 2026-12-23, 2026-12-24
+    Read the sign-in command's output :accounts_dialog_decision, 2026-12-24, 2026-12-24
+    Accounts belong to the user :accounts_per_user_decision, 2026-12-24, 2026-12-24
+    Sign-in dialog instead of a terminal :active, accounts_sign_in_dialog, 2026-12-24, 2026-12-24
+    Sign in at the model selector :active, accounts_model_selector, 2026-12-24, 2026-12-24
+    Any model in any agent :active, accounts_any_model, 2026-12-24, 2026-12-24
     section harness - harnesses
     Compare OpenCode and omp :active, harness_open_model_test, 2026-12-22, 2026-12-24
     section guard - guard
     callguard support for Codex :active, guard_codex_adapter, 2026-12-22, 2026-12-24
     section secrets - secrets
     iron-proxy handles the secrets :secrets_proxy_choice, 2026-12-22, 2026-12-22
-    One proxy for each sandbox :active, secrets_proxy, 2026-12-22, 2026-12-24
+    One proxy for each sandbox :secrets_proxy, 2026-12-22, 2026-12-23
     Test credentials through iron-proxy :active, secrets_proxy_test, 2026-12-22, 2026-12-24
     Keep Claude and ChatGPT traffic encrypt… :secrets_vendor_traffic, 2026-12-22, 2026-12-22
     section spawn - spawning
@@ -45,11 +60,20 @@ gantt
     Helm chart :spawn_chart, 2026-12-22, 2026-12-22
     Track cost per workspace :spawn_cost, 2026-12-22, 2026-12-23
     Test LiteLLM keys and budgets :spawn_cost_test, 2026-12-22, 2026-12-22
+    Check isolation on the cluster :spawn_cluster_test, 2026-12-22, 2026-12-23
+    Ways out past the proxy :spawn_defect_leaks, 2026-12-23, 2026-12-23
+    Delete disks of deleted sandboxes :spawn_delete_disks, 2026-12-23, 2026-12-23
+    Restore a deleted sandbox :spawn_restore_disks, 2026-12-23, 2026-12-24
+    Limits for each user :spawn_user_limits, 2026-12-23, 2026-12-24
+    Limits broke an existing installation :spawn_defect_limits_upgrade, 2026-12-24, 2026-12-24
+    Users shared one set of names :spawn_defect_shared_names, 2026-12-24, 2026-12-24
     section ops - project
     Survey of existing projects :ops_survey, 2026-12-22, 2026-12-22
     Name the project :ops_name, 2026-12-22, 2026-12-22
     Give access to a test namespace :ops_cluster_access, 2026-12-22, 2026-12-22
+    Tests never walked the whole path :active, ops_defect_untested_path, 2026-12-23, 2026-12-24
+    Search for what else annoys :ops_usability_audit, 2026-12-24, 2026-12-24
 ```
 
-Not shown (no `start`): `sandbox-openshell`, `sandbox-remote-codex`, `frontend-t3-test`, `frontend-maka-test`, `frontend-choice`, `frontend-browser-first`, `frontend-api-keys`, `harness-open-model-choice`, `harness-acp-layer`, `guard-locked-config`, `secrets-github`, `secrets-services`, `secrets-ssh-issuer`, `secrets-ssh`, `spawn-switchboard`, `ops-accept-design`
+Not shown (no `start`): `sandbox-openshell`, `sandbox-remote-codex`, `sandbox-own-settings`, `frontend-t3-test`, `frontend-maka-test`, `frontend-choice`, `frontend-browser-first`, `frontend-api-keys`, `frontend-defect-deleted-page`, `frontend-preview-domain`, `frontend-web-preview`, `frontend-start-stopped`, `frontend-sandbox-status`, `frontend-notifications`, `frontend-hide-unusable`, `frontend-repository-input`, `frontend-session-expired`, `frontend-one-name`, `frontend-upstream-patches`, `frontend-api-key-door`, `accounts-per-user`, `accounts-switcher`, `accounts-chatgpt-shared`, `accounts-own-keys`, `harness-open-model-choice`, `harness-acp-layer`, `guard-locked-config`, `secrets-github`, `secrets-services`, `secrets-ssh-issuer`, `secrets-ssh`, `spawn-switchboard`, `spawn-disk-usage`, `spawn-disk-cleanup`, `spawn-sandbox-types`, `spawn-idle-stop`, `ops-accept-design`, `ops-ci-runner`
 <!-- END GENERATED: timeline -->

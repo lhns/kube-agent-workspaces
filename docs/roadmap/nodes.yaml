@@ -20,6 +20,7 @@
   - Protocols and standards
   - Subscription rules
   - Kubernetes agent platforms
+  - Design, decisions, roadmap and first tests (2026-12-22, commit b89d869)
   overview: true
   plain: Looked for ready-made parts for every layer, so that little has to be built. Read from source, nothing
     run.
@@ -58,9 +59,9 @@
   start: ''
   end: ''
   folded: []
-  overview: true
-  plain: ADRs 0001–0006, 0008, 0009, 0011, 0013 and 0015 are proposals until the owner confirms them.
-  notes: 'Done when: each file in docs/adr is accepted, changed or rejected. The tests can start before that.'
+  overview: false
+  plain: ADRs 0001–0006, 0008, 0009, 0011, 0013, 0015 and 0020–0026 are proposals until the owner confirms them.
+  notes: 'Done when: each file in docs/adr is accepted, changed or rejected. Most are already built. 0009 needs a successor now that accounts belong to the user; 0027 is still on a branch.'
 - id: sandbox-loopback-bug
   title: Codex sandbox failed in gVisor
   track: sandbox
@@ -100,7 +101,7 @@
   start: 2026-11-19
   end: ''
   folded: []
-  overview: true
+  overview: false
   plain: 'gVisor shares an internal ID between sandboxed commands, so commands that start at the same moment can
     collide. Measured: 0 of 60 one by one, 6 to 37 failures per run in parallel. Fixed on the cluster by our patched
     build.'
@@ -123,7 +124,8 @@
   lane: cluster
   start: '2026-12-22'
   end: '2026-12-22'
-  folded: []
+  folded:
+  - Harness versions and the Paseo preference recorded (2026-12-22, commit 95a32c8)
   overview: true
   plain: Every harness runs, once a seccomp profile is left out of the pod. The parallel failures seen here are
     fixed by the patched gVisor.
@@ -144,7 +146,7 @@
   start: ''
   end: ''
   folded: []
-  overview: true
+  overview: false
   plain: NVIDIA's project brings secret injection and a spawn API, but needs Landlock, a Linux security feature
     that gVisor only has for testing so far.
   notes: Look again when gVisor's Landlock support is official.
@@ -184,8 +186,13 @@
   lane: local
   start: '2026-12-22'
   end: '2026-12-22'
-  folded: []
-  overview: true
+  folded:
+  - Image with pinned harnesses (2026-12-22, commit d86ef28, commit 155dc37, commit d39f94b)
+  - Private images can be pulled (2026-12-22, commit b4ba3d2, commit 2a9a076)
+  - Tests and publishing on GitHub (2026-12-22, commit fbda50e, commit 5a54e83, commit 779ebfd, commit 59e8b26)
+  - Works on CPUs without AVX2 (2026-12-22, commit bc43460, commit 28d3447)
+  - Pull request 1 merged (2026-12-22, commit 84b6560, commit db604aa, commit 0f27bc7, commit 31981e0)
+  overview: false
   plain: One image with the harnesses and the frontend's server at fixed versions. The ACP adapters and callguard
     are not in it yet.
   notes: Pinned harnesses only, callguard later. It carries both OpenCode and omp until one is chosen. It must run
@@ -245,7 +252,7 @@
   start: '2026-12-22'
   end: ''
   folded: []
-  overview: true
+  overview: false
   plain: Paseo is an app that controls several coding agents. Check that it works in a pod and that sessions survive
     a restart.
   notes: 'Done when: checks B1 to B9 in docs/test-plan.md have recorded results.'
@@ -286,7 +293,8 @@
   lane: cluster
   start: ''
   end: ''
-  folded: []
+  folded:
+  - Maka, T3 Code and an ACP layer noted for later (2026-12-22, commit f50d0f6)
   overview: false
   plain: A young competitor of Paseo with its own agent, a web page and a phone app. Today it turns off the permission
     prompts of Claude Code and Codex.
@@ -307,16 +315,18 @@
   start: ''
   end: ''
   folded: []
-  overview: true
+  overview: false
   plain: Paseo unmodified, patched or forked, or T3 Code, after using it.
-  notes: 'The owner prefers Paseo so far (2026-12-22). Done when: ADR 0004 is accepted or replaced.'
+  notes: 'The owner prefers Paseo so far (22 December 2026), and we build on it with several patches. Done when: ADR 0004 is accepted or replaced.'
 - id: harness-open-model-test
   title: Compare OpenCode and omp
   track: harness
   kind: experiment
   state: in-progress
   outcome: unrated
-  evidence: []
+  evidence:
+  - docs/test-results.md
+  - test/compare
   verdict_quote: ''
   headline: ''
   depends_on:
@@ -325,7 +335,8 @@
   lane: cluster
   start: '2026-12-22'
   end: ''
-  folded: []
+  folded:
+  - First OpenCode and omp comparison (2026-12-22, commit d2e5190)
   overview: false
   plain: Give both harnesses the same task on the same open model, including the /goal command.
   notes: 'First task: a tie, all four runs passed all hidden tests (docs/test-results.md, B10). Still to compare:
@@ -346,7 +357,7 @@
   start: ''
   end: ''
   folded: []
-  overview: true
+  overview: false
   plain: OpenCode or omp. Pi was left out because it has no permissions or subagents.
   notes: 'Done when: ADR 0011 is accepted or replaced.'
 - id: harness-acp-layer
@@ -366,7 +377,7 @@
   start: ''
   end: ''
   folded: []
-  overview: true
+  overview: false
   plain: ACP is an open standard between a frontend and a coding agent. With it, any frontend could be put on top
     of any agent, instead of each frontend having its own way to drive each agent.
   notes: 'Look again when the conditions in ADR 0005 hold. Done when: Claude Code, Codex and the open-model harness
@@ -386,8 +397,9 @@
   lane: local
   start: '2026-12-22'
   end: ''
-  folded: []
-  overview: true
+  folded:
+  - Adapter built, noted here (2026-12-22, commit f613aef)
+  overview: false
   plain: callguard checks each command before an agent runs it. Codex is the one harness here it doesn't cover yet.
   notes: 'Built and checked against Codex 0.179.0 with a mock model: denied calls don''t run, and a missing, crashing
     or slow hook blocks. Codex can''t ask a person at this point, so whatever callguard would ask about is denied.
@@ -436,10 +448,11 @@
   title: One proxy for each sandbox
   track: secrets
   kind: feature
-  state: in-progress
-  outcome: unrated
-  evidence: []
-  verdict_quote: ''
+  state: done
+  outcome: successful
+  evidence:
+  - docs/test-results.md
+  verdict_quote: OpenCode and omp answered through the workspace's proxy with only a placeholder for the key.
   headline: ''
   depends_on:
   - secrets-vendor-traffic
@@ -447,18 +460,19 @@
   replaced_by: []
   lane: cluster
   start: '2026-12-22'
-  end: ''
-  folded: []
-  overview: true
+  end: 2026-12-23
+  folded:
+  - Wait 10 minutes for a slow model (2026-12-23, commit 78b8878)
+  overview: false
   plain: Every sandbox has its own identity and its own proxy that holds its credentials.
-  notes: 'Done when: an API key works from a sandbox that never holds it, and deleting the sandbox ends the access.
-    Built. The placeholder swap passes on a local cluster (hack/e2e.sh), isolation on the real one (test E). Not
-    yet: a real key in a workspace there.'
+  notes: 'Test E3 on 23 December 2026 closed it: a real model key works from a sandbox that only holds a placeholder. That access ends with the proxy was shown in test D5.'
+  qualified_by:
+  - spawn-defect-leaks
 - id: secrets-github
   title: Short-lived GitHub tokens
   track: secrets
   kind: feature
-  state: blocked
+  state: next
   outcome: unrated
   evidence: []
   verdict_quote: ''
@@ -472,7 +486,7 @@
   folded: []
   overview: false
   plain: Each sandbox can push only to its own repositories, with tokens that expire.
-  notes: 'Done when: a push works to an allowed repository and fails to another.'
+  notes: 'Done when: a push works to an allowed repository and fails to another. The GitHub sign-in in the sandbox (ADR 0024) also allows pushes, but to everything the login covers; this is the narrower way.'
 - id: spawn-switchboard
   title: switchboard on top
   track: spawn
@@ -490,7 +504,7 @@
   start: ''
   end: ''
   folded: []
-  overview: true
+  overview: false
   plain: switchboard, the control plane for many agent sessions, creates sandboxes for its own tasks.
   notes: Look again when sandboxes are in daily use.
 - id: ops-cluster-access
@@ -511,7 +525,7 @@
   start: '2026-12-22'
   end: '2026-12-22'
   folded: []
-  overview: true
+  overview: false
   plain: One namespace and one limited account, so that the tests can run on the cluster.
   notes: 'Done when: test/manifests/access.yaml is applied and the tester account works.'
 - id: frontend-home-test
@@ -531,7 +545,7 @@
   start: '2026-12-22'
   end: ''
   folded: []
-  overview: true
+  overview: false
   plain: One small Paseo server per user shows all of that user's sandboxes, without a login for each.
   notes: 'Done when: checks C1 to C8 in docs/test-plan.md have recorded results. C5 passes with our patch.'
 - id: frontend-browser-first
@@ -558,40 +572,50 @@
   track: frontend
   kind: feature
   state: done
-  outcome: unrated
+  outcome: successful
   evidence:
   - docs/adr/0019-a-user-resource-with-a-home-server.md
   - docs/test-results.md
-  verdict_quote: ''
+  verdict_quote: A home server reaches the sandboxes of its own user and nothing else that was tried.
   headline: ''
   depends_on:
   - spawn-controller
-  replaced_by: &id001 []
+  replaced_by: []
   lane: local
   start: '2026-12-22'
   end: '2026-12-22'
-  folded: &id002 []
+  folded:
+  - Home server designed and built (2026-12-22, commit 418ee37, commit 66759aa, commit 8cf3e75)
+  - ADR 0019 accepted (2026-12-22, commit 198fb57)
   overview: true
   plain: Each user gets their own Paseo server that lists only their workspaces, on a private network.
   notes: 'Tested on the cluster (test E): a home server reaches only its own user''s workspaces.'
+  qualified_by:
+  - frontend-defect-browser-leaks
 - id: frontend-gateway
   title: Sign in and reach the UI
   track: frontend
   kind: feature
   state: in-progress
   outcome: unrated
-  evidence: []
+  evidence:
+  - 'PR #2'
+  - docs/adr/0019-a-user-resource-with-a-home-server.md
   verdict_quote: ''
   headline: ''
   depends_on:
   - spawn-controller
   - frontend-plugin-patch
   - frontend-home-server
-  replaced_by: *id001
+  - frontend-one-platform
+  replaced_by: []
   lane: local
   start: '2026-12-22'
   end: ''
-  folded: *id002
+  folded:
+  - Gateway in the chart, tested with two users (2026-12-22, commit dd80189, commit f727e83, commit c371f45, commit f1547ea, commit 95d1d87)
+  - Pull request 2 merged (2026-12-22, commit 036f1eb, commit addd109, commit cbf4c8a, commit 797a989)
+  - Members of any of several groups may enter (2026-12-23, commit b8f0187)
   overview: true
   plain: A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes.
   notes: 'Built in pull request 2, switched on for the cluster on 23 December 2026; without a sign-in it only leads
@@ -603,11 +627,12 @@
   title: Manage sandboxes and costs
   track: frontend
   kind: feature
-  state: in-progress
+  state: done
   outcome: unrated
   evidence:
   - plugin
   - test/plugin-ui.sh
+  - 'PR #5'
   verdict_quote: ''
   headline: ''
   depends_on:
@@ -615,15 +640,17 @@
   replaced_by: []
   lane: local
   start: '2026-12-23'
-  end: ''
-  folded: []
-  overview: false
-  plain: One page in Paseo where users create, open, stop, restore and delete their sandboxes and see what their
-    models cost.
-  notes: 'Built in pull requests 5 to 7 and part of our Paseo image. Tested in a browser against a fake API. The
-    owner used it on the cluster on 23 December 2026 and got lost: see "Start a project with its sandbox". Done
-    when: a signed-in user can do all of it on the cluster.'
-  waiting_on: the version with pull request 7 on the cluster
+  end: 2026-12-23
+  folded:
+  - Plugin built (2026-12-23, commit dda3f52, commit 30aaca2, commit 6bb398f, commit e195e3a, commit 50cb95f, commit 6207dad)
+  - Welcome dialog closed in the tests (2026-12-23, commit 170cacc, commit 3f5d1e3)
+  - Pull request 5 merged (2026-12-23, commit 48a5239, commit 2f023c2)
+  overview: true
+  plain: One page in Paseo where users create, open, stop and delete their sandboxes and see what their models cost.
+  notes: 'Merged with pull request 5. The owner used it on the cluster on 23 December 2026: it worked, but got them lost.'
+  qualified_by:
+  - frontend-defect-first-use
+  - ops-defect-untested-path
 - id: secrets-proxy-test
   title: Test credentials through iron-proxy
   track: secrets
@@ -641,8 +668,10 @@
   lane: cluster
   start: '2026-12-22'
   end: ''
-  folded: []
-  overview: true
+  folded:
+  - Model calls through the proxies recorded (2026-12-22, commit eb5a9d2)
+  - A key for a service inside the cluster (2026-12-22, commit 050015d)
+  overview: false
   plain: The proxy adds real credentials outside the sandbox. Check that every harness works through it and that
     nothing gets around it.
   notes: 'Done when: checks D1 to D8 in docs/test-plan.md have recorded results. D2 passed with all four harnesses.
@@ -672,7 +701,7 @@
   title: Reach Kubernetes and own services
   track: secrets
   kind: feature
-  state: blocked
+  state: next
   outcome: unrated
   evidence: []
   verdict_quote: ''
@@ -724,7 +753,7 @@
   start: ''
   end: ''
   folded: []
-  overview: true
+  overview: false
   plain: A sandbox logs in to other machines with a certificate that names it and its owner.
   notes: 'Done when: login works on a granted host, fails elsewhere, and stops after the sandbox is deleted.'
 - id: spawn-controller
@@ -732,11 +761,13 @@
   track: spawn
   kind: feature
   state: done
-  outcome: unrated
+  outcome: successful
   evidence:
   - hack/e2e.sh
   - docs/test-results.md
-  verdict_quote: ''
+  - docs/adr/0007-a-workspace-resource-and-controller.md
+  - docs/adr/0016-shape-of-the-workspace-resource.md
+  verdict_quote: A workspace runs about one minute after it is created. Paused, only its volume stays; resumed, it ran again after 21 seconds with its file intact.
   headline: ''
   depends_on:
   - secrets-proxy-choice
@@ -744,11 +775,17 @@
   lane: local
   start: '2026-12-22'
   end: '2026-12-22'
-  folded: []
+  folded:
+  - Resource and controller (2026-12-22, commit cdefbd5, commit f26bd8a, commit 6b5f41b)
+  - End-to-end check (2026-12-22, commit a823477, commit 729d333, commit 9cd5943, commit 4cf12bb)
+  - Merged (2026-12-22, commit 86e044d)
   overview: true
   plain: Turns a short description with an owner into a sandbox, its identity, its proxy and its network rules.
   notes: Tested on the cluster with gVisor and kube-vnet, last with version 0.1.0-main.15, in which sandboxes have
     no DNS, so nothing leaves past the proxy (test E).
+  qualified_by:
+  - spawn-defect-leaks
+  - spawn-defect-shared-names
 - id: spawn-cli
   title: Command line tool for sandboxes
   track: spawn
@@ -764,11 +801,11 @@
   lane: local
   start: '2026-12-22'
   end: ''
-  folded: []
+  folded:
+  - Command line tool added (2026-12-22, commit 993b435)
   overview: false
   plain: Creates, pauses, resumes and deletes sandboxes from a terminal. Opening isn't built.
-  notes: 'Done when: every operation of the spawn contract in docs/design.md passes a test against a cluster. Shows
-    costs and sets a budget since pull request 3.'
+  notes: 'Done when: every operation of the spawn contract in docs/design.md passes a test against a cluster. Shows costs and sets a budget since pull request 3. Opening a sandbox needs a relay, because port forwarding does not reach into gVisor.'
 - id: spawn-chart
   title: Helm chart
   track: spawn
@@ -785,10 +822,13 @@
   lane: local
   start: '2026-12-22'
   end: '2026-12-22'
-  folded: []
+  folded:
+  - Chart and controller image (2026-12-22, commit 38234f6)
+  - Chart published as an OCI artifact (2026-12-22, commit 791a99c)
+  - Installation values kept out of the repository (2026-12-23, commit b10a360)
   overview: false
   plain: Installs the gateway and the controller.
-  notes: 'Done when: a fresh install works from the chart alone.'
+  notes: Installed and upgraded on the cluster from the published chart since 22 December 2026.
 - id: sandbox-patch-gvisor
   title: Patch gVisor on the workers
   track: sandbox
@@ -819,14 +859,16 @@
   evidence:
   - docs/test-results.md
   verdict_quote: On three patched workers, 0 of 2256 parallel sandboxes failed.
-  headline: ''
+  headline: 0 of 2256 parallel sandboxes failed
   depends_on:
   - sandbox-patch-gvisor
   replaced_by: []
   lane: local
   start: '2026-12-22'
   end: '2026-12-22'
-  folded: []
+  folded:
+  - Published build recorded (2026-12-22, commit bf4beb4)
+  - Parallel test passes on the cluster (2026-12-22, commit 0cbb64c)
   overview: true
   plain: The cluster's own gVisor release plus this one fix, built as the same kind of archive that the workers
     already download.
@@ -838,12 +880,12 @@
   track: spawn
   kind: feature
   state: done
-  outcome: unrated
+  outcome: successful
   evidence:
   - docs/adr/0018-litellm-for-paid-models.md
   - hack/e2e.sh
   - docs/test-results.md
-  verdict_quote: ''
+  verdict_quote: The counted costs match DeepSeek's price list, including the off-peak price.
   headline: ''
   depends_on:
   - spawn-controller
@@ -852,21 +894,25 @@
   lane: local
   start: '2026-12-22'
   end: '2026-12-23'
-  folded: []
-  overview: false
+  folded:
+  - Planned with LiteLLM (2026-12-22, commit 3e64499)
+  - Keys, budgets and the request filter (2026-12-22, commit b31a9e0, commit 167dfb8, commit 7708c43, commit 75e8fbf, commit 9f2bee1)
+  - Pull request 3 merged (2026-12-22, commit 5707903, commit a9552bf)
+  overview: true
   plain: Every workspace gets its own LiteLLM key, so LiteLLM counts what it spends on paid models and can stop
     it at a limit.
   notes: Built in pull request 3. On the cluster with DeepSeek the counted costs match its price list, a workspace
     with a used-up limit is refused, and the isolation test passes with LiteLLM on (tests E1 and E3).
-- outcome: unrated
+- outcome: mixed
   evidence:
   - docs/test-results-litellm.md
-  verdict_quote: ''
+  verdict_quote: 'Spend is counted and budgets hold in normal use. These break that or leak, and the chart must close them:'
   headline: ''
-  replaced_by: &id003 []
+  replaced_by: []
   start: '2026-12-22'
   end: '2026-12-22'
-  folded: &id004 []
+  folded:
+  - Runs with a fake provider (2026-12-22, commit f36c260, commit edac3d7, commit 3b16a7e, commit e0925d2)
   overview: false
   id: spawn-cost-test
   title: Test LiteLLM keys and budgets
@@ -882,13 +928,15 @@
   notes: Run with a fake provider. The path through a workspace proxy is checked by hack/e2e.sh since pull request
     3.
 - outcome: unrated
-  evidence: []
+  evidence:
+  - docs/adr/0021-api-keys-for-tools-outside.md
   verdict_quote: ''
   headline: ''
-  replaced_by: *id003
+  replaced_by: []
   start: ''
   end: ''
-  folded: *id004
+  folded:
+  - ADR 0021 proposed (2026-12-23, commit 05e23c1)
   overview: false
   id: frontend-api-keys
   title: API keys for IDEs
@@ -899,21 +947,23 @@
   - spawn-cost
   - frontend-gateway
   - frontend-plugin
+  - frontend-api-key-door
   lane: local
   plain: Users create a key for a tool outside the platform, with an expiry, a budget and chosen models. Paid models
     only, never a subscription.
-  notes: 'Design: docs/adr/0021, proposed. Open: whether the address may be reachable from the internet. Done when:
-    an IDE works with a key, and stops when it expires, is deleted or its budget is used up.'
-- outcome: unrated
+  notes: 'Designed in ADR 0021, proposed. Done when: an IDE works with a key, and stops when it expires, is deleted or its budget is used up.'
+- outcome: successful
   evidence:
   - docs/test-results.md
   - patches/paseo
-  verdict_quote: ''
+  verdict_quote: With the patch, the sandbox's plugin neither asks nor runs, even with an earlier approval, and the home server's own plugin still runs.
   headline: ''
-  replaced_by: &id005 []
+  replaced_by: []
   start: '2026-12-22'
   end: '2026-12-22'
-  folded: &id006 []
+  folded:
+  - Plugin test and patch (2026-12-23, commit f872b9a, commit 0ec4ed7, commit 55220c5, commit 91b59fd, commit 1809c6a)
+  - Our Paseo build published, later built faster (2026-12-23, commit 34471df, commit 4537fcd, commit fa777a7)
   overview: false
   id: frontend-plugin-patch
   title: Block plugins that come from sandboxes
@@ -926,61 +976,40 @@
     browser. A small change to Paseo's web app would accept plugins only from the user's own home server.
   notes: 'Found in test C5. Offer the change to Paseo as well. Done when: the C5 test plugin is neither offered
     nor run, and a plugin on the home server still works.'
-- outcome: unrated
-  evidence:
-  - plugin/client/open.ts
-  - image/kaw-github-login
-  - test/plugin-ui.sh
-  verdict_quote: ''
-  headline: ''
-  replaced_by: *id005
-  start: '2026-12-23'
-  end: ''
-  folded: *id006
-  overview: false
-  id: frontend-account-login
-  title: Sign-in buttons for the accounts
-  track: frontend
-  kind: feature
-  state: in-progress
-  depends_on:
-  - sandbox-image
-  lane: local
-  plain: Users connect their own accounts from the UI instead of a terminal. The login is the vendor's own, and
-    stays in the workspace.
-  notes: 'Built in pull requests 6 and 7. A button starts the vendor''s own sign-in command in a terminal of the
-    sandbox; our code never handles the login, which Anthropic''s terms require. Each sandbox has its own login.
-    After the GitHub sign-in (ADR 0024) a private repository is cloned; an agent there can use every repository
-    the login covers. Done when: a new user signs in to each without typing a command, and a private repository
-    is cloned and pushed to.'
-  waiting_on: a real sign-in through the button on the cluster
 - id: frontend-sandbox-first
   title: Start a project with its sandbox
   track: frontend
   kind: feature
-  state: in-progress
+  state: done
   outcome: unrated
   evidence:
   - docs/adr/0022-call-it-a-sandbox.md
   - docs/adr/0023-the-home-server-holds-no-work.md
   - docs/adr/0026-names-per-user.md
   - patches/paseo
+  - 'PR #8'
   verdict_quote: ''
   headline: ''
   depends_on:
   - frontend-plugin
+  - frontend-defect-first-use
   replaced_by: []
   lane: local
   start: '2026-12-23'
-  end: ''
-  folded: []
-  overview: false
+  end: 2026-12-24
+  folded:
+  - Renamed to sandbox (2026-12-23, commit 12469a9)
+  - No question before our own plugin runs (2026-12-23, commit 8d5e840)
+  - No work on the home server (2026-12-23, commit 449b9d7, commit a1f9554)
+  - Name from the repository, calmer card (2026-12-24, commit 0b5e17c)
+  - Browser tests made faster and steadier (2026-12-24, commit 22a6b5d, commit 05a4018, commit 2e0e0a1, commit 5ea84af)
+  - Pull requests 7 to 10 merged together (2026-12-24, commit e06e28d, commit fbd6d50, commit 19e5939, commit 05eb644)
+  overview: true
   plain: A project is created together with its isolated machine, and nothing can be put where no agent can run.
-  notes: 'On first use, "workspace" meant two things, new projects landed on the home server where no model exists,
-    and a deleted sandbox left a project that could not be removed. Ours is now called a sandbox (ADR 0022), the
-    home server holds no work (ADR 0023), our plugin needs no approval, and names are separate per user (ADR 0026).
-    Built in pull request 7. Done when: the owner gets from sign-in to a working agent without help.'
-  waiting_on: the version with pull request 7 on the cluster
+  notes: 'Our machine is now called a sandbox (ADR 0022), the home server holds no work (ADR 0023), and our plugin needs no approval. On the cluster since 24 December 2026. The goal, getting from sign-in to a working agent without help, was not reached yet: see "Second try was still confusing".'
+  qualified_by:
+  - frontend-defect-second-use
+  - ops-defect-untested-path
 - id: frontend-content-policy
   title: Stop leaks through the browser
   track: frontend
@@ -988,6 +1017,7 @@
   state: in-progress
   outcome: unrated
   evidence:
+  - 'PR #9'
   - internal/gateway/policy.go
   - test/browser-safety.sh
   - docs/adr/0025-a-content-security-policy-at-the-gateway.md
@@ -995,15 +1025,1028 @@
   headline: ''
   depends_on:
   - frontend-gateway
+  - frontend-defect-browser-leaks
   replaced_by: []
   lane: local
   start: '2026-12-23'
   end: ''
-  folded: []
+  folded:
+  - Policy, patch and browser test (2026-12-24, commit 0c9c8ff, commit d816b87, commit f69496f, commit b48c7db, commit 35740f9)
+  - Room for the test on GitHub (2026-12-24, commit a1165fc, commit a83c442)
+  - Merged into pull request 7 (2026-12-24, commit c99ba8b)
   overview: false
   plain: What an agent shows in a file or chat cannot send data out through the browser or read the clipboard.
-  notes: 'A review on 23 December 2026 found that outside images and self-navigating HTML previews reached outside
-    servers past the proxy, and that terminal output could read the clipboard. The gateway now sets a Content-Security-Policy
-    (ADR 0025) and a patch stops the clipboard read. The browser test shows both leaks without the fix and none
-    with it, in Chromium only. Done when: it runs on the cluster and was tried in Firefox and Safari.'
-  waiting_on: the version with pull request 7 on the cluster
+  notes: 'The gateway sends a Content-Security-Policy, a list of what a page may load (ADR 0025), and a patch stops the clipboard read. The browser test shows both leaks without the fix and none with it, in Chromium only. On the cluster since 24 December 2026. Done when: it was also tried in Firefox and Safari.'
+  waiting_on: a try in Firefox and Safari
+
+- id: spawn-cluster-test
+  title: Check isolation on the cluster
+  track: spawn
+  kind: experiment
+  state: done
+  outcome: successful
+  evidence:
+  - docs/test-results.md
+  - test/e1-isolation.sh
+  verdict_quote: 'gateway and LiteLLM on: E1 PASS'
+  headline: ''
+  depends_on:
+  - spawn-controller
+  - frontend-home-server
+  replaced_by: []
+  lane: cluster
+  start: 2026-12-22
+  end: 2026-12-23
+  folded:
+  - Isolation and life cycle pass (2026-12-22, commit 5ad7287)
+  - Passes without DNS (2026-12-23, commit cce15fd)
+  - Costs and isolation with the gateway on (2026-12-23, commit 15e9884)
+  overview: true
+  plain: Two users' sandboxes on the real cluster try to reach each other, the cluster and the internet past the proxy. Everything that should be blocked is.
+  notes: 'Repeated after each large change: 71 and 65 checks on 22 December 2026, 78 without DNS and 100 with gateway and LiteLLM on 23 December. The life cycle (create, pause, resume, delete) passed too.'
+
+- id: spawn-defect-leaks
+  title: Ways out past the proxy
+  track: spawn
+  kind: defect
+  state: done
+  outcome: unrated
+  evidence:
+  - 'PR #4'
+  - docs/test-results.md
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: local
+  start: 2026-12-23
+  end: 2026-12-23
+  folded:
+  - Fixes from the review (2026-12-23, commit 586ff3f)
+  - Docs match what is built (2026-12-23, commit 678af33, commit 98732e4)
+  - Pull request 4 merged (2026-12-23, commit 7252914, commit 515ecbb)
+  overview: true
+  plain: A review found that a sandbox could carry data out through name lookups, and that a secret could be sent over an unencrypted connection. Both are closed.
+  notes: 'Found by a review of all code on 23 December 2026 and fixed the same day: sandboxes have no DNS, secrets go only into encrypted requests. It also found three test checks that could never fail and two bugs in the controller.'
+
+- id: frontend-one-platform
+  title: One platform with one sign-in
+  track: frontend
+  kind: owner-decision
+  state: done
+  outcome: n/a
+  evidence:
+  - docs/adr/0017-one-front-door-and-one-api.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - ops-survey
+  replaced_by: []
+  lane: owner
+  start: 2026-12-22
+  end: 2026-12-22
+  folded:
+  - One platform planned (2026-12-22, commit ec9d2fa)
+  - ADRs 0016 to 0018 accepted (2026-12-22, commit 8b15b47)
+  overview: false
+  plain: Chats, sandboxes, costs and later API keys sit behind one address and one sign-in, with Paseo as the page. There is no second portal.
+  notes: ADR 0017.
+
+- id: spawn-delete-disks
+  title: Delete disks of deleted sandboxes
+  track: spawn
+  kind: feature
+  state: done
+  outcome: unrated
+  evidence:
+  - 'PR #6'
+  - docs/adr/0020-the-gateway-asks-the-controller-deletes-disks.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - spawn-controller
+  - frontend-plugin
+  replaced_by: []
+  lane: local
+  start: 2026-12-23
+  end: 2026-12-23
+  folded:
+  - Users delete kept disks (2026-12-23, commit 379e73a, commit 7f6984d, commit b25c736, commit 6861bc5, commit af88ebd)
+  overview: false
+  plain: A deleted sandbox keeps its disk. Its user can now delete that disk, without the web-facing part getting any rights on disks.
+  notes: ADR 0020, still proposed. Merged with pull request 6.
+
+- id: spawn-restore-disks
+  title: Restore a deleted sandbox
+  track: spawn
+  kind: feature
+  state: done
+  outcome: unrated
+  evidence:
+  - 'PR #7'
+  - docs/adr/0020-the-gateway-asks-the-controller-deletes-disks.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - spawn-delete-disks
+  replaced_by: []
+  lane: local
+  start: 2026-12-23
+  end: 2026-12-24
+  folded:
+  - Restore, also in the page (2026-12-24, commit 8274b1e, commit 9e47db2, commit a469d69, commit c599464, commit 1d1ea60)
+  - A disk being restored can not be deleted (2026-12-24, commit 0bc938d)
+  - Merges of the renamed page (2026-12-23, commit 47c9559, commit 1bd4af4)
+  overview: false
+  plain: A new sandbox can take over the disk of a deleted one, so its files come back.
+  notes: Merged with pull request 7. The review before the release found that a waiting delete request could still win against a restore; fixed before it shipped.
+
+- id: spawn-user-limits
+  title: Limits for each user
+  track: spawn
+  kind: feature
+  state: done
+  outcome: unrated
+  evidence:
+  - 'PR #7'
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - spawn-controller
+  - frontend-plugin
+  replaced_by: []
+  lane: local
+  start: 2026-12-23
+  end: 2026-12-24
+  folded:
+  - Withdrawn access rights stay visible (2026-12-24, commit 8d8025e)
+  overview: false
+  plain: An administrator can limit how many sandboxes and how much disk each user gets, and which groups may use a type or an access right.
+  notes: Merged with pull request 7, optional.
+  qualified_by:
+  - spawn-defect-limits-upgrade
+
+- id: spawn-defect-limits-upgrade
+  title: Limits broke an existing installation
+  track: spawn
+  kind: defect
+  state: done
+  outcome: unrated
+  evidence:
+  - commit f24ede6
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: local
+  start: 2026-12-24
+  end: 2026-12-24
+  folded:
+  - Chart fixed (2026-12-24, commit f24ede6)
+  overview: false
+  plain: Switching the limits per user on in an installation that already ran made the upgrade fail. The chart is fixed.
+  notes: Seen when the owner's installation was upgraded; the owner's side worked around it before the fix.
+
+- id: spawn-defect-shared-names
+  title: Users shared one set of names
+  track: spawn
+  kind: defect
+  state: done
+  outcome: unrated
+  evidence:
+  - 'PR #10'
+  - docs/adr/0026-names-per-user.md
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: local
+  start: 2026-12-24
+  end: 2026-12-24
+  folded:
+  - Names per user (2026-12-24, commit 5f0d137, commit 9ed999f, commit 4c0205c)
+  overview: false
+  plain: A sandbox name could be used once by all users together, and a kept disk blocked it for everybody. Each user now has their own names.
+  notes: 'Noticed by the owner. Fixed with pull request 10: the object carries a short code of its owner, users see the plain name (ADR 0026, proposed). Existing sandboxes keep their names.'
+
+- id: frontend-defect-first-use
+  title: First use got the owner lost
+  track: frontend
+  kind: defect
+  state: done
+  outcome: unrated
+  evidence:
+  - docs/adr/0022-call-it-a-sandbox.md
+  - docs/adr/0023-the-home-server-holds-no-work.md
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: local
+  start: 2026-12-23
+  end: 2026-12-24
+  folded: []
+  overview: true
+  plain: '"Workspace" meant two things, new projects landed on a server without agents, and deleting a sandbox left a broken project behind.'
+  notes: The owner's first use of the real page on 23 December 2026. Fixed by "Start a project with its sandbox".
+
+- id: frontend-defect-second-use
+  title: Second try was still confusing
+  track: frontend
+  kind: defect
+  state: in-progress
+  outcome: unrated
+  evidence:
+  - session record 2026-12-24
+  - commit 286f304
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: local
+  start: 2026-12-24
+  end: ''
+  folded: []
+  overview: true
+  plain: '"New project" made a sandbox but no project, the sign-in sat on the sandbox instead of the model selector, one provider was highlighted for no reason, and a sign-in terminal opened and stayed open.'
+  notes: 'The owner''s try of the version with pull request 7 on 24 December 2026; the sign-in to Claude itself worked. Done when: the new project flow, the sign-in dialog and the button at the model selector are in use.'
+
+- id: ops-defect-untested-path
+  title: Tests never walked the whole path
+  track: ops
+  kind: defect
+  state: in-progress
+  outcome: unrated
+  evidence:
+  - 'PR #5'
+  - test/plugin-ui.sh
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: local
+  start: 2026-12-23
+  end: ''
+  folded: []
+  overview: false
+  plain: The browser tests used a made-up server and made-up sign-in commands, so what confused the owner on first use was not seen before.
+  notes: 'First step: the sign-in dialog is tested against the real output of the vendors'' commands (PR 12). Done when: a test creates a project, signs in as far as it can without an account, starts an agent and deletes it again, with the real parts.'
+
+- id: ops-usability-audit
+  title: Search for what else annoys
+  track: ops
+  kind: research
+  state: done
+  outcome: unrated
+  evidence:
+  - session record 2026-12-24
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-sandbox-first
+  replaced_by: []
+  lane: none
+  start: 2026-12-24
+  end: 2026-12-24
+  folded: []
+  overview: false
+  plain: A walk through code and test pictures for everything else that would bother a user. It found about twenty points; all are on this roadmap.
+  notes: Read from code and pictures, not tried on the cluster.
+
+- id: frontend-defect-browser-leaks
+  title: Sandbox content could leak data
+  track: frontend
+  kind: defect
+  state: done
+  outcome: unrated
+  evidence:
+  - docs/adr/0025-a-content-security-policy-at-the-gateway.md
+  - 'PR #9'
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: local
+  start: 2026-12-23
+  end: 2026-12-24
+  folded: []
+  overview: true
+  plain: Outside images and HTML previews from a sandbox could carry data out through the user's browser, and terminal output could read the clipboard. Both are closed.
+  notes: Found by a review on 23 December 2026, before a second user was let in. Closed by "Stop leaks through the browser".
+
+- id: frontend-defect-deleted-page
+  title: Deleted sandbox leaves endless spinner
+  track: frontend
+  kind: defect
+  state: next
+  outcome: unrated
+  evidence:
+  - commit 80b9d23
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded:
+  - Recorded as a known gap (2026-12-24, commit 80b9d23)
+  overview: false
+  plain: When a sandbox is deleted while one of its pages is open, that page loads forever. Clicking "Sandboxes" gets out of it.
+  notes: 'Done when: the page gives way to the Sandboxes screen, and pages of sandboxes that still exist stay open.'
+
+- id: frontend-leave-deleted-page
+  title: Leave a deleted sandbox's page
+  track: frontend
+  kind: experiment
+  state: parked
+  outcome: unrated
+  evidence:
+  - 'PR #11'
+  - branch leave-deleted-sandbox
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-sandbox-first
+  - frontend-defect-deleted-page
+  replaced_by: []
+  lane: local
+  start: 2026-12-24
+  end: ''
+  folded:
+  - Fix and its browser test (2026-12-24, commit 26a6b19, commit f84b750, commit 94ed34c, commit 16cbcfd)
+  overview: false
+  plain: A first fix for the endless spinner. It also threw users out of sandboxes that still exist, so it was not merged.
+  notes: 'Pull request 11, still an open draft; the cause is unknown. In its own words: "Not to be merged as it is". Look again when the cause is found.'
+
+- id: accounts-per-sandbox
+  title: One sign-in for each sandbox
+  track: accounts
+  kind: feature
+  state: done
+  outcome: unrated
+  evidence:
+  - docs/adr/0009-subscription-logins-stay-in-the-pod.md
+  - docs/test-results.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - sandbox-harness-test
+  replaced_by:
+  - accounts-per-user
+  lane: none
+  start: 2026-12-22
+  end: 2026-12-22
+  folded: []
+  overview: true
+  plain: Each user signs in to Claude and ChatGPT inside every sandbox, and the login stays there. With one sandbox per project this means signing in again for each project.
+  notes: ADR 0009, never confirmed by the owner. Still in use. The owner decided on 24 December 2026 to replace it; no ADR says so yet.
+
+- id: accounts-login-buttons
+  title: Sign-in buttons in the page
+  track: accounts
+  kind: feature
+  state: done
+  outcome: unrated
+  evidence:
+  - 'PR #6'
+  - 'PR #8'
+  - docs/adr/0027-sign-in-through-a-dialog.md
+  verdict_quote: the first user found opening a link from it and pasting a code back into it fiddly
+  headline: ''
+  depends_on:
+  - sandbox-image
+  - frontend-plugin
+  - accounts-per-sandbox
+  replaced_by: []
+  lane: local
+  start: 2026-12-23
+  end: 2026-12-24
+  folded:
+  - Sign-in for Claude and Codex (2026-12-23, commit 10bbf81, commit 6bdd0cb, commit a985aa1)
+  - Page is loaded again to show the terminal (2026-12-23, commit 94d1386, commit 6f19515)
+  - Pull request 6 merged (2026-12-23, commit df98078)
+  overview: true
+  plain: A button on the sandbox starts the vendor's own sign-in command in a visible terminal, so nobody has to type a command.
+  notes: Merged with pull request 6, moved onto the sandbox's card with pull request 8. A real Claude sign-in through it worked on the cluster on 24 December 2026. The dialog replaces the visible terminal. The quote is from ADR 0027, not merged yet.
+  qualified_by:
+  - frontend-defect-second-use
+
+- id: accounts-github
+  title: Sign in to GitHub
+  track: accounts
+  kind: feature
+  state: in-progress
+  outcome: unrated
+  evidence:
+  - 'PR #7'
+  - docs/adr/0024-github-sign-in-in-the-sandbox.md
+  - image/kaw-github-login
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - accounts-login-buttons
+  replaced_by: []
+  lane: local
+  start: 2026-12-23
+  end: ''
+  folded:
+  - Only GitHub repositories lead to the GitHub sign-in (2026-12-24, commit 8e11da2)
+  overview: false
+  plain: After a GitHub sign-in in the sandbox, private repositories are cloned and agents can push.
+  notes: 'Merged with pull request 7 (ADR 0024, proposed). An agent there can use every repository the login covers. Done when: a private repository was cloned and pushed to on the cluster.'
+  waiting_on: a try with a private repository
+
+- id: accounts-dialog-decision
+  title: Read the sign-in command's output
+  track: accounts
+  kind: owner-decision
+  state: done
+  outcome: n/a
+  evidence:
+  - docs/adr/0027-sign-in-through-a-dialog.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - accounts-login-buttons
+  replaced_by: []
+  lane: owner
+  start: 2026-12-24
+  end: 2026-12-24
+  folded: []
+  overview: false
+  plain: The page may read what the vendor's sign-in command prints and type the code into it, so that users see a dialog instead of a terminal.
+  notes: Decided on 24 December 2026, knowing the vendor terms that ADR 0009 describes. Recorded in ADR 0027.
+
+- id: accounts-per-user-decision
+  title: Accounts belong to the user
+  track: accounts
+  kind: owner-decision
+  state: done
+  outcome: n/a
+  evidence:
+  - session record 2026-12-24
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - accounts-per-sandbox
+  replaced_by: []
+  lane: owner
+  start: 2026-12-24
+  end: 2026-12-24
+  folded: []
+  overview: true
+  plain: A user signs in to an account once and all their sandboxes can use it. Several accounts of one provider are possible, and signing in again always is.
+  notes: Decided on 24 December 2026 instead of several projects in one sandbox or a shared disk with the login. ADR 0009 needs a successor.
+
+- id: accounts-sign-in-dialog
+  title: Sign-in dialog instead of a terminal
+  track: accounts
+  kind: feature
+  state: in-progress
+  outcome: unrated
+  evidence:
+  - PR 12
+  - commit c613488
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - accounts-dialog-decision
+  replaced_by: []
+  lane: local
+  start: 2026-12-24
+  end: ''
+  folded:
+  - Reads the vendors' real output (2026-12-24, commit f6bb2d6, commit d4ccd08)
+  - ADR 0027 proposed (2026-12-24, commit e950934)
+  overview: true
+  plain: A button opens the provider's page, and the code goes into a plain dialog. The vendor's own command still runs underneath.
+  notes: 'Merged with PR 12 (ADR 0027, proposed); tested in the browser with stand-ins for the vendors. Done when: a real sign-in to Claude, Codex and GitHub works through it on the cluster.'
+
+- id: accounts-model-selector
+  title: Sign in at the model selector
+  track: accounts
+  kind: feature
+  state: in-progress
+  outcome: unrated
+  evidence:
+  - PR 12
+  - commit c613488
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - accounts-login-buttons
+  replaced_by: []
+  lane: local
+  start: 2026-12-24
+  end: ''
+  folded: []
+  overview: true
+  plain: The sign-in button sits where a user picks a model and notices that none is available. The sign-ins become a plugin of their own.
+  notes: 'Merged with PR 12, with changes to Paseo itself. Done when: a user without a login gets from the model selector to a signed-in agent.'
+
+- id: accounts-per-user
+  title: Sign in once for all sandboxes
+  track: accounts
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - accounts-per-user-decision
+  - accounts-sign-in-dialog
+  - secrets-proxy
+  - accounts-own-keys
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: true
+  plain: The login is made in a temporary sandbox, kept with the user, and used by all their sandboxes. Signing in again is possible at any time.
+  notes: 'Plan: LiteLLM holds the login and counts the usage, a sandbox holds a stand-in; without LiteLLM the proxy adds the login. Not tried with a real subscription yet. Done when: a second sandbox uses Claude without a new sign-in, and a renewed login reaches running sandboxes. Needs an ADR that replaces 0009.'
+
+- id: accounts-switcher
+  title: Several accounts of one provider
+  track: accounts
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - accounts-own-keys
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: true
+  plain: For example a work and a private Claude account, each its own entry in the model selector.
+  notes: 'The first version takes a one-year Claude token that the user makes with claude setup-token and pastes once, so it needs no sign-in sandbox. Done when: two Claude accounts can be used side by side and swapped at the model selector.'
+
+- id: accounts-chatgpt-shared
+  title: Share one ChatGPT login
+  track: accounts
+  kind: research
+  state: next
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - accounts-per-user-decision
+  replaced_by: []
+  lane: none
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: Codex allows a login file on one machine only, so handing one login to all sandboxes needs another way. Until then Codex is signed in per sandbox.
+  notes: 'Way to try: the controller alone renews the login and gives LiteLLM only the short-lived access token. Found by reading the source, not tried. Done when: that works with a real account, or the limit is accepted.'
+
+- id: accounts-any-model
+  title: Any model in any agent
+  track: accounts
+  kind: feature
+  state: in-progress
+  outcome: unrated
+  evidence:
+  - branch litellm-routes
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - spawn-cost
+  replaced_by: []
+  lane: local
+  start: 2026-12-24
+  end: ''
+  folded: []
+  overview: false
+  plain: Claude Code and Codex can use the same models as OpenCode, for example DeepSeek. LiteLLM translates between the formats and counts the costs.
+  notes: 'Both agents reach LiteLLM, which refuses them today. The request filter has to cover their formats first, or an agent could avoid the costs or send a key elsewhere. Done when: both finish a small task with a shared model and its cost is counted.'
+
+- id: frontend-preview-domain
+  title: A second domain for previews
+  track: frontend
+  kind: owner-decision
+  state: next
+  outcome: n/a
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-gateway
+  replaced_by: []
+  lane: owner
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: Web apps from a sandbox need a domain of their own, because on a subdomain the browser could hand them the user's sign-in.
+  notes: 'Done when: the owner names a domain, or drops the preview.'
+
+- id: accounts-own-keys
+  title: Own API keys for models
+  track: accounts
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence:
+  - session record 2026-12-24
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - spawn-cost
+  - secrets-proxy
+  - accounts-any-model
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: A user adds a provider's address and key once and can use its models in all their sandboxes, without an agent seeing the key.
+  notes: 'Designed: through LiteLLM by default, so that costs are counted, under names only this user''s sandboxes may call; without LiteLLM the proxy adds the key. The user''s own spending does not count against the administrator''s budget. Done when: a model behind a user''s own key answers in that user''s sandboxes only.'
+
+- id: frontend-project-flow
+  title: New project really opens a project
+  track: frontend
+  kind: feature
+  state: in-progress
+  outcome: unrated
+  evidence:
+  - PR 12
+  - commit c613488
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-sandbox-first
+  replaced_by: []
+  lane: local
+  start: 2026-12-24
+  end: ''
+  folded:
+  - New project opens by itself (2026-12-24, commit 286f304)
+  - A deleted sandbox's page has a way out (2026-12-24, commit 8f20d42)
+  overview: true
+  plain: '"New project" creates the sandbox, waits for it and opens the project, instead of stopping at a sandbox.'
+  notes: 'Merged with PR 12 after the browser test passed. Done when: the owner gets from sign-in to a working agent without help.'
+
+- id: frontend-web-preview
+  title: See web apps from a sandbox
+  track: frontend
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence:
+  - session record 2026-12-24
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-gateway
+  - frontend-content-policy
+  - frontend-preview-domain
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: true
+  plain: A web app that an agent starts can be opened in the user's browser. Today Paseo shows a link that points to the user's own computer.
+  notes: 'Designed: a plugin of its own on the home server uses the tunnel Paseo already has; each sandbox and port gets its own address on a separate domain. Done when: a dev server in a sandbox opens in the browser, for its owner only.'
+
+- id: frontend-start-stopped
+  title: Start a stopped sandbox in place
+  track: frontend
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-project-flow
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: Opening a project whose sandbox is stopped leads nowhere today. It should offer a start button.
+  notes: 'Done when: a stopped project can be started and opened from its own page.'
+
+- id: frontend-sandbox-status
+  title: Show a sandbox's real state
+  track: frontend
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-plugin
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'Say clearly what is wrong or outdated: warnings also while a sandbox runs, the real disk size, an old version, a full cluster.'
+  notes: 'Done when: each of these four cases shows a plain message on the sandbox''s card.'
+
+- id: frontend-notifications
+  title: Tell users when agents need them
+  track: frontend
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-home-server
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: A message on the phone or in the browser when an agent is done or has a question.
+  notes: 'Done when: a finished turn reaches a phone and a browser whose page is closed.'
+
+- id: frontend-hide-unusable
+  title: Hide what does not apply
+  track: frontend
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-plugin
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'Some controls can''t work here: microphone and voice, which our image switches off, and several Paseo menus and settings. Costs show even for people who only use subscriptions.'
+  notes: 'Voice could be supported instead of hidden. Done when: a walk through all pages finds no control that can''t work, and costs show only where a paid model is used.'
+
+- id: frontend-repository-input
+  title: Forgiving repository addresses
+  track: frontend
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-plugin
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: A wrong address or branch is reported as "sign in to GitHub" and can't be corrected, and short or git@ addresses are refused.
+  notes: 'Done when: git@ and short addresses work, a wrong address or branch is named as such, and it can be corrected without a new sandbox. Names are brought into the allowed form.'
+
+- id: frontend-session-expired
+  title: Say when the sign-in expired
+  track: frontend
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-home-server
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: When the web sign-in runs out, the page looks like a broken connection. It should ask the user to sign in again.
+  notes: 'Done when: an expired session leads to the sign-in page and back.'
+
+- id: frontend-one-name
+  title: One name for each project
+  track: frontend
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-project-flow
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: A project, its sandbox and its folder show up under three names today.
+  notes: 'Done when: a new project has the same name everywhere it appears.'
+
+- id: frontend-upstream-patches
+  title: Offer our changes to Paseo
+  track: frontend
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-plugin-patch
+  replaced_by: []
+  lane: upstream
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: We carry several changes to Paseo and have to adapt them to every release. What is useful to others should go into Paseo itself.
+  notes: 'Done when: each patch in patches/paseo is accepted, refused or marked as ours alone.'
+
+- id: frontend-api-key-door
+  title: A door without the sign-in
+  track: frontend
+  kind: owner-decision
+  state: next
+  outcome: n/a
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-one-platform
+  replaced_by: []
+  lane: owner
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: An IDE can't pass the web sign-in, so API keys need an address of their own that is reachable without it.
+  notes: 'Proposed in ADR 0021, off by default. Done when: the owner says yes or no, and whether it may be reached from the internet.'
+
+- id: sandbox-basics
+  title: Everyday work without surprises
+  track: sandbox
+  kind: feature
+  state: in-progress
+  outcome: unrated
+  evidence:
+  - PR 12
+  - commit c613488
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - sandbox-image
+  replaced_by: []
+  lane: local
+  start: 2026-12-24
+  end: ''
+  folded:
+  - Codex may use the network
+  - Agents resume after a restart
+  - More package hosts and tools
+  - A note for agents about the limits
+  - Git identity
+  - Out-of-memory message
+  - 20 GB disk by default
+  overview: true
+  plain: Codex gets internet access, agents continue after a restart, more languages can install packages, and a sandbox says when it ran out of memory.
+  notes: 'Merged with PR 12. Done when: a Python project installs its packages, and an agent goes on after a stop and start.'
+
+- id: sandbox-own-settings
+  title: Own settings in every sandbox
+  track: sandbox
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - sandbox-image
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: A user's own instructions, skills and tool connections (CLAUDE.md, MCP) are missing in every new sandbox and should come along.
+  notes: 'Done when: a setting made once is there in a new sandbox.'
+
+- id: spawn-disk-usage
+  title: Show how full the disk is
+  track: spawn
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - spawn-controller
+  - frontend-plugin
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: Nobody sees that a disk is filling up until something fails.
+  notes: 'Done when: the page shows used and total space of a running sandbox.'
+
+- id: spawn-disk-cleanup
+  title: Less work with kept disks
+  track: spawn
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - spawn-delete-disks
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: Deleting a sandbox always leaves its disk behind, which has to be deleted separately. Kept disks never expire.
+  notes: 'Done when: a sandbox can be deleted with its files in one step, and kept disks go after a set time with a warning.'
+
+- id: spawn-sandbox-types
+  title: Show and change the type
+  track: spawn
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - spawn-restore-disks
+  - frontend-plugin
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: A sandbox's type sets its CPU and memory, but the page shows neither, it can't be changed later, and a restore forgets it.
+  notes: 'Done when: CPU and memory are shown, the type can be changed, and a restore keeps it.'
+
+- id: spawn-idle-stop
+  title: Stop idle sandboxes
+  track: spawn
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-start-stopped
+  - sandbox-basics
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: Sandboxes nobody uses keep their memory. They should stop by themselves and be easy to start again.
+  notes: 'Done when: an unused sandbox stops after a set time, never while an agent works, and starts again from its project.'
+
+- id: ops-ci-runner
+  title: Run the tests on own machines
+  track: ops
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - ops-survey
+  replaced_by: []
+  lane: cluster
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: GitHub's paid test minutes ran out twice and held up releases. Machines of our own would run the long tests.
+  notes: 'Done when: the long tests run there and a release needs no paid minutes.'

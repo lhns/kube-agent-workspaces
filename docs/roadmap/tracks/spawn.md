@@ -14,18 +14,47 @@ flowchart TB
     spawn_chart["✔ Helm chart"]
     spawn_cost_test[/"✔ Test LiteLLM keys<br/>and budgets"/]
     spawn_cost["✔ Track cost per<br/>workspace"]
+    spawn_cluster_test[/"✔ Check isolation on<br/>the cluster"/]
+    spawn_defect_leaks>"✔ Ways out past the<br/>proxy"]
+    spawn_delete_disks["✔ Delete disks of<br/>deleted sandboxes"]
+    spawn_restore_disks["✔ Restore a deleted<br/>sandbox"]
+    spawn_user_limits["✔ Limits for each user"]
+    spawn_defect_limits_upgrade>"✔ Limits broke an<br/>existing installation"]
+    spawn_defect_shared_names>"✔ Users shared one set<br/>of names"]
     spawn_switchboard["⏸ switchboard on top"]
+    spawn_disk_usage["○ Show how full the<br/>disk is"]
+    spawn_disk_cleanup["○ Less work with kept<br/>disks"]
+    spawn_sandbox_types["○ Show and change the<br/>type"]
+    spawn_idle_stop["⛔ Stop idle sandboxes"]
     spawn_controller ~~~ spawn_cli
     spawn_controller ~~~ spawn_chart
     spawn_controller ~~~ spawn_cost_test
     spawn_cli ~~~ spawn_cost
-    spawn_chart ~~~ spawn_switchboard
-    spawn_cost_test ~~~ spawn_switchboard
+    spawn_chart ~~~ spawn_cluster_test
+    spawn_cost_test ~~~ spawn_defect_leaks
+    spawn_cost ~~~ spawn_delete_disks
+    spawn_cluster_test ~~~ spawn_delete_disks
+    spawn_defect_leaks ~~~ spawn_delete_disks
+    spawn_delete_disks ~~~ spawn_restore_disks
+    spawn_delete_disks ~~~ spawn_user_limits
+    spawn_delete_disks ~~~ spawn_defect_limits_upgrade
+    spawn_restore_disks ~~~ spawn_defect_shared_names
+    spawn_user_limits ~~~ spawn_switchboard
+    spawn_defect_limits_upgrade ~~~ spawn_disk_usage
+    spawn_defect_shared_names ~~~ spawn_disk_cleanup
+    spawn_switchboard ~~~ spawn_sandbox_types
+    spawn_disk_usage ~~~ spawn_idle_stop
+    spawn_controller -.-> spawn_defect_leaks
+    spawn_controller -.-> spawn_defect_shared_names
     spawn_controller --> spawn_cli
     spawn_controller --> spawn_chart
     spawn_controller --> spawn_cost
     spawn_cost_test --> spawn_cost
+    spawn_delete_disks --> spawn_restore_disks
     spawn_controller --> spawn_switchboard
+    spawn_delete_disks --> spawn_disk_cleanup
+    spawn_restore_disks --> spawn_sandbox_types
+    linkStyle 18,19 stroke:#e69500,stroke-width:3px,stroke-dasharray:2 3
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -40,9 +69,13 @@ flowchart TB
     classDef decided fill:#ece0f7,stroke:#7b3fb5,stroke-dasharray:2 2,color:#111
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
-    class spawn_controller,spawn_chart,spawn_cost_test,spawn_cost unrated
+    class spawn_controller,spawn_cost,spawn_cluster_test,spawn_defect_leaks,spawn_defect_limits_upgrade,spawn_defect_shared_names succ
     class spawn_cli inprog
+    class spawn_chart,spawn_delete_disks,spawn_restore_disks,spawn_user_limits unrated
+    class spawn_cost_test mixed
     class spawn_switchboard parked
+    class spawn_disk_usage,spawn_disk_cleanup,spawn_sandbox_types next
+    class spawn_idle_stop blocked
 ```
 <!-- END GENERATED: track-spawn -->
 
@@ -52,20 +85,81 @@ flowchart TB
 | id | title | kind | lane | state | outcome | start | end | depends_on | replaced_by | qualified_by | headline | evidence |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `spawn-switchboard` | switchboard on top | feature | local | parked | unrated |  |  | spawn-controller |  |  |  | docs/design.md |
-| `spawn-controller` | Controller that creates sandboxes | feature | local | done | unrated | 2026-12-22 | 2026-12-22 | secrets-proxy-choice |  |  |  | hack/e2e.sh; docs/test-results.md |
+| `spawn-controller` | Controller that creates sandboxes | feature | local | done | successful | 2026-12-22 | 2026-12-22 | secrets-proxy-choice |  | spawn-defect-leaks, spawn-defect-shared-names |  | hack/e2e.sh; docs/test-results.md; docs/adr/0007-a-workspace-resource-and-controller.md; docs/adr/0016-shape-of-the-workspace-resource.md |
 | `spawn-cli` | Command line tool for sandboxes | feature | local | in-progress | unrated | 2026-12-22 |  | spawn-controller |  |  |  |  |
 | `spawn-chart` | Helm chart | feature | local | done | unrated | 2026-12-22 | 2026-12-22 | spawn-controller |  |  |  | docs/test-results.md |
-| `spawn-cost` | Track cost per workspace | feature | local | done | unrated | 2026-12-22 | 2026-12-23 | spawn-controller, spawn-cost-test |  |  |  | docs/adr/0018-litellm-for-paid-models.md; hack/e2e.sh; docs/test-results.md |
-| `spawn-cost-test` | Test LiteLLM keys and budgets | experiment | local | done | unrated | 2026-12-22 | 2026-12-22 | secrets-proxy-choice |  |  |  | docs/test-results-litellm.md |
+| `spawn-cost` | Track cost per workspace | feature | local | done | successful | 2026-12-22 | 2026-12-23 | spawn-controller, spawn-cost-test |  |  |  | docs/adr/0018-litellm-for-paid-models.md; hack/e2e.sh; docs/test-results.md |
+| `spawn-cost-test` | Test LiteLLM keys and budgets | experiment | local | done | mixed | 2026-12-22 | 2026-12-22 | secrets-proxy-choice |  |  |  | docs/test-results-litellm.md |
+| `spawn-cluster-test` | Check isolation on the cluster | experiment | cluster | done | successful | 2026-12-22 | 2026-12-23 | spawn-controller, frontend-home-server |  |  |  | docs/test-results.md; test/e1-isolation.sh |
+| `spawn-defect-leaks` | Ways out past the proxy | defect | local | done | unrated | 2026-12-23 | 2026-12-23 |  |  |  |  | PR #4; docs/test-results.md |
+| `spawn-delete-disks` | Delete disks of deleted sandboxes | feature | local | done | unrated | 2026-12-23 | 2026-12-23 | spawn-controller, frontend-plugin |  |  |  | PR #6; docs/adr/0020-the-gateway-asks-the-controller-deletes-disks.md |
+| `spawn-restore-disks` | Restore a deleted sandbox | feature | local | done | unrated | 2026-12-23 | 2026-12-24 | spawn-delete-disks |  |  |  | PR #7; docs/adr/0020-the-gateway-asks-the-controller-deletes-disks.md |
+| `spawn-user-limits` | Limits for each user | feature | local | done | unrated | 2026-12-23 | 2026-12-24 | spawn-controller, frontend-plugin |  | spawn-defect-limits-upgrade |  | PR #7 |
+| `spawn-defect-limits-upgrade` | Limits broke an existing installation | defect | local | done | unrated | 2026-12-24 | 2026-12-24 |  |  |  |  | commit f24ede6 |
+| `spawn-defect-shared-names` | Users shared one set of names | defect | local | done | unrated | 2026-12-24 | 2026-12-24 |  |  |  |  | PR #10; docs/adr/0026-names-per-user.md |
+| `spawn-disk-usage` | Show how full the disk is | feature | local | next | unrated |  |  | spawn-controller, frontend-plugin |  |  |  |  |
+| `spawn-disk-cleanup` | Less work with kept disks | feature | local | next | unrated |  |  | spawn-delete-disks |  |  |  |  |
+| `spawn-sandbox-types` | Show and change the type | feature | local | next | unrated |  |  | spawn-restore-disks, frontend-plugin |  |  |  |  |
+| `spawn-idle-stop` | Stop idle sandboxes | feature | local | blocked | unrated |  |  | frontend-start-stopped, sandbox-basics |  |  |  |  |
 
 ### Details per node
 
 | id | title | verdict | headline | in plain words | notes | confirmed | waiting on | queue order | order reason |
 |---|---|---|---|---|---|---|---|---|---|
 | `spawn-switchboard` | switchboard on top |  |  | switchboard, the control plane for many agent sessions, creates sandboxes for its own tasks. | Look again when sandboxes are in daily use. |  |  |  |  |
-| `spawn-controller` | Controller that creates sandboxes |  |  | Turns a short description with an owner into a sandbox, its identity, its proxy and its network rules. | Tested on the cluster with gVisor and kube-vnet, last with version 0.1.0-main.15, in which sandboxes have no DNS, so nothing leaves past the proxy (test E). |  |  |  |  |
-| `spawn-cli` | Command line tool for sandboxes |  |  | Creates, pauses, resumes and deletes sandboxes from a terminal. Opening isn't built. | Done when: every operation of the spawn contract in docs/design.md passes a test against a cluster. Shows costs and sets a budget since pull request 3. |  |  |  |  |
-| `spawn-chart` | Helm chart |  |  | Installs the gateway and the controller. | Done when: a fresh install works from the chart alone. |  |  |  |  |
-| `spawn-cost` | Track cost per workspace |  |  | Every workspace gets its own LiteLLM key, so LiteLLM counts what it spends on paid models and can stop it at a limit. | Built in pull request 3. On the cluster with DeepSeek the counted costs match its price list, a workspace with a used-up limit is refused, and the isolation test passes with LiteLLM on (tests E1 and E3). |  |  |  |  |
-| `spawn-cost-test` | Test LiteLLM keys and budgets |  |  | LiteLLM is the server that would hold the paid model keys and count costs. It counts the agents' calls and stops at a limit, but only with locked-down keys, a fixed address for every model and a filter for request fields. | Run with a fake provider. The path through a workspace proxy is checked by hack/e2e.sh since pull request 3. |  |  |  |  |
+| `spawn-controller` | Controller that creates sandboxes | A workspace runs about one minute after it is created. Paused, only its volume stays; resumed, it ran again after 21 seconds with its file intact. |  | Turns a short description with an owner into a sandbox, its identity, its proxy and its network rules. | Tested on the cluster with gVisor and kube-vnet, last with version 0.1.0-main.15, in which sandboxes have no DNS, so nothing leaves past the proxy (test E). |  |  |  |  |
+| `spawn-cli` | Command line tool for sandboxes |  |  | Creates, pauses, resumes and deletes sandboxes from a terminal. Opening isn't built. | Done when: every operation of the spawn contract in docs/design.md passes a test against a cluster. Shows costs and sets a budget since pull request 3. Opening a sandbox needs a relay, because port forwarding does not reach into gVisor. |  |  |  |  |
+| `spawn-chart` | Helm chart |  |  | Installs the gateway and the controller. | Installed and upgraded on the cluster from the published chart since 22 December 2026. |  |  |  |  |
+| `spawn-cost` | Track cost per workspace | The counted costs match DeepSeek's price list, including the off-peak price. |  | Every workspace gets its own LiteLLM key, so LiteLLM counts what it spends on paid models and can stop it at a limit. | Built in pull request 3. On the cluster with DeepSeek the counted costs match its price list, a workspace with a used-up limit is refused, and the isolation test passes with LiteLLM on (tests E1 and E3). |  |  |  |  |
+| `spawn-cost-test` | Test LiteLLM keys and budgets | Spend is counted and budgets hold in normal use. These break that or leak, and the chart must close them: |  | LiteLLM is the server that would hold the paid model keys and count costs. It counts the agents' calls and stops at a limit, but only with locked-down keys, a fixed address for every model and a filter for request fields. | Run with a fake provider. The path through a workspace proxy is checked by hack/e2e.sh since pull request 3. |  |  |  |  |
+| `spawn-cluster-test` | Check isolation on the cluster | gateway and LiteLLM on: E1 PASS |  | Two users' sandboxes on the real cluster try to reach each other, the cluster and the internet past the proxy. Everything that should be blocked is. | Repeated after each large change: 71 and 65 checks on 22 December 2026, 78 without DNS and 100 with gateway and LiteLLM on 23 December. The life cycle (create, pause, resume, delete) passed too. |  |  |  |  |
+| `spawn-defect-leaks` | Ways out past the proxy |  |  | A review found that a sandbox could carry data out through name lookups, and that a secret could be sent over an unencrypted connection. Both are closed. | Found by a review of all code on 23 December 2026 and fixed the same day: sandboxes have no DNS, secrets go only into encrypted requests. It also found three test checks that could never fail and two bugs in the controller. |  |  |  |  |
+| `spawn-delete-disks` | Delete disks of deleted sandboxes |  |  | A deleted sandbox keeps its disk. Its user can now delete that disk, without the web-facing part getting any rights on disks. | ADR 0020, still proposed. Merged with pull request 6. |  |  |  |  |
+| `spawn-restore-disks` | Restore a deleted sandbox |  |  | A new sandbox can take over the disk of a deleted one, so its files come back. | Merged with pull request 7. The review before the release found that a waiting delete request could still win against a restore; fixed before it shipped. |  |  |  |  |
+| `spawn-user-limits` | Limits for each user |  |  | An administrator can limit how many sandboxes and how much disk each user gets, and which groups may use a type or an access right. | Merged with pull request 7, optional. |  |  |  |  |
+| `spawn-defect-limits-upgrade` | Limits broke an existing installation |  |  | Switching the limits per user on in an installation that already ran made the upgrade fail. The chart is fixed. | Seen when the owner's installation was upgraded; the owner's side worked around it before the fix. |  |  |  |  |
+| `spawn-defect-shared-names` | Users shared one set of names |  |  | A sandbox name could be used once by all users together, and a kept disk blocked it for everybody. Each user now has their own names. | Noticed by the owner. Fixed with pull request 10: the object carries a short code of its owner, users see the plain name (ADR 0026, proposed). Existing sandboxes keep their names. |  |  |  |  |
+| `spawn-disk-usage` | Show how full the disk is |  |  | Nobody sees that a disk is filling up until something fails. | Done when: the page shows used and total space of a running sandbox. |  |  |  |  |
+| `spawn-disk-cleanup` | Less work with kept disks |  |  | Deleting a sandbox always leaves its disk behind, which has to be deleted separately. Kept disks never expire. | Done when: a sandbox can be deleted with its files in one step, and kept disks go after a set time with a warning. |  |  |  |  |
+| `spawn-sandbox-types` | Show and change the type |  |  | A sandbox's type sets its CPU and memory, but the page shows neither, it can't be changed later, and a restore forgets it. | Done when: CPU and memory are shown, the type can be changed, and a restore keeps it. |  |  |  |  |
+| `spawn-idle-stop` | Stop idle sandboxes |  |  | Sandboxes nobody uses keep their memory. They should stop by themselves and be easy to start again. | Done when: an unused sandbox stops after a set time, never while an agent works, and starts again from its project. |  |  |  |  |
+
+### Folded items per node
+
+- `spawn-controller`: Controller that creates sandboxes
+  - Resource and controller (2026-12-22, commit cdefbd5, commit f26bd8a, commit 6b5f41b)
+  - End-to-end check (2026-12-22, commit a823477, commit 729d333, commit 9cd5943, commit 4cf12bb)
+  - Merged (2026-12-22, commit 86e044d)
+- `spawn-cli`: Command line tool for sandboxes
+  - Command line tool added (2026-12-22, commit 993b435)
+- `spawn-chart`: Helm chart
+  - Chart and controller image (2026-12-22, commit 38234f6)
+  - Chart published as an OCI artifact (2026-12-22, commit 791a99c)
+  - Installation values kept out of the repository (2026-12-23, commit b10a360)
+- `spawn-cost`: Track cost per workspace
+  - Planned with LiteLLM (2026-12-22, commit 3e64499)
+  - Keys, budgets and the request filter (2026-12-22, commit b31a9e0, commit 167dfb8, commit 7708c43, commit 75e8fbf, commit 9f2bee1)
+  - Pull request 3 merged (2026-12-22, commit 5707903, commit a9552bf)
+- `spawn-cost-test`: Test LiteLLM keys and budgets
+  - Runs with a fake provider (2026-12-22, commit f36c260, commit edac3d7, commit 3b16a7e, commit e0925d2)
+- `spawn-cluster-test`: Check isolation on the cluster
+  - Isolation and life cycle pass (2026-12-22, commit 5ad7287)
+  - Passes without DNS (2026-12-23, commit cce15fd)
+  - Costs and isolation with the gateway on (2026-12-23, commit 15e9884)
+- `spawn-defect-leaks`: Ways out past the proxy
+  - Fixes from the review (2026-12-23, commit 586ff3f)
+  - Docs match what is built (2026-12-23, commit 678af33, commit 98732e4)
+  - Pull request 4 merged (2026-12-23, commit 7252914, commit 515ecbb)
+- `spawn-delete-disks`: Delete disks of deleted sandboxes
+  - Users delete kept disks (2026-12-23, commit 379e73a, commit 7f6984d, commit b25c736, commit 6861bc5, commit af88ebd)
+- `spawn-restore-disks`: Restore a deleted sandbox
+  - Restore, also in the page (2026-12-24, commit 8274b1e, commit 9e47db2, commit a469d69, commit c599464, commit 1d1ea60)
+  - A disk being restored can not be deleted (2026-12-24, commit 0bc938d)
+  - Merges of the renamed page (2026-12-23, commit 47c9559, commit 1bd4af4)
+- `spawn-user-limits`: Limits for each user
+  - Withdrawn access rights stay visible (2026-12-24, commit 8d8025e)
+- `spawn-defect-limits-upgrade`: Limits broke an existing installation
+  - Chart fixed (2026-12-24, commit f24ede6)
+- `spawn-defect-shared-names`: Users shared one set of names
+  - Names per user (2026-12-24, commit 5f0d137, commit 9ed999f, commit 4c0205c)
 <!-- END GENERATED: table-spawn -->

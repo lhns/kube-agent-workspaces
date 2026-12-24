@@ -1,0 +1,5 @@
+]11;?\[6n
+[0;31m![0m Failed to copy one-time code to clipboard
+  No clipboard utilities available. Please install xsel, xclip, wl-clipboard or Termux:API add-on for termux-clipboard-get/set.
+[0;33m![0m First copy your one-time code: [0;1;39mABCD-1234[0m
+[0;1;39mOpen this URL[0m to continue in your web browser: https://github.com/login/device

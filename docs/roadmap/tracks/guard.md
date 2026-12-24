@@ -46,4 +46,9 @@ flowchart TB
 |---|---|---|---|---|---|---|---|---|---|
 | `guard-codex-adapter` | callguard support for Codex |  |  | callguard checks each command before an agent runs it. Codex is the one harness here it doesn't cover yet. | Built and checked against Codex 0.179.0 with a mock model: denied calls don't run, and a missing, crashing or slow hook blocks. Codex can't ask a person at this point, so whatever callguard would ask about is denied. Done when: released in callguard. Decision record: ADR 0011 in callguard. |  | a review and release of callguard pull request 1 |  |  |
 | `guard-locked-config` | Guard settings agents can't change |  |  | Put callguard, its policy and the hook settings into the image, owned by root. | Done when: an agent in the pod fails to change or skip the guard in Claude Code and Codex. |  |  |  |  |
+
+### Folded items per node
+
+- `guard-codex-adapter`: callguard support for Codex
+  - Adapter built, noted here (2026-12-22, commit f613aef)
 <!-- END GENERATED: table-guard -->

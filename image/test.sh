@@ -6,7 +6,7 @@
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
 
-here=$(cd "$(dirname "$0")" && pwd)
+here=$(cd "$(dirname "$0")" && { pwd -W 2>/dev/null || pwd; })
 image=${1:-}
 if [ -z "$image" ]; then
   image=kaw-image-test:dev
@@ -160,10 +160,23 @@ done
 grep -q '"enabled": false' <<<"$relay" || fail "relay isn't reported as off: $relay"
 ok "relay off"
 
-# The sign-in commands the Workspaces plugin runs, in a terminal as there. Nobody can sign in
-# here: they must print their link and wait. The piped sleep keeps the terminal's input open.
-waits_with_link() { # COMMAND
-  docker exec -d "$name" sh -c "rm -f /tmp/login /tmp/login-ended; sleep 120 | script -qfec 'stty cols 100 rows 40; timeout --foreground 100 $1' /tmp/login >/dev/null; touch /tmp/login-ended"
+# The sign-in commands the plugin runs, in a terminal as wide as there. Nobody can sign in here:
+# they must print their link and wait. The piped sleep keeps the terminal's input open.
+# What the plugin then reads from it (plugin/client/signin) is checked with the plugin's own code.
+docker cp "$here/../plugin/client/signin/signin.ts" "$name:/tmp/signin.ts"
+reads() { # ACCOUNT
+  docker exec -i "$name" sh -c 'cat >/tmp/read.mjs && node /tmp/read.mjs "$1"' sh "$1" <<'JS'
+import { readFileSync } from "node:fs";
+import { accounts, readSignIn } from "./signin.ts";
+const account = accounts.find((a) => a.id === process.argv[2]);
+const text = readFileSync("/tmp/login", "utf8").replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b\[[0-9;?]*[A-Za-z]|\x1b\\/g, "");
+const got = readSignIn(text.split("\n").map((line) => line.replace(/\r/g, "").trimEnd()), account);
+console.log(got);
+process.exit(got.link && (account.id === "claude" || got.code) ? 0 : 1);
+JS
+}
+waits_with_link() { # COMMAND ACCOUNT
+  docker exec -d "$name" sh -c "rm -f /tmp/login /tmp/login-ended; sleep 120 | script -qfec 'stty cols 1000 rows 50; timeout --foreground 100 $1' /tmp/login >/dev/null; touch /tmp/login-ended"
   local link=
   for _ in $(seq 60); do
     link=$(run sh -c "grep -ao 'https://[[:alnum:]./?&=_%+:~#-]*' /tmp/login | head -1" 2>/dev/null) && [ -n "$link" ] && break
@@ -173,6 +186,7 @@ waits_with_link() { # COMMAND
   run cat -v /tmp/login || true
   [ -n "$link" ] || fail "$1 printed no link"
   run test ! -e /tmp/login-ended || fail "$1 didn't wait"
+  reads "$2" || fail "the plugin can't read what $1 prints"
   run sh -c "pkill -f '$1' || true" 2>/dev/null || true
   ok "$1 prints $link and waits"
 }
@@ -200,9 +214,9 @@ for broken in 'exit 1' 'echo 7'; do
   ! run git config --global user.name && ! run git config --global user.email || fail "an identity out of nowhere"
 done
 ok "kaw-github-login sets git's identity where unset"
-waits_with_link "claude auth login"
-waits_with_link "codex login --device-auth"
-waits_with_link "kaw-github-login"
+waits_with_link "claude auth login" claude
+waits_with_link "codex login --device-auth" codex
+waits_with_link "kaw-github-login" github
 ! run grep -q 'Press Enter' /tmp/login || fail "kaw-github-login asks a question"
 ok "kaw-github-login asks nothing"
 # Started again, so that nothing of them is left.

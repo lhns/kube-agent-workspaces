@@ -14,35 +14,86 @@ flowchart TB
     frontend_home_test[/"▶ Test one UI for two<br/>sandboxes"/]
     frontend_home_server["✔ A home server for<br/>each user"]
     frontend_plugin_patch["✔ Block plugins that<br/>come from sandboxes"]
+    frontend_one_platform{{"✔ One platform with<br/>one sign-in"}}
     frontend_gateway["⏳ Sign in and reach<br/>the UI"]
-    frontend_plugin["⏳ Manage sandboxes and<br/>costs"]
-    frontend_account_login["⏳ Sign-in buttons for<br/>the accounts"]
-    frontend_sandbox_first["⏳ Start a project with<br/>its sandbox"]
+    frontend_plugin["✔ Manage sandboxes and<br/>costs"]
+    frontend_defect_first_use>"✔ First use got the<br/>owner lost"]
+    frontend_sandbox_first["✔ Start a project with<br/>its sandbox"]
+    frontend_defect_browser_leaks>"✔ Sandbox content<br/>could leak data"]
     frontend_content_policy["⏳ Stop leaks through<br/>the browser"]
+    frontend_defect_second_use>"⚠ Second try was still<br/>confusing"]
+    frontend_project_flow["▶ New project really<br/>opens a project"]
     frontend_t3_test[/"⏸ Test T3 Code in a<br/>pod"/]
     frontend_maka_test[/"⏸ Test Apache Maka in<br/>a pod"/]
     frontend_api_keys["⛔ API keys for IDEs"]
+    frontend_defect_deleted_page>"⚠ Deleted sandbox<br/>leaves endless spinner"]
+    frontend_leave_deleted_page[/"⏸ Leave a deleted<br/>sandbox's page"/]
+    frontend_web_preview["⛔ See web apps from a<br/>sandbox"]
+    frontend_start_stopped["⛔ Start a stopped<br/>sandbox in place"]
+    frontend_sandbox_status["○ Show a sandbox's<br/>real state"]
+    frontend_notifications["○ Tell users when<br/>agents need them"]
+    frontend_hide_unusable["○ Hide what does not<br/>apply"]
+    frontend_repository_input["○ Forgiving repository<br/>addresses"]
+    frontend_session_expired["○ Say when the sign-in<br/>expired"]
+    frontend_one_name["⛔ One name for each<br/>project"]
+    frontend_upstream_patches["○ Offer our changes to<br/>Paseo"]
     frontend_openagents ~~~ frontend_home_test
     frontend_paseo_test ~~~ frontend_home_server
     frontend_paseo_test ~~~ frontend_plugin_patch
-    frontend_home_test ~~~ frontend_gateway
-    frontend_home_server ~~~ frontend_gateway
-    frontend_plugin_patch ~~~ frontend_gateway
+    frontend_home_test ~~~ frontend_one_platform
+    frontend_home_server ~~~ frontend_one_platform
+    frontend_plugin_patch ~~~ frontend_one_platform
+    frontend_one_platform ~~~ frontend_gateway
     frontend_gateway ~~~ frontend_plugin
-    frontend_gateway ~~~ frontend_account_login
+    frontend_gateway ~~~ frontend_defect_first_use
     frontend_plugin ~~~ frontend_sandbox_first
-    frontend_account_login ~~~ frontend_content_policy
-    frontend_account_login ~~~ frontend_t3_test
-    frontend_sandbox_first ~~~ frontend_maka_test
-    frontend_content_policy ~~~ frontend_api_keys
-    frontend_t3_test ~~~ frontend_api_keys
+    frontend_defect_first_use ~~~ frontend_defect_browser_leaks
+    frontend_sandbox_first ~~~ frontend_content_policy
+    frontend_defect_browser_leaks ~~~ frontend_defect_second_use
+    frontend_defect_browser_leaks ~~~ frontend_project_flow
+    frontend_content_policy ~~~ frontend_t3_test
+    frontend_defect_second_use ~~~ frontend_maka_test
+    frontend_project_flow ~~~ frontend_api_keys
+    frontend_t3_test ~~~ frontend_defect_deleted_page
+    frontend_maka_test ~~~ frontend_defect_deleted_page
+    frontend_api_keys ~~~ frontend_defect_deleted_page
+    frontend_defect_deleted_page ~~~ frontend_leave_deleted_page
+    frontend_defect_deleted_page ~~~ frontend_web_preview
+    frontend_defect_deleted_page ~~~ frontend_start_stopped
+    frontend_leave_deleted_page ~~~ frontend_sandbox_status
+    frontend_web_preview ~~~ frontend_notifications
+    frontend_start_stopped ~~~ frontend_hide_unusable
+    frontend_sandbox_status ~~~ frontend_repository_input
+    frontend_notifications ~~~ frontend_session_expired
+    frontend_hide_unusable ~~~ frontend_one_name
+    frontend_repository_input ~~~ frontend_upstream_patches
+    frontend_session_expired ~~~ frontend_upstream_patches
+    frontend_one_name ~~~ frontend_upstream_patches
     frontend_paseo_test --> frontend_home_test
+    frontend_home_server -.-> frontend_defect_browser_leaks
     frontend_plugin_patch --> frontend_gateway
     frontend_home_server --> frontend_gateway
+    frontend_one_platform --> frontend_gateway
     frontend_gateway --> frontend_plugin
     frontend_plugin --> frontend_sandbox_first
+    frontend_defect_first_use --> frontend_sandbox_first
+    frontend_sandbox_first -.-> frontend_defect_second_use
     frontend_gateway --> frontend_content_policy
+    frontend_defect_browser_leaks --> frontend_content_policy
+    frontend_sandbox_first --> frontend_project_flow
     frontend_plugin --> frontend_api_keys
+    frontend_sandbox_first --> frontend_leave_deleted_page
+    frontend_defect_deleted_page --> frontend_leave_deleted_page
+    frontend_content_policy --> frontend_web_preview
+    frontend_project_flow --> frontend_start_stopped
+    frontend_plugin --> frontend_sandbox_status
+    frontend_home_server --> frontend_notifications
+    frontend_plugin --> frontend_hide_unusable
+    frontend_plugin --> frontend_repository_input
+    frontend_home_server --> frontend_session_expired
+    frontend_project_flow --> frontend_one_name
+    frontend_plugin_patch --> frontend_upstream_patches
+    linkStyle 33,40 stroke:#e69500,stroke-width:3px,stroke-dasharray:2 3
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -58,11 +109,15 @@ flowchart TB
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class frontend_openagents dead
-    class frontend_paseo_test,frontend_home_test inprog
-    class frontend_home_server,frontend_plugin_patch unrated
-    class frontend_gateway,frontend_plugin,frontend_account_login,frontend_sandbox_first,frontend_content_policy waiting
-    class frontend_t3_test,frontend_maka_test parked
-    class frontend_api_keys blocked
+    class frontend_paseo_test,frontend_home_test,frontend_project_flow inprog
+    class frontend_home_server,frontend_plugin_patch,frontend_defect_first_use,frontend_defect_browser_leaks succ
+    class frontend_one_platform decided
+    class frontend_gateway,frontend_content_policy waiting
+    class frontend_plugin,frontend_sandbox_first unrated
+    class frontend_defect_second_use,frontend_defect_deleted_page finding
+    class frontend_t3_test,frontend_maka_test,frontend_leave_deleted_page parked
+    class frontend_api_keys,frontend_web_preview,frontend_start_stopped,frontend_one_name blocked
+    class frontend_sandbox_status,frontend_notifications,frontend_hide_unusable,frontend_repository_input,frontend_session_expired,frontend_upstream_patches next
 ```
 <!-- END GENERATED: track-frontend -->
 
@@ -78,14 +133,31 @@ flowchart TB
 | `frontend-choice` | Choose the frontend | owner-decision | owner | blocked | n/a |  |  | frontend-home-test |  |  |  |  |
 | `frontend-home-test` | Test one UI for two sandboxes | experiment | cluster | in-progress | unrated | 2026-12-22 |  | frontend-paseo-test |  |  |  | docs/test-results.md |
 | `frontend-browser-first` | Browser before native apps | owner-decision | owner | next | n/a |  |  | ops-survey |  |  |  |  |
-| `frontend-home-server` | A home server for each user | feature | local | done | unrated | 2026-12-22 | 2026-12-22 | spawn-controller |  |  |  | docs/adr/0019-a-user-resource-with-a-home-server.md; docs/test-results.md |
-| `frontend-gateway` | Sign in and reach the UI | feature | local | in-progress | unrated | 2026-12-22 |  | spawn-controller, frontend-plugin-patch, frontend-home-server |  |  |  |  |
-| `frontend-plugin` | Manage sandboxes and costs | feature | local | in-progress | unrated | 2026-12-23 |  | frontend-gateway |  |  |  | plugin; test/plugin-ui.sh |
-| `frontend-api-keys` | API keys for IDEs | feature | local | blocked | unrated |  |  | spawn-cost, frontend-gateway, frontend-plugin |  |  |  |  |
-| `frontend-plugin-patch` | Block plugins that come from sandboxes | feature | local | done | unrated | 2026-12-22 | 2026-12-22 |  |  |  |  | docs/test-results.md; patches/paseo |
-| `frontend-account-login` | Sign-in buttons for the accounts | feature | local | in-progress | unrated | 2026-12-23 |  | sandbox-image |  |  |  | plugin/client/open.ts; image/kaw-github-login; test/plugin-ui.sh |
-| `frontend-sandbox-first` | Start a project with its sandbox | feature | local | in-progress | unrated | 2026-12-23 |  | frontend-plugin |  |  |  | docs/adr/0022-call-it-a-sandbox.md; docs/adr/0023-the-home-server-holds-no-work.md; docs/adr/0026-names-per-user.md; patches/paseo |
-| `frontend-content-policy` | Stop leaks through the browser | feature | local | in-progress | unrated | 2026-12-23 |  | frontend-gateway |  |  |  | internal/gateway/policy.go; test/browser-safety.sh; docs/adr/0025-a-content-security-policy-at-the-gateway.md |
+| `frontend-home-server` | A home server for each user | feature | local | done | successful | 2026-12-22 | 2026-12-22 | spawn-controller |  | frontend-defect-browser-leaks |  | docs/adr/0019-a-user-resource-with-a-home-server.md; docs/test-results.md |
+| `frontend-gateway` | Sign in and reach the UI | feature | local | in-progress | unrated | 2026-12-22 |  | spawn-controller, frontend-plugin-patch, frontend-home-server, frontend-one-platform |  |  |  | PR #2; docs/adr/0019-a-user-resource-with-a-home-server.md |
+| `frontend-plugin` | Manage sandboxes and costs | feature | local | done | unrated | 2026-12-23 | 2026-12-23 | frontend-gateway |  | frontend-defect-first-use, ops-defect-untested-path |  | plugin; test/plugin-ui.sh; PR #5 |
+| `frontend-api-keys` | API keys for IDEs | feature | local | blocked | unrated |  |  | spawn-cost, frontend-gateway, frontend-plugin, frontend-api-key-door |  |  |  | docs/adr/0021-api-keys-for-tools-outside.md |
+| `frontend-plugin-patch` | Block plugins that come from sandboxes | feature | local | done | successful | 2026-12-22 | 2026-12-22 |  |  |  |  | docs/test-results.md; patches/paseo |
+| `frontend-sandbox-first` | Start a project with its sandbox | feature | local | done | unrated | 2026-12-23 | 2026-12-24 | frontend-plugin, frontend-defect-first-use |  | frontend-defect-second-use, ops-defect-untested-path |  | docs/adr/0022-call-it-a-sandbox.md; docs/adr/0023-the-home-server-holds-no-work.md; docs/adr/0026-names-per-user.md; patches/paseo; PR #8 |
+| `frontend-content-policy` | Stop leaks through the browser | feature | local | in-progress | unrated | 2026-12-23 |  | frontend-gateway, frontend-defect-browser-leaks |  |  |  | PR #9; internal/gateway/policy.go; test/browser-safety.sh; docs/adr/0025-a-content-security-policy-at-the-gateway.md |
+| `frontend-one-platform` | One platform with one sign-in | owner-decision | owner | done | n/a | 2026-12-22 | 2026-12-22 | ops-survey |  |  |  | docs/adr/0017-one-front-door-and-one-api.md |
+| `frontend-defect-first-use` | First use got the owner lost | defect | local | done | unrated | 2026-12-23 | 2026-12-24 |  |  |  |  | docs/adr/0022-call-it-a-sandbox.md; docs/adr/0023-the-home-server-holds-no-work.md |
+| `frontend-defect-second-use` | Second try was still confusing | defect | local | in-progress | unrated | 2026-12-24 |  |  |  |  |  | session record 2026-12-24; commit 286f304 |
+| `frontend-defect-browser-leaks` | Sandbox content could leak data | defect | local | done | unrated | 2026-12-23 | 2026-12-24 |  |  |  |  | docs/adr/0025-a-content-security-policy-at-the-gateway.md; PR #9 |
+| `frontend-defect-deleted-page` | Deleted sandbox leaves endless spinner | defect | local | next | unrated |  |  |  |  |  |  | commit 80b9d23 |
+| `frontend-leave-deleted-page` | Leave a deleted sandbox's page | experiment | local | parked | unrated | 2026-12-24 |  | frontend-sandbox-first, frontend-defect-deleted-page |  |  |  | PR #11; branch leave-deleted-sandbox |
+| `frontend-preview-domain` | A second domain for previews | owner-decision | owner | next | n/a |  |  | frontend-gateway |  |  |  |  |
+| `frontend-project-flow` | New project really opens a project | feature | local | in-progress | unrated | 2026-12-24 |  | frontend-sandbox-first |  |  |  | PR 12; commit c613488 |
+| `frontend-web-preview` | See web apps from a sandbox | feature | local | blocked | unrated |  |  | frontend-gateway, frontend-content-policy, frontend-preview-domain |  |  |  | session record 2026-12-24 |
+| `frontend-start-stopped` | Start a stopped sandbox in place | feature | local | blocked | unrated |  |  | frontend-project-flow |  |  |  |  |
+| `frontend-sandbox-status` | Show a sandbox's real state | feature | local | next | unrated |  |  | frontend-plugin |  |  |  |  |
+| `frontend-notifications` | Tell users when agents need them | feature | local | next | unrated |  |  | frontend-home-server |  |  |  |  |
+| `frontend-hide-unusable` | Hide what does not apply | feature | local | next | unrated |  |  | frontend-plugin |  |  |  |  |
+| `frontend-repository-input` | Forgiving repository addresses | feature | local | next | unrated |  |  | frontend-plugin |  |  |  |  |
+| `frontend-session-expired` | Say when the sign-in expired | feature | local | next | unrated |  |  | frontend-home-server |  |  |  |  |
+| `frontend-one-name` | One name for each project | feature | local | blocked | unrated |  |  | frontend-project-flow |  |  |  |  |
+| `frontend-upstream-patches` | Offer our changes to Paseo | feature | upstream | next | unrated |  |  | frontend-plugin-patch |  |  |  |  |
+| `frontend-api-key-door` | A door without the sign-in | owner-decision | owner | next | n/a |  |  | frontend-one-platform |  |  |  |  |
 
 ### Details per node
 
@@ -95,15 +167,74 @@ flowchart TB
 | `frontend-paseo-test` | Test one Paseo sandbox |  |  | Paseo is an app that controls several coding agents. Check that it works in a pod and that sessions survive a restart. | Done when: checks B1 to B9 in docs/test-plan.md have recorded results. |  |  |  |  |
 | `frontend-t3-test` | Test T3 Code in a pod |  |  | The alternative frontend. It would need a fork to show several sandboxes in one place. | Look again when it can show sandboxes from an outside list and answer permission prompts after a restart, or if Paseo fails. |  |  |  |  |
 | `frontend-maka-test` | Test Apache Maka in a pod |  |  | A young competitor of Paseo with its own agent, a web page and a phone app. Today it turns off the permission prompts of Claude Code and Codex. | Look again when it passes on the vendors' permission prompts, or gets sign-in for several users. |  |  |  |  |
-| `frontend-choice` | Choose the frontend |  |  | Paseo unmodified, patched or forked, or T3 Code, after using it. | The owner prefers Paseo so far (2026-12-22). Done when: ADR 0004 is accepted or replaced. |  |  |  |  |
+| `frontend-choice` | Choose the frontend |  |  | Paseo unmodified, patched or forked, or T3 Code, after using it. | The owner prefers Paseo so far (22 December 2026), and we build on it with several patches. Done when: ADR 0004 is accepted or replaced. |  |  |  |  |
 | `frontend-home-test` | Test one UI for two sandboxes |  |  | One small Paseo server per user shows all of that user's sandboxes, without a login for each. | Done when: checks C1 to C8 in docs/test-plan.md have recorded results. C5 passes with our patch. |  |  |  |  |
 | `frontend-browser-first` | Browser before native apps |  |  | The browser works with the Authelia login. Desktop and phone apps would need pairing for each device. | Done when: decided for version 1. |  |  |  |  |
-| `frontend-home-server` | A home server for each user |  |  | Each user gets their own Paseo server that lists only their workspaces, on a private network. | Tested on the cluster (test E): a home server reaches only its own user's workspaces. |  |  |  |  |
+| `frontend-home-server` | A home server for each user | A home server reaches the sandboxes of its own user and nothing else that was tried. |  | Each user gets their own Paseo server that lists only their workspaces, on a private network. | Tested on the cluster (test E): a home server reaches only its own user's workspaces. |  |  |  |  |
 | `frontend-gateway` | Sign in and reach the UI |  |  | A gateway sends each signed-in user to their own server and keeps their login out of the sandboxes. | Built in pull request 2, switched on for the cluster on 23 December 2026; without a sign-in it only leads to Authelia, and the owner has signed in. Done when: two users each see only their own sandboxes, and no login cookie arrives in a sandbox. Open: the limit of grants per user, and what happens to open connections when a user loses access. |  | a second user |  |  |
-| `frontend-plugin` | Manage sandboxes and costs |  |  | One page in Paseo where users create, open, stop, restore and delete their sandboxes and see what their models cost. | Built in pull requests 5 to 7 and part of our Paseo image. Tested in a browser against a fake API. The owner used it on the cluster on 23 December 2026 and got lost: see "Start a project with its sandbox". Done when: a signed-in user can do all of it on the cluster. |  | the version with pull request 7 on the cluster |  |  |
-| `frontend-api-keys` | API keys for IDEs |  |  | Users create a key for a tool outside the platform, with an expiry, a budget and chosen models. Paid models only, never a subscription. | Design: docs/adr/0021, proposed. Open: whether the address may be reachable from the internet. Done when: an IDE works with a key, and stops when it expires, is deleted or its budget is used up. |  |  |  |  |
-| `frontend-plugin-patch` | Block plugins that come from sandboxes |  |  | An agent can change a plugin after the user approved it once, and the new code then runs in the user's browser. A small change to Paseo's web app would accept plugins only from the user's own home server. | Found in test C5. Offer the change to Paseo as well. Done when: the C5 test plugin is neither offered nor run, and a plugin on the home server still works. |  |  |  |  |
-| `frontend-account-login` | Sign-in buttons for the accounts |  |  | Users connect their own accounts from the UI instead of a terminal. The login is the vendor's own, and stays in the workspace. | Built in pull requests 6 and 7. A button starts the vendor's own sign-in command in a terminal of the sandbox; our code never handles the login, which Anthropic's terms require. Each sandbox has its own login. After the GitHub sign-in (ADR 0024) a private repository is cloned; an agent there can use every repository the login covers. Done when: a new user signs in to each without typing a command, and a private repository is cloned and pushed to. |  | a real sign-in through the button on the cluster |  |  |
-| `frontend-sandbox-first` | Start a project with its sandbox |  |  | A project is created together with its isolated machine, and nothing can be put where no agent can run. | On first use, "workspace" meant two things, new projects landed on the home server where no model exists, and a deleted sandbox left a project that could not be removed. Ours is now called a sandbox (ADR 0022), the home server holds no work (ADR 0023), our plugin needs no approval, and names are separate per user (ADR 0026). Built in pull request 7. Done when: the owner gets from sign-in to a working agent without help. |  | the version with pull request 7 on the cluster |  |  |
-| `frontend-content-policy` | Stop leaks through the browser |  |  | What an agent shows in a file or chat cannot send data out through the browser or read the clipboard. | A review on 23 December 2026 found that outside images and self-navigating HTML previews reached outside servers past the proxy, and that terminal output could read the clipboard. The gateway now sets a Content-Security-Policy (ADR 0025) and a patch stops the clipboard read. The browser test shows both leaks without the fix and none with it, in Chromium only. Done when: it runs on the cluster and was tried in Firefox and Safari. |  | the version with pull request 7 on the cluster |  |  |
+| `frontend-plugin` | Manage sandboxes and costs |  |  | One page in Paseo where users create, open, stop and delete their sandboxes and see what their models cost. | Merged with pull request 5. The owner used it on the cluster on 23 December 2026: it worked, but got them lost. |  |  |  |  |
+| `frontend-api-keys` | API keys for IDEs |  |  | Users create a key for a tool outside the platform, with an expiry, a budget and chosen models. Paid models only, never a subscription. | Designed in ADR 0021, proposed. Done when: an IDE works with a key, and stops when it expires, is deleted or its budget is used up. |  |  |  |  |
+| `frontend-plugin-patch` | Block plugins that come from sandboxes | With the patch, the sandbox's plugin neither asks nor runs, even with an earlier approval, and the home server's own plugin still runs. |  | An agent can change a plugin after the user approved it once, and the new code then runs in the user's browser. A small change to Paseo's web app would accept plugins only from the user's own home server. | Found in test C5. Offer the change to Paseo as well. Done when: the C5 test plugin is neither offered nor run, and a plugin on the home server still works. |  |  |  |  |
+| `frontend-sandbox-first` | Start a project with its sandbox |  |  | A project is created together with its isolated machine, and nothing can be put where no agent can run. | Our machine is now called a sandbox (ADR 0022), the home server holds no work (ADR 0023), and our plugin needs no approval. On the cluster since 24 December 2026. The goal, getting from sign-in to a working agent without help, was not reached yet: see "Second try was still confusing". |  |  |  |  |
+| `frontend-content-policy` | Stop leaks through the browser |  |  | What an agent shows in a file or chat cannot send data out through the browser or read the clipboard. | The gateway sends a Content-Security-Policy, a list of what a page may load (ADR 0025), and a patch stops the clipboard read. The browser test shows both leaks without the fix and none with it, in Chromium only. On the cluster since 24 December 2026. Done when: it was also tried in Firefox and Safari. |  | a try in Firefox and Safari |  |  |
+| `frontend-one-platform` | One platform with one sign-in |  |  | Chats, sandboxes, costs and later API keys sit behind one address and one sign-in, with Paseo as the page. There is no second portal. | ADR 0017. |  |  |  |  |
+| `frontend-defect-first-use` | First use got the owner lost |  |  | "Workspace" meant two things, new projects landed on a server without agents, and deleting a sandbox left a broken project behind. | The owner's first use of the real page on 23 December 2026. Fixed by "Start a project with its sandbox". |  |  |  |  |
+| `frontend-defect-second-use` | Second try was still confusing |  |  | "New project" made a sandbox but no project, the sign-in sat on the sandbox instead of the model selector, one provider was highlighted for no reason, and a sign-in terminal opened and stayed open. | The owner's try of the version with pull request 7 on 24 December 2026; the sign-in to Claude itself worked. Done when: the new project flow, the sign-in dialog and the button at the model selector are in use. |  |  |  |  |
+| `frontend-defect-browser-leaks` | Sandbox content could leak data |  |  | Outside images and HTML previews from a sandbox could carry data out through the user's browser, and terminal output could read the clipboard. Both are closed. | Found by a review on 23 December 2026, before a second user was let in. Closed by "Stop leaks through the browser". |  |  |  |  |
+| `frontend-defect-deleted-page` | Deleted sandbox leaves endless spinner |  |  | When a sandbox is deleted while one of its pages is open, that page loads forever. Clicking "Sandboxes" gets out of it. | Done when: the page gives way to the Sandboxes screen, and pages of sandboxes that still exist stay open. |  |  |  |  |
+| `frontend-leave-deleted-page` | Leave a deleted sandbox's page |  |  | A first fix for the endless spinner. It also threw users out of sandboxes that still exist, so it was not merged. | Pull request 11, still an open draft; the cause is unknown. In its own words: "Not to be merged as it is". Look again when the cause is found. |  |  |  |  |
+| `frontend-preview-domain` | A second domain for previews |  |  | Web apps from a sandbox need a domain of their own, because on a subdomain the browser could hand them the user's sign-in. | Done when: the owner names a domain, or drops the preview. |  |  |  |  |
+| `frontend-project-flow` | New project really opens a project |  |  | "New project" creates the sandbox, waits for it and opens the project, instead of stopping at a sandbox. | Merged with PR 12 after the browser test passed. Done when: the owner gets from sign-in to a working agent without help. |  |  |  |  |
+| `frontend-web-preview` | See web apps from a sandbox |  |  | A web app that an agent starts can be opened in the user's browser. Today Paseo shows a link that points to the user's own computer. | Designed: a plugin of its own on the home server uses the tunnel Paseo already has; each sandbox and port gets its own address on a separate domain. Done when: a dev server in a sandbox opens in the browser, for its owner only. |  |  |  |  |
+| `frontend-start-stopped` | Start a stopped sandbox in place |  |  | Opening a project whose sandbox is stopped leads nowhere today. It should offer a start button. | Done when: a stopped project can be started and opened from its own page. |  |  |  |  |
+| `frontend-sandbox-status` | Show a sandbox's real state |  |  | Say clearly what is wrong or outdated: warnings also while a sandbox runs, the real disk size, an old version, a full cluster. | Done when: each of these four cases shows a plain message on the sandbox's card. |  |  |  |  |
+| `frontend-notifications` | Tell users when agents need them |  |  | A message on the phone or in the browser when an agent is done or has a question. | Done when: a finished turn reaches a phone and a browser whose page is closed. |  |  |  |  |
+| `frontend-hide-unusable` | Hide what does not apply |  |  | Some controls can't work here: microphone and voice, which our image switches off, and several Paseo menus and settings. Costs show even for people who only use subscriptions. | Voice could be supported instead of hidden. Done when: a walk through all pages finds no control that can't work, and costs show only where a paid model is used. |  |  |  |  |
+| `frontend-repository-input` | Forgiving repository addresses |  |  | A wrong address or branch is reported as "sign in to GitHub" and can't be corrected, and short or git@ addresses are refused. | Done when: git@ and short addresses work, a wrong address or branch is named as such, and it can be corrected without a new sandbox. Names are brought into the allowed form. |  |  |  |  |
+| `frontend-session-expired` | Say when the sign-in expired |  |  | When the web sign-in runs out, the page looks like a broken connection. It should ask the user to sign in again. | Done when: an expired session leads to the sign-in page and back. |  |  |  |  |
+| `frontend-one-name` | One name for each project |  |  | A project, its sandbox and its folder show up under three names today. | Done when: a new project has the same name everywhere it appears. |  |  |  |  |
+| `frontend-upstream-patches` | Offer our changes to Paseo |  |  | We carry several changes to Paseo and have to adapt them to every release. What is useful to others should go into Paseo itself. | Done when: each patch in patches/paseo is accepted, refused or marked as ours alone. |  |  |  |  |
+| `frontend-api-key-door` | A door without the sign-in |  |  | An IDE can't pass the web sign-in, so API keys need an address of their own that is reachable without it. | Proposed in ADR 0021, off by default. Done when: the owner says yes or no, and whether it may be reached from the internet. |  |  |  |  |
+
+### Folded items per node
+
+- `frontend-maka-test`: Test Apache Maka in a pod
+  - Maka, T3 Code and an ACP layer noted for later (2026-12-22, commit f50d0f6)
+- `frontend-home-server`: A home server for each user
+  - Home server designed and built (2026-12-22, commit 418ee37, commit 66759aa, commit 8cf3e75)
+  - ADR 0019 accepted (2026-12-22, commit 198fb57)
+- `frontend-gateway`: Sign in and reach the UI
+  - Gateway in the chart, tested with two users (2026-12-22, commit dd80189, commit f727e83, commit c371f45, commit f1547ea, commit 95d1d87)
+  - Pull request 2 merged (2026-12-22, commit 036f1eb, commit addd109, commit cbf4c8a, commit 797a989)
+  - Members of any of several groups may enter (2026-12-23, commit b8f0187)
+- `frontend-plugin`: Manage sandboxes and costs
+  - Plugin built (2026-12-23, commit dda3f52, commit 30aaca2, commit 6bb398f, commit e195e3a, commit 50cb95f, commit 6207dad)
+  - Welcome dialog closed in the tests (2026-12-23, commit 170cacc, commit 3f5d1e3)
+  - Pull request 5 merged (2026-12-23, commit 48a5239, commit 2f023c2)
+- `frontend-api-keys`: API keys for IDEs
+  - ADR 0021 proposed (2026-12-23, commit 05e23c1)
+- `frontend-plugin-patch`: Block plugins that come from sandboxes
+  - Plugin test and patch (2026-12-23, commit f872b9a, commit 0ec4ed7, commit 55220c5, commit 91b59fd, commit 1809c6a)
+  - Our Paseo build published, later built faster (2026-12-23, commit 34471df, commit 4537fcd, commit fa777a7)
+- `frontend-sandbox-first`: Start a project with its sandbox
+  - Renamed to sandbox (2026-12-23, commit 12469a9)
+  - No question before our own plugin runs (2026-12-23, commit 8d5e840)
+  - No work on the home server (2026-12-23, commit 449b9d7, commit a1f9554)
+  - Name from the repository, calmer card (2026-12-24, commit 0b5e17c)
+  - Browser tests made faster and steadier (2026-12-24, commit 22a6b5d, commit 05a4018, commit 2e0e0a1, commit 5ea84af)
+  - Pull requests 7 to 10 merged together (2026-12-24, commit e06e28d, commit fbd6d50, commit 19e5939, commit 05eb644)
+- `frontend-content-policy`: Stop leaks through the browser
+  - Policy, patch and browser test (2026-12-24, commit 0c9c8ff, commit d816b87, commit f69496f, commit b48c7db, commit 35740f9)
+  - Room for the test on GitHub (2026-12-24, commit a1165fc, commit a83c442)
+  - Merged into pull request 7 (2026-12-24, commit c99ba8b)
+- `frontend-one-platform`: One platform with one sign-in
+  - One platform planned (2026-12-22, commit ec9d2fa)
+  - ADRs 0016 to 0018 accepted (2026-12-22, commit 8b15b47)
+- `frontend-defect-deleted-page`: Deleted sandbox leaves endless spinner
+  - Recorded as a known gap (2026-12-24, commit 80b9d23)
+- `frontend-leave-deleted-page`: Leave a deleted sandbox's page
+  - Fix and its browser test (2026-12-24, commit 26a6b19, commit f84b750, commit 94ed34c, commit 16cbcfd)
+- `frontend-project-flow`: New project really opens a project
+  - New project opens by itself (2026-12-24, commit 286f304)
+  - A deleted sandbox's page has a way out (2026-12-24, commit 8f20d42)
 <!-- END GENERATED: table-frontend -->

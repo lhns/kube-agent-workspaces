@@ -141,7 +141,7 @@ index 0f859c7..aeefd72 100644
 +  expect(h.approvals.isApproved("host-a", bundled)).toBe(false);
 +});
 diff --git a/packages/app/src/plugins/catalog-sync.ts b/packages/app/src/plugins/catalog-sync.ts
-index e2d41a2..d9105ed 100644
+index e2d41a2..8327f13 100644
 --- a/packages/app/src/plugins/catalog-sync.ts
 +++ b/packages/app/src/plugins/catalog-sync.ts
 @@ -3,6 +3,7 @@ import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
@@ -163,7 +163,7 @@ index e2d41a2..d9105ed 100644
    onCatalogChanged(serverId: string): void;
  }
  
-@@ -120,8 +123,15 @@ export function startPluginCatalogSync(deps: PluginCatalogSyncDeps): () => void
+@@ -120,8 +123,12 @@ export function startPluginCatalogSync(deps: PluginCatalogSyncDeps): () => void
  
      // Hosts reached through another daemon are sandboxes whose agents can edit their plugins, and an
      // approval doesn't cover later changes. Their client code never runs here.
@@ -172,11 +172,8 @@ index e2d41a2..d9105ed 100644
 +    const connection = deps.hosts.getSnapshot(serverId)?.activeConnection;
 +    if (connection) {
 +      entry.routed = connection.type === "routed";
-+      deps.approvals?.setTrusted?.(
-+        serverId,
-+        BUNDLED_PLUGIN_ID,
-+        connection.type === "directTcp" && servedThisPage(connection.endpoint),
-+      );
++      const trusted = connection.type === "directTcp" && servedThisPage(connection.endpoint);
++      deps.approvals?.setTrusted?.(serverId, BUNDLED_PLUGIN_ID, trusted);
 +    }
      let supported = serverInfo ? hostSupportsFeature(serverInfo, "plugins") : null;
      if (entry.routed) supported = false;
