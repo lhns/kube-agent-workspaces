@@ -41,6 +41,21 @@ affinity:
 {{- printf "%s-gateway" (include "kaw.name" . | trunc 55 | trimSuffix "-") -}}
 {{- end }}
 
+{{- /* The Service of the controller's intake of accounts' secrets. */}}
+{{- define "kaw.intake.name" -}}
+{{- printf "%s-intake" (include "kaw.name" . | trunc 56 | trimSuffix "-") -}}
+{{- end }}
+
+{{- /* "true" if accounts are on, which need LiteLLM; else "". */}}
+{{- define "kaw.accounts" -}}
+{{- if .Values.accounts.enabled -}}
+{{- if not .Values.litellm.enabled -}}
+{{- fail "accounts.enabled needs litellm.enabled" -}}
+{{- end -}}
+true
+{{- end -}}
+{{- end }}
+
 {{- define "kaw.litellm.name" -}}
 {{- printf "%s-litellm" (include "kaw.name" . | trunc 55 | trimSuffix "-") -}}
 {{- end }}

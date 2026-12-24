@@ -18,6 +18,9 @@ spec:
         {{- if .Values.litellm.enabled }}
         kube-vnet/net.litellm: egress
         {{- end }}
+        {{- if include "kaw.accounts" . }}
+        kube-vnet/net.accounts: ingress
+        {{- end }}
     spec:
       serviceAccountName: {{ include "kaw.name" . }}
       {{- with .Values.imagePullSecrets }}
@@ -47,9 +50,16 @@ spec:
             - name: LITELLM_MASTER_KEY
               valueFrom: {secretKeyRef: {name: {{ .Values.litellm.existingSecret }}, key: masterKey}}
             {{- end }}
+            {{- if include "kaw.accounts" . }}
+            - name: KAW_ACCOUNTS_TOKEN
+              valueFrom: {secretKeyRef: {name: {{ .Values.litellm.existingSecret }}, key: accountsToken}}
+            {{- end }}
           ports:
             - {name: metrics, containerPort: 8080}
             - {name: health, containerPort: 8081}
+            {{- if include "kaw.accounts" . }}
+            - {name: intake, containerPort: 8082}
+            {{- end }}
           livenessProbe:
             httpGet: {path: /healthz, port: health}
           readinessProbe:
@@ -72,3 +82,18 @@ spec:
       {{- with include "kaw.placement" . | trim }}
         {{- . | nindent 6 }}
       {{- end }}
+{{- if include "kaw.accounts" . }}
+---
+{{- /* The gateway hands the controller accounts' secrets here (ADR 0031). */}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "kaw.intake.name" . }}
+  labels:
+    {{- include "kaw.labels" (list . "") | nindent 4 }}
+spec:
+  selector:
+    {{- include "kaw.selector" (list . "") | nindent 4 }}
+  ports:
+    - {name: intake, port: 8082, targetPort: intake}
+{{- end }}

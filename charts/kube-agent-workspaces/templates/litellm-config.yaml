@@ -12,6 +12,10 @@
 {{- $entry := printf "- model_name: %s\n  litellm_params:\n    model: %s\n    api_base: %s\n    api_key: os.environ/PROVIDER_KEY_%d"
   (required (print $at " needs name") $m.name | quote) (required (print $at " needs model") $m.model | quote)
   (required (print $at " needs apiBase") $m.apiBase | quote) $i }}
+{{- /* Users' models are under "u/", and "*" would name them all. */}}
+{{- if or (hasPrefix "u/" $m.name) (contains "*" $m.name) }}
+{{- fail (print $at " must not have a name starting with u/ or holding *") }}
+{{- end }}
 {{- if ne (hasKey $m "inputCostPerToken") (hasKey $m "outputCostPerToken") }}
 {{- fail (print $at " needs both inputCostPerToken and outputCostPerToken, or neither") }}
 {{- end }}
@@ -42,6 +46,12 @@ data:
       custom_auth: kaw_filter.auth
       # Without it LiteLLM skips the users' budgets when there is custom_auth.
       custom_auth_run_common_checks: true
+      {{- if include "kaw.accounts" . }}
+      # Users' accounts are models the controller adds while it runs, kept encrypted.
+      store_model_in_db: true
+      supported_db_objects: [models]
+      store_prompts_in_spend_logs: false
+      {{- end }}
   kaw_filter.py: |
     {{- .Files.Get "files/kaw_filter.py" | nindent 4 }}
 {{- end }}
