@@ -194,11 +194,11 @@ func TestRestoreAndDeletionExclude(t *testing.T) {
 
 func TestMarkVolume(t *testing.T) {
 	pvc := keptVolume(func(p *corev1.PersistentVolumeClaim) { delete(p.Labels, names.LabelOwner) })
-	c := fakeWith(t, pvc)
-	r := &Reconciler{applier: applier{Client: c, APIReader: c}}
 	ws := restoring()
 	ws.UID = "w-a"
 	ws.Spec = v1alpha1.WorkspaceSpec{Owner: "alice", Repository: &v1alpha1.Repository{URL: "https://x.com/a", Ref: "v1"}}
+	c := fakeWith(t, pvc, ws)
+	r := &Reconciler{applier: applier{Client: c, APIReader: c}}
 	for range 2 {
 		if err := r.markVolume(t.Context(), ws); err != nil {
 			t.Fatal(err)
@@ -211,5 +211,25 @@ func TestMarkVolume(t *testing.T) {
 	if cur.Labels[names.LabelOwner] != names.User("alice") || cur.Annotations[names.AnnotationRepository] != "https://x.com/a" ||
 		cur.Annotations[names.AnnotationRef] != "v1" {
 		t.Error(cur.Labels, cur.Annotations)
+	}
+}
+
+// An empty spec.storage takes the size the volume has, not the profile's; a set one stays.
+func TestFillStorage(t *testing.T) {
+	for set, want := range map[string]string{"": "2Gi", "3Gi": "3Gi"} {
+		ws := restoring()
+		ws.UID, ws.Spec = "w-a", v1alpha1.WorkspaceSpec{Owner: "alice", Storage: set}
+		c := fakeWith(t, keptVolume(), ws)
+		r := &Reconciler{applier: applier{Client: c, APIReader: c}}
+		if err := r.markVolume(t.Context(), ws); err != nil {
+			t.Fatal(err)
+		}
+		cur := &v1alpha1.Workspace{}
+		if err := c.Get(t.Context(), client.ObjectKeyFromObject(ws), cur); err != nil {
+			t.Fatal(err)
+		}
+		if cur.Spec.Storage != want || ws.Spec.Storage != want {
+			t.Errorf("%q became %q and %q, want %q", set, cur.Spec.Storage, ws.Spec.Storage, want)
+		}
 	}
 }

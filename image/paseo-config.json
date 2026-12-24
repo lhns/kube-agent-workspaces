@@ -14,6 +14,8 @@
     "baseUrl": "https://app.paseo.sh"
   },
   "agents": {
+    "resumeOnStartup": true,
+    "resumePrompt": "The sandbox restarted while you were working. Check the state of what you were doing before continuing: don't repeat a command that may have caused the restart, such as one that ran out of memory, and don't redo steps that already happened.",
     "providers": {
       "omp": {
         "enabled": true

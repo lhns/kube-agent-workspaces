@@ -47,7 +47,8 @@ The image has a **session server slot**: nothing about a workspace depends on Pa
 - Claude Code, Codex and the open-model harness installed at pinned versions.
 - OpenCode and omp have ACP built in. The adapters `claude-agent-acp` and `codex-acp` are not in the image yet.
 - `/home/<user>` on the volume, holding logins, native sessions and server state.
-- Codex set to `workspace-write`; Paseo's relay and speech models off.
+- Codex set to `workspace-write` with network; Paseo's relay and speech models off.
+- What package managers need without root, and a system-wide note to every harness about the sandbox's limits ([ADR 0029](adr/0029-sandboxes-install-packages.md)).
 - Not there yet: callguard, its policy and the managed hook configuration, owned by root and not writable by the agent.
 
 ### Model costs

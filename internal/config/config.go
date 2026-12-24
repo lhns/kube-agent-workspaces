@@ -23,7 +23,7 @@ const (
 	DefaultProxyImage     = "ironsh/iron-proxy:0.65.0@sha256:f27364d022e255a3454f997679f1d8a0eb103eeac56bd58735e20a46ac9488fe"
 	DefaultHomeImage      = "ghcr.io/getpaseo/paseo:0.22.2"
 	DefaultGatewayNetwork = "gateway"
-	defaultStorage        = "5Gi"
+	defaultStorage        = "20Gi"
 	defaultHomeStorage    = "1Gi"
 	defaultHeader         = "Authorization"
 )
