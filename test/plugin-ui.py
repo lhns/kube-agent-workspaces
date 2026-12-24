@@ -22,6 +22,7 @@ class Api:
         self.disks, self.refusal = {}, None
         self.no_disks = False  # a gateway from before kept disks
         self.cost, self.signed_out = True, False
+        self.missing = None  # the sandbox whose repository can't be cloned
 
     def view(self, w):
         if w["until"] and time.time() > w["until"]:
@@ -70,7 +71,8 @@ class Api:
                 return 409, {"error": {"code": "conflict", "message": "this name is taken"}}
             w = {"name": body["name"], "repository": body.get("repository"), "profile": body.get("profile", "default"),
                  "storage": body.get("storage", "10Gi"), "grants": body.get("grants", []), "serverID": {"shop": shop_id, "vault": vault_id}.get(body["name"], notes_id),
-                 "createdAt": "2026-12-23T00:00:00Z", "powerState": "On", "phase": "Starting", "message": "", "until": 0}
+                 "createdAt": "2026-12-23T00:00:00Z", "powerState": "On", "phase": "Starting", "message": "", "until": 0,
+                 "repositoryMissing": body["name"] == self.missing}
             if body.get("restore"):
                 disk = self.disks.pop(w["name"])
                 w.update(storage=disk["storage"], createdAt=disk["createdAt"], repository=disk.get("repository"))
@@ -189,6 +191,26 @@ def start(pg):
     return asked
 
 
+def touch(sandbox, file):
+    """Makes /tmp/<file> in the sandbox (test/plugin-ui.sh)."""
+    while os.path.exists("/tmp/touch"):
+        time.sleep(0.2)
+    with open("/tmp/touch.tmp", "w") as f:
+        f.write(f"{sandbox} {file}")
+    os.replace("/tmp/touch.tmp", "/tmp/touch")
+
+
+def opened_project(pg, server_id, folder=None):
+    """The new sandbox's project has opened by itself."""
+    pg.wait_for_url(re.compile(f"/h/{re.escape(server_id)}/workspace/"), timeout=60000)
+
+
+def stays(pg, seconds=8):
+    at = pg.url
+    pg.wait_for_timeout(seconds * 1000)
+    assert pg.url == at, f"went from {at} to {pg.url}"
+
+
 def on(pg, testid):
     """The one on screen: Paseo keeps screens it has shown before."""
     return pg.get_by_test_id(testid).locator("visible=true")
@@ -275,32 +297,27 @@ def on_screen(pg, *texts):
         pg.wait_for_timeout(300)
 
 
-def click_link(pg, url):
-    at = pg.evaluate("""(url) => {
-      const t = window.kawShown(), b = t.buffer.active, box = t.element.querySelector('.xterm-screen').getBoundingClientRect();
-      for (let i = b.viewportY; i < b.viewportY + t.rows; i++) {
-        const col = b.getLine(i)?.translateToString(true).indexOf(url.slice(0, 12));
-        if (col >= 0) return { x: box.left + (col + 3.5) * box.width / t.cols, y: box.top + (i - b.viewportY + 0.5) * box.height / t.rows };
-      }
-    }""", url)
-    assert at, "no link to click"
-    pg.evaluate("window.kawOpened = []; window.open = (u) => { window.kawOpened.push(u); return null; }")
-    pg.mouse.move(at["x"], at["y"])
-    pg.wait_for_timeout(500)
-    pg.mouse.click(at["x"], at["y"])
-    pg.wait_for_function("(url) => window.kawOpened.includes(url)", arg=url)
-
-
-def sign_in(pg, account, size=DESKTOP, name="notes", server=None):
+def sign_in(pg, account, name="notes"):
+    """Up to the link: the dialog, and nothing else."""
     tid = lambda t: on(pg, t)
-    if "/plugin/" not in pg.url:
-        open_screen(pg)
-    resize(pg, size)  # the sidebar is out of the way on a phone
+    at = pg.url
     tid(f"kaw-signin-{account}-{name}").click()
-    # The page is loaded anew to show the terminal (client/open.ts).
-    with pg.expect_event("load", timeout=30000):
-        tid("kaw-confirm").dblclick()
-    pg.wait_for_url(re.compile(f"/h/{re.escape(server or notes_id)}/workspace/"), timeout=30000)
+    tid("kaw-confirm").dblclick()
+    expect(tid("kaw-signin-open")).to_be_visible(timeout=30000)
+    assert pg.url == at, f"went to {pg.url}"
+
+
+def opens(pg, url):
+    """What the dialog's button opens."""
+    pg.evaluate("window.kawOpened = []; window.open = (u) => { window.kawOpened.push(u); return null; }; 0")
+    on(pg, "kaw-signin-open").click()
+    pg.wait_for_function("() => window.kawOpened.length")
+    opened = pg.evaluate("window.kawOpened")
+    assert opened == [url], opened
+
+
+def sign_in_tabs(pg):
+    return pg.locator('[data-testid^="workspace-tab-terminal_"]').locator("visible=true").filter(has_text=re.compile("sign.in", re.I))
 
 
 def add_project(pg):
@@ -332,71 +349,106 @@ def new_project(pg):
 
 def accounts(pg, api):
     tid = lambda t: on(pg, t)
-    claude, codex = "https://example.com/claude-login", "https://example.com/codex-device"
     open_screen(pg)
-    expect(tid("kaw-signin-claude-notes")).to_have_text("Sign in to Claude")
-    expect(tid("kaw-signin-codex-notes")).to_have_text("Sign in to Codex (ChatGPT)")
+    for account, label in (("claude", "Claude"), ("codex", "Codex (ChatGPT)"), ("github", "GitHub")):
+        expect(tid(f"kaw-signin-{account}-notes")).to_have_text(label)
+    expect(tid("kaw-accounts-notes")).to_contain_text("Accounts:")
     # The rare actions don't show until asked for.
     expect(tid("kaw-delete-notes").locator("visible=true")).to_have_count(0)
-    expect(tid("kaw-next-notes")).to_be_visible()
     shot(pg, "cards")
     tid("kaw-signin-codex-notes").click()
     expect(pg.get_by_text("an agent working in it could read the login").first).to_be_visible()
-    shot(pg, "signin-dialog")
+    shot(pg, "signin-intro")
     resize(pg, PHONE)
-    shot(pg, "phone-signin-dialog")
+    shot(pg, "phone-signin-intro")
     tid("kaw-cancel").click()
     expect(tid("kaw-confirm")).to_have_count(0)
-    expect(tid("kaw-next-notes")).to_have_count(0)
-    expect(tid("kaw-next-shop")).to_be_visible()
     shot(pg, "phone-cards")
     tid("kaw-more-notes").click()
     expect(tid("kaw-delete-notes")).to_be_visible()
     shot(pg, "phone-cards-more")
     tid("kaw-more-notes").click()
     resize(pg, DESKTOP)
+
+    # Closing it leaves the sign-in running: it is taken up again, also after a reload.
+    sign_in(pg, "codex")
+    expect(tid("kaw-device-code")).to_have_text("ABCD-12345")
+    shot(pg, "signin-codex")
+    pg.keyboard.press("Escape")
+    expect(tid("kaw-device-code")).to_have_count(0)
+    tid("kaw-signin-codex-notes").click()
+    expect(tid("kaw-device-code")).to_have_text("ABCD-12345")
     pg.reload()
     open_screen(pg)
-    expect(tid("kaw-next-shop")).to_be_visible()
-    expect(tid("kaw-next-notes")).to_have_count(0)
-
-    sign_in(pg, "claude")
-    on_screen(pg, f"Open {claude} to sign in")
-    shot(pg, "signin-claude")
-    click_link(pg, claude)
-    pg.mouse.click(700, 500)
-    pg.keyboard.type("ok\n")
-    on_screen(pg, "You are signed in to Claude. You can close this tab.")
-    shot(pg, "signin-claude-done")
-
-    # A second terminal comes to the front although another is open there. Ctrl+C ends the
-    # command, and what happened stays readable.
-    sign_in(pg, "codex")
-    on_screen(pg, f"Open {codex} to sign in")
-    pg.mouse.click(700, 500)
-    pg.keyboard.press("Control+c")
-    on_screen(pg, "Signing in to Codex did not work.", codex)
-    shot(pg, "signin-codex-failed")
-
-    # While it is open, "Sign in" goes to it instead of starting another.
-    sign_in(pg, "claude")
-    on_screen(pg, "You are signed in to Claude.", claude)
-    tabs = pg.locator('[data-testid^="workspace-tab-terminal_"]')
-    expect(tabs.filter(has_text="Sign in to Claude")).to_have_count(1)
-    sign_in(pg, "codex", PHONE)
-    on_screen(pg, "Signing in to Codex did not work.")
-    shot(pg, "phone-signin")
+    tid("kaw-signin-codex-notes").click()
+    expect(tid("kaw-device-code")).to_have_text("ABCD-12345")
+    resize(pg, PHONE)
+    shot(pg, "phone-signin-codex")
     resize(pg, DESKTOP)
+    opens(pg, "https://auth.openai.com/codex/device")
+    touch("notes", "approve")
+    expect(tid("kaw-signin-status")).to_have_text("You are signed in to Codex in notes.", timeout=30000)
+    shot(pg, "signin-codex-done")
+    tid("kaw-signin-done").click()
+    expect(tid("kaw-signin-done")).to_have_count(0)
+
+    sign_in(pg, "claude")
+    opens(pg, "https://claude.ai/oauth/authorize?test=1")
+    code = tid("kaw-signin-code").locator("input")
+    shot(pg, "signin-claude")
+    code.fill("not a code")
+    tid("kaw-signin-send").click()
+    expect(tid("kaw-signin-status")).to_contain_text("doesn't look like the whole code")
+    code.fill("half")
+    tid("kaw-signin-send").click()
+    expect(tid("kaw-signin-status")).to_contain_text("doesn't look like the whole code", timeout=10000)
+    shot(pg, "signin-claude-incomplete")
+    code.fill("wrong#code")
+    tid("kaw-signin-send").click()
+    expect(tid("kaw-signin-status")).to_contain_text("That didn't work", timeout=30000)
+    shot(pg, "signin-claude-wrong")
+    tid("kaw-signin-retry").click()
+    expect(tid("kaw-signin-open")).to_be_visible(timeout=30000)
+    code.fill("good#code")
+    tid("kaw-signin-send").click()
+    expect(tid("kaw-signin-status")).to_have_text("You are signed in to Claude in notes.", timeout=30000)
+    shot(pg, "signin-claude-done")
+    tid("kaw-signin-done").click()
+
+    # Cancel ends the sign-in: the next one starts over.
+    sign_in(pg, "codex")
+    tid("kaw-cancel").click()
+    expect(tid("kaw-device-code")).to_have_count(0)
+    pg.wait_for_timeout(2000)
+    tid("kaw-signin-codex-notes").click()
+    expect(tid("kaw-confirm")).to_be_visible()
+    tid("kaw-cancel").click()
+    open_sandbox(pg, "notes", notes_id)
+    pg.wait_for_timeout(3000)
+    expect(sign_in_tabs(pg)).to_have_count(0)
+    shot(pg, "no-sign-in-tab")
+
+    # Output that says nothing: the terminal is there to look at.
+    touch("notes", "broken")
+    pg.wait_for_timeout(3000)
+    open_screen(pg)
+    tid("kaw-signin-codex-notes").click()
+    tid("kaw-confirm").click()
+    expect(tid("kaw-signin-terminal")).to_be_visible(timeout=45000)
+    shot(pg, "signin-unreadable")
+    with pg.expect_event("load", timeout=30000):
+        tid("kaw-signin-terminal").click()
+    pg.wait_for_url(re.compile(f"/h/{re.escape(notes_id)}/workspace/"), timeout=30000)
+    on_screen(pg, "Something else entirely.")
+    shot(pg, "signin-terminal-fallback")
 
 
 def github(pg, api):
     """A private repository: not cloned at the start, copied in by signing in to GitHub. Before
     and after it is one folder, one project and one row in the sidebar."""
     tid = lambda t: on(pg, t)
+    field = lambda name: tid(name).locator("input")
     repository = "https://github.com/someone/private-app.git"
-    api.reply("POST", "workspaces", {"name": "vault", "repository": {"url": repository}})
-    api.workspaces["vault"]["repositoryMissing"] = True
-    wanted("notes", "shop", "vault")
     before = project(pg, f"host:{vault_id}:/workspace/private-app")
     after = project(pg, "remote:github.com/someone/private-app")
     rows_of = pg.locator(f'[data-testid^="sidebar-workspace-row-{vault_id}:"]')
@@ -408,32 +460,40 @@ def github(pg, api):
         expect(project(pg, f"host:{vault_id}:/workspace")).to_have_count(0)
 
     open_screen(pg)
+    api.missing = "vault"
+    tid("kaw-new").click()
+    field("kaw-url").fill(repository)
+    field("kaw-name").fill("vault")
+    tid("kaw-confirm").click()
+    wanted("notes", "shop", "vault")
     expect(tid("kaw-missing-vault")).to_be_visible(timeout=60000)
     expect(tid("kaw-open-vault")).to_be_enabled(timeout=60000)
-    expect(tid("kaw-signin-github-vault")).to_have_text("Sign in to GitHub")
-    # Looking adds nothing to the sidebar.
-    pg.wait_for_timeout(5000)
+    expect(tid("kaw-open-vault")).to_have_text("Sign in to GitHub")
+    # Nothing opens by itself, and looking adds nothing to the sidebar.
+    stays(pg)
     expect(rows_of).to_have_count(0)
     shot(pg, "not-cloned")
     resize(pg, PHONE)
     shot(pg, "phone-not-cloned")
     resize(pg, DESKTOP)
 
-    # Open doesn't land in an empty folder without saying so.
     warning = "An agent in vault can then read and change every repository this sign-in covers."
     tid("kaw-open-vault").click()
     expect(pg.get_by_text(warning)).to_be_visible()
+    expect(tid("kaw-other")).to_be_visible()
     shot(pg, "open-missing")
     resize(pg, PHONE)
     shot(pg, "phone-open-missing")
     resize(pg, DESKTOP)
     tid("kaw-cancel").click()
     expect(tid("kaw-confirm")).to_have_count(0)
+    expect(rows_of).to_have_count(0)
 
-    sign_in(pg, "claude", name="vault", server=vault_id)
-    on_screen(pg, "Open https://example.com/claude-login to sign in")
-    one(before, after)
     # A terminal of the user's, open in the folder before the clone.
+    tid("kaw-open-vault").click()
+    tid("kaw-other").click()
+    pg.wait_for_url(re.compile(f"/h/{re.escape(vault_id)}/workspace/"), timeout=30000)
+    one(before, after)
     on(pg, "workspace-new-tab-button").click()
     pg.get_by_test_id("workspace-new-tab-menu-terminal").click()
     on_screen(pg, "$")
@@ -444,17 +504,16 @@ def github(pg, api):
     tid("kaw-signin-github-vault").click()
     expect(pg.get_by_text(warning)).to_be_visible()
     expect(tid("kaw-other")).to_have_count(0)
-    shot(pg, "github-dialog")
+    shot(pg, "github-intro")
     tid("kaw-cancel").click()
-    sign_in(pg, "github", name="vault", server=vault_id)
-    on_screen(pg, "Open https://example.com/github-device to sign in")
+    sign_in(pg, "github", "vault")
+    expect(tid("kaw-device-code")).to_have_text("ABCD-1234")
     shot(pg, "signin-github")
-    pg.mouse.click(700, 500)
-    pg.keyboard.type("ok\n")
-    on_screen(pg, "You are signed in to GitHub. You can close this tab.")
+    touch("vault", "approve")
+    expect(tid("kaw-signin-status")).to_have_text("You are signed in to GitHub in vault.", timeout=30000)
+    tid("kaw-signin-done").click()
 
     # The folder holds the repository now, although the start's answer still says it doesn't.
-    open_screen(pg)
     expect(tid("kaw-missing-vault")).to_have_count(0, timeout=60000)
     shot(pg, "cloned")
     resize(pg, PHONE)
@@ -462,14 +521,17 @@ def github(pg, api):
     resize(pg, DESKTOP)
     open_sandbox(pg, "vault", vault_id)
     one(after, before)
-    pg.locator('[data-testid^="workspace-tab-terminal_"]').filter(has_text="Terminal").click()
+    pg.locator('[data-testid^="workspace-tab-terminal_"]').locator("visible=true").filter(has_text="Terminal").click()
     on_screen(pg, "/workspace/private-app")
+    pg.mouse.click(700, 500)  # the tab may have been in front: the keys go to the terminal only then
     pg.keyboard.type("ls\n")
     on_screen(pg, "README.md")
+    expect(sign_in_tabs(pg)).to_have_count(0)
     shot(pg, "opened-clone")
 
     del api.workspaces["vault"]
     wanted("notes", "shop")
+    api.missing = None
     # What the rest of the test deletes and restores had a repository.
     api.workspaces["notes"]["repository"] = {"url": repository}
 
@@ -516,9 +578,21 @@ def restore(pg, api):
     shot(pg, "restore-refused")
     tid("kaw-confirm").dblclick()
     expect(tid("kaw-state-notes")).to_have_text("Starting…")
+    expect(tid("kaw-setup-notes")).to_be_visible()
     expect(tid("kaw-kept")).to_have_count(0)
     assert api.sent("POST")[-1] == ("workspaces", {"name": "notes", "restore": True, "profile": "large", "grants": ["deepseek"]}), api.sent("POST")
     shot(pg, "restored")
+    # Gone elsewhere meanwhile: not pulled back, and the project is in the sidebar.
+    pg.get_by_test_id("sidebar-settings").locator("visible=true").click()
+    pg.wait_for_url(re.compile("/settings"))
+    pg.wait_for_timeout(2000)
+    wanted("notes")
+    stays(pg, 15)
+    open_screen(pg)
+    expect(tid("kaw-setup-notes")).to_have_count(0, timeout=60000)
+    expect(rows(pg)).to_have_count(1)
+    stays(pg)
+    shot(pg, "added-while-away")
     act(pg, "delete", "notes")
     tid("kaw-confirm").click()
     expect(tid("kaw-kept-notes")).to_be_visible()
@@ -592,13 +666,22 @@ def first(pg, api):
     assert api.sent("POST") == [("workspaces", {"name": "notes", "profile": "large", "storage": "20Gi", "grants": ["deepseek"]})], api.sent("POST")
     wanted("notes")
     expect(tid("kaw-message-notes")).to_be_visible()
-    models = " OpenCode also works without signing in."
-    expect(tid("kaw-next-notes")).to_have_text("Next: sign in, once it is running." + models)
+    setup = "Setting up the project. It opens by itself when it's ready."
+    expect(tid("kaw-setup-notes")).to_have_text(setup)
     shot(pg, "starting")
+    opened_project(pg, notes_id)
+    expect(project(pg, f"host:{notes_id}:/workspace/notes")).to_be_visible()
+    shot(pg, "opened-by-itself")
+    # Once.
+    open_screen(pg)
+    expect(tid("kaw-setup-notes")).to_have_count(0)
+    stays(pg)
+    pg.reload()
+    open_screen(pg)
+    stays(pg)
     expect(tid("kaw-state-notes")).to_have_text("Running", timeout=30000)
     expect(tid("kaw-details-notes")).to_have_text("Model costs: $0.42 of $5.00 · Disk: 20 GB")
     expect(tid("kaw-message-notes")).to_have_count(0)
-    expect(tid("kaw-next-notes")).to_have_text("Next: sign in." + models)
     shot(pg, "running")
 
     tid("kaw-new").click()
@@ -662,8 +745,15 @@ def first(pg, api):
     field("kaw-name").fill("shop")
     shot(pg, "create-repository")
     tid("kaw-confirm").click()
+    expect(tid("kaw-setup-shop")).to_be_visible()
+    # A reload while it starts: it still opens.
+    pg.reload()
+    expect(tid("kaw-setup-shop")).to_have_text(setup)
     wanted("notes", "shop")
+    opened_project(pg, shop_id)
+    open_screen(pg)
     expect(tid("kaw-state-shop")).to_have_text("Running", timeout=30000)
+    expect(tid("kaw-setup-shop")).to_have_count(0)
     assert api.sent("POST")[-1] == ("workspaces", {"name": "shop", "repository": {"url": REPOSITORY}, "profile": "default"}), api.sent("POST")
     # Our build keeps one screen for each time it was asked for a new sandbox: only one shows.
     expect(pg.get_by_text("github.com/someone/online-shop").locator("visible=true")).to_be_visible()
@@ -760,7 +850,7 @@ def upgrade(pg, api):
     asked = start(pg)
     assert asked == [], f"asked again after an update: {asked}"
     open_screen(pg)
-    expect(on(pg, "kaw-new")).to_have_text("New sandbox v2")
+    expect(on(pg, "kaw-new")).to_have_text("New project v2")
     shot(pg, "upgraded")
 
 

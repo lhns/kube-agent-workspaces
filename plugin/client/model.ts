@@ -56,54 +56,6 @@ export function repositoryText({ url, ref }: { url: string; ref?: string }): str
   return url.replace(/^https:\/\/|\.git$/g, "") + (ref ? ` (${ref})` : "");
 }
 
-// Each vendor's own sign-in command, unchanged: nothing else may handle the login. GitHub's is
-// the image's, which also clones the repository afterwards.
-export const accounts = [
-  { id: "claude", name: "Claude", label: "Claude", command: "claude auth login" },
-  { id: "codex", name: "Codex", label: "Codex (ChatGPT)", command: "codex login --device-auth" },
-  { id: "github", name: "GitHub", label: "GitHub", command: "kaw-github-login" },
-] as const;
-
-export type Account = (typeof accounts)[number];
-
-// What a sandbox created just now needs before an agent can work in it. With model costs there
-// are models that need no sign-in.
-export function nextStep(running: boolean, models: boolean): string {
-  const next = running ? "Next: sign in." : "Next: sign in, once it is running.";
-  return models ? `${next} OpenCode also works without signing in.` : next;
-}
-
-// What the user agrees to by signing in.
-export function signInWarning(account: Account, sandbox: string): string {
-  if (account.id === "github") return `An agent in ${sandbox} can then read and change every repository this sign-in covers.`;
-  return `Your ${account.label} account is used only in ${sandbox}, an agent working in it could read the login, and a subscription is not counted under model costs.`;
-}
-
-export function signInTitle(account: Account): string {
-  return `Sign in to ${account.name}`;
-}
-
-// What the terminal runs. Only the command's exit code is looked at. The terminal stays when
-// the command ends, so that what it said can be read; Ctrl+C ends the command, not the terminal.
-export function signInScript(account: Account): string {
-  // GitHub's command also clones, which can fail after a sign-in that worked.
-  const failed = account.id === "github" ? "That did not work: see above." : `Signing in to ${account.name} did not work.`;
-  return `trap : INT
-# The tab's name, again afterwards in case the command changed it.
-title() { printf '\\033]0;${signInTitle(account)}\\007'; }
-title
-${account.command}
-status=$?
-title
-if [ "$status" -eq 0 ]; then
-  printf '\\nYou are signed in to ${account.name}. You can close this tab.\\n'
-else
-  printf '\\n${failed} To try again, close this tab and choose "Sign in" again.\\n'
-fi
-while :; do sleep 3600; done
-`;
-}
-
 export interface CreateForm {
   name: string;
   url: string;
@@ -150,27 +102,53 @@ export function isRecent(asked: string | undefined, now: number): boolean {
   return now - Number(asked) < 10000;
 }
 
-type Store = { getItem(key: string): string | null; setItem(key: string, value: string): void };
+export type Store = { getItem(key: string): string | null; setItem(key: string, value: string): void };
 
-const UNSIGNED = "kaw-unsigned";
+const NEW_PROJECTS = "kaw-new-projects";
 
-// Sandboxes created in this browser that no sign-in was started for yet. Kept by the browser, as
-// the screen that created one may be gone. Without a store there is just no hint.
-export function unsigned(store: Store | undefined): string[] {
+// A sandbox created in this browser whose project wasn't opened yet. `seen` is when the user was
+// last on the screen, having stayed there since; 0 once they left. Kept by the browser, as the
+// page may be loaded anew meanwhile. Without a store nothing opens by itself.
+export interface NewProject {
+  name: string;
+  seen: number;
+}
+
+export function newProjects(store: Store | undefined): NewProject[] {
   try {
-    const names: unknown = JSON.parse(store?.getItem(UNSIGNED) ?? "[]");
-    return Array.isArray(names) ? names.filter((name) => typeof name === "string") : [];
+    const list: unknown = JSON.parse(store?.getItem(NEW_PROJECTS) ?? "[]");
+    return Array.isArray(list) ? list.filter((p) => typeof p?.name === "string" && typeof p.seen === "number") : [];
   } catch {
     return [];
   }
 }
 
-export function setUnsigned(store: Store | undefined, name: string, on: boolean): void {
+function saveProjects(store: Store | undefined, list: NewProject[]): void {
   try {
-    store?.setItem(UNSIGNED, JSON.stringify(toggle(unsigned(store), name, on)));
+    store?.setItem(NEW_PROJECTS, JSON.stringify(list));
   } catch {
-    // A full or closed store only costs the hint.
+    // A full or closed store only costs the opening.
   }
+}
+
+export function addNewProject(store: Store | undefined, name: string, now: number): void {
+  saveProjects(store, [...newProjects(store).filter((p) => p.name !== name), { name, seen: now }]);
+}
+
+export function forgetNewProject(store: Store | undefined, name: string): void {
+  saveProjects(store, newProjects(store).filter((p) => p.name !== name));
+}
+
+// Whether the user is still waiting for it. A longer gap means the page was closed; browsers slow
+// the timers of a tab in the background down to one a minute.
+export function stayed(project: NewProject, now: number): boolean {
+  return project.seen > 0 && now - project.seen < 90000;
+}
+
+// Called again and again: keeps up who is still waiting.
+export function watchProjects(store: Store | undefined, onScreen: boolean, now: number): void {
+  const list = newProjects(store);
+  if (list.length) saveProjects(store, list.map((p) => ({ name: p.name, seen: onScreen && stayed(p, now) ? now : 0 })));
 }
 
 // Empty fields are left out, so that the server's defaults apply.

@@ -5,9 +5,11 @@ import { Text, View } from "react-native";
 import { ApiError, type Disk, type Options, type Workspace } from "./api";
 import { Button, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useOverview, useRefresh } from "./data";
-import { AccessDialog, CreateDialog, DeleteDialog, DeleteKeptDialog, DiskDialog, RestoreDialog, SignInDialog, StopDialog } from "./dialogs";
-import { accounts, costText, diskKey, folder, isRecent, nextStep, onGitHub, repositoryText, setUnsigned, sizeText, stateLabel, unsigned, type Account } from "./model";
-import { open } from "./open";
+import { AccessDialog, CreateDialog, DeleteDialog, DeleteKeptDialog, DiskDialog, RestoreDialog, StopDialog } from "./dialogs";
+import { addNewProject, costText, diskKey, folder, forgetNewProject, isRecent, newProjects, onGitHub, repositoryText, sizeText, stateLabel, stayed, type NewProject } from "./model";
+import { holdOpening, open, openNewProject, store, watchNewProjects } from "./open";
+import { SignInDialog } from "./signin/dialog";
+import { accounts, type Account } from "./signin/signin";
 
 type Navigation = PluginScreenProps["navigation"];
 type Action = "access" | "disk" | "stop" | "delete";
@@ -37,21 +39,26 @@ export function WorkspacesScreen({ theme, layout, navigation, params }: PluginSc
   );
 }
 
-// What Paseo's web app has on top of the plugin SDK's types, which leave the DOM out.
-declare const localStorage: { getItem(key: string): string | null; setItem(key: string, value: string): void } | undefined;
-const store = () => (typeof localStorage === "undefined" ? undefined : localStorage);
-
 // `create` changes each time something else in Paseo asks for a new sandbox.
 function Workspaces({ theme, navigation, create }: { theme: Theme; navigation: Navigation; create: string | undefined }) {
   // Disks asked to be deleted: they stay listed until they are gone.
   const [deleting, setDeleting] = useState<ReadonlySet<string>>(new Set());
   const overview = useOverview(deleting);
   const options = useOptions();
+  const refresh = useRefresh();
   const [asked, setAsked] = useState<Asked>(null);
   const close = () => setAsked(null);
   useEffect(() => {
     if (isRecent(create, Date.now())) setAsked({ what: "create" });
   }, [create]);
+  // A dialog the user is in is not pulled away from under them.
+  useEffect(() => (asked ? holdOpening() : undefined), [asked !== null]);
+  // Also after a reload while a project is being set up.
+  useEffect(() => watchNewProjects());
+  const created = (name: string) => {
+    addNewProject(store(), name, Date.now());
+    watchNewProjects();
+  };
   const signedOut = overview.error instanceof ApiError && overview.error.signedOut;
   const problem = overview.error ? (
     <Note theme={theme} tone="danger" testID="kaw-error">
@@ -71,7 +78,7 @@ function Workspaces({ theme, navigation, create }: { theme: Theme; navigation: N
 
   const { me, workspaces, disks } = overview.data;
   // Read at each render: it changes only with something that renders anew.
-  const fresh = unsigned(store());
+  const fresh = newProjects(store());
   // A restored disk can stay listed for a moment. A sandbox with a problem hasn't taken it.
   const kept = disks.filter((disk) => !workspaces.some((w) => w.name === disk.name && w.phase !== "Error"));
   return (
@@ -85,7 +92,7 @@ function Workspaces({ theme, navigation, create }: { theme: Theme; navigation: N
             </Note>
           ) : null}
         </View>
-        <Button theme={theme} testID="kaw-new" kind="primary" label="New sandbox" onPress={() => setAsked({ what: "create" })} />
+        <Button theme={theme} testID="kaw-new" kind="primary" label="New project" onPress={() => setAsked({ what: "create" })} />
       </View>
       <Note theme={theme} testID="kaw-about">
         A sandbox is an isolated machine for one project. Its sign-ins, files and costs are its own.
@@ -102,12 +109,9 @@ function Workspaces({ theme, navigation, create }: { theme: Theme; navigation: N
           workspace={workspace}
           options={options.data}
           navigation={navigation}
-          next={fresh.includes(workspace.name) ? nextStep(workspace.phase === "Running", Boolean(me.cost)) : ""}
+          fresh={fresh.find((p) => p.name === workspace.name)}
           ask={(what) => setAsked({ what, workspace })}
-          signIn={(account, instead = false) => {
-            setUnsigned(store(), workspace.name, false);
-            setAsked({ what: "signin", account, workspace, instead });
-          }}
+          signIn={(account, instead = false) => setAsked({ what: "signin", account, workspace, instead })}
         />
       ))}
       {kept.length ? (
@@ -122,13 +126,27 @@ function Workspaces({ theme, navigation, create }: { theme: Theme; navigation: N
       {asked?.what === "signin" ? (
         <SignInDialog
           theme={theme}
-          workspace={asked.workspace}
+          serverId={asked.workspace.serverID}
+          directory={folder(asked.workspace)}
+          name={asked.workspace.name}
           account={asked.account}
-          without={asked.instead && navigation ? () => open(asked.workspace, navigation) : undefined}
+          alternative={
+            asked.instead && navigation
+              ? {
+                  note: "The repository isn't here yet. Signing in copies it into the sandbox.",
+                  label: "Open without it",
+                  onPress: () => open(asked.workspace, navigation),
+                }
+              : undefined
+          }
+          onDone={() => {
+            close();
+            void refresh();
+          }}
           onClose={close}
         />
       ) : null}
-      {asked?.what === "restore" ? <RestoreDialog theme={theme} disk={asked.disk} onClose={close} /> : null}
+      {asked?.what === "restore" ? <RestoreDialog theme={theme} disk={asked.disk} onCreated={created} onClose={close} /> : null}
       {asked?.what === "kept" ? (
         <DeleteKeptDialog theme={theme} disk={asked.disk} onDeleted={() => setDeleting((keys) => new Set(keys).add(diskKey(asked.disk)))} onClose={close} />
       ) : null}
@@ -136,7 +154,7 @@ function Workspaces({ theme, navigation, create }: { theme: Theme; navigation: N
         <CreateDialog
           theme={theme}
           disks={kept}
-          onCreated={(name) => setUnsigned(store(), name, true)}
+          onCreated={created}
           onRestore={(disk) => setAsked({ what: "restore", disk })}
           onClose={close}
         />
@@ -154,7 +172,7 @@ function Card({
   workspace,
   options,
   navigation,
-  next,
+  fresh,
   ask,
   signIn,
 }: {
@@ -162,7 +180,8 @@ function Card({
   workspace: Workspace;
   options: Options | undefined;
   navigation: Navigation;
-  next: string;
+  // Set while the project of a sandbox created here is still to be opened.
+  fresh: NewProject | undefined;
   ask(what: Action): void;
   // instead: asked for in place of opening.
   signIn(account: Account, instead?: boolean): void;
@@ -183,11 +202,15 @@ function Card({
   const missing = running && Boolean(workspace.repositoryMissing) && repositories.length === 0;
   // Signing in to GitHub copies it in only from there.
   const wantsGitHub = missing && onGitHub(repository?.url ?? "");
-  // The one green button is the next step: GitHub where that copies the repository in, in a new
-  // sandbox the first agent's sign-in, else Open.
-  const step = !running ? undefined : wantsGitHub ? "github" : next ? accounts[0].id : undefined;
-  const [more, setMore] = useState(false);
   const github = accounts.find((account) => account.id === "github")!;
+  const settingUp = fresh && workspace.powerState === "On" && phase !== "Error" && !missing;
+  // Once. Without the repository the card's GitHub step is what comes next, so nothing is opened.
+  useEffect(() => {
+    if (!fresh || !running) return;
+    if (workspace.repositoryMissing) forgetNewProject(store(), name);
+    else if (online && navigation) run(() => openNewProject(workspace, navigation));
+  }, [Boolean(fresh), running, online]);
+  const [more, setMore] = useState(false);
   const id = (what: string) => `kaw-${what}-${name}`;
   const stateColor = {
     Running: theme.colors.statusSuccess,
@@ -227,9 +250,11 @@ function Card({
               ? "The repository isn't in this sandbox yet. If it's private, sign in to GitHub to copy it in."
               : "The repository couldn't be copied into this sandbox at its last start."}
           </Note>
-        ) : next ? (
-          <Note theme={theme} tone="normal" testID={id("next")}>
-            {next}
+        ) : settingUp ? (
+          <Note theme={theme} tone="normal" testID={id("setup")}>
+            {stayed(fresh, Date.now())
+              ? "Setting up the project. It opens by itself when it's ready."
+              : "Setting up the project. It appears in the sidebar when it's ready."}
           </Note>
         ) : null}
         {error ? (
@@ -240,31 +265,21 @@ function Card({
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
           {workspace.powerState !== "On" ? (
             <Button theme={theme} testID={id("start")} kind="primary" label="Start" disabled={busy} onPress={start} />
+          ) : navigation && wantsGitHub ? (
+            <Button theme={theme} testID={id("open")} kind="primary" label="Sign in to GitHub" disabled={busy || !online} onPress={() => signIn(github, true)} />
           ) : navigation ? (
-            <Button
-              theme={theme}
-              testID={id("open")}
-              kind={step ? "secondary" : "primary"}
-              label="Open"
-              disabled={busy || !running || !online}
-              onPress={() => (wantsGitHub ? signIn(github, true) : run(() => open(workspace, navigation)))}
-            />
+            <Button theme={theme} testID={id("open")} kind="primary" label="Open" disabled={busy || !running || !online} onPress={() => run(() => open(workspace, navigation))} />
           ) : null}
-          {running && navigation
-            ? accounts.map((account) => (
-                <Button
-                  key={account.id}
-                  theme={theme}
-                  testID={id(`signin-${account.id}`)}
-                  kind={step === account.id ? "primary" : "secondary"}
-                  label={`Sign in to ${account.label}`}
-                  disabled={busy || !online}
-                  onPress={() => signIn(account)}
-                />
-              ))
-            : null}
           <Button theme={theme} testID={id("more")} label={more ? "Less" : "More"} onPress={() => setMore(!more)} />
         </View>
+        {running && navigation ? (
+          <View testID={id("accounts")} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+            <Note theme={theme}>Accounts:</Note>
+            {accounts.map((account) => (
+              <Button key={account.id} theme={theme} small testID={id(`signin-${account.id}`)} label={account.label} disabled={busy || !online} onPress={() => signIn(account)} />
+            ))}
+          </View>
+        ) : null}
         {more ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             {workspace.powerState === "On" ? <Button theme={theme} testID={id("stop")} label="Stop" disabled={busy} onPress={() => ask("stop")} /> : null}

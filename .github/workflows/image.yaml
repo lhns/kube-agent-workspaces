@@ -3,10 +3,10 @@ name: image
 
 on:
   pull_request:
-    paths: [image/**, .github/workflows/image.yaml]
+    paths: [image/**, plugin/client/signin/signin.ts, .github/workflows/image.yaml]
   push:
     branches: [main]
-    paths: [image/**, .github/workflows/image.yaml]
+    paths: [image/**, plugin/client/signin/signin.ts, .github/workflows/image.yaml]
 
 permissions:
   contents: read

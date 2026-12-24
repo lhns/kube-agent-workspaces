@@ -1,0 +1,7 @@
+Opening browser to sign in…
+If the browser didn't open, visit:
+]8;;https://claude.ai/oauth/authorize?z-PLACEHOLDERPLACEHOLDERPLACEHOLDERPLACEHOLDE[94mhttps://claude.ai/oauth/authorize?z-PLACEHOLDERPLACEHOLDERPLACEHOLDERPLACEHOLDE[39m]8;;
+Paste code here if prompted > made-up-code
+That doesn't look like the full code. Copy all of it, including the # in the middle.
+Paste code here if prompted > 
+Couldn't log in: Input ended before a code was pasted. Sign in again and paste the code shown.
