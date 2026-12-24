@@ -60,7 +60,10 @@ spec:
   {{- if gt (int $g.replicas) 1 }}
   {{- fail "config.userLimits needs gateway.replicas 1" }}
   {{- end }}
-  strategy: {type: Recreate}
+  {{- /* Not Recreate: an existing Deployment keeps its rollingUpdate defaults, which that forbids. */}}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 0, maxUnavailable: 1}
   {{- end }}
   selector:
     matchLabels:
