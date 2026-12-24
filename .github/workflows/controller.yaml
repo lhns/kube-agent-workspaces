@@ -42,4 +42,9 @@ jobs:
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE:$GITHUB_SHA"
           echo "$TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          helm push dist/*.tgz "oci://$CHARTS"
+          # The registry sometimes fails to tag what was just uploaded.
+          for attempt in 1 2 3; do
+            helm push dist/*.tgz "oci://$CHARTS" && break
+            [ "$attempt" != 3 ] || exit 1
+            sleep 15
+          done
