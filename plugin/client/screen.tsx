@@ -1,12 +1,12 @@
 import { useHosts, useWorkspaces, type PluginScreenProps } from "@getpaseo/plugin/client";
 import { Loading, ScrollView, SettingsCard } from "@getpaseo/plugin/client/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Text, View } from "react-native";
 import { ApiError, type Disk, type Options, type Workspace } from "./api";
 import { Button, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useOverview, useRefresh } from "./data";
 import { AccessDialog, CreateDialog, DeleteDialog, DeleteKeptDialog, DiskDialog, RestoreDialog, StopDialog } from "./dialogs";
-import { addNewProject, costText, diskKey, folder, forgetNewProject, isRecent, newProjects, onGitHub, pruneProjects, repositoryText, sizeText, stateLabel, stayed, type NewProject } from "./model";
+import { addNewProject, costText, diskKey, folder, forgetNewProject, isRecent, newProjects, newProjectsText, onGitHub, onNewProjects, pruneProjects, repositoryText, sizeText, stateLabel, stayed, type NewProject } from "./model";
 import { holdOpening, open, openNewProject, store, watchNewProjects } from "./open";
 import { SignInDialog } from "./signin/dialog";
 import { accounts } from "./signin/signin";
@@ -58,6 +58,7 @@ function Workspaces({ theme, navigation, create }: { theme: Theme; navigation: N
   useEffect(() => (asked ? holdOpening() : undefined), [asked !== null]);
   // Also after a reload while a project is being set up.
   useEffect(() => watchNewProjects());
+  useSyncExternalStore(onNewProjects, () => newProjectsText(store()));
   const listed = overview.data?.workspaces;
   useEffect(() => {
     if (listed) pruneProjects(store(), listed);
@@ -86,7 +87,6 @@ function Workspaces({ theme, navigation, create }: { theme: Theme; navigation: N
   }
 
   const { me, workspaces, disks } = overview.data;
-  // Read at each render: it changes only with something that renders anew.
   const fresh = newProjects(store());
   // A restored disk can stay listed for a moment. A sandbox with a problem hasn't taken it.
   const kept = disks.filter((disk) => !workspaces.some((w) => w.name === disk.name && w.phase !== "Error"));

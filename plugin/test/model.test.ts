@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Workspace } from "../client/api.ts";
-import { addNewProject, forgetNewProject, newProjects, pruneProjects, stayed, watchProjects, costText, diskKey, dollars, emptyForm, folder, guard, newWorkspace, pollInterval, sizeText, sizeValue, toggle, repositoryText, derivedName, onGitHub, unlisted, formName, isRecent } from "../client/model.ts";
+import { addNewProject, forgetNewProject, newProjects, newProjectsText, onNewProjects, pruneProjects, stayed, watchProjects, costText, diskKey, dollars, emptyForm, folder, guard, newWorkspace, pollInterval, sizeText, sizeValue, toggle, repositoryText, derivedName, onGitHub, unlisted, formName, isRecent } from "../client/model.ts";
 
 const ws = (w: Partial<Workspace>): Workspace => ({
   name: "a",
@@ -176,4 +176,16 @@ test("grants a sandbox holds that are no longer offered", () => {
   const offered = [{ name: "a", hosts: [] }];
   assert.deepEqual(unlisted(offered, ["a", "gone"]), ["gone"]);
   assert.deepEqual(unlisted(offered, ["a"]), []);
+});
+
+test("the screen hears when a new project is done with", () => {
+  const kept = new Map<string, string>();
+  const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+  addNewProject(store, { name: "notes", createdAt: "2026-01-01T00:00:00Z" } as never, 1);
+  const seen: string[] = [];
+  const stop = onNewProjects(() => seen.push(newProjectsText(store)));
+  forgetNewProject(store, "notes");
+  stop();
+  forgetNewProject(store, "notes");
+  assert.deepEqual(seen, ["[]"]);
 });

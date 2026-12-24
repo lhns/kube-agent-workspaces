@@ -132,6 +132,22 @@ function saveProjects(store: Store | undefined, list: NewProject[]): void {
   } catch {
     // A full or closed store only costs the opening.
   }
+  for (const changed of listeners) changed();
+}
+
+// For the screen to show them: a project can be done with while nothing else changes.
+const listeners = new Set<() => void>();
+export function onNewProjects(changed: () => void): () => void {
+  listeners.add(changed);
+  return () => void listeners.delete(changed);
+}
+// The same value as long as nothing changed.
+export function newProjectsText(store: Store | undefined): string {
+  try {
+    return store?.getItem(NEW_PROJECTS) ?? "";
+  } catch {
+    return "";
+  }
 }
 
 export function addNewProject(store: Store | undefined, { name, createdAt }: Pick<Workspace, "name" | "createdAt">, now: number): void {
