@@ -1,5 +1,5 @@
 // Going from our screens to a workspace in Paseo.
-import { getPaseoClient, type PluginScreenProps } from "@getpaseo/plugin/client";
+import { getPaseoClient, type PluginPaseoApi, type PluginScreenProps } from "@getpaseo/plugin/client";
 import type { Workspace } from "./api";
 import { folder, forgetNewProject, newProjects, placeOf, waitsAt, type Store } from "./model";
 
@@ -46,6 +46,25 @@ export function lendNavigation(lent: Navigation | undefined): void {
   if (lent) navigation = lent;
 }
 
+// Lent by the plugin when it starts.
+let projects: PluginPaseoApi["projects"] | undefined;
+export function lendProjects(lent: PluginPaseoApi["projects"]): void {
+  projects = lent;
+}
+
+// Paseo's "New workspace" page with the project chosen, where its first task is typed. False while
+// Paseo doesn't know the project yet.
+function compose(hostId: string, id: string | null): boolean {
+  if (!id) return false;
+  try {
+    // Paseo reads only the host and the project from a reference.
+    projects?.ref({ kind: "project", key: `${hostId}/${id}`, hostId, id }).open();
+    return Boolean(projects);
+  } catch {
+    return false;
+  }
+}
+
 // A dialog the user is in is not to be pulled away from under them.
 let dialogs = 0;
 export function holdOpening(): () => void {
@@ -56,8 +75,8 @@ export function holdOpening(): () => void {
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const opening = new Set<string>();
 
-// Opens a new sandbox's project, once: in front of the user if they still wait for it, else only
-// into the sidebar. A host that just came online may not answer at once.
+// Opens a new sandbox's project, once: in front of the user if they still wait for it, on the page
+// for its first task, else only into the sidebar. A host that just came online may not answer at once.
 export async function openNewProject(workspace: Workspace): Promise<void> {
   const { name, serverID } = workspace;
   const entry = () => newProjects(store()).find((p) => p.name === name);
@@ -74,12 +93,20 @@ export async function openNewProject(workspace: Workspace): Promise<void> {
       try {
         // A sandbox restored from before may not have the folder, only /workspace: the last try takes it.
         const opened = await openFolder(workspace, attempt >= 10);
-        while (dialogs > 0) await pause(500);
-        const project = entry();
-        if (!project) return;
-        const waited = waitsAt(place(), project, Date.now());
+        // Paseo learns of the project a moment after it opened.
+        for (let look = 1; ; look++) {
+          while (dialogs > 0) await pause(500);
+          const project = entry();
+          if (!project) return;
+          if (!waitsAt(place(), project, Date.now()) || compose(serverID, opened.projectId)) break;
+          if (look >= 10) {
+            // The workspace itself, rather than leaving the user waiting.
+            navigation?.openWorkspace({ serverId: serverID, workspaceId: opened.id });
+            break;
+          }
+          await pause(500);
+        }
         forgetNewProject(store(), name);
-        if (waited) navigation?.openWorkspace({ serverId: serverID, workspaceId: opened.id });
         return;
       } catch (error) {
         if (attempt >= 10) {

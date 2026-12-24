@@ -203,8 +203,8 @@ def touch(sandbox, file):
 
 
 def opened_project(pg, server_id, folder=None):
-    """The new sandbox's project has opened by itself."""
-    pg.wait_for_url(re.compile(f"/h/{re.escape(server_id)}/workspace/"), timeout=60000)
+    """The new sandbox's project has opened by itself, on the page for its first task."""
+    pg.wait_for_url(re.compile(rf"/new\?(.*&)?serverId={re.escape(server_id)}(&|$)"), timeout=60000)
 
 
 def stays(pg, seconds=8):
