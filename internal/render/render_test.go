@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/net/http/httpproxy"
 	corev1 "k8s.io/api/core/v1"
 
 	"github.com/lhns/kube-agent-workspaces/internal/config"
@@ -56,7 +58,7 @@ func TestSandboxPod(t *testing.T) {
 	}
 	env := envOf(s.Containers[0])
 	for k, v := range map[string]string{
-		"HTTPS_PROXY": "http://demo-proxy:8080", "NO_PROXY": "localhost,127.0.0.1,api.anthropic.com",
+		"HTTPS_PROXY": "http://demo-proxy:8080", "NO_PROXY": "localhost,127.0.0.1,0.0.0.0,::1,[::1],api.anthropic.com",
 		"DEEPSEEK_API_KEY": "placeholder-open-model", "PASEO_RELAY_ENABLED": "false", "PASEO_HOSTNAMES": "true",
 		"PASEO_SERVER_ID": names.ServerID("uid-1"), "NODE_EXTRA_CA_CERTS": "/ca/ca.crt",
 		"SSL_CERT_FILE": "/bundle/ca.pem", "GIT_SSL_CAINFO": "/bundle/ca.pem",
@@ -396,5 +398,21 @@ func TestAllowedHosts(t *testing.T) {
 	}
 	if strings.Contains(ProxyConfigs(w.Profile, nil, nil)[configFileSNI], rule) {
 		t.Error("the SNI proxy has the rule")
+	}
+}
+
+// Calls to the sandbox itself don't go through the proxy, whichever way they name it.
+func TestLocalIsDirect(t *testing.T) {
+	var noProxy string
+	for _, e := range (Workspace{Name: "a"}).proxyEnv() {
+		if e.Name == "NO_PROXY" {
+			noProxy = e.Value
+		}
+	}
+	proxy := (&httpproxy.Config{HTTPProxy: "http://proxy:8080", NoProxy: noProxy}).ProxyFunc()
+	for _, host := range []string{"localhost", "127.0.0.1", "0.0.0.0", "[::1]"} {
+		if p, err := proxy(&url.URL{Scheme: "http", Host: host + ":8999"}); p != nil || err != nil {
+			t.Error(host, "goes to", p, err)
+		}
 	}
 }
