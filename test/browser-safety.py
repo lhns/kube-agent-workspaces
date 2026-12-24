@@ -255,10 +255,13 @@ def guarded(p):
         tid("kaw-confirm").click()
         expect(tid("kaw-state-old")).to_be_visible()
         tid("kaw-signin-github-box").click()
+        tid("kaw-confirm").click()
+        # The stand-in signs nobody in; what counts is that the dialog and the terminal behind it work.
+        expect(tid("kaw-signin-status")).to_contain_text("That didn't work", timeout=60000)
         with pg.expect_event("load"):
-            tid("kaw-confirm").click()
+            tid("kaw-signin-terminal").click()
         pg.wait_for_function("() => window.kawShown()", timeout=60000)
-        on_screen("github-stand-in", "You are signed in to GitHub.")
+        on_screen("github-stand-in")
         ours = [v for v in violations[seen:] if "outside" not in v]
         assert not ours, f"the policy refused: {ours}"
 

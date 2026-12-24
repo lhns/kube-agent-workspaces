@@ -478,7 +478,8 @@ def composer(pg, api):
     expect(tid("kaw-signin-done")).to_have_count(0)
     # Still in the chat.
     assert pg.url == chat, f"went from {chat} to {pg.url}"
-    expect(sign_in_tabs(pg)).to_have_count(0)
+    # The one tab there is was asked for above, with "Show the terminal instead".
+    expect(sign_in_tabs(pg).filter(has_text="Claude")).to_have_count(0)
     expect(button).to_be_visible()
 
     # Signed in from before, a wrong code is still a failure.
