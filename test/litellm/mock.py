@@ -39,7 +39,10 @@ def text_of(message):
 
 HELLO = "Hello from the mock."
 # The shell of Claude Code and of Codex, and what each is asked to run.
-SHELL = {"Bash": {"command": "echo kaw-tool-ran"}, "exec_command": {"cmd": "echo kaw-tool-ran"}}
+# The shells of OpenCode and omp are both "bash".
+SHELL = {"Bash": {"command": "echo kaw-tool-ran"}, "exec_command": {"cmd": "echo kaw-tool-ran"},
+         "bash": {"command": "echo kaw-tool-ran", "description": "prints"}}
+SHELL["shell"] = SHELL["bash"]
 
 
 def tool_turn(tools, messages, users):
@@ -150,7 +153,9 @@ class Handler(BaseHTTPRequestHandler):
         deltas = ["word%d " % i for i in range(count)] if text == HELLO else [text]
         deltas = [{"role": "assistant", "content": d} for d in deltas]
         if call:
-            deltas = [{"role": "assistant", "tool_calls": [{"index": 0, **call}]}]
+            # With thoughts, so that the harness has them to send back.
+            deltas = [{"role": "assistant", "reasoning_content": "thinking"},
+                      {"role": "assistant", "tool_calls": [{"index": 0, **call}]}]
         for i, delta in enumerate(deltas):
             self.event(req, [{"index": 0, "delta": delta, "finish_reason": None}])
             entry["chunks_sent"] += 1

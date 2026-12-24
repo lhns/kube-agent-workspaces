@@ -156,6 +156,7 @@ func TestLiteLLMErrors(t *testing.T) {
 		return base + litellm + "grants: [{name: " + name + ", hosts: [x.com], secret: {name: s, key: k}, env: " + env + "}]"
 	}
 	for name, tc := range map[string]struct{ yaml, want string }{
+		"a harness":        {section("[{name: deepseek/deepseek-v4-pro}, {name: small, maxOutputTokens: 100}]", "[{name: m, harnesses: [omp]}]"), "is not claude or codex"},
 		"no models":        {section("[{name: deepseek/deepseek-v4-pro}, {name: small, maxOutputTokens: 100}]", "[]"), "models are required"},
 		"bad model":        {section("name: small", "name: 'a $(B)'"), "model name"},
 		"model twice":      {section("name: small", "name: deepseek/deepseek-v4-pro"), "twice"},

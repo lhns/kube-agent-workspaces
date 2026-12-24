@@ -166,6 +166,10 @@ litellm:
   #     inputCostPerToken: 0.0000005          # optional, both or neither; without a known
   #     outputCostPerToken: 0.000002          # price the model is refused
   #     maxOutputTokens: 32000                # of one answer; a running call holds its price
+  #     contextWindow: 128000                 # what the model takes in; this is the default
+  #     harnesses: [claude, codex]            # also offer it in Claude Code and Codex, as
+  #                                           # entries of their own; off unless named, since
+  #                                           # few models are proven in them
   # Budgets of those without their own, in dollars, such as "20". Both are required.
   # A workspace's lasts its life; a user's is per month.
   workspaceBudget: ""

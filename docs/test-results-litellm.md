@@ -252,6 +252,16 @@ Against the filter as it was before, a `Host` header such as `x/?a=1` changed no
 
 LiteLLM starts the new pod first, and the old one serves for minutes without the new filter, while the controller is already new. It would open the routes unfiltered, so it first sends a field no filter allows to `/v1/messages` and adds them only once that is refused by name. The filter of the release before answers that probe differently (checked).
 
+### What a message may carry
+
+For Anthropic models LiteLLM builds blocks of the provider's request out of keys of a message (`thinking_blocks`, `provider_specific_fields`), so a key could have made the provider fetch any address or read stored files. Shown against the earlier filter with LiteLLM's translation code (1.114.2); the released filter doesn't look into messages either. The filter now allows each role a list of keys, and Responses items a list per type. The client's `anthropic-beta` header only reaches Anthropic-family providers, and what a beta unlocks needs a field or a block that the filter refuses, so it passes.
+
+### The four harnesses of the image
+
+Against the final filter (2026-12-24), OpenCode, omp, Claude Code and Codex each ran one shell command through Paseo and reported its output. The mock sends thoughts with the call, so each sent them back with the result. Claude Code and Codex ran as the entries `harnesses` makes, also with a stand-in sign-in of the user's in their home, which stayed as it was. Codex found the model in the catalog written for it and counted 121,600 tokens of context.
+
+At its first task omp also sends about twenty requests that are refused with 400 (`chat_template_kwargs`, `enable_thinking`, `reasoning`, `thinking`, and `reasoning_effort`, which LiteLLM won't translate on chat completions); its task is not affected.
+
 ## Question 10: what accounts per user would rest on
 
 **Mostly not run yet.** The scripts are `test/litellm/q10*.py`, started by `q10.sh`; the Docker host stopped answering before they produced output, so they have never run.

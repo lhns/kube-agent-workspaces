@@ -196,6 +196,11 @@ litellm:
   Only who may write these objects can set them; the user API can't.
 - Every workspace gets a key. A workspace that already runs gets the variables at its next
   start. In it, OpenCode and omp have a provider "LiteLLM" with these models.
+- A model with `harnesses: [claude, codex]` is also offered as "Claude Code · <name>" and
+  "Codex · <name>", entries of their own beside the user's, whose sign-in they don't use. Web
+  search is off in them. Try a model there before naming it: these harnesses are made for their
+  vendors' models. LiteLLM translates, and drops what the model doesn't support, such as the
+  effort setting. Set `contextWindow` to the model's, or 128,000 is assumed.
 - `kaw list` and `status.cost` show spend and limit, about a minute late. The condition
   `ModelsReady` says why a key isn't there.
 - A limit is soft: a running call holds the price of `maxOutputTokens`, so calls are refused
