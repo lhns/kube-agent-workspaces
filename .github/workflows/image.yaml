@@ -3,10 +3,10 @@ name: image
 
 on:
   pull_request:
-    paths: [image/**, .github/workflows/image.yaml]
+    paths: [image/**, plugin/client/signin/signin.ts, test/no-avx2-emulated.sh, .github/workflows/image.yaml]
   push:
     branches: [main]
-    paths: [image/**, .github/workflows/image.yaml]
+    paths: [image/**, plugin/client/signin/signin.ts, test/no-avx2-emulated.sh, .github/workflows/image.yaml]
 
 permissions:
   contents: read
@@ -27,6 +27,8 @@ jobs:
           persist-credentials: false
       - run: docker build -t "$IMAGE:$GITHUB_SHA" image
       - run: bash image/test.sh "$IMAGE:$GITHUB_SHA"
+      # The runner's CPU has AVX2, which the image must not need.
+      - run: bash test/no-avx2-emulated.sh "$IMAGE:$GITHUB_SHA"
       - if: github.event_name == 'push'
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}

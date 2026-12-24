@@ -47,7 +47,8 @@ The image has a **session server slot**: nothing about a workspace depends on Pa
 - Claude Code, Codex and the open-model harness installed at pinned versions.
 - OpenCode and omp have ACP built in. The adapters `claude-agent-acp` and `codex-acp` are not in the image yet.
 - `/home/<user>` on the volume, holding logins, native sessions and server state.
-- Codex set to `workspace-write`; Paseo's relay and speech models off.
+- Codex set to `workspace-write` with network; Paseo's relay and speech models off.
+- What package managers need without root, and a system-wide note to every harness about the sandbox's limits ([ADR 0029](adr/0029-sandboxes-install-packages.md)).
 - Not there yet: callguard, its policy and the managed hook configuration, owned by root and not writable by the agent.
 
 ### Model costs
@@ -104,6 +105,7 @@ The reasons and alternatives are in the ADRs.
 | [0024](adr/0024-github-sign-in-in-the-sandbox.md) | GitHub sign-in in the sandbox | Proposed |
 | [0025](adr/0025-a-content-security-policy-at-the-gateway.md) | A Content-Security-Policy at the gateway | Proposed |
 | [0026](adr/0026-names-per-user.md) | Sandbox names belong to their user | Proposed |
+| [0027](adr/0027-sign-in-through-a-dialog.md) | Sign in through a dialog | Proposed |
 
 Locally on Windows, the same image can run under Docker through agent-workspace. Paseo can also run natively for repositories that don't need isolation.
 

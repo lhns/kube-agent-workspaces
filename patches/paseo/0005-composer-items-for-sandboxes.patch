@@ -1,0 +1,346 @@
+Show our plugin's composer items in a sandbox's composer.
+
+Base: Paseo v0.22.2, on top of 0004. Reason: ADR 0028. Signing in belongs at a sandbox's model
+selector, but no plugin code from a sandbox runs. So the composer also shows the items of the home
+server's bundled plugin, with the sandbox as their host. Sign-in terminals get no tab.
+Apply with: git apply
+
+diff --git a/packages/app/src/plugins/composer-items/index.browser.test.tsx b/packages/app/src/plugins/composer-items/index.browser.test.tsx
+index dfd0b79..03cb50d 100644
+--- a/packages/app/src/plugins/composer-items/index.browser.test.tsx
++++ b/packages/app/src/plugins/composer-items/index.browser.test.tsx
+@@ -8,7 +8,10 @@ import { ToastProvider } from "@/contexts/toast-context";
+ import { CoreRegistriesProvider } from "@/core-actions/testing";
+ import { getHostRuntimeStore, type HostRuntimeController } from "@/runtime/host-runtime";
+ import { useSessionStore, type Agent } from "@/stores/session-store";
++import { defaultHostAppearance } from "@/hosts/appearance";
+ import { seedSessionHosts } from "@/test/seed-session";
++import type { HostConnection, HostProfile } from "@/types/host-connection";
++import { BUNDLED_PLUGIN_ID } from "../bundled";
+ import { pluginExecutionApprovals } from "../execution-approval";
+ import { pluginRegistry } from "../registry";
+ import { PluginComposerItems } from "./index";
+@@ -40,9 +43,9 @@ function fakeClient() {
+   return client;
+ }
+ 
+-function runningAgent(): Agent {
++function runningAgent(serverId = SERVER_ID): Agent {
+   return {
+-    serverId: SERVER_ID,
++    serverId,
+     id: AGENT_ID,
+     provider: "claude",
+     status: "idle",
+@@ -162,3 +165,144 @@ describe("a plugin composer item reading its composer two ways", () => {
+     expect(latest.byReference).toBe(latest.own);
+   });
+ });
++
++const HOME = "items-home-server";
++const SANDBOX = "items-sandbox";
++
++/** The `host` prop each mounted item was given, by plugin. */
++const hostsSeen = new Map<string, unknown>();
++Object.assign(globalThis, { __composerItemHosts: hostsSeen });
++
++function hostProfile(serverId: string, connection: HostConnection): HostProfile {
++  return {
++    serverId,
++    label: `${serverId} label`,
++    appearance: defaultHostAppearance(),
++    lifecycle: {},
++    connections: [connection],
++    preferredConnectionId: null,
++    createdAt: "2026-09-01T00:00:00.000Z",
++    updatedAt: "2026-09-01T00:00:00.000Z",
++  };
++}
++
++function direct(endpoint: string): HostConnection {
++  return { id: "direct", type: "directTcp", endpoint };
++}
++
++function routedThrough(originServerId: string): HostConnection {
++  return { id: `via:${originServerId}`, type: "routed", originServerId };
++}
++
++function installPlugins(serverId: string, ids: string[]) {
++  const client = fakeClient();
++  for (const id of ids) pluginExecutionApprovals.setDecision(serverId, id, "approved");
++  pluginRegistry.installCatalog(
++    serverId,
++    ids.map((id) => ({
++      id,
++      requirements: { paseo: ">=0.8.0" },
++      clientBundle: `(function(require) {
++        function Item(props) {
++          globalThis.__composerItemHosts.set("${id}", props.host);
++          return null;
++        }
++        return { default: function(client) {
++          client.addComposerItem({ id: "item", Component: Item });
++          return function() {};
++        }};
++      })`,
++    })),
++    { client, audio: { play: async () => 0 } },
++  );
++}
++
++async function mountSandboxComposer(input: {
++  connection: HostConnection;
++  home?: string;
++  plugins?: string[];
++}) {
++  const hosts = [
++    // The test page's own address, so that this host is the one that served it.
++    hostProfile(HOME, direct(input.home ?? window.location.host)),
++    hostProfile(SANDBOX, input.connection),
++  ];
++  const runtime = getHostRuntimeStore();
++  // `syncHosts` starts their sessions but doesn't list them, which only loading or adding does.
++  vi.spyOn(runtime, "getHosts").mockReturnValue(hosts);
++  runtime.syncHosts(hosts);
++  await vi.waitFor(() =>
++    expect(useSessionStore.getState().sessions[SANDBOX]?.hasRestoredCachedDirectory).toBe(true),
++  );
++  useSessionStore.getState().setAgents(SANDBOX, new Map([[AGENT_ID, runningAgent(SANDBOX)]]));
++  installPlugins(HOME, input.plugins ?? [BUNDLED_PLUGIN_ID]);
++  // The sandbox's own item always shows, so seeing it means the composer has rendered its items.
++  installPlugins(SANDBOX, ["own"]);
++  container = document.createElement("div");
++  document.body.appendChild(container);
++  root = createRoot(container);
++  act(() =>
++    root?.render(
++      <CoreRegistriesProvider>
++        <ToastProvider>
++          <ComposerModelProvider value={agentComposer(SANDBOX, AGENT_ID)}>
++            <PluginComposerItems serverId={SANDBOX} surface="toolbar" />
++          </ComposerModelProvider>
++        </ToastProvider>
++      </CoreRegistriesProvider>,
++    ),
++  );
++}
++
++describe("composer items of our plugin in a sandbox's composer", () => {
++  beforeEach(() => {
++    hostsSeen.clear();
++    useSessionStore.setState((state) => ({ ...state, sessions: {} }));
++  });
++
++  afterEach(() => {
++    act(() => root?.unmount());
++    container?.remove();
++    root = null;
++    container = null;
++    for (const serverId of [HOME, SANDBOX]) {
++      pluginRegistry.removeHost(serverId);
++      pluginExecutionApprovals.clearHost(serverId);
++    }
++    vi.restoreAllMocks();
++    seedSessionHosts([]);
++  });
++
++  it("shows our plugin's item and gives it the sandbox as its host", async () => {
++    await mountSandboxComposer({ connection: routedThrough(HOME) });
++    await vi.waitFor(() =>
++      expect(hostsSeen.get(BUNDLED_PLUGIN_ID)).toEqual({ id: SANDBOX, label: `${SANDBOX} label` }),
++    );
++  });
++
++  it("shows no item of another plugin of the home server", async () => {
++    await mountSandboxComposer({
++      connection: routedThrough(HOME),
++      plugins: [BUNDLED_PLUGIN_ID, "other"],
++    });
++    await vi.waitFor(() => expect(hostsSeen.has("own")).toBe(true));
++    expect([...hostsSeen.keys()].sort()).toEqual([BUNDLED_PLUGIN_ID, "own"]);
++  });
++
++  it.each([
++    ["a host routed through another server", { connection: routedThrough("elsewhere") }],
++    ["a host that isn't routed", { connection: direct("lan:6767") }],
++    [
++      "a host routed through a server that didn't serve the page",
++      { connection: routedThrough(HOME), home: "elsewhere:6767" },
++    ],
++    [
++      "a server without the sandbox plugin",
++      { connection: routedThrough(HOME), plugins: ["other"] },
++    ],
++  ])("shows no item of the home server for %s", async (_, input) => {
++    await mountSandboxComposer(input);
++    await vi.waitFor(() => expect(hostsSeen.has("own")).toBe(true));
++    expect([...hostsSeen.keys()]).toEqual(["own"]);
++  });
++});
+diff --git a/packages/app/src/plugins/composer-items/index.tsx b/packages/app/src/plugins/composer-items/index.tsx
+index 6689018..7d0b3d1 100644
+--- a/packages/app/src/plugins/composer-items/index.tsx
++++ b/packages/app/src/plugins/composer-items/index.tsx
+@@ -7,23 +7,37 @@ import {
+   type ComposerControlSurface,
+ } from "@/composer/agent-controls/composer-control";
+ import { useComposerModel } from "@/composer/model";
++import { useHosts } from "@/runtime/host-runtime";
++import { splitHome } from "../bundled";
+ import { PluginItemList, pluginThemeMapping, usePluginItemHost } from "../item-host";
+ import { PluginEnvironmentProvider } from "../popover";
+ import { useInstalledPlugins } from "../registry";
+ import type { InstalledPlugin } from "../types";
+ import { toPluginComposer } from "./model";
+ 
++/**
++ * A host's own plugins, and for a sandbox also the bundled one of the home server it is reached
++ * through. That one runs in this page already; a sandbox's own never do.
++ */
+ function useServerPlugins(serverId: string | null): InstalledPlugin[] {
+   const installed = useInstalledPlugins();
+-  return useMemo(
+-    () =>
+-      serverId === null
+-        ? []
+-        : installed.filter(
+-            (plugin) => plugin.serverId === serverId && plugin.composerItems.length > 0,
+-          ),
+-    [installed, serverId],
+-  );
++  const hosts = useHosts();
++  return useMemo(() => {
++    if (serverId === null) return [];
++    const { home, plugin: ours } = splitHome(hosts, installed);
++    const viaHome =
++      ours !== null &&
++      hosts.some(
++        (host) =>
++          host.serverId === serverId &&
++          host.connections.some((c) => c.type === "routed" && c.originServerId === home),
++      );
++    return installed.filter(
++      (plugin) =>
++        plugin.composerItems.length > 0 &&
++        (plugin.serverId === serverId || (viaHome && plugin === ours)),
++    );
++  }, [hosts, installed, serverId]);
+ }
+ 
+ /** How many composer items the host's plugins registered, whether or not each renders anything. */
+@@ -48,7 +62,12 @@ export function PluginComposerItems({
+   return (
+     <ComposerControlSurfaceProvider value={surface}>
+       {plugins.map((plugin) => (
+-        <ThemedPluginComposerItems key={plugin.id} plugin={plugin} uniProps={pluginThemeMapping} />
++        <ThemedPluginComposerItems
++          key={`${serverId}\n${plugin.id}`}
++          plugin={plugin}
++          serverId={serverId}
++          uniProps={pluginThemeMapping}
++        />
+       ))}
+     </ComposerControlSurfaceProvider>
+   );
+@@ -56,13 +75,15 @@ export function PluginComposerItems({
+ 
+ function PluginComposerItemsHost({
+   plugin,
++  serverId,
+   theme,
+ }: {
+   plugin: InstalledPlugin;
++  serverId: string;
+   theme: PluginHostProps["theme"];
+ }) {
+   const model = useComposerModel();
+-  const { environment, props } = usePluginItemHost(plugin, theme);
++  const { environment, props } = usePluginItemHost(plugin, theme, serverId);
+   const state = useSyncExternalStore(
+     model?.subscribe ?? subscribeNothing,
+     model ? model.getState : noState,
+diff --git a/packages/app/src/plugins/item-host.tsx b/packages/app/src/plugins/item-host.tsx
+index 3083aa1..facccc0 100644
+--- a/packages/app/src/plugins/item-host.tsx
++++ b/packages/app/src/plugins/item-host.tsx
+@@ -22,27 +22,28 @@ export function renderNothing() {
+ export function usePluginItemHost(
+   plugin: InstalledPlugin,
+   theme: PluginHostProps["theme"],
++  /** The host the items are shown for, if not the plugin's own. */
++  serverId: string = plugin.serverId,
+ ): { environment: PluginEnvironment; props: PluginHostProps } {
+   const toast = useToast();
+   const compact = useIsCompactFormFactor();
+   const hosts = useHosts();
+-  const hostLabel =
+-    hosts.find((host) => host.serverId === plugin.serverId)?.label ?? plugin.serverId;
++  const hostLabel = hosts.find((host) => host.serverId === serverId)?.label ?? serverId;
+   const environment = useMemo<PluginEnvironment>(
+     () => ({
+       installation: plugin,
+       toast,
+-      state: createPluginClientStateSource(plugin.serverId),
++      state: createPluginClientStateSource(serverId),
+     }),
+-    [plugin, toast],
++    [plugin, serverId, toast],
+   );
+   const props = useMemo<PluginHostProps>(
+     () => ({
+       theme,
+-      host: { id: plugin.serverId, label: hostLabel },
++      host: { id: serverId, label: hostLabel },
+       layout: { compact, platform: resolvePluginPlatform() },
+     }),
+-    [compact, hostLabel, plugin.serverId, theme],
++    [compact, hostLabel, serverId, theme],
+   );
+   return { environment, props };
+ }
+diff --git a/packages/app/src/screens/workspace/terminals/state.test.ts b/packages/app/src/screens/workspace/terminals/state.test.ts
+index da73133..bf80128 100644
+--- a/packages/app/src/screens/workspace/terminals/state.test.ts
++++ b/packages/app/src/screens/workspace/terminals/state.test.ts
+@@ -69,6 +69,18 @@ describe("workspace terminal state", () => {
+     ).toEqual(["terminal-2"]);
+   });
+ 
++  it("gives sign-in terminals no tab of their own", () => {
++    expect(
++      collectStandaloneTerminalIds({
++        terminals: [
++          { ...listedTerminal("login"), name: "paseo-sign-in-claude" },
++          listedTerminal("terminal-1"),
++        ],
++        scriptTerminalIds: new Set(),
++      }),
++    ).toEqual(["terminal-1"]);
++  });
++
+   it("updates terminal cache entries for created and closed terminals", () => {
+     const current: ListTerminalsPayload = {
+       cwd: "/repo",
+diff --git a/packages/app/src/screens/workspace/terminals/state.ts b/packages/app/src/screens/workspace/terminals/state.ts
+index 80cf382..bd901e5 100644
+--- a/packages/app/src/screens/workspace/terminals/state.ts
++++ b/packages/app/src/screens/workspace/terminals/state.ts
+@@ -82,9 +82,15 @@ export function collectStandaloneTerminalIds(input: {
+   terminals: TerminalEntry[];
+   scriptTerminalIds: Set<string>;
+ }): string[] {
+-  return input.terminals
+-    .filter((terminal) => !input.scriptTerminalIds.has(terminal.id))
+-    .map((terminal) => terminal.id);
++  return (
++    input.terminals
++      // Sign-ins run in terminals of their own, which the sign-in plugin shows as a dialog.
++      .filter(
++        (terminal) =>
++          !input.scriptTerminalIds.has(terminal.id) && !terminal.name.startsWith("paseo-sign-in-"),
++      )
++      .map((terminal) => terminal.id)
++  );
+ }
+ 
+ export function removeTerminalFromPayload(terminalId: string) {

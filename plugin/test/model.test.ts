@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Workspace } from "../client/api.ts";
-import { nextStep, accounts, costText, diskKey, dollars, emptyForm, folder, guard, newWorkspace, pollInterval, sizeText, signInScript, sizeValue, toggle, repositoryText, signInWarning, derivedName, onGitHub, unlisted, formName, isRecent, setUnsigned, unsigned } from "../client/model.ts";
+import { addNewProject, forgetNewProject, newProjects, newProjectsText, onNewProjects, pruneProjects, stayed, watchProjects, costText, diskKey, dollars, emptyForm, folder, guard, newWorkspace, pollInterval, sizeText, sizeValue, toggle, repositoryText, derivedName, onGitHub, unlisted, formName, isRecent } from "../client/model.ts";
 
 const ws = (w: Partial<Workspace>): Workspace => ({
   name: "a",
@@ -84,35 +84,9 @@ test("a disk is one volume, not its name", () => {
   assert.notEqual(diskKey(disk), diskKey({ ...disk, createdAt: "2026-01-02T00:00:00Z" }));
 });
 
-test("signing in runs the vendor's own command and keeps the terminal", () => {
-  for (const account of accounts) {
-    const script = signInScript(account);
-    // Unchanged and unredirected: nothing of ours reads what it prints.
-    assert.ok(script.split("\n").includes(account.command), script);
-    assert.match(script, /while :; do sleep/);
-  }
-  assert.deepEqual(
-    accounts.map((a) => a.command),
-    ["claude auth login", "codex login --device-auth", "kaw-github-login"],
-  );
-});
-
-test("GitHub says what an agent gets with it", () => {
-  const [claude, , github] = accounts;
-  assert.equal(signInWarning(github, "a"), "An agent in a can then read and change every repository this sign-in covers.");
-  assert.match(signInWarning(claude, "a"), /used only in a/);
-  // A clone can fail after a sign-in that worked.
-  assert.doesNotMatch(signInScript(github), /Signing in to GitHub did not work/);
-});
-
 test("a repository is shown short", () => {
   assert.equal(repositoryText({ url: "https://h/o/r.git", ref: "dev" }), "h/o/r (dev)");
   assert.equal(repositoryText({ url: "https://h/o/r" }), "h/o/r");
-});
-
-test("what a new sandbox needs next", () => {
-  assert.equal(nextStep(false, false), "Next: sign in, once it is running.");
-  assert.equal(nextStep(true, true), "Next: sign in. OpenCode also works without signing in.");
 });
 
 test("a name from the repository", () => {
@@ -142,15 +116,55 @@ test("a reload does not ask for a new sandbox again", () => {
   assert.equal(isRecent(undefined, 1000), false);
 });
 
-test("which new sandboxes nobody signed in to", () => {
+test("which new projects are still to be opened", () => {
   const kept = new Map<string, string>();
   const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
-  setUnsigned(store, "a", true);
-  setUnsigned(store, "b", true);
-  setUnsigned(store, "a", false);
-  assert.deepEqual(unsigned(store), ["b"]);
-  assert.deepEqual(unsigned(undefined), []);
-  assert.deepEqual(unsigned({ ...store, getItem: () => "{" }), []);
+  addNewProject(store, ws({ name: "a", createdAt: "2026-01-01" }), 1000);
+  addNewProject(store, ws({ name: "b", createdAt: "2026-01-01" }), 1000);
+  forgetNewProject(store, "a");
+  assert.deepEqual(newProjects(store), [{ name: "b", createdAt: "2026-01-01", seen: 1000 }]);
+  assert.deepEqual(newProjects(undefined), []);
+  assert.deepEqual(newProjects({ ...store, getItem: () => "{" }), []);
+  assert.deepEqual(newProjects({ ...store, getItem: () => '["old"]' }), []);
+});
+
+test("a project that won't be opened is forgotten", () => {
+  const kept = new Map<string, string>();
+  const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+  const asked = ws({ createdAt: "2026-02-02" });
+  const left = (...list: Workspace[]) => {
+    pruneProjects(store, list);
+    return newProjects(store).length;
+  };
+  const add = () => addNewProject(store, asked, 1000);
+  add();
+  // A list from before the creation: without it, or with an earlier sandbox of the name.
+  assert.equal(left(), 1);
+  assert.equal(left(ws({ createdAt: "2026-01-01", phase: "Error" })), 1);
+  assert.equal(left(asked), 1);
+  // Listed, then gone: deleted, maybe elsewhere.
+  assert.equal(left(), 0);
+  for (const change of [{ phase: "Error" }, { powerState: "Off" }, { createdAt: "2026-03-03" }] as const) {
+    add();
+    assert.equal(left({ ...asked, ...change }), 0, JSON.stringify(change));
+  }
+});
+
+test("the user is waited for while they stay", () => {
+  const kept = new Map<string, string>();
+  const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+  const waits = (now: number) => stayed(newProjects(store)[0]!, now);
+  addNewProject(store, ws({}), 1000);
+  watchProjects(store, true, 61000);
+  assert.equal(waits(61000), true);
+  // Left once: coming back does not undo it.
+  watchProjects(store, false, 62000);
+  watchProjects(store, true, 63000);
+  assert.equal(waits(63000), false);
+  // The page was closed for a while.
+  addNewProject(store, ws({}), 1000);
+  watchProjects(store, true, 200000);
+  assert.equal(waits(200000), false);
 });
 
 test("only GitHub's repositories need the GitHub sign-in", () => {
@@ -162,4 +176,16 @@ test("grants a sandbox holds that are no longer offered", () => {
   const offered = [{ name: "a", hosts: [] }];
   assert.deepEqual(unlisted(offered, ["a", "gone"]), ["gone"]);
   assert.deepEqual(unlisted(offered, ["a"]), []);
+});
+
+test("the screen hears when a new project is done with", () => {
+  const kept = new Map<string, string>();
+  const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+  addNewProject(store, { name: "notes", createdAt: "2026-01-01T00:00:00Z" } as never, 1);
+  const seen: string[] = [];
+  const stop = onNewProjects(() => seen.push(newProjectsText(store)));
+  forgetNewProject(store, "notes");
+  stop();
+  forgetNewProject(store, "notes");
+  assert.deepEqual(seen, ["[]"]);
 });

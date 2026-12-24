@@ -1,0 +1,103 @@
+A way out of the page of a sandbox that no longer exists.
+
+Base: Paseo v0.22.2, on top of 0007. Reason: Back, or another tab, can lead to a deleted sandbox. Its
+page waited forever, without a sidebar. A message with a button, not a redirect: one that is only
+unreachable for a moment must not lose its page.
+Apply with: git apply
+
+diff --git a/packages/app/src/app/h/[serverId]/_layout.tsx b/packages/app/src/app/h/[serverId]/_layout.tsx
+index df16818..43923db 100644
+--- a/packages/app/src/app/h/[serverId]/_layout.tsx
++++ b/packages/app/src/app/h/[serverId]/_layout.tsx
+@@ -1,5 +1,6 @@
+ import { Redirect, Stack, useLocalSearchParams } from "expo-router";
+ import { useHostRuntimeBootstrapState } from "@/app/_layout";
++import { GoneHostNotice } from "@/hosts/gone-host";
+ import { HostRouteProvider } from "@/navigation/host-route-context";
+ import { resolveStartupRoute } from "@/navigation/host-runtime-bootstrap";
+ import { ThemedStack } from "@/navigation/themed-stack";
+@@ -15,7 +16,12 @@ const SCREEN_OWNED_APPEARANCE = ["workspace/[workspaceId]/index"] as const;
+ const AGENT_SCREEN_OPTIONS = { gestureEnabled: false };
+ 
+ export default function HostRouteLayout() {
+-  return <KnownHostRoute />;
++  return (
++    <>
++      <KnownHostRoute />
++      <GoneHostNotice />
++    </>
++  );
+ }
+ 
+ function KnownHostRoute() {
+diff --git a/packages/app/src/hosts/gone-host.tsx b/packages/app/src/hosts/gone-host.tsx
+new file mode 100644
+index 0000000..4eb37ec
+--- /dev/null
++++ b/packages/app/src/hosts/gone-host.tsx
+@@ -0,0 +1,65 @@
++import { usePathname } from "expo-router";
++import { useCallback, useEffect, useState } from "react";
++import { Text, View } from "react-native";
++import { StyleSheet } from "react-native-unistyles";
++import { Button } from "@/components/ui/button";
++import { useHostRegistryStatus, useHosts } from "@/runtime/host-runtime";
++import { parseServerIdFromPathname } from "@/utils/host-routes";
++import { useSandboxesEntry } from "./work-hosts";
++
++// A sandbox's host may come only with the home server's connection, or be missing for a moment.
++const GONE_AFTER_MS = 5_000;
++
++/**
++ * Covers the page of a sandbox that no longer exists, which would wait forever, with a way out.
++ * Goes by the path: the layout around it can still have the page before's parameters. It moves
++ * nobody, and goes away when the host is back.
++ */
++export function GoneHostNotice() {
++  const serverId = parseServerIdFromPathname(usePathname());
++  const hosts = useHosts();
++  const registry = useHostRegistryStatus();
++  const { openSandboxes } = useSandboxesEntry();
++  const missing =
++    serverId !== null &&
++    registry === "ready" &&
++    openSandboxes !== null &&
++    !hosts.some((host) => host.serverId === serverId);
++  const [gone, setGone] = useState<string | null>(null);
++  useEffect(() => {
++    setGone(null);
++    if (!missing) return;
++    const timer = setTimeout(() => setGone(serverId), GONE_AFTER_MS);
++    return () => clearTimeout(timer);
++  }, [missing, serverId]);
++  // Replaced, so that Back doesn't return here.
++  const leave = useCallback(() => openSandboxes?.({ replace: true }), [openSandboxes]);
++  if (!missing || gone !== serverId) return null;
++  return (
++    <View style={styles.cover} testID="gone-host">
++      <Text style={styles.text}>This sandbox no longer exists.</Text>
++      <Button testID="gone-host-leave" onPress={leave}>
++        Go to Sandboxes
++      </Button>
++    </View>
++  );
++}
++
++const styles = StyleSheet.create((theme) => ({
++  cover: {
++    position: "absolute",
++    top: 0,
++    right: 0,
++    bottom: 0,
++    left: 0,
++    alignItems: "center",
++    justifyContent: "center",
++    gap: theme.spacing[4],
++    padding: theme.spacing[6],
++    backgroundColor: theme.colors.surface0,
++  },
++  text: {
++    color: theme.colors.foreground,
++    fontSize: theme.fontSize.base,
++  },
++}));

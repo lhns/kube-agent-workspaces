@@ -7,7 +7,7 @@ const HOOKS = ["workspace.create.before", "agent.create.before", "terminal.creat
 
 export default function contribute(server: PluginServerContext) {
   const refuse = () => {
-    throw new Error("Nothing runs on this server. Create a sandbox under Sandboxes.");
+    throw new Error("Nothing runs on this server. Create a project under Sandboxes.");
   };
   try {
     const offs = HOOKS.map((hook) => server.addHook(hook, refuse));

@@ -4,7 +4,7 @@ name: paseo
 
 on:
   pull_request:
-    paths: &paths [patches/paseo/**, hack/paseo-base.sh, plugin/**, internal/render/homeplugin.js, internal/render/hostsync.js, image/paseo-setup.js, test/c5-plugins.sh, test/plugin-ui.*, internal/gateway/**, test/browser-safety.*, test/safety/**, test/mermaid-hash.sh, .github/workflows/paseo.yaml]
+    paths: &paths [patches/paseo/**, hack/paseo-base.sh, plugin/**, internal/render/homeplugin.js, internal/render/hostsync.js, image/paseo-setup.js, image/paseo-config.json, test/c5-plugins.sh, test/plugin-ui.*, internal/gateway/**, test/browser-safety.*, test/safety/**, test/mermaid-hash.sh, .github/workflows/paseo.yaml]
 
   push:
     branches: [main]

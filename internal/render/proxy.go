@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/netip"
+	"slices"
 	"strings"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -110,7 +111,17 @@ func ProxyConfigs(p config.Profile, grants []config.Grant, llm *LLM) map[string]
 			"rules":   []m{{"host": llm.Host}},
 		})
 	}
-	transforms := []m{{"name": "allowlist", "config": m{"domains": nonNil(hosts)}}}
+	allowlist := m{"domains": nonNil(hosts)}
+	// The Go module proxy redirects large modules to a bucket of its own on a host where anyone
+	// may have one: reading its folder is all that is let through.
+	if slices.Contains(hosts, "proxy.golang.org") {
+		allowlist["rules"] = []m{
+			// The tunnel is asked for first and has no path; the requests in it are checked again.
+			{"host": "storage.googleapis.com", "methods": []string{"CONNECT"}},
+			{"host": "storage.googleapis.com", "methods": []string{"GET", "HEAD"}, "paths": []string{"/proxy-golang-org-prod/*"}},
+		}
+	}
+	transforms := []m{{"name": "allowlist", "config": allowlist}}
 	for _, g := range grants {
 		if g.Secret == nil {
 			continue

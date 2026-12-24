@@ -483,6 +483,42 @@ func TestImmutableAndValidation(t *testing.T) {
 	}), "repository is immutable")
 }
 
+// The controller names the disk's size in the spec. A GitOps tool that applies the Workspace
+// without a size leaves it there.
+func TestStorageFilled(t *testing.T) {
+	ctx := need(t)
+	// A kept disk of another size than the profile's: as one made before the default changed.
+	old := &corev1.PersistentVolumeClaim{
+		ObjectMeta: metav1.ObjectMeta{Name: "old-home", Namespace: testNS, Labels: map[string]string{
+			names.LabelName: "old", names.LabelRole: names.RoleSandbox, names.LabelUID: "gone", names.LabelOwner: names.User("alice"),
+		}},
+		Spec: corev1.PersistentVolumeClaimSpec{
+			AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce},
+			Resources:   corev1.VolumeResourceRequirements{Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("5Gi")}},
+		},
+	}
+	check(suite.c.Create(ctx, old))
+	check(suite.c.Create(ctx, newWS("old", func(w *v1alpha1.Workspace) { w.Spec.RestoreVolumeUID = old.UID })))
+	check(suite.c.Create(ctx, newWS("new")))
+	for name, want := range map[string]string{"old": "5Gi", "new": "1Gi"} {
+		eventually(t, name+" has "+want, func() bool {
+			ws := &v1alpha1.Workspace{}
+			return suite.c.Get(ctx, key(name), ws) == nil && ws.Spec.Storage == want
+		})
+	}
+
+	manifest := &unstructured.Unstructured{Object: map[string]any{"spec": map[string]any{"owner": "alice"}}}
+	manifest.SetGroupVersionKind(v1alpha1.GroupVersion.WithKind("Workspace"))
+	manifest.SetNamespace(testNS)
+	manifest.SetName("new")
+	check(suite.c.Apply(ctx, client.ApplyConfigurationFromUnstructured(manifest), client.FieldOwner("gitops"), client.ForceOwnership))
+	ws := &v1alpha1.Workspace{}
+	check(suite.c.Get(ctx, key("new"), ws))
+	if ws.Spec.Storage != "1Gi" {
+		t.Errorf("an apply without a size left %q", ws.Spec.Storage)
+	}
+}
+
 func TestStorageOnlyGrows(t *testing.T) {
 	ctx := need(t)
 	// Expansion is refused by admission without a class that allows it.

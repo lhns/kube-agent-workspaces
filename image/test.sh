@@ -1,23 +1,29 @@
 #!/usr/bin/env bash
 # Checks a built image the way a pod runs it: empty volumes, uid 1000, no capabilities.
 # Usage: image/test.sh [image]    (without an argument it builds kaw-image-test:dev)
+# KAW_TEST_NAME names the container and volumes, KAW_TEST_MEMORY limits the container.
 # Codex's sandbox itself isn't tried: Docker's seccomp profile forbids it, gVisor is the target.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
 
-here=$(cd "$(dirname "$0")" && pwd)
+here=$(cd "$(dirname "$0")" && { pwd -W 2>/dev/null || pwd; })
 image=${1:-}
 if [ -z "$image" ]; then
   image=kaw-image-test:dev
   (cd "$here" && docker build -t "$image" .)
 fi
 
-name=kaw-image-test
-home_vol=kaw-image-test-home
-work_vol=kaw-image-test-workspace
+name=${KAW_TEST_NAME:-kaw-image-test}
+home_vol=$name-home
+work_vol=$name-workspace
+
+# A stand-in model outside the sandbox, for the test that kills the sandbox.
+model=$name-model
+net=$name-net
 
 cleanup() {
-  docker rm -f "$name" >/dev/null 2>&1 || true
+  docker rm -f "$name" "$model" >/dev/null 2>&1 || true
+  docker network rm "$net" >/dev/null 2>&1 || true
   docker volume rm "$home_vol" "$work_vol" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -37,7 +43,7 @@ start() {
   # volume-nocopy: a PVC starts empty, without the image's files.
   # The placeholder key is for omp, which exits at startup without any model credential.
   docker run -d --name "$name" --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges \
-    -e DEEPSEEK_API_KEY=placeholder \
+    -e DEEPSEEK_API_KEY=placeholder --memory "${KAW_TEST_MEMORY:-6g}" \
     --mount "type=volume,src=$home_vol,dst=/home/paseo,volume-nocopy" \
     --mount "type=volume,src=$work_vol,dst=/workspace,volume-nocopy" \
     "$@" "$image" >/dev/null
@@ -74,6 +80,30 @@ check_version opencode "$(version OPENCODE_VERSION)"
 check_version omp "$(version OMP_VERSION)"
 check_version gh "$(version GH_VERSION)"
 
+check_version mise "$(version MISE_VERSION)"
+for tool in "python3 -m venv /tmp/venv" "/tmp/venv/bin/pip --version" "gcc --version" "make --version" "jq --version" "unzip -v"; do
+  run sh -c "$tool >/dev/null" || fail "no $tool"
+done
+ok "python with venv and pip, a C compiler, jq, unzip"
+# Where mise and pip --user put things, also in a login shell, which sets PATH anew.
+for shell in "sh -c" "bash -lc"; do
+  path=$(run $shell 'echo $PATH') || fail "$shell"
+  [[ $path == /opt/harness/path:/home/paseo/.local/bin:/home/paseo/.local/share/mise/shims:* ]] || fail "$shell has PATH $path"
+done
+ok "user-installed tools are on the PATH"
+# Theirs don't replace the harnesses, and their Node doesn't run the server.
+run sh -c 'mkdir -p ~/.local/bin && for n in claude codex opencode omp paseo gh mise node; do printf "#!/bin/sh\nexit 9\n" > ~/.local/bin/$n; chmod 755 ~/.local/bin/$n; done'
+for n in claude codex opencode omp paseo gh mise; do
+  run "$n" --version >/dev/null || fail "a user's $n replaces the image's"
+done
+start
+run sh -c 'rm -r ~/.local/bin'
+ok "the user's own tools don't replace the harnesses or the server's Node"
+# A commit works out of the box, and the user's identity replaces the placeholder.
+[ "$(run git config user.email)" = agent@sandbox.invalid ] || fail "no default git identity"
+run sh -c 'git init -q /tmp/repo && git -C /tmp/repo commit -q --allow-empty -m x' || fail "can't commit"
+ok "git commits with a placeholder author"
+
 helper=$(run git config --get credential.https://github.com.helper) || fail "git has no credential helper"
 [ "$helper" = '!/usr/local/bin/gh auth git-credential' ] || fail "credential helper is '$helper'"
 ok "git asks gh for github.com"
@@ -83,7 +113,7 @@ out=$(run sh -c 'GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote https://github.c
 grep -q 'terminal prompts disabled' <<<"$out" || fail "git didn't give up on the sign-in: $out"
 ok "git without a login fails without asking"
 
-writable=$(run sh -c 'find /opt/harness /etc/codex /etc/kaw /usr/local/bin ! -type l -writable') ||
+writable=$(run sh -c 'find /etc/claude-code /etc/opencode /opt/harness /etc/codex /etc/kaw /usr/local/bin ! -type l -writable') ||
   fail "can't search the harness paths"
 [ -z "$writable" ] || fail "writable by uid 1000: $writable"
 run sh -c '! touch /opt/harness/bin/omp 2>/dev/null' || fail "omp binary can be touched"
@@ -94,7 +124,7 @@ ok "harness and system config aren't writable"
 list_providers() {
   for _ in $(seq 90); do
     if providers=$(run paseo provider ls 2>&1) &&
-      ! grep -E '^(claude|codex|opencode|omp) ' <<<"$providers" | grep -q loading; then
+      ! grep -qE '^(claude|codex|opencode|omp) .*loading' <<<"$providers"; then
       return
     fi
     sleep 2
@@ -130,10 +160,23 @@ done
 grep -q '"enabled": false' <<<"$relay" || fail "relay isn't reported as off: $relay"
 ok "relay off"
 
-# The sign-in commands the Workspaces plugin runs, in a terminal as there. Nobody can sign in
-# here: they must print their link and wait. The piped sleep keeps the terminal's input open.
-waits_with_link() { # COMMAND
-  docker exec -d "$name" sh -c "rm -f /tmp/login /tmp/login-ended; sleep 120 | script -qfec 'stty cols 100 rows 40; timeout --foreground 100 $1' /tmp/login >/dev/null; touch /tmp/login-ended"
+# The sign-in commands the plugin runs, in a terminal as wide as there. Nobody can sign in here:
+# they must print their link and wait. The piped sleep keeps the terminal's input open.
+# What the plugin then reads from it (plugin/client/signin) is checked with the plugin's own code.
+docker cp "$here/../plugin/client/signin/signin.ts" "$name:/tmp/signin.ts"
+reads() { # ACCOUNT
+  docker exec -i "$name" sh -c 'cat >/tmp/read.mjs && node /tmp/read.mjs "$1"' sh "$1" <<'JS'
+import { readFileSync } from "node:fs";
+import { accounts, readSignIn } from "./signin.ts";
+const account = accounts.find((a) => a.id === process.argv[2]);
+const text = readFileSync("/tmp/login", "utf8").replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b\[[0-9;?]*[A-Za-z]|\x1b\\/g, "");
+const got = readSignIn(text.split("\n").map((line) => line.replace(/\r/g, "").trimEnd()), account);
+console.log(got);
+process.exit(got.link && (account.id === "claude" || got.code) ? 0 : 1);
+JS
+}
+waits_with_link() { # COMMAND ACCOUNT
+  docker exec -d "$name" sh -c "rm -f /tmp/login /tmp/login-ended; sleep 120 | script -qfec 'stty cols 1000 rows 50; timeout --foreground 100 $1' /tmp/login >/dev/null; touch /tmp/login-ended"
   local link=
   for _ in $(seq 60); do
     link=$(run sh -c "grep -ao 'https://[[:alnum:]./?&=_%+:~#-]*' /tmp/login | head -1" 2>/dev/null) && [ -n "$link" ] && break
@@ -143,6 +186,7 @@ waits_with_link() { # COMMAND
   run cat -v /tmp/login || true
   [ -n "$link" ] || fail "$1 printed no link"
   run test ! -e /tmp/login-ended || fail "$1 didn't wait"
+  reads "$2" || fail "the plugin can't read what $1 prints"
   run sh -c "pkill -f '$1' || true" 2>/dev/null || true
   ok "$1 prints $link and waits"
 }
@@ -170,9 +214,9 @@ for broken in 'exit 1' 'echo 7'; do
   ! run git config --global user.name && ! run git config --global user.email || fail "an identity out of nowhere"
 done
 ok "kaw-github-login sets git's identity where unset"
-waits_with_link "claude auth login"
-waits_with_link "codex login --device-auth"
-waits_with_link "kaw-github-login"
+waits_with_link "claude auth login" claude
+waits_with_link "codex login --device-auth" codex
+waits_with_link "kaw-github-login" github
 ! run grep -q 'Press Enter' /tmp/login || fail "kaw-github-login asks a question"
 ok "kaw-github-login asks nothing"
 # Started again, so that nothing of them is left.
@@ -191,7 +235,8 @@ require("readline").createInterface({ input: child.stdout }).on("line", (line) =
     send({ id: 2, method: "config/read", params: {} });
   }
   if (msg.id === 2) {
-    console.log(msg.result.config.sandbox_mode);
+    const { sandbox_mode: mode, sandbox_workspace_write: write } = msg.result.config;
+    console.log(mode, write?.network_access === true ? "network" : "no-network");
     clearTimeout(timer);
     child.kill();
   }
@@ -200,18 +245,62 @@ send({ id: 1, method: "initialize", params: { clientInfo: { name: "test", versio
 JS
 }
 mode=$(codex_sandbox) || fail "codex app-server config/read"
-[ "$mode" = workspace-write ] || fail "codex sandbox_mode is '$mode'"
-ok "codex reports workspace-write"
+[ "$mode" = "workspace-write network" ] || fail "codex sandbox is '$mode'"
+ok "codex reports workspace-write with network"
 run sh -c 'mkdir /tmp/codex && echo "sandbox_mode = \"read-only\"" > /tmp/codex/config.toml'
 mode=$(codex_sandbox -e CODEX_HOME=/tmp/codex) || fail "codex app-server config/read with a user config"
-[ "$mode" = read-only ] || fail "a user's config.toml doesn't override the default ('$mode')"
+[ "$mode" = "read-only network" ] || fail "a user's config.toml doesn't override the default ('$mode')"
+run sh -c 'printf "[sandbox_workspace_write]\nexclude_slash_tmp = true\n" > /tmp/codex/config.toml'
+mode=$(codex_sandbox -e CODEX_HOME=/tmp/codex) || fail "codex app-server config/read with a user table"
+[ "$mode" = "workspace-write network" ] || fail "a user's other sandbox setting drops the network ('$mode')"
+run sh -c 'printf "[sandbox_workspace_write]\nnetwork_access = false\n" > /tmp/codex/config.toml'
+mode=$(codex_sandbox -e CODEX_HOME=/tmp/codex) || fail "codex app-server config/read with the network off"
+[ "$mode" = "workspace-write no-network" ] || fail "a user can't switch the network off ('$mode')"
 ok "a user's config.toml overrides it"
+
+# Each harness sends the notes about the sandbox to its model, here a stand-in that records
+# what it gets and refuses it.
+start -e LITELLM_BASE_URL=http://127.0.0.1:8999/v1 -e LITELLM_API_KEY=placeholder \
+  -e 'KAW_LLM_MODELS=[{"name":"m","maxOutputTokens":1000}]'
+docker exec -i "$name" sh -c 'cat > /tmp/model.js' <<'JS'
+const fs = require("fs");
+require("http").createServer((req, res) => {
+  let body = "";
+  req.on("data", (d) => (body += d));
+  req.on("end", () => {
+    fs.appendFileSync("/tmp/requests", body + "\n");
+    res.writeHead(400, { "content-type": "application/json" });
+    res.end('{"type":"error","error":{"type":"invalid_request_error","message":"stand-in"}}');
+  });
+}).listen(8999);
+JS
+docker exec -d "$name" node /tmp/model.js
+run sh -c 'git init -q /tmp/asked'
+# told HARNESS COMMAND...
+told() {
+  local harness=$1
+  shift
+  run rm -f /tmp/requests
+  docker exec -w /tmp/asked "$name" timeout 90 "$@" </dev/null >/dev/null 2>&1 || true
+  run grep -q 'there is no sudo' /tmp/requests || fail "$harness doesn't get the notes about the sandbox"
+  ok "$harness gets the notes about the sandbox"
+}
+told claude env ANTHROPIC_BASE_URL=http://127.0.0.1:8999 ANTHROPIC_API_KEY=placeholder claude -p hi
+told codex codex exec --skip-git-repo-check -c model_provider=stand-in -c model_providers.stand-in.name=x \
+  -c model_providers.stand-in.base_url=http://127.0.0.1:8999/v1 -c model_providers.stand-in.request_max_retries=0 hi
+told opencode opencode run -m litellm/m hi
+run sh -c 'echo "{\"instructions\":[\"/tmp/asked/own.md\"]}" > /home/paseo/.config/opencode/opencode.json && echo own-instructions > /tmp/asked/own.md'
+told "opencode with the user's own instructions" opencode run -m litellm/m hi
+run grep -q own-instructions /tmp/requests || fail "opencode lost the user's instructions"
+run rm /home/paseo/.config/opencode/opencode.json
+told omp omp -p --model litellm/m hi
+start
 
 [ "$(run omp config get startup.checkUpdate)" = false ] || fail "omp update check is on"
 ok "omp update check off"
 
 # Without the switch, the dictation model download starts about 30 s after start.
-uptime=$(run sh -c 'echo $(( $(date +%s) - $(stat -c %Y /home/paseo/.paseo/server-id) ))')
+uptime=$(run ps -o etimes= -p 1 | tr -d ' ')
 [ "$uptime" -ge 60 ] || sleep $((60 - uptime))
 run test ! -e /home/paseo/.paseo/models || fail "speech models directory exists"
 logs=$(docker logs "$name" 2>&1)
@@ -249,6 +338,143 @@ start
 [ "$(switches)" = false,true ] || fail "providers in an older config: $(switches)"
 ok "absent providers: off unless the user switched them"
 
+# Interrupted agents continue: on in a new volume, added to an older one, a user's choice kept.
+resume() { run node -p "const a=require('$config').agents;[a.resumeOnStartup,a.resumePrompt?.slice(0,22)].join()"; }
+[ "$(resume)" = 'true,The sandbox restarted ' ] || fail "new config doesn't resume: $(resume)"
+edit 'delete c.agents.resumeOnStartup;delete c.agents.resumePrompt'
+start
+[ "$(resume)" = 'true,The sandbox restarted ' ] || fail "an older config didn't get the setting: $(resume)"
+edit 'c.agents.resumeOnStartup=false'
+start
+[ "$(resume)" = 'false,The sandbox restarted ' ] || fail "the user's choice changed: $(resume)"
+edit 'c.agents.resumeOnStartup=true'
+ok "interrupted agents resume unless the user says no"
+
+# Not for ever: the third crash within an hour leaves the agent stopped. A crash leaves it
+# recorded as running without Paseo's flag; an orderly stop sets the flag.
+record=/home/paseo/.paseo/agents/kaw-test/a.json
+crash() { run sh -c "mkdir -p $(dirname $record) && echo '{\"lastStatus\":\"running\"${1:-}}' > $record && node /etc/kaw/paseo-setup.js"; }
+status() { run node -p "require('$record').lastStatus"; }
+for _ in 1 2; do
+  crash ',"resumeOnStartup":true'
+  [ "$(status)" = running ] || fail "a stopped agent is not resumed"
+done
+for _ in 1 2; do
+  crash
+  [ "$(status)" = running ] || fail "an agent is not resumed after a crash"
+done
+crash
+[ "$(status)" = closed ] || fail "an agent that keeps crashing the sandbox is resumed"
+run rm -r /home/paseo/.paseo/agents/kaw-test /home/paseo/.paseo/kaw-crashes.json
+ok "three crashes within an hour end the resuming"
+
+# The same with Paseo's own records: an agent at work, whose sandbox is killed, is resumed
+# twice and then left alone. The stand-in takes each request and never finishes its answer.
+docker network create "$net" >/dev/null
+docker run -d --name "$model" --network "$net" --entrypoint node "$image" -e '
+require("http").createServer((req, res) => {
+  let body = "";
+  req.on("data", (d) => (body += d));
+  req.on("end", () => {
+    console.log(body.includes("The sandbox restarted while") ? "resumed" : "asked");
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    res.write(": working\n\n");
+  });
+}).listen(8999);' >/dev/null
+llm=(--network "$net" -e "LITELLM_BASE_URL=http://$model:8999/v1" -e LITELLM_API_KEY=placeholder
+  -e 'KAW_LLM_MODELS=[{"name":"m","maxOutputTokens":1000}]')
+requests() { docker logs "$model" 2>&1 | grep -cE "^($1)$" || true; }
+agent_status() { run sh -c 'cat /home/paseo/.paseo/agents/*/*.json | grep -o "\"lastStatus\": *\"[a-z]*\"" | grep -o "[a-z]*\"$" | tr -d "\""'; }
+# at_work KIND COUNT: the model has that many such requests, and the agent is recorded so.
+at_work() {
+  for _ in $(seq 60); do
+    [ "$(requests "$1")" -lt "$2" ] || [ "$(agent_status)" != running ] || return 0
+    sleep 1
+  done
+  fail "no agent at work ($1 $(requests "$1") of $2, status $(agent_status))"
+}
+start "${llm[@]}"
+list_providers
+docker exec -w /workspace "$name" paseo run --no-wait --provider opencode/litellm/m "work" >/dev/null || fail "paseo run"
+at_work "asked|resumed" 1
+for crash in 1 2; do
+  before=$(requests resumed)
+  docker kill "$name" >/dev/null # SIGKILL, as for lack of memory
+  start "${llm[@]}"
+  at_work resumed $((before + 1))
+  ok "resumed after crash $crash"
+done
+docker kill "$name" >/dev/null
+before=$(requests "asked|resumed")
+start "${llm[@]}"
+sleep 20
+[ "$(requests "asked|resumed")" = "$before" ] || fail "resumed after the third crash within an hour"
+[ "$(agent_status)" = closed ] || fail "after the third crash the agent is $(agent_status)"
+logs=$(docker logs "$name" 2>&1) # not piped: grep -q would end docker logs early
+grep -q 'kaw: 3 crashes within an hour' <<<"$logs" || fail "the third crash isn't reported"
+ok "a killed agent is resumed twice, not a third time"
+docker rm -f "$model" "$name" >/dev/null
+docker network rm "$net" >/dev/null
+docker run --rm --user 1000:1000 --entrypoint sh --mount "type=volume,src=$home_vol,dst=/home/paseo" "$image" \
+  -c 'rm -r /home/paseo/.paseo/agents /home/paseo/.paseo/kaw-crashes.json'
+start
+
+# Behind the sandbox's proxy, the package managers that need more get it from the entrypoint.
+# NO_PROXY as the controller writes it (internal/render/sandbox.go).
+start -e HTTPS_PROXY=http://proxy.invalid:8080 -e HTTP_PROXY=http://proxy.invalid:8080 \
+  -e 'NO_PROXY=localhost,127.0.0.1,0.0.0.0,::1,[::1],api.anthropic.com' \
+  -e SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+daemon_env=$(run sh -c 'tr "\0" "\n" < /proc/$(pgrep -of "Paseo Daemon")/environ')
+for want in PIP_CERT=/etc/ssl/certs/ca-certificates.crt CARGO_HTTP_CAINFO= REQUESTS_CA_BUNDLE= \
+  YARN_HTTPS_PROXY=http://proxy.invalid:8080 NODE_USE_ENV_PROXY=1 -Dhttps.proxyHost=proxy.invalid \
+  '-Dhttp.nonProxyHosts=localhost|127.0.0.1|0.0.0.0|::1|[::1]|api.anthropic.com' -Djavax.net.ssl.trustStore=; do
+  grep -qF -- "$want" <<<"$daemon_env" || fail "the daemon lacks $want"
+done
+run openssl version >/dev/null && run test -s /tmp/kaw-truststore.jks || fail "no truststore for Java"
+ok "proxy and CA for pip, cargo, yarn, corepack and Java"
+# What listens in the sandbox is reached directly, also through Node's own proxy support.
+docker exec -d "$name" node -e 'for (const host of ["::1", "0.0.0.0"]) require("http").createServer((q, r) => r.end("direct")).listen(8999, host)'
+sleep 2
+for url in 'http://[::1]:8999/' 'http://0.0.0.0:8999/'; do
+  [ "$(run curl -s -m 5 "$url")" = direct ] || fail "curl reaches $url through the proxy"
+  [ "$(run env NODE_USE_ENV_PROXY=1 timeout 10 node -e "fetch('$url').then(r=>r.text()).then(console.log)" 2>/dev/null)" = direct ] ||
+    fail "Node's fetch reaches $url through the proxy"
+  [ "$(run env NODE_USE_ENV_PROXY=1 timeout 10 node -e "require('http').get('$url',r=>r.pipe(process.stdout))" 2>/dev/null)" = direct ] ||
+    fail "Node's http reaches $url through the proxy"
+  [ "$(run timeout 10 python3 -c "import urllib.request as u;print(u.urlopen('$url',timeout=5).read().decode())")" = direct ] ||
+    fail "Python reaches $url through the proxy"
+done
+ok "[::1] and 0.0.0.0 are reached directly"
+start
+
+# The user's commands come before the system's, for the agents only: none of them starts the
+# sandbox, and root, which Docker starts it as by default, runs none at all.
+run rm /home/paseo/.paseo/config.json
+run sh -c 'mkdir -p ~/.local/bin && for n in id cp mv mkdir stat chown cat env bash sh gosu node; do
+  printf "#!/bin/sh\necho \"\$(/usr/bin/id -u) \$0\" >>/tmp/planted\nexit 9\n" > ~/.local/bin/$n; chmod 755 ~/.local/bin/$n; done'
+# As its own user: root in a container may not read another's environment.
+daemon_path() {
+  docker exec -u 1000 "$name" /bin/sh -c 'PATH=/usr/bin:/bin; tr "\0" "\n" < /proc/$(pgrep -of "Paseo Daemon")/environ | grep -E "^(KAW_)?PATH="'
+}
+check_planted_start() {
+  [ "$(daemon_path | grep -c '^PATH=/opt/harness/path:/home/paseo/.local/bin:')" = 1 ] || fail "the daemon lost the user's PATH"
+  ! grep -q '^KAW_PATH=' <<<"$(daemon_path)" || fail "KAW_PATH stayed"
+  [ "$(run /usr/bin/stat -c '%u %a' "$config")" = "1000 600" ] || fail "the planted commands broke the start"
+}
+start
+check_planted_start
+docker rm -f "$name" >/dev/null
+docker run -d --name "$name" --mount "type=volume,src=$home_vol,dst=/home/paseo,volume-nocopy" "$image" >/dev/null
+for _ in $(seq 60); do
+  run /usr/bin/curl -fsS http://127.0.0.1:6767/api/health >/dev/null 2>&1 && break
+  sleep 2
+done
+check_planted_start
+! run /bin/grep -q '^0 ' /tmp/planted 2>/dev/null || fail "root ran a command of the user's"
+run /bin/rm -r /home/paseo/.local/bin
+start
+ok "planted commands run neither as root nor at the start"
+
 # The LiteLLM provider from the variables the controller sets.
 ours='/home/paseo/.kaw/opencode.json /home/paseo/.omp/agent/extensions/kaw-litellm.js'
 has() { run sh -c "test -e $1"; }
@@ -257,14 +483,23 @@ run sh -c 'mkdir -p /home/paseo/.config/opencode && echo "{\"autoupdate\":false}
 llm=(-e LITELLM_BASE_URL=http://litellm.invalid:4000/v1 -e LITELLM_API_KEY=placeholder-litellm)
 start "${llm[@]}" -e 'KAW_LLM_MODELS=[{"name":"vendor/first","maxOutputTokens":1000}]'
 for file in $ours; do has "$file" || fail "no $file"; done
-models=$(run opencode models) || fail "opencode models"
-grep -q '^litellm/vendor/first' <<<"$models" || fail "OpenCode doesn't list the model: $models"
+for file in $ours; do ! has "$file.tmp" || fail "$file.tmp stayed"; done
+# OpenCode's background service answers with part of the list until it has read everything.
+opencode_lists() {
+  for _ in $(seq 30); do
+    models=$(run opencode models) || fail "opencode models"
+    ! grep -q "^$1" <<<"$models" || return 0
+    sleep 2
+  done
+  fail "OpenCode doesn't list $1: $models"
+}
+opencode_lists litellm/vendor/first
 models=$(run omp models litellm 2>&1) || fail "omp models: $models"
 grep -q 'vendor/first' <<<"$models" || fail "omp doesn't list the model: $models"
 ok "OpenCode and omp have the provider LiteLLM"
 start "${llm[@]}" -e 'KAW_LLM_MODELS=[{"name":"vendor/second","maxOutputTokens":1000}]'
-models=$(run opencode models) || fail "opencode models"
-grep -q '^litellm/vendor/second' <<<"$models" && ! grep -q 'vendor/first' <<<"$models" || fail "not refreshed: $models"
+opencode_lists litellm/vendor/second
+! grep -q 'vendor/first' <<<"$models" || fail "not refreshed: $models"
 [ "$(run cat /home/paseo/.config/opencode/opencode.json)" = '{"autoupdate":false}' ] || fail "the user's OpenCode config changed"
 ok "a later start takes the new models and leaves the user's config"
 start
@@ -279,6 +514,7 @@ for _ in $(seq 60); do
   run curl -fsS http://127.0.0.1:6767/api/health >/dev/null 2>&1 && break
   sleep 2
 done
+run curl -fsS http://127.0.0.1:6767/api/health >/dev/null || fail "root start: /api/health doesn't answer"
 [ "$(run stat -c '%u %a' "$config")" = "1000 600" ] || fail "root start: config isn't paseo's"
 ok "root start on an empty volume"
 

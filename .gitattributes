@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.patch -text
+# Captured terminal output, byte for byte.
+plugin/client/signin/fixtures/** -text
