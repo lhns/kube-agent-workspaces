@@ -5,6 +5,34 @@ harness, but Paseo offered it like any host, asked to set it up, and kept the ho
 deleted sandboxes. Without our plugin on that server, everything is as before (ADR 0023).
 Apply with: git apply
 
+diff --git a/packages/app/src/app/h/[serverId]/_layout.tsx b/packages/app/src/app/h/[serverId]/_layout.tsx
+index df16818..e7083b7 100644
+--- a/packages/app/src/app/h/[serverId]/_layout.tsx
++++ b/packages/app/src/app/h/[serverId]/_layout.tsx
+@@ -1,5 +1,6 @@
+ import { Redirect, Stack, useLocalSearchParams } from "expo-router";
+ import { useHostRuntimeBootstrapState } from "@/app/_layout";
++import { useLeaveGoneHost } from "@/hosts/work-hosts";
+ import { HostRouteProvider } from "@/navigation/host-route-context";
+ import { resolveStartupRoute } from "@/navigation/host-runtime-bootstrap";
+ import { ThemedStack } from "@/navigation/themed-stack";
+@@ -23,6 +24,7 @@ function KnownHostRoute() {
+   const hosts = useHosts();
+   const hostRegistryStatus = useHostRegistryStatus();
+   const bootstrapState = useHostRuntimeBootstrapState();
++  const leavesGoneHost = useLeaveGoneHost();
+   const routeServerId = typeof params.serverId === "string" ? params.serverId : null;
+   const startupRoute = resolveStartupRoute({
+     route: { kind: "host", serverId: routeServerId },
+@@ -31,6 +33,8 @@ function KnownHostRoute() {
+     hosts,
+   });
+ 
++  if (leavesGoneHost) return null;
++
+   if (startupRoute.kind === "redirect") {
+     return <Redirect href={startupRoute.href} />;
+   }
 diff --git a/packages/app/src/app/new.tsx b/packages/app/src/app/new.tsx
 index a08d56f..d2b89cf 100644
 --- a/packages/app/src/app/new.tsx
@@ -117,16 +145,20 @@ index 935938f..49d7e8d 100644
  
 diff --git a/packages/app/src/hosts/work-hosts.ts b/packages/app/src/hosts/work-hosts.ts
 new file mode 100644
-index 0000000..b09d987
+index 0000000..753c19e
 --- /dev/null
 +++ b/packages/app/src/hosts/work-hosts.ts
-@@ -0,0 +1,52 @@
-+import { router, type Href } from "expo-router";
+@@ -0,0 +1,74 @@
++import { router, usePathname, type Href } from "expo-router";
 +import { useCallback, useEffect, useMemo, useState } from "react";
-+import { splitHome } from "@/plugins/bundled";
++import { isGoneHostRoute, splitHome } from "@/plugins/bundled";
 +import { openPluginScreen } from "@/plugins/navigation";
 +import { useInstalledPlugins, usePluginCatalogStatus } from "@/plugins/registry";
-+import { useHostRuntimeIsConnected, useHosts } from "@/runtime/host-runtime";
++import {
++  useHostRegistryStatus,
++  useHostRuntimeIsConnected,
++  useHosts,
++} from "@/runtime/host-runtime";
 +
 +// The plugin catalog may never settle, so waiting for it has an end.
 +const PLUGIN_WAIT_MS = 10_000;
@@ -173,6 +205,24 @@ index 0000000..b09d987
 +export function useWorkHosts() {
 +  return useSandboxesEntry().hosts;
 +}
++
++/**
++ * Leaves the page of a host that is gone, as that of a deleted sandbox, for the Sandboxes screen:
++ * its workspace screen would wait forever for the files of a host nobody has. Goes by the path,
++ * which is what is shown.
++ */
++export function useLeaveGoneHost(): boolean {
++  const pathname = usePathname();
++  const hosts = useHosts();
++  const registry = useHostRegistryStatus();
++  const { openSandboxes } = useSandboxesEntry();
++  const leaves = registry === "ready" && openSandboxes !== null && isGoneHostRoute(pathname, hosts);
++  useEffect(() => {
++    // Replaced, so that Back doesn't return here.
++    if (leaves) openSandboxes?.({ replace: true });
++  }, [leaves, openSandboxes]);
++  return leaves;
++}
 diff --git a/packages/app/src/onboarding/internal/use-setup-host.ts b/packages/app/src/onboarding/internal/use-setup-host.ts
 index 0680e8a..fa312d3 100644
 --- a/packages/app/src/onboarding/internal/use-setup-host.ts
@@ -197,12 +247,12 @@ index 0680e8a..fa312d3 100644
    if (localDaemon.status === "loading") return null;
 diff --git a/packages/app/src/plugins/bundled.test.ts b/packages/app/src/plugins/bundled.test.ts
 new file mode 100644
-index 0000000..c2bef7c
+index 0000000..99062ff
 --- /dev/null
 +++ b/packages/app/src/plugins/bundled.test.ts
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,57 @@
 +import { afterEach, expect, it, vi } from "vitest";
-+import { BUNDLED_PLUGIN_ID, splitHome } from "./bundled";
++import { BUNDLED_PLUGIN_ID, isGoneHostRoute, splitHome } from "./bundled";
 +
 +afterEach(() => vi.unstubAllGlobals());
 +
@@ -248,11 +298,27 @@ index 0000000..c2bef7c
 +  const split = splitHome([direct("home", "elsewhere:6767"), via], [plugin]);
 +  expect(ids(split.work)).toEqual(["home", "box"]);
 +});
++
++it.each([
++  ["/h/gone/workspace/w1", true],
++  ["/h/gone/sessions", true],
++  ["/h/home/plugin/p/s", false],
++  ["/h/box/workspace/w1", false],
++  ["/new", false],
++])("tells whether %s is the page of a host that is gone", (pathname, gone) => {
++  expect(isGoneHostRoute(pathname, [{ serverId: "home" }, { serverId: "box" }])).toBe(gone);
++});
 diff --git a/packages/app/src/plugins/bundled.ts b/packages/app/src/plugins/bundled.ts
-index d7d7c56..5a25c1d 100644
+index d7d7c56..2472a69 100644
 --- a/packages/app/src/plugins/bundled.ts
 +++ b/packages/app/src/plugins/bundled.ts
-@@ -17,3 +17,20 @@ export function servedThisPage(endpoint: string): boolean {
+@@ -1,4 +1,5 @@
+ import { normalizeLoopbackToLocalhost } from "@getpaseo/protocol/daemon-endpoints";
++import { parseServerIdFromPathname } from "@/utils/host-routes";
+ 
+ // The plugin of kube-agent-workspaces' home server image, which also serves this page. Its config is
+ // written by the controller, so asking the user adds nothing.
+@@ -17,3 +18,26 @@ export function servedThisPage(endpoint: string): boolean {
    };
    return canonical(endpoint) === canonical(page.host);
  }
@@ -272,6 +338,12 @@ index d7d7c56..5a25c1d 100644
 +  )?.serverId;
 +  const plugin = plugins.find((p) => p.serverId === home && p.id === BUNDLED_PLUGIN_ID) ?? null;
 +  return { home, plugin, work: plugin ? hosts.filter((host) => host.serverId !== home) : hosts };
++}
++
++/** Whether the page shown belongs to a host that is no longer saved. */
++export function isGoneHostRoute(pathname: string, hosts: readonly { serverId: string }[]) {
++  const serverId = parseServerIdFromPathname(pathname);
++  return serverId !== null && !hosts.some((host) => host.serverId === serverId);
 +}
 diff --git a/packages/app/src/runtime/host-runtime.test.ts b/packages/app/src/runtime/host-runtime.test.ts
 index 3739414..83daefd 100644
