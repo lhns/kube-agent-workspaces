@@ -1,20 +1,23 @@
-Run our own plugin from the server that served the page without asking.
+Run our own plugins from the server that served the page without asking.
 
 Base: Paseo v0.22.2, on top of 0001. Reason: the controller writes that server's config and sandboxes
 can't reach it, so the question adds nothing, and every new browser asked it. A stored decision wins.
+The plugins are the sandbox one and sign-in (ADR 0028).
 Apply with: git apply
 
 diff --git a/packages/app/src/plugins/bundled.ts b/packages/app/src/plugins/bundled.ts
 new file mode 100644
-index 0000000..d7d7c56
+index 0000000..0965b75
 --- /dev/null
 +++ b/packages/app/src/plugins/bundled.ts
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,21 @@
 +import { normalizeLoopbackToLocalhost } from "@getpaseo/protocol/daemon-endpoints";
 +
 +// The plugin of kube-agent-workspaces' home server image, which also serves this page. Its config is
 +// written by the controller, so asking the user adds nothing.
 +export const BUNDLED_PLUGIN_ID = "kube-agent-workspaces";
++/** Every plugin the home server's image brings. */
++export const BUNDLED_PLUGIN_IDS: readonly string[] = [BUNDLED_PLUGIN_ID, "sign-in"];
 +
 +/** Whether `endpoint` is where this page came from, with or without the scheme's default port. */
 +export function servedThisPage(endpoint: string): boolean {
@@ -30,7 +33,7 @@ index 0000000..d7d7c56
 +  return canonical(endpoint) === canonical(page.host);
 +}
 diff --git a/packages/app/src/plugins/catalog-sync.test.ts b/packages/app/src/plugins/catalog-sync.test.ts
-index 0f859c7..aeefd72 100644
+index 0f859c7..34abd90 100644
 --- a/packages/app/src/plugins/catalog-sync.test.ts
 +++ b/packages/app/src/plugins/catalog-sync.test.ts
 @@ -1,5 +1,5 @@
@@ -40,7 +43,7 @@ index 0f859c7..aeefd72 100644
  import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
  import type { HostRuntimeSnapshot } from "@/runtime/host-runtime";
  import type { DaemonServerInfo } from "@/stores/session-store";
-@@ -768,3 +768,99 @@ it("keeps blocking a routed host while its connection drops and returns", async
+@@ -768,3 +768,121 @@ it("keeps blocking a routed host while its connection drops and returns", async
    expect(client.fetches).toBe(0);
    expect(h.registry.getSnapshot()).toEqual([]);
  });
@@ -109,6 +112,28 @@ index 0f859c7..aeefd72 100644
 +  expect(h.asked()).toBe("x");
 +});
 +
++it("runs the bundled sign-in plugin of the serving host without asking", async () => {
++  const page = "http://home:6767/";
++  const h = await connectFrom({ page, endpoint: "home:6767", pluginId: "sign-in" });
++  expect(h.running()).toEqual(["sign-in"]);
++  expect(h.asked()).toBeNull();
++});
++
++it("asks for a sign-in plugin of another host", async () => {
++  const page = "http://home:6767/";
++  const h = await connectFrom({ page, endpoint: "lan:6767", pluginId: "sign-in" });
++  expect(h.running()).toEqual([]);
++  expect(h.asked()).toBe("sign-in");
++});
++
++it("never trusts or runs a routed host's own sign-in plugin", async () => {
++  const page = "http://home:6767/";
++  const h = await connectFrom({ page, endpoint: "home:6767", pluginId: "sign-in", type: "routed" });
++  expect(h.client.fetches).toBe(0);
++  expect(h.running()).toEqual([]);
++  expect(h.approvals.isApproved("host-a", "sign-in")).toBe(false);
++});
++
 +it("never runs the bundled plugin of a routed host", async () => {
 +  const page = "http://home:6767/";
 +  const h = await connectFrom({ page, endpoint: "home:6767", type: "routed" });
@@ -141,14 +166,14 @@ index 0f859c7..aeefd72 100644
 +  expect(h.approvals.isApproved("host-a", bundled)).toBe(false);
 +});
 diff --git a/packages/app/src/plugins/catalog-sync.ts b/packages/app/src/plugins/catalog-sync.ts
-index e2d41a2..d9105ed 100644
+index e2d41a2..1122e05 100644
 --- a/packages/app/src/plugins/catalog-sync.ts
 +++ b/packages/app/src/plugins/catalog-sync.ts
 @@ -3,6 +3,7 @@ import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
  import { hostSupportsFeature } from "@/runtime/host-features";
  import { isHostRuntimeConnected, type HostRuntimeSnapshot } from "@/runtime/host-runtime";
  import type { DaemonServerInfo } from "@/stores/session-store";
-+import { BUNDLED_PLUGIN_ID, servedThisPage } from "./bundled";
++import { BUNDLED_PLUGIN_IDS, servedThisPage } from "./bundled";
  import { syncPluginCatalog } from "./catalog-sync-model";
  import type { PluginExecutionApprovals } from "./execution-approval/store";
  import type { PluginRegistry } from "./registry";
@@ -163,7 +188,7 @@ index e2d41a2..d9105ed 100644
    onCatalogChanged(serverId: string): void;
  }
  
-@@ -120,8 +123,15 @@ export function startPluginCatalogSync(deps: PluginCatalogSyncDeps): () => void
+@@ -120,8 +123,12 @@ export function startPluginCatalogSync(deps: PluginCatalogSyncDeps): () => void
  
      // Hosts reached through another daemon are sandboxes whose agents can edit their plugins, and an
      // approval doesn't cover later changes. Their client code never runs here.
@@ -172,11 +197,8 @@ index e2d41a2..d9105ed 100644
 +    const connection = deps.hosts.getSnapshot(serverId)?.activeConnection;
 +    if (connection) {
 +      entry.routed = connection.type === "routed";
-+      deps.approvals?.setTrusted?.(
-+        serverId,
-+        BUNDLED_PLUGIN_ID,
-+        connection.type === "directTcp" && servedThisPage(connection.endpoint),
-+      );
++      const trusted = connection.type === "directTcp" && servedThisPage(connection.endpoint);
++      BUNDLED_PLUGIN_IDS.forEach((id) => deps.approvals?.setTrusted?.(serverId, id, trusted));
 +    }
      let supported = serverInfo ? hostSupportsFeature(serverInfo, "plugins") : null;
      if (entry.routed) supported = false;
