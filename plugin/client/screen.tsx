@@ -6,16 +6,19 @@ import { ApiError, type Disk, type Options, type Workspace } from "./api";
 import { Button, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useOverview, useRefresh } from "./data";
 import { AccessDialog, CreateDialog, DeleteDialog, DeleteKeptDialog, DiskDialog, RestoreDialog, StopDialog } from "./dialogs";
-import { addNewProject, costText, diskKey, folder, forgetNewProject, isRecent, newProjects, onGitHub, repositoryText, sizeText, stateLabel, stayed, type NewProject } from "./model";
+import { addNewProject, costText, diskKey, folder, forgetNewProject, isRecent, newProjects, onGitHub, pruneProjects, repositoryText, sizeText, stateLabel, stayed, type NewProject } from "./model";
 import { holdOpening, open, openNewProject, store, watchNewProjects } from "./open";
 import { SignInDialog } from "./signin/dialog";
-import { accounts, type Account } from "./signin/signin";
+import { accounts } from "./signin/signin";
 
 type Navigation = PluginScreenProps["navigation"];
 type Action = "access" | "disk" | "stop" | "delete";
+// Claude and Codex sign in at the composer (composer.tsx); GitHub isn't a model provider.
+const github = accounts.find((account) => account.id === "github")!;
+
 type Asked =
   | { what: Action; workspace: Workspace }
-  | { what: "signin"; account: Account; workspace: Workspace; instead?: boolean }
+  | { what: "signin"; workspace: Workspace; instead?: boolean }
   | { what: "create" }
   | { what: "kept" | "restore"; disk: Disk }
   | null;
@@ -55,14 +58,20 @@ function Workspaces({ theme, navigation, create }: { theme: Theme; navigation: N
   useEffect(() => (asked ? holdOpening() : undefined), [asked !== null]);
   // Also after a reload while a project is being set up.
   useEffect(() => watchNewProjects());
-  const created = (name: string) => {
-    addNewProject(store(), name, Date.now());
+  const listed = overview.data?.workspaces;
+  useEffect(() => {
+    if (listed) pruneProjects(store(), listed);
+  }, [listed]);
+  const created = (workspace: Workspace) => {
+    addNewProject(store(), workspace, Date.now());
     watchNewProjects();
   };
+  const [openError, setOpenError] = useState<string | null>(null);
   const signedOut = overview.error instanceof ApiError && overview.error.signedOut;
-  const problem = overview.error ? (
+  const failed = overview.error ? message(overview.error) : openError;
+  const problem = failed ? (
     <Note theme={theme} tone="danger" testID="kaw-error">
-      {message(overview.error)}
+      {failed}
     </Note>
   ) : null;
 
@@ -111,7 +120,7 @@ function Workspaces({ theme, navigation, create }: { theme: Theme; navigation: N
           navigation={navigation}
           fresh={fresh.find((p) => p.name === workspace.name)}
           ask={(what) => setAsked({ what, workspace })}
-          signIn={(account, instead = false) => setAsked({ what: "signin", account, workspace, instead })}
+          signIn={(instead = false) => setAsked({ what: "signin", workspace, instead })}
         />
       ))}
       {kept.length ? (
@@ -129,7 +138,8 @@ function Workspaces({ theme, navigation, create }: { theme: Theme; navigation: N
           serverId={asked.workspace.serverID}
           directory={folder(asked.workspace)}
           name={asked.workspace.name}
-          account={asked.account}
+          account={github}
+          costs={Boolean(asked.workspace.cost)}
           alternative={
             asked.instead && navigation
               ? {
@@ -139,9 +149,14 @@ function Workspaces({ theme, navigation, create }: { theme: Theme; navigation: N
                 }
               : undefined
           }
-          onDone={() => {
+          onDone={(complete) => {
             close();
             void refresh();
+            // Asked for in place of opening, and now the repository is there.
+            if (asked.instead && complete && navigation) {
+              setOpenError(null);
+              void open(asked.workspace, navigation).catch((error) => setOpenError(message(error)));
+            }
           }}
           onClose={close}
         />
@@ -183,8 +198,8 @@ function Card({
   // Set while the project of a sandbox created here is still to be opened.
   fresh: NewProject | undefined;
   ask(what: Action): void;
-  // instead: asked for in place of opening.
-  signIn(account: Account, instead?: boolean): void;
+  // Signs in to GitHub. instead: asked for in place of opening.
+  signIn(instead?: boolean): void;
 }) {
   const refresh = useRefresh();
   const { busy, error, run } = useAction();
@@ -202,13 +217,14 @@ function Card({
   const missing = running && Boolean(workspace.repositoryMissing) && repositories.length === 0;
   // Signing in to GitHub copies it in only from there.
   const wantsGitHub = missing && onGitHub(repository?.url ?? "");
-  const github = accounts.find((account) => account.id === "github")!;
   const settingUp = fresh && workspace.powerState === "On" && phase !== "Error" && !missing;
   // Once. Without the repository the card's GitHub step is what comes next, so nothing is opened.
+  // Not the card's action: Stop and Delete stay usable meanwhile.
+  const [openError, setOpenError] = useState<string | null>(null);
   useEffect(() => {
     if (!fresh || !running) return;
     if (workspace.repositoryMissing) forgetNewProject(store(), name);
-    else if (online && navigation) run(() => openNewProject(workspace, navigation));
+    else if (online && navigation) void openNewProject(workspace, navigation).catch((e) => setOpenError(message(e)));
   }, [Boolean(fresh), running, online]);
   const [more, setMore] = useState(false);
   const id = (what: string) => `kaw-${what}-${name}`;
@@ -257,27 +273,25 @@ function Card({
               : "Setting up the project. It appears in the sidebar when it's ready."}
           </Note>
         ) : null}
-        {error ? (
+        {error ?? openError ? (
           <Note theme={theme} tone="danger" testID={id("error")}>
-            {error}
+            {(error ?? openError)!}
           </Note>
         ) : null}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
           {workspace.powerState !== "On" ? (
             <Button theme={theme} testID={id("start")} kind="primary" label="Start" disabled={busy} onPress={start} />
           ) : navigation && wantsGitHub ? (
-            <Button theme={theme} testID={id("open")} kind="primary" label="Sign in to GitHub" disabled={busy || !online} onPress={() => signIn(github, true)} />
+            <Button theme={theme} testID={id("open")} kind="primary" label="Sign in to GitHub" disabled={busy || !online} onPress={() => signIn(true)} />
           ) : navigation ? (
             <Button theme={theme} testID={id("open")} kind="primary" label="Open" disabled={busy || !running || !online} onPress={() => run(() => open(workspace, navigation))} />
           ) : null}
           <Button theme={theme} testID={id("more")} label={more ? "Less" : "More"} onPress={() => setMore(!more)} />
         </View>
-        {running && navigation ? (
+        {running && navigation && !wantsGitHub ? (
           <View testID={id("accounts")} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
             <Note theme={theme}>Accounts:</Note>
-            {accounts.map((account) => (
-              <Button key={account.id} theme={theme} small testID={id(`signin-${account.id}`)} label={account.label} disabled={busy || !online} onPress={() => signIn(account)} />
-            ))}
+            <Button theme={theme} small testID={id("signin-github")} label={github.label} accessibilityLabel={`Sign in to ${github.label}`} disabled={busy || !online} onPress={() => signIn()} />
           </View>
         ) : null}
         {more ? (

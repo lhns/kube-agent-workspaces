@@ -10,10 +10,12 @@ export const accounts = [
 
 export type Account = (typeof accounts)[number];
 
-// What the user agrees to by signing in, in the sandbox of that name.
-export function signInWarning(account: Account, place: string): string {
+// What the user agrees to by signing in, in the sandbox of that name. `costs`: whether model
+// costs are tracked, which a subscription's are not.
+export function signInWarning(account: Account, place: string, costs: boolean): string {
   if (account.id === "github") return `An agent in ${place} can then read and change every repository this sign-in covers.`;
-  return `Your ${account.label} account is used only in ${place}, an agent working in it could read the login, and a subscription is not counted under model costs.`;
+  const stored = `Your ${account.label} login is stored in ${place}`;
+  return costs ? `${stored}, and agents in it could read it. A subscription isn't counted under model costs.` : `${stored}. Agents in it could read it.`;
 }
 
 export function terminalName(account: Account): string {
@@ -24,7 +26,8 @@ export function terminalName(account: Account): string {
 export const size = { rows: 50, cols: 1000 };
 
 // What the terminal runs. The last line says how the command ended and whether the account is
-// signed in now; the wait after it lets the dialog read that, and ends the terminal if nobody does.
+// signed in now. The wait after it lets the dialog read that, also by someone who comes back later,
+// and ends the terminal if nobody does.
 export function signInScript(account: Account): string {
   return `trap : INT
 printf '\\033]0;Sign in to ${account.name}\\007'
@@ -32,8 +35,8 @@ timeout --foreground ${account.seconds} ${account.command}
 code=$?
 ${account.status} >/dev/null 2>&1
 status=$?
-printf '\\nThis terminal closes in 2 minutes.\\n[sign-in exit=%s status=%s]\\n' "$code" "$status"
-sleep 120
+printf '\\nThis terminal closes in an hour.\\n[sign-in exit=%s status=%s]\\n' "$code" "$status"
+sleep 3600
 `;
 }
 
@@ -84,6 +87,47 @@ export function readSignIn(lines: readonly string[], account: Account): SignIn {
     cloning: lines.some((line) => line.startsWith("Cloning ")),
     ...(end ? { end } : {}),
   };
+}
+
+// Whether the sign-in that ended worked. The status alone only says the account is signed in,
+// maybe from before. GitHub's command goes on to copy the repository in, which may fail after it.
+export function succeeded({ end, cloning }: SignIn, account: Account): boolean {
+  return end?.status === 0 && (end.exit === 0 || (account.id === "github" && cloning));
+}
+
+// The terminal this browser started for an account of a sandbox. Only that one is taken up again:
+// anything in the sandbox can make a terminal of the same name, with a code of its own.
+export interface Started {
+  workspaceId: string;
+  id: string;
+}
+
+export type Store = { getItem(key: string): string | null; setItem(key: string, value: string): void };
+
+const startedKey = (serverId: string, account: Account) => `kaw-signin ${serverId} ${account.id}`;
+
+export function started(store: Store | undefined, serverId: string, account: Account): Started | undefined {
+  try {
+    const value = JSON.parse(store?.getItem(startedKey(serverId, account)) || "null");
+    return typeof value?.workspaceId === "string" && typeof value.id === "string" ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function remember(store: Store | undefined, serverId: string, account: Account, terminal: Started | undefined): void {
+  try {
+    store?.setItem(startedKey(serverId, account), terminal ? JSON.stringify({ workspaceId: terminal.workspaceId, id: terminal.id }) : "");
+  } catch {
+    // A full or closed store only costs taking it up again.
+  }
+}
+
+// Which of a sandbox's terminals is the one started, and which others of the account's sign-in are
+// left over.
+export function signInTerminals(entries: readonly { id: string; name: string }[], account: Account, mine: Started | undefined) {
+  const ofAccount = entries.filter((terminal) => terminal.name === terminalName(account)).map((terminal) => terminal.id);
+  return { found: ofAccount.find((id) => id === mine?.id), leftover: ofAccount.filter((id) => id !== mine?.id) };
 }
 
 const said = (lines: readonly string[]) => lines.filter((line) => line.trim() !== "");

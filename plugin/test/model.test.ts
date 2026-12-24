@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Workspace } from "../client/api.ts";
-import { addNewProject, forgetNewProject, newProjects, stayed, watchProjects, costText, diskKey, dollars, emptyForm, folder, guard, newWorkspace, pollInterval, sizeText, sizeValue, toggle, repositoryText, derivedName, onGitHub, unlisted, formName, isRecent } from "../client/model.ts";
+import { addNewProject, forgetNewProject, newProjects, pruneProjects, stayed, watchProjects, costText, diskKey, dollars, emptyForm, folder, guard, newWorkspace, pollInterval, sizeText, sizeValue, toggle, repositoryText, derivedName, onGitHub, unlisted, formName, isRecent } from "../client/model.ts";
 
 const ws = (w: Partial<Workspace>): Workspace => ({
   name: "a",
@@ -119,20 +119,42 @@ test("a reload does not ask for a new sandbox again", () => {
 test("which new projects are still to be opened", () => {
   const kept = new Map<string, string>();
   const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
-  addNewProject(store, "a", 1000);
-  addNewProject(store, "b", 1000);
+  addNewProject(store, ws({ name: "a", createdAt: "2026-01-01" }), 1000);
+  addNewProject(store, ws({ name: "b", createdAt: "2026-01-01" }), 1000);
   forgetNewProject(store, "a");
-  assert.deepEqual(newProjects(store), [{ name: "b", seen: 1000 }]);
+  assert.deepEqual(newProjects(store), [{ name: "b", createdAt: "2026-01-01", seen: 1000 }]);
   assert.deepEqual(newProjects(undefined), []);
   assert.deepEqual(newProjects({ ...store, getItem: () => "{" }), []);
   assert.deepEqual(newProjects({ ...store, getItem: () => '["old"]' }), []);
+});
+
+test("a project that won't be opened is forgotten", () => {
+  const kept = new Map<string, string>();
+  const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+  const asked = ws({ createdAt: "2026-02-02" });
+  const left = (...list: Workspace[]) => {
+    pruneProjects(store, list);
+    return newProjects(store).length;
+  };
+  const add = () => addNewProject(store, asked, 1000);
+  add();
+  // A list from before the creation: without it, or with an earlier sandbox of the name.
+  assert.equal(left(), 1);
+  assert.equal(left(ws({ createdAt: "2026-01-01", phase: "Error" })), 1);
+  assert.equal(left(asked), 1);
+  // Listed, then gone: deleted, maybe elsewhere.
+  assert.equal(left(), 0);
+  for (const change of [{ phase: "Error" }, { powerState: "Off" }, { createdAt: "2026-03-03" }] as const) {
+    add();
+    assert.equal(left({ ...asked, ...change }), 0, JSON.stringify(change));
+  }
 });
 
 test("the user is waited for while they stay", () => {
   const kept = new Map<string, string>();
   const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
   const waits = (now: number) => stayed(newProjects(store)[0]!, now);
-  addNewProject(store, "a", 1000);
+  addNewProject(store, ws({}), 1000);
   watchProjects(store, true, 61000);
   assert.equal(waits(61000), true);
   // Left once: coming back does not undo it.
@@ -140,7 +162,7 @@ test("the user is waited for while they stay", () => {
   watchProjects(store, true, 63000);
   assert.equal(waits(63000), false);
   // The page was closed for a while.
-  addNewProject(store, "a", 1000);
+  addNewProject(store, ws({}), 1000);
   watchProjects(store, true, 200000);
   assert.equal(waits(200000), false);
 });

@@ -1,7 +1,7 @@
 // The few pieces Paseo's UI kit doesn't have, in its theme, and how an action runs.
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { useCallback, useRef, useState } from "react";
-import { Pressable, Text } from "react-native";
+import { Pressable, Text, useWindowDimensions } from "react-native";
 import { guard } from "./model";
 
 export type Theme = PluginScreenProps["theme"];
@@ -14,6 +14,7 @@ export function Button({
   disabled = false,
   kind = "secondary",
   small = false,
+  accessibilityLabel,
 }: {
   theme: Theme;
   label: string;
@@ -22,17 +23,22 @@ export function Button({
   disabled?: boolean;
   kind?: "primary" | "secondary" | "danger";
   small?: boolean;
+  // What screen readers say, where the label alone says too little.
+  accessibilityLabel?: string;
 }) {
   const primary = kind === "primary";
+  // Big enough to tap on a phone.
+  const phone = useWindowDimensions().width < 600;
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
       style={{
-        minHeight: small ? 28 : 36,
+        minHeight: phone ? 40 : small ? 28 : 36,
         justifyContent: "center",
         alignItems: "center",
         paddingHorizontal: small ? 10 : 14,

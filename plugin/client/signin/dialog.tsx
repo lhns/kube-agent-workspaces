@@ -1,10 +1,10 @@
 // Signing in as a dialog. It takes nothing from the rest of the plugin but the small controls.
 import { openExternalUrl } from "@getpaseo/plugin/client";
-import { copyText, Modal, SettingsCard, SettingsInput } from "@getpaseo/plugin/client/ui";
+import { copyText, Modal, TextInput } from "@getpaseo/plugin/client/ui";
 import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { Button, Note, useAction, type Theme } from "../controls";
-import { asksAgain, lineCount, pastedCode, readSignIn, signInWarning, type Account } from "./signin";
+import { asksAgain, lineCount, pastedCode, readSignIn, signInWarning, succeeded, type Account } from "./signin";
 import { findSession, showTerminal, startSession, type Session } from "./terminal";
 
 // What Paseo's web app has on top of the plugin SDK's types, which leave the DOM out.
@@ -22,8 +22,10 @@ export interface SignInProps {
   // What the user knows the place as.
   name: string;
   account: Account;
-  // Closed after signing in.
-  onDone(): void;
+  // Whether the installation tracks model costs.
+  costs: boolean;
+  // Closed after signing in. `complete`: nothing is left to do, as when the repository was copied in.
+  onDone(complete: boolean): void;
   onClose(): void;
   // A second way out of the first step, with why it is offered.
   alternative?: { note: string; label: string; onPress(): Promise<unknown> } | undefined;
@@ -78,7 +80,7 @@ function useTerminal(session: Session | null, account: Account): Seen | null {
   return seen;
 }
 
-export function SignInDialog({ theme, serverId, directory, name, account, onDone, onClose, alternative }: SignInProps) {
+export function SignInDialog({ theme, serverId, directory, name, account, costs, onDone, onClose, alternative }: SignInProps) {
   const [looking, setLooking] = useState(true);
   const [running, setRunning] = useState<{ session: Session; since: number } | null>(null);
   const [typed, setTyped] = useState("");
@@ -89,22 +91,21 @@ export function SignInDialog({ theme, serverId, directory, name, account, onDone
   const session = running?.session ?? null;
   const seen = useTerminal(session, account);
 
-  // A sign-in left running is taken up again; an ended one is done with.
+  // A sign-in this browser left running, or that ended meanwhile, is taken up again.
   useEffect(() => {
     void (async () => {
       try {
-        const found = await findSession(serverId, directory, account);
-        if (!found) return;
-        const lines = await found.lines();
-        if (lines && !readSignIn(lines, account).end) setRunning({ session: found, since: Date.now() });
-        else await found.kill();
+        const found = await findSession(serverId, account);
+        // Cancelled while looking.
+        if (found && cancelled.current) await found.kill();
+        else if (found) setRunning({ session: found, since: Date.now() });
       } catch {
         // Starting one says what is wrong.
       } finally {
         setLooking(false);
       }
     })();
-  }, [serverId, directory, account]);
+  }, [serverId, account]);
 
   const start = () =>
     run(async () => {
@@ -127,7 +128,10 @@ export function SignInDialog({ theme, serverId, directory, name, account, onDone
   const lines = seen?.lines;
   const signIn = lines && readSignIn(lines, account);
   const end = signIn?.end;
-  const signedIn = end?.status === 0;
+  const signedIn = Boolean(signIn && succeeded(signIn, account));
+  const done = () => onDone(end?.exit === 0);
+  // Closing any other way than by Cancel leaves a sign-in running.
+  const close = () => (signedIn ? done() : onClose());
   const age = running && seen ? seen.now - running.since : 0;
   const waited = sent && seen ? seen.now - sent.at : 0;
   const again = Boolean(sent && lines && asksAgain(lines, sent.lines));
@@ -136,16 +140,22 @@ export function SignInDialog({ theme, serverId, directory, name, account, onDone
   const silent = !end && !gone && !signIn?.link && !signIn?.cloning && age > 30000;
   const host = signIn?.link ? new URL(signIn.link).hostname : "";
 
-  const send = () => {
-    const code = pastedCode(typed);
-    setRefused(!code);
-    if (!code || !session || !lines) return;
-    session.write(code);
-    // Apart, as a command that looks for pastes may take an Enter that comes with the text as part of it.
-    setTimeout(() => session.write("\r"), 150);
-    setSent({ at: Date.now(), lines: lineCount(lines) });
-    setTyped("");
-  };
+  const send = () =>
+    run(async () => {
+      const code = pastedCode(typed);
+      setRefused(!code);
+      if (!code || !session) return;
+      // Typed into an unreachable sandbox the code would be lost, so first see that it answers.
+      const before = await session.lines().catch(() => {
+        throw new Error("The sandbox isn't reachable. The code wasn't sent.");
+      });
+      if (!before) return;
+      await session.write(code);
+      // Apart, as a command that looks for pastes may take an Enter that comes with the text as part of it.
+      setTimeout(() => void session.write("\r").catch(() => {}), 150);
+      setSent({ at: Date.now(), lines: lineCount(before) });
+      setTyped("");
+    });
 
   const say = (text: string, tone: "normal" | "muted" | "danger" = "normal") => (
     <Note theme={theme} tone={tone} testID="kaw-signin-status">
@@ -175,7 +185,7 @@ export function SignInDialog({ theme, serverId, directory, name, account, onDone
           </Note>
         ) : null}
         <Note theme={theme} tone="normal">
-          {signInWarning(account, name)}
+          {signInWarning(account, name, costs)}
         </Note>
         {busy ? say("Getting the sign-in link…", "muted") : null}
       </>
@@ -204,7 +214,7 @@ export function SignInDialog({ theme, serverId, directory, name, account, onDone
     actions = (
       <>
         {end!.exit === 0 ? null : terminal}
-        <Button theme={theme} testID="kaw-signin-done" kind="primary" label="Done" onPress={onDone} />
+        <Button theme={theme} testID="kaw-signin-done" kind="primary" label="Done" onPress={done} />
       </>
     );
   } else if (end) {
@@ -244,9 +254,29 @@ export function SignInDialog({ theme, serverId, directory, name, account, onDone
           <>
             {again || refused ? say("That doesn't look like the whole code. Copy all of it, including the # in the middle.", "danger") : null}
             {sent && !again ? say("Nothing yet. Check that you copied the whole code.") : null}
-            <SettingsCard>
-              <SettingsInput testID="kaw-signin-code" label="Paste the code here." onChangeText={setTyped} />
-            </SettingsCard>
+            <Note theme={theme} tone="normal">
+              Paste the code here.
+            </Note>
+            <TextInput
+              testID="kaw-signin-code"
+              accessibilityLabel="Paste the code here."
+              autoFocus
+              autoCapitalize="none"
+              autoCorrect={false}
+              value={typed}
+              onChangeText={setTyped}
+              onSubmitEditing={send}
+              style={{
+                minHeight: 40,
+                paddingHorizontal: 10,
+                borderWidth: 1,
+                borderRadius: 8,
+                borderColor: theme.colors.border,
+                backgroundColor: theme.colors.surface2,
+                color: theme.colors.foreground,
+                fontSize: theme.fontSize?.base ?? 14,
+              }}
+            />
           </>
         )}
       </>
@@ -259,7 +289,9 @@ export function SignInDialog({ theme, serverId, directory, name, account, onDone
             {retry("Try again")}
           </>
         ) : null}
-        {checking ? null : <Button theme={theme} testID="kaw-signin-send" kind="primary" label="Sign in" disabled={typed.trim() === ""} onPress={send} />}
+        {checking ? null : (
+          <Button theme={theme} testID="kaw-signin-send" kind="primary" label="Sign in" disabled={busy || typed.trim() === ""} onPress={send} />
+        )}
       </>
     );
   } else {
@@ -292,15 +324,18 @@ export function SignInDialog({ theme, serverId, directory, name, account, onDone
   }
 
   return (
-    <Modal title={`Sign in to ${account.label}`} open onOpenChange={(open) => !open && onClose()}>
+    <Modal title={`Sign in to ${account.label}`} open onOpenChange={(open) => !open && close()}>
       <Modal.Content>
-        {body}
-        {seen?.offline ? say("The sandbox isn't reachable.", "danger") : null}
-        {error ? (
-          <Note theme={theme} tone="danger" testID="kaw-dialog-error">
-            {error}
-          </Note>
-        ) : null}
+        {/* What changes here is read out by screen readers. */}
+        <View accessibilityLiveRegion="polite" style={{ gap: 16 }}>
+          {body}
+          {seen?.offline ? say("The sandbox isn't reachable.", "danger") : null}
+          {error ? (
+            <Note theme={theme} tone="danger" testID="kaw-dialog-error">
+              {error}
+            </Note>
+          ) : null}
+        </View>
         <View style={{ flexDirection: "row", justifyContent: "flex-end", flexWrap: "wrap", gap: 8 }}>
           {signedIn ? null : <Button theme={theme} testID="kaw-cancel" label="Cancel" onPress={cancel} />}
           {actions}

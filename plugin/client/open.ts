@@ -7,9 +7,10 @@ type Navigation = NonNullable<PluginScreenProps["navigation"]>;
 
 // What Paseo's web app has on top of the plugin SDK's types, which leave the DOM out.
 declare const window: { location: { pathname: string } };
-declare const localStorage: Store | undefined;
+declare const sessionStorage: Store | undefined;
 
-export const store = () => (typeof localStorage === "undefined" ? undefined : localStorage);
+// Per tab, and kept over a reload.
+export const store = () => (typeof sessionStorage === "undefined" ? undefined : sessionStorage);
 
 // The repository's folder, or the one of the sandbox's name. A sandbox from before may have
 // neither, only /workspace; one just created has its folder, so there a failure is first taken as one.
@@ -32,7 +33,7 @@ export async function open(workspace: Workspace, navigation: Navigation): Promis
 }
 
 // The plugin's screen, in any of the copies Paseo keeps of it.
-const onScreen = () => window.location.pathname.includes("/plugin/");
+const onScreen = () => window.location.pathname.includes("/plugin/kube-agent-workspaces/");
 
 // Looks whether the user leaves while a project is being set up. Not tied to a copy of the
 // screen, which may be gone by then.

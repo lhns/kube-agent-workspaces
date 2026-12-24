@@ -111,13 +111,16 @@ const NEW_PROJECTS = "kaw-new-projects";
 // page may be loaded anew meanwhile. Without a store nothing opens by itself.
 export interface NewProject {
   name: string;
+  createdAt: string;
   seen: number;
+  // Whether the server has listed it yet.
+  listed?: boolean;
 }
 
 export function newProjects(store: Store | undefined): NewProject[] {
   try {
     const list: unknown = JSON.parse(store?.getItem(NEW_PROJECTS) ?? "[]");
-    return Array.isArray(list) ? list.filter((p) => typeof p?.name === "string" && typeof p.seen === "number") : [];
+    return Array.isArray(list) ? list.filter((p) => typeof p?.name === "string" && typeof p.createdAt === "string" && typeof p.seen === "number") : [];
   } catch {
     return [];
   }
@@ -131,8 +134,24 @@ function saveProjects(store: Store | undefined, list: NewProject[]): void {
   }
 }
 
-export function addNewProject(store: Store | undefined, name: string, now: number): void {
-  saveProjects(store, [...newProjects(store).filter((p) => p.name !== name), { name, seen: now }]);
+export function addNewProject(store: Store | undefined, { name, createdAt }: Pick<Workspace, "name" | "createdAt">, now: number): void {
+  saveProjects(store, [...newProjects(store).filter((p) => p.name !== name), { name, createdAt, seen: now }]);
+}
+
+// Drops what won't be opened by itself any more: sandboxes that failed, are powered off or are
+// gone, also by another sandbox of the name. A list from before the creation changes nothing.
+export function pruneProjects(store: Store | undefined, workspaces: Workspace[]): void {
+  const list = newProjects(store);
+  if (!list.length) return;
+  saveProjects(
+    store,
+    list.flatMap((project) => {
+      const workspace = workspaces.find((w) => w.name === project.name);
+      if (!workspace) return project.listed ? [] : [project];
+      if (workspace.createdAt !== project.createdAt) return workspace.createdAt > project.createdAt ? [] : [project];
+      return workspace.phase === "Error" || workspace.powerState === "Off" ? [] : [{ ...project, listed: true }];
+    }),
+  );
 }
 
 export function forgetNewProject(store: Store | undefined, name: string): void {
@@ -148,7 +167,7 @@ export function stayed(project: NewProject, now: number): boolean {
 // Called again and again: keeps up who is still waiting.
 export function watchProjects(store: Store | undefined, onScreen: boolean, now: number): void {
   const list = newProjects(store);
-  if (list.length) saveProjects(store, list.map((p) => ({ name: p.name, seen: onScreen && stayed(p, now) ? now : 0 })));
+  if (list.length) saveProjects(store, list.map((p) => ({ ...p, seen: onScreen && stayed(p, now) ? now : 0 })));
 }
 
 // Empty fields are left out, so that the server's defaults apply.

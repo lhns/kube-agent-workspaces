@@ -112,7 +112,7 @@ export function CreateDialog({
 }: {
   theme: Theme;
   disks: Disk[];
-  onCreated(name: string): void;
+  onCreated(workspace: Workspace): void;
   onRestore(disk: Disk): void;
   onClose(): void;
 }) {
@@ -132,9 +132,7 @@ export function CreateDialog({
       action="Create"
       ready={name !== "" && !kept}
       onSubmit={async () => {
-        const asked = newWorkspace({ ...form, profile: profile?.name ?? "" }, longest);
-        await api.create(asked);
-        onCreated(asked.name);
+        onCreated(await api.create(newWorkspace({ ...form, profile: profile?.name ?? "" }, longest)));
       }}
       onClose={onClose}
     >
@@ -186,7 +184,7 @@ export function CreateDialog({
 }
 
 // Type and access are not remembered with the disk, so they are asked as for a new sandbox.
-export function RestoreDialog({ theme, disk, onCreated, onClose }: { theme: Theme; disk: Disk; onCreated(name: string): void; onClose(): void }) {
+export function RestoreDialog({ theme, disk, onCreated, onClose }: { theme: Theme; disk: Disk; onCreated(workspace: Workspace): void; onClose(): void }) {
   const options = useOptions();
   const [chosen, setChosen] = useState("");
   const [grants, setGrants] = useState<string[]>([]);
@@ -197,8 +195,7 @@ export function RestoreDialog({ theme, disk, onCreated, onClose }: { theme: Them
       title={`Restore ${disk.name}?`}
       action="Restore"
       onSubmit={async () => {
-        await api.create({ name: disk.name, restore: true, ...(profile ? { profile: profile.name } : {}), ...(grants.length ? { grants } : {}) });
-        onCreated(disk.name);
+        onCreated(await api.create({ name: disk.name, restore: true, ...(profile ? { profile: profile.name } : {}), ...(grants.length ? { grants } : {}) }));
       }}
       onClose={onClose}
     >
