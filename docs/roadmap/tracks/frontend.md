@@ -147,7 +147,7 @@ flowchart TB
 | `frontend-defect-deleted-page` | Deleted sandbox leaves endless spinner | defect | local | next | unrated |  |  |  |  |  |  | commit 80b9d23 |
 | `frontend-leave-deleted-page` | Leave a deleted sandbox's page | experiment | local | parked | unrated | 2026-12-24 |  | frontend-sandbox-first, frontend-defect-deleted-page |  |  |  | PR #11; branch leave-deleted-sandbox |
 | `frontend-preview-domain` | A second domain for previews | owner-decision | owner | next | n/a |  |  | frontend-gateway |  |  |  |  |
-| `frontend-project-flow` | New project really opens a project | feature | local | in-progress | unrated | 2026-12-24 |  | frontend-sandbox-first |  |  |  | branch project-flow |
+| `frontend-project-flow` | New project really opens a project | feature | local | in-progress | unrated | 2026-12-24 |  | frontend-sandbox-first |  |  |  | PR 12; commit c613488 |
 | `frontend-web-preview` | See web apps from a sandbox | feature | local | blocked | unrated |  |  | frontend-gateway, frontend-content-policy, frontend-preview-domain |  |  |  | session record 2026-12-24 |
 | `frontend-start-stopped` | Start a stopped sandbox in place | feature | local | blocked | unrated |  |  | frontend-project-flow |  |  |  |  |
 | `frontend-sandbox-status` | Show a sandbox's real state | feature | local | next | unrated |  |  | frontend-plugin |  |  |  |  |
@@ -184,7 +184,7 @@ flowchart TB
 | `frontend-defect-deleted-page` | Deleted sandbox leaves endless spinner |  |  | When a sandbox is deleted while one of its pages is open, that page loads forever. Clicking "Sandboxes" gets out of it. | Done when: the page gives way to the Sandboxes screen, and pages of sandboxes that still exist stay open. |  |  |  |  |
 | `frontend-leave-deleted-page` | Leave a deleted sandbox's page |  |  | A first fix for the endless spinner. It also threw users out of sandboxes that still exist, so it was not merged. | Pull request 11, still an open draft; the cause is unknown. In its own words: "Not to be merged as it is". Look again when the cause is found. |  |  |  |  |
 | `frontend-preview-domain` | A second domain for previews |  |  | Web apps from a sandbox need a domain of their own, because on a subdomain the browser could hand them the user's sign-in. | Done when: the owner names a domain, or drops the preview. |  |  |  |  |
-| `frontend-project-flow` | New project really opens a project |  |  | "New project" creates the sandbox, waits for it and opens the project, instead of stopping at a sandbox. | Built on branch project-flow, being tested. Done when: the owner gets from sign-in to a working agent without help. |  |  |  |  |
+| `frontend-project-flow` | New project really opens a project |  |  | "New project" creates the sandbox, waits for it and opens the project, instead of stopping at a sandbox. | Merged with PR 12 after the browser test passed. Done when: the owner gets from sign-in to a working agent without help. |  |  |  |  |
 | `frontend-web-preview` | See web apps from a sandbox |  |  | A web app that an agent starts can be opened in the user's browser. Today Paseo shows a link that points to the user's own computer. | Designed: a plugin of its own on the home server uses the tunnel Paseo already has; each sandbox and port gets its own address on a separate domain. Done when: a dev server in a sandbox opens in the browser, for its owner only. |  |  |  |  |
 | `frontend-start-stopped` | Start a stopped sandbox in place |  |  | Opening a project whose sandbox is stopped leads nowhere today. It should offer a start button. | Done when: a stopped project can be started and opened from its own page. |  |  |  |  |
 | `frontend-sandbox-status` | Show a sandbox's real state |  |  | Say clearly what is wrong or outdated: warnings also while a sandbox runs, the real disk size, an old version, a full cluster. | Done when: each of these four cases shows a plain message on the sandbox's card. |  |  |  |  |
@@ -236,4 +236,5 @@ flowchart TB
   - Fix and its browser test (2026-12-24, commit 26a6b19, commit f84b750, commit 94ed34c, commit 16cbcfd)
 - `frontend-project-flow`: New project really opens a project
   - New project opens by itself (2026-12-24, commit 286f304)
+  - A deleted sandbox's page has a way out (2026-12-24, commit 8f20d42)
 <!-- END GENERATED: table-frontend -->

@@ -1290,7 +1290,7 @@
   folded: []
   overview: false
   plain: The browser tests used a made-up server and made-up sign-in commands, so what confused the owner on first use was not seen before.
-  notes: 'First step: the sign-in dialog is tested against the real output of the vendors'' commands (branch project-flow). Done when: a test creates a project, signs in as far as it can without an account, starts an agent and deletes it again, with the real parts.'
+  notes: 'First step: the sign-in dialog is tested against the real output of the vendors'' commands (PR 12). Done when: a test creates a project, signs in as far as it can without an account, starts an agent and deletes it again, with the real parts.'
 
 - id: ops-usability-audit
   title: Search for what else annoys
@@ -1411,7 +1411,7 @@
   evidence:
   - 'PR #6'
   - 'PR #8'
-  - docs/adr/0027-sign-in-through-a-dialog.md on branch project-flow
+  - docs/adr/0027-sign-in-through-a-dialog.md
   verdict_quote: the first user found opening a link from it and pasting a code back into it fiddly
   headline: ''
   depends_on:
@@ -1464,7 +1464,7 @@
   state: done
   outcome: n/a
   evidence:
-  - docs/adr/0027-sign-in-through-a-dialog.md on branch project-flow
+  - docs/adr/0027-sign-in-through-a-dialog.md
   verdict_quote: ''
   headline: ''
   depends_on:
@@ -1476,7 +1476,7 @@
   folded: []
   overview: false
   plain: The page may read what the vendor's sign-in command prints and type the code into it, so that users see a dialog instead of a terminal.
-  notes: Decided on 24 December 2026, knowing the vendor terms that ADR 0009 describes. Recorded in ADR 0027 on branch project-flow.
+  notes: Decided on 24 December 2026, knowing the vendor terms that ADR 0009 describes. Recorded in ADR 0027.
 
 - id: accounts-per-user-decision
   title: Accounts belong to the user
@@ -1506,7 +1506,8 @@
   state: in-progress
   outcome: unrated
   evidence:
-  - branch project-flow
+  - PR 12
+  - commit c613488
   verdict_quote: ''
   headline: ''
   depends_on:
@@ -1520,7 +1521,7 @@
   - ADR 0027 proposed (2026-12-24, commit e950934)
   overview: true
   plain: A button opens the provider's page, and the code goes into a plain dialog. The vendor's own command still runs underneath.
-  notes: 'Built on branch project-flow (ADR 0027, proposed), being tested. Done when: a real sign-in to Claude, Codex and GitHub works through it on the cluster.'
+  notes: 'Merged with PR 12 (ADR 0027, proposed); tested in the browser with stand-ins for the vendors. Done when: a real sign-in to Claude, Codex and GitHub works through it on the cluster.'
 
 - id: accounts-model-selector
   title: Sign in at the model selector
@@ -1529,7 +1530,8 @@
   state: in-progress
   outcome: unrated
   evidence:
-  - branch sign-in-patches
+  - PR 12
+  - commit c613488
   verdict_quote: ''
   headline: ''
   depends_on:
@@ -1541,7 +1543,7 @@
   folded: []
   overview: true
   plain: The sign-in button sits where a user picks a model and notices that none is available. The sign-ins become a plugin of their own.
-  notes: 'Needs changes to Paseo itself, on branch sign-in-patches. Done when: a user without a login gets from the model selector to a signed-in agent.'
+  notes: 'Merged with PR 12, with changes to Paseo itself. Done when: a user without a login gets from the model selector to a signed-in agent.'
 
 - id: accounts-per-user
   title: Sign in once for all sandboxes
@@ -1677,7 +1679,8 @@
   state: in-progress
   outcome: unrated
   evidence:
-  - branch project-flow
+  - PR 12
+  - commit c613488
   verdict_quote: ''
   headline: ''
   depends_on:
@@ -1688,9 +1691,10 @@
   end: ''
   folded:
   - New project opens by itself (2026-12-24, commit 286f304)
+  - A deleted sandbox's page has a way out (2026-12-24, commit 8f20d42)
   overview: true
   plain: '"New project" creates the sandbox, waits for it and opens the project, instead of stopping at a sandbox.'
-  notes: 'Built on branch project-flow, being tested. Done when: the owner gets from sign-in to a working agent without help.'
+  notes: 'Merged with PR 12 after the browser test passed. Done when: the owner gets from sign-in to a working agent without help.'
 
 - id: frontend-web-preview
   title: See web apps from a sandbox
@@ -1902,7 +1906,8 @@
   state: in-progress
   outcome: unrated
   evidence:
-  - branch sandbox-basics
+  - PR 12
+  - commit c613488
   verdict_quote: ''
   headline: ''
   depends_on:
@@ -1921,7 +1926,7 @@
   - 20 GB disk by default
   overview: true
   plain: Codex gets internet access, agents continue after a restart, more languages can install packages, and a sandbox says when it ran out of memory.
-  notes: 'On branch sandbox-basics. Done when: a Python project installs its packages, and an agent goes on after a stop and start.'
+  notes: 'Merged with PR 12. Done when: a Python project installs its packages, and an agent goes on after a stop and start.'
 
 - id: sandbox-own-settings
   title: Own settings in every sandbox

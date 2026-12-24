@@ -74,7 +74,7 @@ flowchart TB
 | `sandbox-remote-codex` | Codex outside, its commands inside | experiment | cluster | parked | unrated |  |  | sandbox-harness-test |  |  |  | docs/research/remote-hands.md |
 | `sandbox-patch-gvisor` | Patch gVisor on the workers | owner-decision | owner | done | n/a | 2026-12-22 | 2026-12-22 | sandbox-harness-test |  |  |  | docs/test-results.md |
 | `sandbox-gvisor-build` | Build and roll out patched gVisor | feature | local | done | successful | 2026-12-22 | 2026-12-22 | sandbox-patch-gvisor |  |  | 0 of 2256 parallel sandboxes failed | docs/test-results.md |
-| `sandbox-basics` | Everyday work without surprises | feature | local | in-progress | unrated | 2026-12-24 |  | sandbox-image |  |  |  | branch sandbox-basics |
+| `sandbox-basics` | Everyday work without surprises | feature | local | in-progress | unrated | 2026-12-24 |  | sandbox-image |  |  |  | PR 12; commit c613488 |
 | `sandbox-own-settings` | Own settings in every sandbox | feature | local | next | unrated |  |  | sandbox-image |  |  |  |  |
 
 ### Details per node
@@ -90,7 +90,7 @@ flowchart TB
 | `sandbox-remote-codex` | Codex outside, its commands inside |  |  | Keep Codex and its login on a trusted machine and run only its commands in a pod. | Look again when a pod must run untrusted code without holding a login. |  |  |  |  |
 | `sandbox-patch-gvisor` | Patch gVisor on the workers |  |  | A pending upstream change fixes the failures of parallel Codex commands. The owner decided to run it before its release. |  |  |  |  |  |
 | `sandbox-gvisor-build` | Build and roll out patched gVisor | On three patched workers, 0 of 2256 parallel sandboxes failed. | 0 of 2256 parallel sandboxes failed | The cluster's own gVisor release plus this one fix, built as the same kind of archive that the workers already download. | Published as cluster-20261207.4-p1 in lhns/gvisor-windows, sha256 ee65b713ae05719bf14162f67b6a312b8c3b35667a57210e3dc649907d088c50. In its build test the official release failed 26 of 160 parallel sandboxes, the patched one 0. Done when: the parallel test in docs/test-plan.md passes on a patched worker. |  |  |  |  |
-| `sandbox-basics` | Everyday work without surprises |  |  | Codex gets internet access, agents continue after a restart, more languages can install packages, and a sandbox says when it ran out of memory. | On branch sandbox-basics. Done when: a Python project installs its packages, and an agent goes on after a stop and start. |  |  |  |  |
+| `sandbox-basics` | Everyday work without surprises |  |  | Codex gets internet access, agents continue after a restart, more languages can install packages, and a sandbox says when it ran out of memory. | Merged with PR 12. Done when: a Python project installs its packages, and an agent goes on after a stop and start. |  |  |  |  |
 | `sandbox-own-settings` | Own settings in every sandbox |  |  | A user's own instructions, skills and tool connections (CLAUDE.md, MCP) are missing in every new sandbox and should come along. | Done when: a setting made once is there in a new sandbox. |  |  |  |  |
 
 ### Folded items per node
