@@ -56,7 +56,7 @@ Optional and off by default ([ADR 0018](adr/0018-litellm-for-paid-models.md), va
 
 - The controller makes each workspace's key, stores it in the Secret `<workspace>-llm` and then registers it, with the owner as LiteLLM user and no team. Only the workspace's proxy that opens TLS gets it; the sandbox sees `placeholder-litellm`.
 - Budgets are `spec.budget` of the Workspace (total) and of the User (per month), or the chart's defaults. `status.cost` and the condition `ModelsReady` show the result. A LiteLLM that is down never keeps a workspace from starting.
-- The key may call chat completions and list models. A filter in LiteLLM lets only known request fields through.
+- The key may call chat completions, `/v1/messages` (with `count_tokens`), `/v1/responses` and list models, so Claude Code and Codex can use the same models. A filter in LiteLLM (`kaw_filter.py`) lets only known request fields through, per route, and refuses tools that run at a server, stored files and responses, content by address and everything else under these routes. Codex needs `web_search = "disabled"`.
 - Network: the proxy's blocked address ranges leave out LiteLLM's Service address and nothing else; NetworkPolicies and kube-vnet let only proxies and the controller reach LiteLLM, and only LiteLLM reach Postgres.
 - Keys of deleted workspaces are swept up every minute.
 

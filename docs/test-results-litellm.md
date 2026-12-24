@@ -206,9 +206,48 @@ Proposed changes; the ADR is not edited.
 ## Not proven
 
 - Nothing was run against a real provider, and nothing at the peak price. The usage format, what DeepSeek bills for a broken stream and its off-peak hours are taken from the mock and LiteLLM's price list.
-- Only `/v1/chat/completions`. `/v1/messages` and `/v1/responses`, which Claude Code and Codex use, are untested.
+- `/v1/messages` and `/v1/responses` were tried only with translated models (below).
 - A budget that runs out in the middle of a harness session, parallel subagents, and the harnesses inside Paseo.
 - More than one LiteLLM replica, Redis, and many keys or users.
 - A search for other request fields that change the price. Only `openai` was tried as the other vendor.
 - The monthly reset of a user budget.
 - Outbound connections after the first few minutes, and from the Admin UI in a browser.
+
+## The routes of Claude Code and Codex
+
+Added later: sandbox keys may call `/v1/messages`, `/v1/messages/count_tokens` and `/v1/responses`. `test/litellm/routes.sh` runs the chart's filter and `q9-workspace.sh` against a mock that offers only chat completions; `hack/e2e.sh` runs the latter through a sandbox's proxy. e2e was not run when this was written.
+
+### What LiteLLM does with `allowed_routes`
+
+It takes each entry as a prefix. A key allowed `/v1/responses` may also call `/v1/responses/{id}`, its `cancel`, `input_items` and `compact`, and open the websocket on `/v1/responses`, whose frames no filter sees (with the master key the upgrade answers 101). The filter therefore refuses, for every key but the master key, anything at or under a model call that it has no list for, and every other request that would change something. So the LiteLLM admin UI can read but no longer write, unless logged in with the master key itself.
+
+### What the harnesses send (Claude Code 2.1.354, Codex 0.179.0)
+
+| | Fields | Notes |
+|---|---|---|
+| Claude Code | `context_management`, `max_tokens`, `messages`, `metadata`, `model`, `output_config`, `stream`, `system`, `thinking`, `tools` | `?beta=true`; `metadata` is `{"user_id": <JSON string>}` |
+| Codex | `client_metadata`, `include`, `input`, `model`, `parallel_tool_calls`, `prompt_cache_key`, `reasoning`, `store`, `stream`, `text`, `tool_choice`, `tools` | tools of type `function`, `custom`, `namespace`, `tool_search` (client) and, by default, `web_search` |
+
+Codex needs `web_search = "disabled"`: with its defaults every request is refused. LiteLLM takes `metadata.user_id` as the end user and as a source of a session id, and merges `metadata.tags` into the tags, so only `user_id` as text passes.
+
+### Results
+
+- Every other field, tool type, content block and spelling of the path tried is refused: 258 checks of `q9-workspace.sh`, all passed.
+- A tool call and its result go through both routes, streamed and not, to the chat completions of the mock.
+- A call on each of the three routes, streamed and not, costs $0.014 on the key and on its user. A used-up key or user budget refuses all three (HTTP 422), another model is refused with 403, `count_tokens` is free and estimated locally.
+- Claude Code and Codex each ran a shell command and reported its output, through LiteLLM from the workspace image.
+
+| Unknown model name | Default | Setting |
+|---|---|---|
+| Claude Code, context | 1,000,000 (warns `unrecognized_model`) | `CLAUDE_CODE_MAX_CONTEXT_TOKENS` |
+| Claude Code, output | `max_tokens` 32000 | `CLAUDE_CODE_MAX_OUTPUT_TOKENS` |
+| Codex, context | 258,400 (warns about fallback metadata) | `model_context_window` (128000 gives 121,600) |
+| Codex, output | no `max_output_tokens` sent | |
+
+Codex's tools took 17k characters with an unknown name, not the 155k tokens LiteLLM's documentation warns of; no MCP servers were configured.
+
+The query string, a `Host` header such as `x/?a=1` and a stored chat completion were also tried against the filter as it was before: none of them got anything through.
+
+### Upgrades
+
+LiteLLM starts the new pod first, and the old one serves for minutes without the new filter, while the controller is already new. It would open the routes unfiltered, so it first sends a field no filter allows to `/v1/messages` and adds them only once that is refused by name. The filter of the release before answers that probe differently (checked).

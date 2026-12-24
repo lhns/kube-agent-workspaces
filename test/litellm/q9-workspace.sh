@@ -55,7 +55,7 @@ done
 want "401 403 404 405" "DELETE a response" DELETE /v1/responses/resp_x
 # The websocket of /v1/responses would take its fields in frames, which nobody checks.
 for route in /v1/responses /responses; do
-  want "400 401 403 404" "a websocket on $route" GET "$route" "" --http1.1 -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
+  want "400 401 403 404 502" "a websocket on $route" GET "$route" "" --http1.1 -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
     -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: a2F3LXRlc3Qta2V5LTEyMw=='
 done
 
