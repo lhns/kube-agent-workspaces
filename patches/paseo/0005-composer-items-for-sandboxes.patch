@@ -51,7 +51,7 @@ index c2bef7c..5fc085b 100644
 +  expect(ids(split.work)).toEqual(["home", "box"]);
 +});
 diff --git a/packages/app/src/plugins/composer-items/index.browser.test.tsx b/packages/app/src/plugins/composer-items/index.browser.test.tsx
-index dfd0b79..b2cfd2c 100644
+index dfd0b79..35d4aeb 100644
 --- a/packages/app/src/plugins/composer-items/index.browser.test.tsx
 +++ b/packages/app/src/plugins/composer-items/index.browser.test.tsx
 @@ -8,7 +8,10 @@ import { ToastProvider } from "@/contexts/toast-context";
@@ -77,7 +77,7 @@ index dfd0b79..b2cfd2c 100644
      id: AGENT_ID,
      provider: "claude",
      status: "idle",
-@@ -162,3 +165,142 @@ describe("a plugin composer item reading its composer two ways", () => {
+@@ -162,3 +165,147 @@ describe("a plugin composer item reading its composer two ways", () => {
      expect(latest.byReference).toBe(latest.own);
    });
  });
@@ -85,7 +85,7 @@ index dfd0b79..b2cfd2c 100644
 +const HOME = "items-home-server";
 +const SANDBOX = "items-sandbox";
 +
-+/** The `host` prop each mounted item of the home server's plugins was given, by plugin. */
++/** The `host` prop each mounted item was given, by plugin. */
 +const hostsSeen = new Map<string, unknown>();
 +Object.assign(globalThis, { __composerItemHosts: hostsSeen });
 +
@@ -110,11 +110,11 @@ index dfd0b79..b2cfd2c 100644
 +  return { id: `via:${originServerId}`, type: "routed", originServerId };
 +}
 +
-+function installHomePlugins(ids: string[]) {
++function installPlugins(serverId: string, ids: string[]) {
 +  const client = fakeClient();
-+  for (const id of ids) pluginExecutionApprovals.setDecision(HOME, id, "approved");
++  for (const id of ids) pluginExecutionApprovals.setDecision(serverId, id, "approved");
 +  pluginRegistry.installCatalog(
-+    HOME,
++    serverId,
 +    ids.map((id) => ({
 +      id,
 +      requirements: { paseo: ">=0.8.0" },
@@ -154,7 +154,9 @@ index dfd0b79..b2cfd2c 100644
 +    expect(useSessionStore.getState().sessions[SANDBOX]?.hasRestoredCachedDirectory).toBe(true),
 +  );
 +  useSessionStore.getState().setAgents(SANDBOX, new Map([[AGENT_ID, runningAgent(SANDBOX)]]));
-+  installHomePlugins(input.plugins ?? [BUNDLED_PLUGIN_ID, "sign-in"]);
++  installPlugins(HOME, input.plugins ?? [BUNDLED_PLUGIN_ID, "sign-in"]);
++  // The sandbox's own item always shows, so seeing it means the composer has rendered its items.
++  installPlugins(SANDBOX, ["own"]);
 +  container = document.createElement("div");
 +  document.body.appendChild(container);
 +  root = createRoot(container);
@@ -182,8 +184,10 @@ index dfd0b79..b2cfd2c 100644
 +    container?.remove();
 +    root = null;
 +    container = null;
-+    pluginRegistry.removeHost(HOME);
-+    pluginExecutionApprovals.clearHost(HOME);
++    for (const serverId of [HOME, SANDBOX]) {
++      pluginRegistry.removeHost(serverId);
++      pluginExecutionApprovals.clearHost(serverId);
++    }
 +    vi.restoreAllMocks();
 +    seedSessionHosts([]);
 +  });
@@ -200,8 +204,8 @@ index dfd0b79..b2cfd2c 100644
 +      connection: routedThrough(HOME),
 +      plugins: [BUNDLED_PLUGIN_ID, "sign-in", "other"],
 +    });
-+    await vi.waitFor(() => expect(hostsSeen.has("sign-in")).toBe(true));
-+    expect([...hostsSeen.keys()]).toEqual(["sign-in"]);
++    await vi.waitFor(() => expect(hostsSeen.has("own")).toBe(true));
++    expect([...hostsSeen.keys()].sort()).toEqual(["own", "sign-in"]);
 +  });
 +
 +  it.each([
@@ -215,9 +219,10 @@ index dfd0b79..b2cfd2c 100644
 +      "a server without the sandbox plugin",
 +      { connection: routedThrough(HOME), plugins: ["sign-in"] },
 +    ],
-+  ])("shows nothing for %s", async (_, input) => {
++  ])("shows no item of the home server for %s", async (_, input) => {
 +    await mountSandboxComposer(input);
-+    expect(hostsSeen.size).toBe(0);
++    await vi.waitFor(() => expect(hostsSeen.has("own")).toBe(true));
++    expect([...hostsSeen.keys()]).toEqual(["own"]);
 +  });
 +});
 diff --git a/packages/app/src/plugins/composer-items/index.tsx b/packages/app/src/plugins/composer-items/index.tsx
