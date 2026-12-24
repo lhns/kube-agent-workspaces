@@ -11,8 +11,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -140,32 +142,38 @@ func (c *client) User(ctx context.Context, id string) (*User, error) {
 
 func (c *client) CreateUser(ctx context.Context, id string, u User) error {
 	// Without auto_create_key LiteLLM makes a key of its own for every new user.
-	return c.do(ctx, http.MethodPost, "/user/new", nil, map[string]any{
-		"user_id": id, "max_budget": u.MaxBudget, "budget_duration": u.BudgetDuration,
-		"user_role": "internal_user", "auto_create_key": false,
-	}, nil)
+	body := userSettings(id, u)
+	body["user_role"], body["auto_create_key"] = "internal_user", false
+	return c.do(ctx, http.MethodPost, "/user/new", nil, body, nil)
+}
+
+func userSettings(id string, u User) map[string]any {
+	body := map[string]any{"user_id": id}
+	if u.MaxBudget != 0 {
+		body["max_budget"], body["budget_duration"] = u.MaxBudget, u.BudgetDuration
+	}
+	return body
 }
 
 func (c *client) UpdateUser(ctx context.Context, id string, u User) error {
-	return c.do(ctx, http.MethodPost, "/user/update", nil, map[string]any{
-		"user_id": id, "max_budget": u.MaxBudget, "budget_duration": u.BudgetDuration,
-	}, nil)
+	return c.do(ctx, http.MethodPost, "/user/update", nil, userSettings(id, u), nil)
 }
 
 type keyInfo struct {
-	Token     string         `json:"token"`
-	KeyAlias  string         `json:"key_alias"`
-	UserID    string         `json:"user_id"`
-	Models    []string       `json:"models"`
-	Routes    []string       `json:"allowed_routes"`
-	MaxBudget *float64       `json:"max_budget"`
-	Spend     float64        `json:"spend"`
-	Status    string         `json:"status"`
-	Metadata  map[string]any `json:"metadata"`
+	Token     string            `json:"token"`
+	KeyAlias  string            `json:"key_alias"`
+	UserID    string            `json:"user_id"`
+	Models    []string          `json:"models"`
+	Aliases   map[string]string `json:"aliases"`
+	Routes    []string          `json:"allowed_routes"`
+	MaxBudget *float64          `json:"max_budget"`
+	Spend     float64           `json:"spend"`
+	Status    string            `json:"status"`
+	Metadata  map[string]any    `json:"metadata"`
 }
 
 func (i keyInfo) key(id string) Key {
-	k := Key{ID: id, Alias: i.KeyAlias, UserID: i.UserID, Models: i.Models, Routes: i.Routes, Spend: i.Spend, Metadata: map[string]string{}}
+	k := Key{ID: id, Alias: i.KeyAlias, UserID: i.UserID, Models: i.Models, Aliases: i.Aliases, Routes: i.Routes, Spend: i.Spend, Metadata: map[string]string{}}
 	if i.MaxBudget != nil {
 		k.MaxBudget = *i.MaxBudget
 	}
@@ -194,7 +202,14 @@ func (c *client) Key(ctx context.Context, value string) (*Key, error) {
 }
 
 func settings(k Key) map[string]any {
-	return map[string]any{"user_id": k.UserID, "models": k.Models, "allowed_routes": k.Routes, "max_budget": k.MaxBudget}
+	body := map[string]any{"user_id": k.UserID, "models": k.Models, "allowed_routes": k.Routes}
+	if k.MaxBudget != 0 {
+		body["max_budget"] = k.MaxBudget
+	}
+	if k.Aliases != nil {
+		body["aliases"] = k.Aliases
+	}
+	return body
 }
 
 func (c *client) CreateKey(ctx context.Context, value string, k Key) error {
@@ -235,4 +250,88 @@ func (c *client) DeleteKey(ctx context.Context, id string) error {
 		return nil
 	}
 	return err
+}
+
+// A test waits for the vendor, longer than a management call.
+const testTimeout = 30 * time.Second
+
+func (c *client) Deployments(ctx context.Context) ([]Deployment, error) {
+	var r struct {
+		Data []struct {
+			Name string         `json:"model_name"`
+			Info map[string]any `json:"model_info"`
+		} `json:"data"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/model/info", nil, nil, &r); err != nil {
+		return nil, err
+	}
+	var out []Deployment
+	for _, m := range r.Data {
+		if db, _ := m.Info["db_model"].(bool); !db {
+			continue
+		}
+		d := Deployment{Name: m.Name, Info: map[string]string{}}
+		for name, v := range m.Info {
+			if s, ok := v.(string); ok {
+				d.Info[name] = s
+			}
+		}
+		d.ID = d.Info["id"]
+		_, d.Priced = m.Info["input_cost_per_token"].(float64)
+		out = append(out, d)
+	}
+	return out, nil
+}
+
+// params are a deployment's. Without retries and cooldown the vendor's own answer arrives: an
+// account has one deployment per model, which a cooldown would only block.
+func params(d Deployment) map[string]any {
+	p := map[string]any{"model": d.Model, "api_base": d.APIBase, "api_key": d.APIKey, "num_retries": 0, "cooldown_time": 0}
+	if d.Free {
+		p["input_cost_per_token"], p["output_cost_per_token"] = 0, 0
+	}
+	return p
+}
+
+func (c *client) CreateDeployment(ctx context.Context, d Deployment) error {
+	info := map[string]string{"id": d.ID}
+	maps.Copy(info, d.Info)
+	body := map[string]any{"model_name": d.Name, "model_info": info, "litellm_params": params(d)}
+	return c.do(ctx, http.MethodPost, "/model/new", nil, body, nil)
+}
+
+func (c *client) DeleteDeployment(ctx context.Context, id string) error {
+	err := c.do(ctx, http.MethodPost, "/model/delete", nil, map[string]any{"id": id}, nil)
+	if err == nil || errors.Is(err, errNotFound) {
+		return nil
+	}
+	// For one that is gone already it answers 400: look.
+	all, lerr := c.Deployments(ctx)
+	if lerr != nil || slices.ContainsFunc(all, func(d Deployment) bool { return d.ID == id }) {
+		return err
+	}
+	return nil
+}
+
+func (c *client) TestDeployment(ctx context.Context, d Deployment) (string, error) {
+	var r struct {
+		Status string `json:"status"`
+		Result struct {
+			Error string `json:"error"`
+		} `json:"result"`
+	}
+	slow := *c
+	slow.http = &http.Client{Transport: c.http.Transport, Timeout: testTimeout}
+	err := slow.do(ctx, http.MethodPost, "/health/test_connection", nil,
+		map[string]any{"litellm_params": params(d), "mode": "chat"}, &r)
+	if err != nil {
+		return "", err
+	}
+	if r.Status == "success" {
+		return "", nil
+	}
+	if r.Result.Error == "" {
+		return "", errors.New("LiteLLM answered /health/test_connection with something else than expected")
+	}
+	return r.Result.Error, nil
 }

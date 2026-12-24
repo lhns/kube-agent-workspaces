@@ -177,3 +177,23 @@ func TestLiteLLMErrors(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// Users' accounts need LiteLLM and keep "u/" and "*" for themselves.
+func TestAccounts(t *testing.T) {
+	const base = "profiles: {default: {image: i}}\n"
+	const on = "accounts: {intake: 'http://intake:8082'}\n"
+	if c, err := Parse([]byte(base + litellm + on)); err != nil || c.Accounts.Intake != "http://intake:8082" {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct{ yaml, want string }{
+		"without litellm": {base + on, "accounts need litellm"},
+		"no intake":       {base + litellm + "accounts: {}\n", "not an http URL"},
+		"a u/ model":      {base + strings.Replace(litellm, "name: small", "name: u/x/y/z", 1), "is reserved"},
+		"a wildcard":      {base + strings.Replace(litellm, "name: small", "name: '*'", 1), "model name"},
+		"a grant":         {base + litellm + on + "grants: [{name: placeholder, hosts: [x.com]}]", "is reserved"},
+	} {
+		if _, err := Parse([]byte(tc.yaml)); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

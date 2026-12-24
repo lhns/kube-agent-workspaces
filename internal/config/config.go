@@ -7,6 +7,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"regexp"
 	"slices"
@@ -37,9 +38,21 @@ type Config struct {
 	ImagePullSecrets []corev1.LocalObjectReference `json:"imagePullSecrets,omitempty"`
 	// LiteLLM, if set, gives every workspace a model key with a budget.
 	LiteLLM *LiteLLM `json:"litellm,omitempty"`
+	// Accounts, if set, lets users store subscriptions and API keys (ADR 0031). Needs LiteLLM.
+	Accounts *Accounts `json:"accounts,omitempty"`
 	// UserLimits bound what one user may have. The gateway enforces them.
 	UserLimits UserLimits `json:"userLimits,omitzero"`
 }
+
+// Accounts says where the gateway hands the controller what it may not store itself.
+type Accounts struct {
+	// Intake is the URL of the controller's intake, such as http://kaw-intake:8082.
+	Intake string `json:"intake"`
+}
+
+// UserAccountPrefix starts the names of the models of users' accounts in LiteLLM, so that no
+// administrator's model may start with it.
+const UserAccountPrefix = "u/"
 
 // UserLimits are the most one user may have. An absent one is no limit.
 type UserLimits struct {
@@ -300,6 +313,20 @@ func (c *Config) validate() error {
 	if l := c.LiteLLM; l != nil {
 		errs = append(errs, l.validate(c.Grants)...)
 	}
+	if a := c.Accounts; a != nil {
+		if c.LiteLLM == nil {
+			fail("accounts need litellm")
+		}
+		if u, err := url.Parse(a.Intake); err != nil || u.Scheme != "http" || u.Host == "" {
+			fail("accounts: intake %q is not an http URL", a.Intake)
+		}
+		// The proxy replaces substrings: an account's stand-in starts with "placeholder_".
+		for _, g := range c.Grants {
+			if strings.HasPrefix(g.Name, "placeholder") {
+				fail("grant %q: the name is reserved", g.Name)
+			}
+		}
+	}
 	return errors.Join(errs...)
 }
 
@@ -317,6 +344,10 @@ func (l *LiteLLM) validate(grants []Grant) []error {
 	for _, m := range l.Models {
 		if !modelName.MatchString(m.Name) || seen[m.Name] {
 			fail("model name %q is invalid or used twice", m.Name)
+		}
+		// Users' models are under "u/", and "*" would name them all.
+		if strings.HasPrefix(m.Name, UserAccountPrefix) || strings.Contains(m.Name, "*") {
+			fail("model name %q is reserved", m.Name)
 		}
 		seen[m.Name] = true
 		if m.MaxOutputTokens < 1 {
