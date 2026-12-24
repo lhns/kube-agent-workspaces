@@ -16,9 +16,9 @@ $as sh -c '
   dir=${PASEO_HOME:-/home/paseo/.paseo}
   mkdir -p "$dir"
   [ -e "$dir/config.json" ] || cp /etc/kaw/paseo-config.json "$dir/config.json"
-  node /etc/kaw/paseo-setup.js || echo "kaw: config.json was not updated" >&2
+  /usr/local/bin/node /etc/kaw/paseo-setup.js || echo "kaw: config.json was not updated" >&2
   # The provider files must not keep a workspace from starting.
-  node /etc/kaw/litellm-setup.js || echo "kaw: the LiteLLM provider was not set up" >&2
+  /usr/local/bin/node /etc/kaw/litellm-setup.js || echo "kaw: the LiteLLM provider was not set up" >&2
 '
 
 # The sandbox reaches the internet through a proxy that opens TLS with its own CA, which the
@@ -31,7 +31,7 @@ if [ -n "${HTTPS_PROXY:-}" ] && [ -n "${SSL_CERT_FILE:-}" ]; then
   export NODE_USE_ENV_PROXY=1
   # Java reads none of them: give it the proxy and a truststore of the same CAs.
   truststore=/tmp/kaw-truststore.jks
-  if java=$($as node /etc/kaw/java-proxy.js "$truststore"); then
+  if java=$($as /usr/local/bin/node /etc/kaw/java-proxy.js "$truststore"); then
     export JAVA_TOOL_OPTIONS="$java${JAVA_TOOL_OPTIONS:+ $JAVA_TOOL_OPTIONS}"
   else
     echo "kaw: Java was not set up for the proxy" >&2

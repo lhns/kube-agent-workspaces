@@ -83,9 +83,17 @@ ok "python with venv and pip, a C compiler, jq, unzip"
 # Where mise and pip --user put things, also in a login shell, which sets PATH anew.
 for shell in "sh -c" "bash -lc"; do
   path=$(run $shell 'echo $PATH') || fail "$shell"
-  [[ $path == /home/paseo/.local/bin:/home/paseo/.local/share/mise/shims:* ]] || fail "$shell has PATH $path"
+  [[ $path == /opt/harness/path:/home/paseo/.local/bin:/home/paseo/.local/share/mise/shims:* ]] || fail "$shell has PATH $path"
 done
 ok "user-installed tools are on the PATH"
+# Theirs don't replace the harnesses, and their Node doesn't run the server.
+run sh -c 'mkdir -p ~/.local/bin && for n in claude codex opencode omp paseo gh mise node; do printf "#!/bin/sh\nexit 9\n" > ~/.local/bin/$n; chmod 755 ~/.local/bin/$n; done'
+for n in claude codex opencode omp paseo gh mise; do
+  run "$n" --version >/dev/null || fail "a user's $n replaces the image's"
+done
+start
+run sh -c 'rm -r ~/.local/bin'
+ok "the user's own tools don't replace the harnesses or the server's Node"
 # A commit works out of the box, and the user's identity replaces the placeholder.
 [ "$(run git config user.email)" = agent@sandbox.invalid ] || fail "no default git identity"
 run sh -c 'git init -q /tmp/repo && git -C /tmp/repo commit -q --allow-empty -m x' || fail "can't commit"

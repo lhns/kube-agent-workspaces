@@ -48,11 +48,19 @@ ADD --checksum=sha256:${OMP_SHA256} --chmod=0755 \
 ADD --checksum=sha256:${MISE_SHA256} --chmod=0755 \
     https://github.com/jdx/mise/releases/download/v${MISE_VERSION}/mise-v${MISE_VERSION}-linux-x64 /usr/local/bin/mise
 
-# What mise installs comes before the system's, so that a chosen version wins. The harnesses
-# written in JavaScript keep the image's Node.
+# What the user installs comes before the system's, so that a chosen version wins, but not
+# before the harnesses and their tools: links to those are first on PATH. The server and Codex
+# are JavaScript and keep the image's Node, so that a user's can't break the sandbox.
 RUN sed -i '1s|^#!/usr/bin/env node$|#!/usr/local/bin/node|' /opt/harness/lib/node_modules/@openai/codex/bin/codex.js \
+ && sed -i '1s|^#!/usr/bin/env -S node |#!/usr/local/bin/node |' /opt/paseo/packages/cli/bin/paseo \
+ && sed -i 's|\bnode "$entry"|/usr/local/bin/node "$entry"|' /usr/local/bin/paseo-docker-entrypoint \
+ && head -1 /opt/harness/lib/node_modules/@openai/codex/bin/codex.js | grep -q '^#!/usr/local/bin/node$' \
+ && head -1 /opt/paseo/packages/cli/bin/paseo | grep -q '^#!/usr/local/bin/node ' \
+ && [ "$(grep -c '/usr/local/bin/node "$entry"' /usr/local/bin/paseo-docker-entrypoint)" = 2 ] \
+ && mkdir /opt/harness/path \
+ && for name in claude codex opencode omp paseo gh mise; do ln -s "/usr/local/bin/$name" "/opt/harness/path/$name"; done \
  # A login shell sets PATH anew.
- && echo 'PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"' > /etc/profile.d/kaw.sh \
+ && echo 'PATH="/opt/harness/path:$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"' > /etc/profile.d/kaw.sh \
  # A placeholder, so that the agent can commit: the user's own setting and the GitHub sign-in
  # (kaw-github-login) go before it.
  && git config --system user.name "Sandbox agent" \
@@ -87,7 +95,7 @@ COPY --chmod=0755 kaw-github-login /usr/local/bin/kaw-github-login
 
 # Relay off, and speech off (dictation downloads a model on first start).
 # Harness self-updates off; Codex's switch is in codex-config.toml, omp's in omp.yml.
-ENV PATH=/home/paseo/.local/bin:/home/paseo/.local/share/mise/shims:$PATH \
+ENV PATH=/opt/harness/path:/home/paseo/.local/bin:/home/paseo/.local/share/mise/shims:$PATH \
     PASEO_RELAY_ENABLED=false \
     PASEO_DICTATION_ENABLED=false \
     PASEO_VOICE_MODE_ENABLED=false \
