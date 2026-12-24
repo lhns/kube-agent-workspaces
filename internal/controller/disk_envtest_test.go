@@ -160,6 +160,8 @@ func TestRestoreDisk(t *testing.T) {
 		t.Fatal("no repository on the volume", pvc.Annotations)
 	}
 	uid := pvc.UID
+	// The controller makes the User of an owner only while a sandbox of theirs exists.
+	eventually(t, "the owner's User", func() bool { return suite.c.Get(ctx, key(owner), &v1alpha1.User{}) == nil })
 	check(suite.c.Delete(ctx, ws))
 	eventually(t, "disk listed with its repository", func() bool {
 		d := listed()
