@@ -201,6 +201,14 @@ ROUTES = {
 }
 
 
+def unique(pairs):
+    """A name written twice: LiteLLM's parser must not get to pick another one than we check."""
+    found = dict(pairs)
+    if len(found) != len(pairs):
+        raise ValueError
+    return found
+
+
 async def check(request: Request, fields, inside, queries):
     for name in request.headers:
         name = name.lower()
@@ -214,11 +222,11 @@ async def check(request: Request, fields, inside, queries):
         raise refuse("a content type other than application/json")
     try:
         # Only UTF-8: LiteLLM must not read other text out of the same bytes.
-        body = json.loads((await request.body()).decode())
+        body = json.loads((await request.body()).decode(), object_pairs_hook=unique)
     except (ValueError, RecursionError):
         body = None
     if not isinstance(body, dict):
-        raise refuse("a body that is not a JSON object")
+        raise refuse("a body that is not a JSON object with each name once")
     for field in body:
         if field not in fields:
             raise refuse("the field " + json.dumps(field))

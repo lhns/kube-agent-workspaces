@@ -219,7 +219,7 @@ Added later: sandbox keys may call `/v1/messages`, `/v1/messages/count_tokens` a
 
 ### What LiteLLM does with `allowed_routes`
 
-It takes each entry as a prefix. A key allowed `/v1/responses` may also call `/v1/responses/{id}`, its `cancel`, `input_items` and `compact`, and open the websocket on `/v1/responses`, whose frames no filter sees (with the master key the upgrade answers 101). The filter therefore refuses, for every key but the master key, anything at or under a model call that it has no list for, and every other request that would change something. So the LiteLLM admin UI can read but no longer write, unless logged in with the master key itself.
+From its source (`matches_prefix`), it takes each entry as a prefix. So a key allowed `/v1/responses` may also call `/v1/responses/{id}`, its `cancel`, `input_items` and `compact`, and open the websocket on `/v1/responses`, whose frames no filter sees (with the master key the upgrade answers 101). The filter therefore refuses, for every key but the master key, anything at or under a model call that it has no list for, and every other request that would change something. Expect the LiteLLM admin UI, which logs in with a key of its own, to be unable to write; not tried.
 
 ### What the harnesses send (Claude Code 2.1.354, Codex 0.179.0)
 
@@ -232,7 +232,7 @@ Codex needs `web_search = "disabled"`: with its defaults every request is refuse
 
 ### Results
 
-- Every other field, tool type, content block and spelling of the path tried is refused: 258 checks of `q9-workspace.sh`, all passed.
+- Every other field, tool type, content block and spelling of the path tried is refused: 258 checks of `q9-workspace.sh`, all passed. The refusal of a name written twice and its check were added afterwards and have not run against LiteLLM.
 - A tool call and its result go through both routes, streamed and not, to the chat completions of the mock.
 - A call on each of the three routes, streamed and not, costs $0.014 on the key and on its user. A used-up key or user budget refuses all three (HTTP 422), another model is refused with 403, `count_tokens` is free and estimated locally.
 - Claude Code and Codex each ran a shell command and reported its output, through LiteLLM from the workspace image.
@@ -246,7 +246,7 @@ Codex needs `web_search = "disabled"`: with its defaults every request is refuse
 
 Codex's tools took 17k characters with an unknown name, not the 155k tokens LiteLLM's documentation warns of; no MCP servers were configured.
 
-The query string, a `Host` header such as `x/?a=1` and a stored chat completion were also tried against the filter as it was before: none of them got anything through.
+Against the filter as it was before, a `Host` header such as `x/?a=1` changed nothing, and `?custom_llm_provider=openai` was accepted (200) with the usual price and destination. Query strings are now refused.
 
 ### Upgrades
 

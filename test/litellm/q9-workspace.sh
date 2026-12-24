@@ -140,6 +140,7 @@ done
 want "401 403" "another model by message" POST /v1/messages "$(msg "$OTHER")"
 want "401 403" "another model by response" POST /v1/responses "$(resp "$OTHER")"
 want "401 403" "another model counted" POST /v1/messages/count_tokens "$(msg "$OTHER" | sed 's/"max_tokens":100,//')"
+want 400 "a name twice" POST /v1/messages "$(msg "$MODEL" ',"tools":[{"type":"mcp"}],"tools":[]')"
 want "400 401 403" "two models in one name" POST /v1/messages "$(msg "$MODEL,$OTHER")"
 
 bad='"custom_llm_provider":"openai" "api_key":"sk-other" "api_base":"http://example.com" "base_url":"http://example.com"
