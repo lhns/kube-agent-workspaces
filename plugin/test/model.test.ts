@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Workspace } from "../client/api.ts";
-import { nextStep, accounts, costText, diskKey, dollars, emptyForm, folder, guard, newWorkspace, pollInterval, sizeText, signInScript, sizeValue, toggle, repositoryText, signInWarning, derivedName, formName, isRecent, setUnsigned, unsigned } from "../client/model.ts";
+import { nextStep, accounts, costText, diskKey, dollars, emptyForm, folder, guard, newWorkspace, pollInterval, sizeText, signInScript, sizeValue, toggle, repositoryText, signInWarning, derivedName, onGitHub, formName, isRecent, setUnsigned, unsigned } from "../client/model.ts";
 
 const ws = (w: Partial<Workspace>): Workspace => ({
   name: "a",
@@ -148,4 +148,9 @@ test("which new sandboxes nobody signed in to", () => {
   assert.deepEqual(unsigned(store), ["b"]);
   assert.deepEqual(unsigned(undefined), []);
   assert.deepEqual(unsigned({ ...store, getItem: () => "{" }), []);
+});
+
+test("only GitHub's repositories need the GitHub sign-in", () => {
+  assert.equal(onGitHub("https://github.com/a/b"), true);
+  for (const url of ["https://gitlab.com/a/b", "https://github.com.example.org/a/b", "https://example.org/github.com/b"]) assert.equal(onGitHub(url), false, url);
 });

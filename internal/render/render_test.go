@@ -262,6 +262,16 @@ func TestCloneScript(t *testing.T) {
 	}
 	run := func(ref, dir string) error { return script(filepath.ToSlash(origin), ref, dir, "-c", cloneScript) }
 	gone := filepath.ToSlash(filepath.Join(origin, "gone"))
+	// Signing in to GitHub only helps with a repository there.
+	for url, hinted := range map[string]bool{"https://github.com/a/b": true, "https://example.org/github.com/b": false} {
+		c := exec.Command(sh, "-c", initCloneScript, "sh", "exit 1")
+		c.Dir = work
+		c.Env = append(os.Environ(), "KAW_REPO_URL="+url, "KAW_REPO_DIR=hint", "HTTPS_PROXY=")
+		if out, err := c.CombinedOutput(); err != nil || !strings.Contains(string(out), notCloned) ||
+			strings.Contains(string(out), "kaw-github-login") != hinted {
+			t.Errorf("%s: %s %v", url, out, err)
+		}
+	}
 	partial := func() {
 		t.Helper()
 		if left, _ := filepath.Glob(filepath.Join(work, "*bad")); len(left) > 0 {

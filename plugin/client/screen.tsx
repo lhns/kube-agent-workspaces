@@ -6,7 +6,7 @@ import { ApiError, type Disk, type Options, type Workspace } from "./api";
 import { Button, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useOverview, useRefresh } from "./data";
 import { AccessDialog, CreateDialog, DeleteDialog, DeleteKeptDialog, DiskDialog, RestoreDialog, SignInDialog, StopDialog } from "./dialogs";
-import { accounts, costText, diskKey, folder, isRecent, nextStep, repositoryText, setUnsigned, sizeText, stateLabel, unsigned, type Account } from "./model";
+import { accounts, costText, diskKey, folder, isRecent, nextStep, onGitHub, repositoryText, setUnsigned, sizeText, stateLabel, unsigned, type Account } from "./model";
 import { open } from "./open";
 
 type Navigation = PluginScreenProps["navigation"];
@@ -181,9 +181,11 @@ function Card({
     where: (w) => w.directory === directory && w.projectKind === "git",
   });
   const missing = running && Boolean(workspace.repositoryMissing) && repositories.length === 0;
-  // The one green button is the next step: with no repository GitHub, in a new sandbox the first
-  // agent's sign-in, else Open.
-  const step = !running ? undefined : missing ? "github" : next ? accounts[0].id : undefined;
+  // Signing in to GitHub copies it in only from there.
+  const wantsGitHub = missing && onGitHub(repository?.url ?? "");
+  // The one green button is the next step: GitHub where that copies the repository in, in a new
+  // sandbox the first agent's sign-in, else Open.
+  const step = !running ? undefined : wantsGitHub ? "github" : next ? accounts[0].id : undefined;
   const [more, setMore] = useState(false);
   const github = accounts.find((account) => account.id === "github")!;
   const id = (what: string) => `kaw-${what}-${name}`;
@@ -221,7 +223,9 @@ function Card({
         </Note>
         {missing ? (
           <Note theme={theme} tone="normal" testID={id("missing")}>
-            The repository isn't in this sandbox yet. If it's private, sign in to GitHub to copy it in.
+            {wantsGitHub
+              ? "The repository isn't in this sandbox yet. If it's private, sign in to GitHub to copy it in."
+              : "The repository couldn't be copied into this sandbox at its last start."}
           </Note>
         ) : next ? (
           <Note theme={theme} tone="normal" testID={id("next")}>
@@ -243,7 +247,7 @@ function Card({
               kind={step ? "secondary" : "primary"}
               label="Open"
               disabled={busy || !running || !online}
-              onPress={() => (missing ? signIn(github, true) : run(() => open(workspace, navigation)))}
+              onPress={() => (wantsGitHub ? signIn(github, true) : run(() => open(workspace, navigation)))}
             />
           ) : null}
           {running && navigation

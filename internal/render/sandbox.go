@@ -142,12 +142,14 @@ while [ -n "${HTTPS_PROXY:-}" ] && [ "$n" -lt 30 ]; do
 done
 sh -c "$1" && exit 0
 mkdir -p -- "$KAW_REPO_DIR" || true
-echo "` + notCloned + `" | tee /dev/termination-log >&2
+message="` + notCloned + `"
+case "$KAW_REPO_URL" in https://github.com/*) message="$message: for a private one, run kaw-github-login" ;; esac
+echo "$message" | tee /dev/termination-log >&2
 exit 0
 `
 
 // notCloned becomes the sandbox's status message.
-const notCloned = "the repository was not cloned at the last start: for a private one, run kaw-github-login"
+const notCloned = "the repository was not cloned at the last start"
 
 const bundleScript = "cat /etc/ssl/certs/ca-certificates.crt " + caFile + " > " + bundleFile
 

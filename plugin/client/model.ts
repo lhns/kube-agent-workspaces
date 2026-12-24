@@ -115,6 +115,11 @@ export interface CreateForm {
 
 export const emptyForm: CreateForm = { name: "", url: "", ref: "", profile: "", storage: "", grants: [] };
 
+// Whether the GitHub sign-in can copy in a repository that wasn't cloned.
+export function onGitHub(url: string): boolean {
+  return /^https:\/\/github\.com\//i.test(url);
+}
+
 // The folder the repository is cloned into (internal/names).
 function repositoryDir(url: string): string {
   const path = url.replace(/\/+$/, "");
