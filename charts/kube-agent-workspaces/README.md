@@ -88,7 +88,7 @@ sandboxes. All of these are optional:
 config:
   userLimits:
     sandboxes: 5      # at once, per user
-    storage: 100Gi    # per user: the volumes of their sandboxes and their kept disks
+    storage: 200Gi    # per user: the volumes of their sandboxes and their kept disks
   profiles:
     big:
       image: ...
@@ -119,6 +119,45 @@ It needs `github.com` and `api.github.com` in the profile's `allowedHosts`. The 
 this chart has both. An installation with its own `allowedHosts` must add `api.github.com` (and
 `github.com`), and use a workspace image with `gh`. Running sandboxes get all of it at their next
 start; until then their status asks for it.
+
+## What agents can do in a sandbox
+
+With our workspace image and the chart's default profile
+([ADR 0029](../../docs/adr/0029-sandboxes-install-packages.md)):
+
+- **Install packages** without root. The image has Node with npm and yarn, Python with venv and
+  pip, a C compiler, `jq`, `unzip` and [mise](https://mise.jdx.dev), which installs Go, Rust,
+  Java, Maven, Gradle, Ruby, uv and more into the home volume. `allowedHosts` holds what those
+  fetch from, by group; a tool mise gets from elsewhere is refused by the proxy. These were tried
+  through the proxy: pip, npm, yarn (also 4, through corepack), Go modules, cargo, Maven, Gradle,
+  gems and uv.
+- **Know the limits.** Every harness reads a note about them, from a system-wide place
+  (`image/agent-notes.md`); the user's own instruction files are left alone. The hosts are in
+  `KAW_ALLOWED_HOSTS`, as they were at the sandbox's start.
+- **Commit** as `Sandbox agent <agent@sandbox.invalid>` until `git config --global`, or the
+  GitHub sign-in, says otherwise.
+- **Continue after a restart.** Paseo resumes the agents that were working
+  (`agents.resumeOnStartup` in its `config.json`, on unless the user says otherwise), with a
+  prompt that tells them to check before repeating anything. After the third crash within an
+  hour they stay stopped.
+
+Codex runs commands in a sandbox of its own, with the network on (`~/.codex/config.toml`
+overrides it). That sandbox lets it write to the working folder and `/tmp` only, so an
+install that writes to the home directory asks the user first.
+
+The status of a sandbox says when it ran out of memory (for an hour after the restart) and when
+the cluster has no room for it.
+
+### Upgrading an installation
+
+- **Own `allowedHosts`**: Helm replaces lists, so none of the new hosts arrive. Take what you want
+  from the chart's [`values.yaml`](values.yaml), and use the new workspace image.
+- **Own `storage`** of a profile stays. The default is now 20Gi (was 5Gi). Existing volumes keep
+  their size unless their `Workspace` asks for more; the gateway counts an existing sandbox
+  without `spec.storage` with the profile's size, so raise `userLimits.storage` to match, or
+  users may be refused new ones while their disks are smaller than counted.
+- Running sandboxes get all of this at their next start.
+- The image grows by about 540 MB.
 
 ## Model costs
 
