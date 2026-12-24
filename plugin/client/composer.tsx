@@ -8,46 +8,50 @@ import { Button } from "./controls";
 import { api } from "./data";
 import { folder } from "./model";
 import { SignInDialog } from "./signin/dialog";
-import { accounts } from "./signin/signin";
+import { accounts, type Account } from "./signin/signin";
 
 // Claude Code's and Codex's providers, by what the user knows the account as.
 const services = { claude: "Claude", codex: "ChatGPT" } as const;
 
 export function SignInItem({ theme, host, layout }: PluginComposerItemProps) {
   const provider = useComposer().agent.provider;
-  const account = accounts.find((a) => a.id === provider && a.id !== "github");
+  // A new browser's first chat has no model chosen: both are offered then. Else the chosen one's.
+  const offered = accounts.filter((a) => a.id !== "github" && (provider === null || a.id === provider));
   // Only the user's sandboxes get the button, which the user API lists.
   const sandboxes = useQuery({
     queryKey: ["sandboxes"],
     queryFn: api.workspaces,
-    enabled: Boolean(account) && layout.platform === "web",
+    enabled: offered.length > 0 && layout.platform === "web",
     retry: false,
   });
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<Account | null>(null);
   const sandbox = sandboxes.data?.find((w) => w.serverID === host.id);
-  if (!account || !sandbox) return null;
-  const service = services[account.id as keyof typeof services];
-  const close = () => setOpen(false);
+  if (!sandbox) return null;
+  const service = (account: Account) => services[account.id as keyof typeof services];
+  const close = () => setOpen(null);
   return (
-    <View style={{ alignItems: "flex-start" }}>
-      {/* Nothing says whether the account is signed in without running its command, so it doesn't either. */}
-      <Button
-        theme={theme}
-        small
-        testID="kaw-composer-signin"
-        label={`${service} account`}
-        accessibilityLabel={`Sign in to ${service}`}
-        onPress={() => setOpen(true)}
-      />
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+      {/* Nothing says whether an account is signed in without running its command, so no button does either. */}
+      {offered.map((account) => (
+        <Button
+          key={account.id}
+          theme={theme}
+          small
+          testID={`kaw-composer-signin-${account.id}`}
+          label={`${service(account)} account`}
+          accessibilityLabel={`Sign in to ${service(account)}`}
+          onPress={() => setOpen(account)}
+        />
+      ))}
       {open ? (
         <SignInDialog
           // Its own state per account.
-          key={account.id}
+          key={open.id}
           theme={theme}
           serverId={host.id}
           directory={folder(sandbox)}
           name={sandbox.name}
-          account={account}
+          account={open}
           costs={Boolean(sandbox.cost)}
           onDone={close}
           onClose={close}

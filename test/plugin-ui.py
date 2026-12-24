@@ -385,11 +385,17 @@ PROVIDERS = {"claude": "Claude", "codex": "Codex"}
 def composer(pg, api):
     """Signing in to a model provider, next to the model selector of a sandbox's new chat."""
     tid = lambda t: on(pg, t)
-    button = tid("kaw-composer-signin")
+    button = tid("kaw-composer-signin-claude")
+    chatgpt = tid("kaw-composer-signin-codex")
     open_sandbox(pg, "notes", notes_id)
     new_chat(pg)
     chat = pg.url
+    # No model chosen yet: both accounts are offered.
     expect(button).to_have_text("Claude account", timeout=60000)
+    expect(chatgpt).to_have_text("ChatGPT account")
+    shot(pg, "composer-no-model")
+    choose_model(pg, "claude")
+    expect(chatgpt).to_have_count(0)
     expect(button).to_have_attribute("aria-label", "Sign in to Claude")
     shot(pg, "composer")
 
@@ -456,7 +462,8 @@ def composer(pg, api):
 
     # Codex: a code to enter on OpenAI's page.
     choose_model(pg, "codex")
-    expect(button).to_have_text("ChatGPT account")
+    expect(button).to_have_count(0)
+    button = chatgpt
     sign_in(pg, button)
     expect(tid("kaw-device-code")).to_have_text("ABCD-12345")
     opens(pg, "https://auth.openai.com/codex/device")

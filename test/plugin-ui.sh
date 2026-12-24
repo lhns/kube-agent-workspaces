@@ -132,10 +132,12 @@ clone='cd /workspace && git init -q -b main .clone && cd .clone && echo "# Priva
 sandbox() { # NAME
   server "$1" $stock
   docker cp "$here/image/paseo-setup.js" "$prefix-$1:/tmp/paseo-setup.js"
-  docker exec -u paseo "$prefix-$1" node /tmp/paseo-setup.js
+  docker cp "$here/image/paseo-config.json" "$prefix-$1:/tmp/paseo-config.json"
+  docker exec -u paseo -e KAW_PASEO_SEED=/tmp/paseo-config.json "$prefix-$1" node /tmp/paseo-setup.js
+  # Before the restart: Paseo looks for the harnesses when it starts.
+  standins "$1" "$clone"
   docker restart "$prefix-$1" >/dev/null
   ready "$1"
-  standins "$1" "$clone"
 }
 serverid() { docker exec -u paseo "$prefix-$1" cat /home/paseo/.paseo/server-id; }
 
