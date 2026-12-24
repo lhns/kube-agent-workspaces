@@ -1,16 +1,26 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, createApi, type Fetch } from "./api";
 import { diskKey, pollInterval } from "./model";
+import { onScreen } from "./open";
 
 // Relative URLs: the gateway serves the app and the API.
 export const api = createApi((url, init) => (fetch as unknown as Fetch)(url, init));
 
+interface Overview {
+  me: Awaited<ReturnType<typeof api.me>>;
+  workspaces: Awaited<ReturnType<typeof api.workspaces>>;
+  disks: Awaited<ReturnType<typeof api.disks>>;
+}
+
 // The user with their cost, and their workspaces. Asked again while the screen is open and the
 // browser tab is visible.
 export function useOverview(deleting: ReadonlySet<string>) {
-  return useQuery({
+  return useQuery<Overview>({
     queryKey: ["overview"],
-    queryFn: async () => {
+    queryFn: async ({ client, queryKey }) => {
+      // Paseo can keep a copy of the screen alive behind another page, which then asks for nobody.
+      const last = client.getQueryData<Overview>(queryKey);
+      if (last && !onScreen()) return last;
       // Without the disks rather than without the page: during an update the gateway may not
       // know them yet.
       const [me, workspaces, disks] = await Promise.all([api.me(), api.workspaces(), api.disks().catch(() => [])]);

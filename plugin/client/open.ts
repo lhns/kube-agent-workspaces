@@ -33,7 +33,7 @@ export async function open(workspace: Workspace, navigation: Navigation): Promis
 }
 
 // The plugin's screen, in any of the copies Paseo keeps of it.
-const onScreen = () => window.location.pathname.includes("/plugin/kube-agent-workspaces/");
+export const onScreen = () => window.location.pathname.includes("/plugin/kube-agent-workspaces/");
 
 // Looks whether the user leaves while a project is being set up. Not tied to a copy of the
 // screen, which may be gone by then.
