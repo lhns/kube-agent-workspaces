@@ -222,14 +222,13 @@ def guarded(p):
         if not explorer.count():
             pg.get_by_test_id("workspace-explorer-toggle").locator("visible=true").first.click()
         explorer.get_by_role("button", name=re.compile("Working tree diff", re.I)).first.click()
-        toggle = explorer.locator('[data-testid^="diff-tree-file-"][data-testid$="-toggle"]').first
-        expect(toggle).to_be_visible()
-        # The old line is only in the diff. Its words and spaces are in elements of their own.
-        old = lambda: "answer=41" in re.sub(r"\s", "", pg.locator("body").text_content())
-        pg.wait_for_timeout(3000)
-        if not old():
-            toggle.click()
-        until(pg, "the old line in the diff", old, 30)
+        changed = explorer.locator('[data-testid^="diff-tree-file-"][data-testid$="-toggle"]').first
+        expect(changed).to_be_visible()
+        changed.click()
+        # The diff is painted: there is no text to read, so the screenshot is what shows it.
+        until(pg, "painted diff", lambda: pg.evaluate(
+            "[...document.querySelectorAll('canvas')].some((c) => c.checkVisibility() && c.width > 300 && c.height > 300)"), 30)
+        pg.wait_for_timeout(2000)
 
     def plugin():
         pg.goto(GATEWAY + "/", wait_until="domcontentloaded")
