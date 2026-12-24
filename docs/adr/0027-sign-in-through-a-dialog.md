@@ -14,4 +14,5 @@ The user chose a dialog that takes the code. It runs the vendor's unmodified com
 
 - The pasted code passes through the plugin in the browser and the Paseo connection to the sandbox. While the terminal lives, its screen can hold the code.
 - A vendor changing its output can break the dialog; the image's test reads the real commands' output with the plugin's code, and the terminal can still be opened.
-- This replaces "the terminal shows the sign-in" for the plugin; 0009's decision, one login per sandbox, stays.
+- This replaces "the terminal shows the sign-in" for the plugin.
+- The dialog works per sandbox for now. The owner has decided that accounts will belong to the user; a later ADR replaces 0009.
