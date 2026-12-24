@@ -158,7 +158,8 @@ the cluster has no room for it.
   without `spec.storage` with the profile's size, so raise `userLimits.storage` to match, or
   users may be refused new ones while their disks are smaller than counted. For the same reason
   the user API refuses to grow such a sandbox to less than 20Gi.
-- Running sandboxes get all of this at their next start.
+- The proxies of running sandboxes restart with the upgrade, so the new allowed hosts apply at
+  once (open connections break). The new image and variables reach a sandbox at its next start.
 - The image grows by about 540 MB.
 
 ## Model costs
