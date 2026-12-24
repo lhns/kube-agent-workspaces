@@ -6,7 +6,7 @@ import { ApiError, type Disk, type Options, type Workspace } from "./api";
 import { Button, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useOverview, useRefresh } from "./data";
 import { AccessDialog, CreateDialog, DeleteDialog, DeleteKeptDialog, DiskDialog, RestoreDialog, StopDialog } from "./dialogs";
-import { addNewProject, costText, diskKey, folder, forgetNewProject, isRecent, newProjects, newProjectsText, onGitHub, onNewProjects, pruneProjects, repositoryText, sizeText, stateLabel, stayed, type NewProject } from "./model";
+import { addNewProject, cardMessage, costText, diskKey, folder, forgetNewProject, isRecent, newProjects, newProjectsText, onGitHub, onNewProjects, pruneProjects, repositoryText, sizeText, stateLabel, stayed, type NewProject } from "./model";
 import { holdOpening, open, openNewProject, store, watchNewProjects } from "./open";
 import { SignInDialog } from "./signin/dialog";
 import { accounts } from "./signin/signin";
@@ -90,27 +90,34 @@ function Workspaces({ theme, navigation, create }: { theme: Theme; navigation: N
   const fresh = newProjects(store());
   // A restored disk can stay listed for a moment. A sandbox with a problem hasn't taken it.
   const kept = disks.filter((disk) => !workspaces.some((w) => w.name === disk.name && w.phase !== "Error"));
+  const newButton = <Button theme={theme} testID="kaw-new" kind="primary" label="New project" onPress={() => setAsked({ what: "create" })} />;
   return (
     <>
       {problem}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-        <View style={{ flexShrink: 1 }}>
-          {me.cost ? (
-            <Note theme={theme} tone="normal" testID="kaw-month">
-              {`Model costs this month: ${costText(me.cost)}`}
-            </Note>
-          ) : null}
-        </View>
-        <Button theme={theme} testID="kaw-new" kind="primary" label="New project" onPress={() => setAsked({ what: "create" })} />
-      </View>
-      <Note theme={theme} testID="kaw-about">
-        A sandbox is an isolated machine for one project. Its sign-ins, files and costs are its own.
-      </Note>
       {workspaces.length === 0 ? (
-        <Note theme={theme} testID="kaw-empty">
-          You have no sandboxes yet.
-        </Note>
-      ) : null}
+        // Before there is a project: only what to do first.
+        <View testID="kaw-empty" style={{ alignItems: "center", gap: 12, paddingVertical: 48 }}>
+          <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.lg ?? 16, fontWeight: "600" }}>Start your first project</Text>
+          <Note theme={theme}>Agents work on it in their own safe machine.</Note>
+          {newButton}
+        </View>
+      ) : (
+        <>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+            <View style={{ flexShrink: 1 }}>
+              {me.cost ? (
+                <Note theme={theme} tone="normal" testID="kaw-month">
+                  {`Model costs this month: ${costText(me.cost)}`}
+                </Note>
+              ) : null}
+            </View>
+            {newButton}
+          </View>
+          <Note theme={theme} testID="kaw-about">
+            A sandbox is an isolated machine for one project. Its sign-ins, files and costs are its own.
+          </Note>
+        </>
+      )}
       {workspaces.map((workspace) => (
         <Card
           key={workspace.name}
@@ -252,9 +259,9 @@ function Card({
           </Text>
         </View>
         {repository ? <Note theme={theme}>{repositoryText(repository)}</Note> : null}
-        {!running && workspace.message ? (
+        {cardMessage(workspace.message ?? "") ? (
           <Note theme={theme} tone={phase === "Error" ? "danger" : "muted"} testID={id("message")}>
-            {workspace.message}
+            {cardMessage(workspace.message ?? "")}
           </Note>
         ) : null}
         <Note theme={theme} testID={id("details")}>

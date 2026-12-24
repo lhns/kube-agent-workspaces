@@ -297,12 +297,15 @@ def on_screen(pg, *texts):
         pg.wait_for_timeout(300)
 
 
-def sign_in(pg, button):
-    """Up to the link: the dialog, and nothing else."""
+def sign_in(pg, button, asks=False):
+    """Up to the link: the dialog, and nothing else. GitHub asks before it starts."""
     tid = lambda t: on(pg, t)
     at = pg.url
     button.click()
-    tid("kaw-confirm").dblclick()
+    if asks:
+        tid("kaw-confirm").dblclick()
+    else:
+        expect(tid("kaw-confirm")).to_have_count(0)
     expect(tid("kaw-signin-open")).to_be_visible(timeout=30000)
     assert pg.url == at, f"went to {pg.url}"
 
@@ -393,6 +396,10 @@ def composer(pg, api):
     # No model chosen yet: both accounts are offered.
     expect(button).to_have_text("Claude account", timeout=60000)
     expect(chatgpt).to_have_text("ChatGPT account")
+    # As quiet as Paseo's own controls beside it.
+    pg.mouse.move(0, 0)
+    look = button.evaluate("e => { const s = getComputedStyle(e); return [e.getBoundingClientRect().height, s.borderTopWidth, s.backgroundColor] }")
+    assert look == [28, "0px", "rgba(0, 0, 0, 0)"], look
     shot(pg, "composer-no-model")
     # Codex, while no model is chosen: a code to enter on OpenAI's page. (The stand-in has no
     # app-server, so its models can't be picked.)
@@ -409,7 +416,6 @@ def composer(pg, api):
     touch("notes", "broken")
     pg.wait_for_timeout(3000)
     chatgpt.click()
-    tid("kaw-confirm").click()
     expect(tid("kaw-signin-terminal")).to_be_visible(timeout=45000)
     shot(pg, "signin-unreadable")
     with pg.expect_event("load", timeout=30000):
@@ -434,9 +440,11 @@ def composer(pg, api):
     tid("kaw-cancel").click()
     expect(tid("kaw-signin-open")).to_have_count(0)
     pg.wait_for_timeout(2000)
+    # It starts at once, and says below where the login goes.
     button.click()
-    expect(tid("kaw-confirm")).to_be_visible()
+    expect(tid("kaw-confirm")).to_have_count(0)
     expect(pg.get_by_text("Your Claude login is stored in notes, and agents in it could read it.")).to_be_visible()
+    expect(tid("kaw-signin-open")).to_be_visible(timeout=30000)
     shot(pg, "signin-intro")
     tid("kaw-cancel").click()
 
@@ -493,14 +501,16 @@ def composer(pg, api):
     resize(pg, PHONE)
     on(pg, "combined-model-selector").click()
     expect(button).to_be_visible()
-    assert button.bounding_box()["height"] >= 40, button.bounding_box()
+    # A row as wide as the sheet, like the others.
+    box = button.bounding_box()
+    assert box["height"] >= 40 and box["width"] > 300, box
     shot(pg, "phone-composer")
     button.click()
-    expect(tid("kaw-confirm")).to_be_visible()
-    reveal(pg, tid("kaw-confirm"))
+    expect(tid("kaw-signin-open")).to_be_visible(timeout=30000)
     shot(pg, "phone-signin-intro")
+    reveal(pg, tid("kaw-cancel"))
     tid("kaw-cancel").click()
-    expect(tid("kaw-confirm")).to_have_count(0)
+    expect(tid("kaw-signin-open")).to_have_count(0)
     pg.keyboard.press("Escape")
     resize(pg, DESKTOP)
 
@@ -571,7 +581,7 @@ def github(pg, api):
     expect(pg.get_by_text(warning)).to_be_visible()
     shot(pg, "github-intro")
     tid("kaw-cancel").click()
-    sign_in(pg, sign_in_instead)
+    sign_in(pg, sign_in_instead, asks=True)
     expect(tid("kaw-device-code")).to_have_text("ABCD-1234")
     shot(pg, "signin-github")
     touch("vault", "approve")
@@ -719,13 +729,21 @@ def first(pg, api):
         assert len(asked) == 1 and "kube-agent-workspaces" in asked[0], f"approval asked: {asked}"
     shot(pg, "home")
     open_screen(pg)
-    expect(tid("kaw-empty")).to_be_visible()
-    expect(tid("kaw-about")).to_have_text(ABOUT)
-    expect(tid("kaw-month")).to_have_text("Model costs this month: $3.50 of $20.00")
+    # Before there is a project: only what to do first.
+    expect(tid("kaw-empty")).to_contain_text("Start your first project")
+    expect(tid("kaw-empty")).to_contain_text("Agents work on it in their own safe machine.")
+    expect(tid("kaw-about")).to_have_count(0)
+    expect(tid("kaw-month")).to_have_count(0)
     shot(pg, "empty")
 
     tid("kaw-new").click()
+    # Ready to type, and a click beside the dialog loses nothing.
+    expect(field("kaw-url")).to_be_focused()
     field("kaw-name").fill("notes")
+    pg.mouse.click(10, 400)
+    expect(tid("kaw-confirm")).to_have_count(0)
+    tid("kaw-new").click()
+    expect(field("kaw-name")).to_have_value("notes")
     # Access is offered without opening anything.
     expect(tid("kaw-grant-deepseek")).to_be_visible()
     tid("kaw-more").click()
@@ -733,8 +751,12 @@ def first(pg, api):
     pg.get_by_text("large", exact=True).click()
     field("kaw-storage").fill("20")
     tid("kaw-grant-deepseek").get_by_role("switch").click()
+    # The buttons show without scrolling, also with every option open.
+    expect(tid("kaw-confirm")).to_be_in_viewport(ratio=1)
+    expect(tid("kaw-cancel")).to_be_in_viewport(ratio=1)
     shot(pg, "create")
-    tid("kaw-confirm").dblclick()
+    # Enter creates.
+    field("kaw-name").press("Enter")
     expect(tid("kaw-state-notes")).to_have_text("Starting…")
     assert api.sent("POST") == [("workspaces", {"name": "notes", "profile": "large", "storage": "20Gi", "grants": ["deepseek"]})], api.sent("POST")
     wanted("notes")
@@ -756,6 +778,13 @@ def first(pg, api):
     expect(tid("kaw-details-notes")).to_have_text("Model costs: $0.42 of $5.00 · Disk: 20 GB")
     expect(tid("kaw-message-notes")).to_have_count(0)
     shot(pg, "running")
+    expect(tid("kaw-about")).to_have_text(ABOUT)
+    expect(tid("kaw-month")).to_have_text("Model costs this month: $3.50 of $20.00")
+    # What the sandbox says shows while it runs too.
+    oom = "The sandbox ran out of memory and restarted on 24 Dec at 21:14 UTC."
+    api.workspaces["notes"]["message"] = oom
+    expect(tid("kaw-message-notes")).to_have_text(oom, timeout=30000)
+    api.workspaces["notes"]["message"] = ""
 
     tid("kaw-new").click()
     field("kaw-name").fill("notes")
@@ -794,10 +823,11 @@ def first(pg, api):
     tid("kaw-new").click()
     field("kaw-name").fill("second")
     tid("kaw-more").click()
+    # The button shows without scrolling, and the rest of the sheet can be reached.
+    expect(tid("kaw-confirm")).to_be_in_viewport(ratio=1)
     shot(pg, "phone-create")
-    # The rest of the sheet, down to the button, can be reached.
-    reveal(pg, tid("kaw-confirm"))
-    expect(tid("kaw-confirm")).to_be_in_viewport()
+    reveal(pg, tid("kaw-storage"))
+    expect(tid("kaw-confirm")).to_be_in_viewport(ratio=1)
     shot(pg, "phone-create-more")
     tid("kaw-cancel").click()
     expect(tid("kaw-confirm")).to_have_count(0)
@@ -816,6 +846,8 @@ def first(pg, api):
     expect(tid("kaw-confirm")).to_be_enabled()
     shot(pg, "create-derived-name")
     field("kaw-name").fill("shop")
+    # An address can be read: the field takes the line.
+    assert field("kaw-url").bounding_box()["width"] > 350, field("kaw-url").bounding_box()
     shot(pg, "create-repository")
     tid("kaw-confirm").click()
     expect(tid("kaw-setup-shop")).to_be_visible()

@@ -67,6 +67,12 @@ export interface CreateForm {
 
 export const emptyForm: CreateForm = { name: "", url: "", ref: "", profile: "", storage: "", grants: [] };
 
+// The sandbox's message as its card shows it: that the repository wasn't cloned (internal/render),
+// the card says in its own words.
+export function cardMessage(message: string): string {
+  return message.replace(/(?: Also: )?the repository was not cloned at the last start.*$/, "");
+}
+
 // Whether the GitHub sign-in can copy in a repository that wasn't cloned.
 export function onGitHub(url: string): boolean {
   return /^https:\/\/github\.com\//i.test(url);

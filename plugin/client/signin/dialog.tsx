@@ -2,8 +2,8 @@
 import { openExternalUrl } from "@getpaseo/plugin/client";
 import { copyText, Modal, TextInput } from "@getpaseo/plugin/client/ui";
 import { useEffect, useRef, useState } from "react";
-import { Text, View } from "react-native";
-import { Button, Note, useAction, type Theme } from "../controls";
+import { ActivityIndicator, Text, View } from "react-native";
+import { Button, inputStyle, Note, useAction, type Theme } from "../controls";
 import { asksAgain, lineCount, pastedCode, readSignIn, signInWarning, succeeded, type Account } from "./signin";
 import { findSession, showTerminal, startSession, type Session } from "./terminal";
 
@@ -86,6 +86,8 @@ export function SignInDialog({ theme, serverId, directory, name, account, costs,
   const [typed, setTyped] = useState("");
   const [sent, setSent] = useState<{ at: number; lines: number } | null>(null);
   const [refused, setRefused] = useState(false);
+  // GitHub asks first what a sign-in opens to the sandbox; Claude and Codex start at once.
+  const asks = account.id === "github";
   const cancelled = useRef(false);
   const { busy, error, run } = useAction();
   const session = running?.session ?? null;
@@ -99,8 +101,10 @@ export function SignInDialog({ theme, serverId, directory, name, account, costs,
         // Cancelled while looking.
         if (found && cancelled.current) await found.kill();
         else if (found) setRunning({ session: found, since: Date.now() });
+        else if (!asks && !cancelled.current) start();
       } catch {
         // Starting one says what is wrong.
+        if (!asks && !cancelled.current) start();
       } finally {
         setLooking(false);
       }
@@ -176,10 +180,26 @@ export function SignInDialog({ theme, serverId, directory, name, account, costs,
     </View>
   ) : null;
 
+  const spinner = (text: string) => (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+      <ActivityIndicator color={theme.colors.foregroundMuted} />
+      {say(text, "muted")}
+    </View>
+  );
+  // Where the login goes, under the steps of a sign-in that started by itself.
+  const stored = asks ? null : (
+    <Note theme={theme} testID="kaw-signin-stored">
+      {signInWarning(account, name, costs)}
+    </Note>
+  );
+
   let body;
   let actions;
   if (looking) {
     body = say("One moment…", "muted");
+  } else if (!running && !asks) {
+    body = busy || !error ? spinner("Getting the sign-in link…") : null;
+    if (!busy && error) actions = retry("Try again");
   } else if (!running) {
     body = (
       <>
@@ -236,7 +256,7 @@ export function SignInDialog({ theme, serverId, directory, name, account, costs,
     body = say("You are signed in. Copying the repository in…");
     actions = terminal;
   } else if (!signIn?.link) {
-    body = say(silent ? "The sign-in link didn't show up." : "Getting the sign-in link…", "muted");
+    body = silent ? say("The sign-in link didn't show up.", "muted") : spinner("Getting the sign-in link…");
     if (silent) {
       actions = (
         <>
@@ -270,16 +290,7 @@ export function SignInDialog({ theme, serverId, directory, name, account, costs,
               value={typed}
               onChangeText={setTyped}
               onSubmitEditing={send}
-              style={{
-                minHeight: 40,
-                paddingHorizontal: 10,
-                borderWidth: 1,
-                borderRadius: 8,
-                borderColor: theme.colors.border,
-                backgroundColor: theme.colors.surface2,
-                color: theme.colors.foreground,
-                fontSize: theme.fontSize?.base ?? 14,
-              }}
+              style={inputStyle(theme)}
             />
           </>
         )}
@@ -339,6 +350,7 @@ export function SignInDialog({ theme, serverId, directory, name, account, costs,
               {error}
             </Note>
           ) : null}
+          {signedIn ? null : stored}
         </View>
         <View style={{ flexDirection: "row", justifyContent: "flex-end", flexWrap: "wrap", gap: 8 }}>
           {signedIn ? null : <Button theme={theme} testID="kaw-cancel" label="Cancel" onPress={cancel} />}

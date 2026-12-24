@@ -14,6 +14,7 @@ export function Button({
   disabled = false,
   kind = "secondary",
   small = false,
+  wide = false,
   accessibilityLabel,
 }: {
   theme: Theme;
@@ -23,6 +24,8 @@ export function Button({
   disabled?: boolean;
   kind?: "primary" | "secondary" | "danger";
   small?: boolean;
+  // Round and sharing the line, as at the foot of Paseo's own dialogs.
+  wide?: boolean;
   // What screen readers say, where the label alone says too little.
   accessibilityLabel?: string;
 }) {
@@ -42,7 +45,8 @@ export function Button({
         justifyContent: "center",
         alignItems: "center",
         paddingHorizontal: small ? 10 : 14,
-        borderRadius: 8,
+        borderRadius: wide ? 999 : 8,
+        ...(wide ? { flexGrow: 1, flexBasis: 0 } : null),
         borderWidth: 1,
         borderColor: primary ? theme.colors.accent : theme.colors.border,
         backgroundColor: primary ? theme.colors.accent : theme.colors.surface2,
@@ -79,6 +83,19 @@ export function Note({
       {children}
     </Text>
   );
+}
+
+export function inputStyle(theme: Theme) {
+  return {
+    minHeight: 40,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderRadius: 8,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surface2,
+    color: theme.colors.foreground,
+    fontSize: theme.fontSize?.base ?? 14,
+  };
 }
 
 export function message(error: unknown): string {

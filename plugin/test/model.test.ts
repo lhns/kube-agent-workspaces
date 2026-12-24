@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Workspace } from "../client/api.ts";
-import { addNewProject, forgetNewProject, newProjects, newProjectsText, onNewProjects, pruneProjects, stayed, watchProjects, costText, diskKey, dollars, emptyForm, folder, guard, newWorkspace, pollInterval, sizeText, sizeValue, toggle, repositoryText, derivedName, onGitHub, unlisted, formName, isRecent } from "../client/model.ts";
+import { cardMessage, addNewProject, forgetNewProject, newProjects, newProjectsText, onNewProjects, pruneProjects, stayed, watchProjects, costText, diskKey, dollars, emptyForm, folder, guard, newWorkspace, pollInterval, sizeText, sizeValue, toggle, repositoryText, derivedName, onGitHub, unlisted, formName, isRecent } from "../client/model.ts";
 
 const ws = (w: Partial<Workspace>): Workspace => ({
   name: "a",
@@ -188,4 +188,12 @@ test("the screen hears when a new project is done with", () => {
   stop();
   forgetNewProject(store, "notes");
   assert.deepEqual(seen, ["[]"]);
+});
+
+test("the card leaves out only what it words itself", () => {
+  const oom = "The sandbox ran out of memory and restarted on 24 Dec at 21:14 UTC.";
+  const notCloned = "the repository was not cloned at the last start: for a private one, run kaw-github-login";
+  assert.equal(cardMessage(oom), oom);
+  assert.equal(cardMessage(notCloned), "");
+  assert.equal(cardMessage(`${oom} Also: ${notCloned}`), oom);
 });

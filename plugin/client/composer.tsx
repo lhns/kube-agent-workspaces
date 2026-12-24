@@ -1,10 +1,11 @@
 // Signing in at a sandbox's model selector. Paseo shows the item in the composers of the sandboxes
 // reached through this server (patches/paseo/0005), with the sandbox as its host.
 import { useComposer, type PluginComposerItemProps } from "@getpaseo/plugin/client";
+import { Icon } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { View } from "react-native";
-import { Button } from "./controls";
+import { Pressable, Text, View, type PressableStateCallbackType } from "react-native";
+import type { Theme } from "./controls";
 import { api } from "./data";
 import { folder } from "./model";
 import { SignInDialog } from "./signin/dialog";
@@ -30,13 +31,13 @@ export function SignInItem({ theme, host, layout }: PluginComposerItemProps) {
   const service = (account: Account) => services[account.id as keyof typeof services];
   const close = () => setOpen(null);
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+    <View style={layout.compact ? { gap: 4 } : { flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
       {/* Nothing says whether an account is signed in without running its command, so no button does either. */}
       {offered.map((account) => (
-        <Button
+        <AccountControl
           key={account.id}
           theme={theme}
-          small
+          compact={layout.compact}
           testID={`kaw-composer-signin-${account.id}`}
           label={`${service(account)} account`}
           accessibilityLabel={`Sign in to ${service(account)}`}
@@ -58,5 +59,50 @@ export function SignInItem({ theme, host, layout }: PluginComposerItemProps) {
         />
       ) : null}
     </View>
+  );
+}
+
+// Drawn as Paseo draws its own composer controls (composer/agent-controls/control.tsx): a quiet
+// pill in the toolbar, and a row in the sheet a phone has instead.
+function AccountControl({
+  theme,
+  compact,
+  testID,
+  label,
+  accessibilityLabel,
+  onPress,
+}: {
+  theme: Theme;
+  compact: boolean;
+  testID: string;
+  label: string;
+  accessibilityLabel: string;
+  onPress(): void;
+}) {
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      // (Paseo's web app also says when the pointer is over it.)
+      style={({ pressed, hovered }: PressableStateCallbackType & { hovered?: boolean }) => ({
+        flexDirection: "row",
+        alignItems: "center",
+        gap: compact ? 8 : 4,
+        minHeight: compact ? 44 : 28,
+        paddingHorizontal: compact ? 16 : 8,
+        marginHorizontal: compact ? -4 : 0,
+        borderRadius: compact ? 16 : 999,
+        backgroundColor: pressed || hovered ? theme.colors.surface2 : compact ? theme.colors.surface1 : "transparent",
+      })}
+    >
+      <View style={compact ? { width: 20, alignItems: "center" } : null}>
+        <Icon name="CircleUser" size={16} color={theme.colors.foregroundMuted} />
+      </View>
+      <Text style={{ color: compact ? theme.colors.foreground : theme.colors.foregroundMuted, fontSize: theme.fontSize?.base ?? 14, fontWeight: "400" }} numberOfLines={1}>
+        {label}
+      </Text>
+    </Pressable>
   );
 }
