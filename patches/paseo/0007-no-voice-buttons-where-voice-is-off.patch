@@ -55,7 +55,7 @@ index 464bb5d..88e1314 100644
          autoFocus={messageInputAutoFocus}
          autoFocusKey={`${serverId}:${agentId}:${autoFocusKey ?? ""}`}
 diff --git a/packages/app/src/composer/input/input.tsx b/packages/app/src/composer/input/input.tsx
-index 537de36..708b78a 100644
+index 537de36..0be0d4f 100644
 --- a/packages/app/src/composer/input/input.tsx
 +++ b/packages/app/src/composer/input/input.tsx
 @@ -190,6 +190,8 @@ export interface MessageInputProps {
@@ -91,16 +91,18 @@ index 537de36..708b78a 100644
        placeholder,
        autoFocus,
        autoFocusKey,
-@@ -2393,7 +2398,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
+@@ -2393,7 +2398,9 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
                <View style={styles.rightButtonGroup}>
                  {beforeVoiceContent}
                  <VoiceButtonTooltip
 -                  visible={mode.showVoice}
-+                  visible={mode.showVoice && !(isDictationDisabled && !isRealtimeVoiceForCurrentAgent)}
++                  visible={
++                    mode.showVoice && !(isDictationDisabled && !isRealtimeVoiceForCurrentAgent)
++                  }
                    onVoicePress={handleVoicePress}
                    isDictationStartEnabled={isDictationStartEnabled}
                    voiceButtonAccessibilityLabel={voiceButtonAccessibilityLabel}
-@@ -2423,6 +2428,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
+@@ -2423,6 +2430,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
          leftContent,
          beforeVoiceContent,
          mode.showVoice,

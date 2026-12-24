@@ -178,10 +178,10 @@ index dfd0b79..03cb50d 100644
 +  });
 +});
 diff --git a/packages/app/src/plugins/composer-items/index.tsx b/packages/app/src/plugins/composer-items/index.tsx
-index 6689018..434a2a5 100644
+index 6689018..7d0b3d1 100644
 --- a/packages/app/src/plugins/composer-items/index.tsx
 +++ b/packages/app/src/plugins/composer-items/index.tsx
-@@ -7,23 +7,38 @@ import {
+@@ -7,23 +7,37 @@ import {
    type ComposerControlSurface,
  } from "@/composer/agent-controls/composer-control";
  import { useComposerModel } from "@/composer/model";
@@ -222,14 +222,13 @@ index 6689018..434a2a5 100644
 +    return installed.filter(
 +      (plugin) =>
 +        plugin.composerItems.length > 0 &&
-+        (plugin.serverId === serverId ||
-+          (viaHome && plugin === ours)),
++        (plugin.serverId === serverId || (viaHome && plugin === ours)),
 +    );
 +  }, [hosts, installed, serverId]);
  }
  
  /** How many composer items the host's plugins registered, whether or not each renders anything. */
-@@ -48,7 +63,12 @@ export function PluginComposerItems({
+@@ -48,7 +62,12 @@ export function PluginComposerItems({
    return (
      <ComposerControlSurfaceProvider value={surface}>
        {plugins.map((plugin) => (
@@ -243,7 +242,7 @@ index 6689018..434a2a5 100644
        ))}
      </ComposerControlSurfaceProvider>
    );
-@@ -56,13 +76,15 @@ export function PluginComposerItems({
+@@ -56,13 +75,15 @@ export function PluginComposerItems({
  
  function PluginComposerItemsHost({
    plugin,
