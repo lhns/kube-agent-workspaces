@@ -239,8 +239,8 @@ flowchart TB
 | Sandbox content could leak data | ✔ fixed | Outside images and HTML previews from a sandbox could carry data out through the user's browser, and terminal output could read the clipboard. Both are closed. |
 | Deleted sandbox leaves endless spinner | ⚠ open | When a sandbox is deleted while one of its pages is open, that page loads forever. Clicking "Sandboxes" gets out of it. |
 | Leave a deleted sandbox's page | ⏸ parked | A first fix for the endless spinner. It also threw users out of sandboxes that still exist, so it was not merged. |
-| A second domain for previews | ○ next | Web apps from a sandbox need a domain of their own, because on a subdomain the browser could hand them the user's sign-in. |
 | New project really opens a project | ▶ in progress | "New project" creates the sandbox, waits for it and opens the project, instead of stopping at a sandbox. |
+| Projects first, sandboxes behind them | ▶ in progress | A new project is there at once, and its sandbox starts behind it. Deleting the last project of a sandbox deletes the sandbox, which can be restored. |
 | See web apps from a sandbox | ⛔ blocked | A web app that an agent starts can be opened in the user's browser. Today Paseo shows a link that points to the user's own computer. |
 | Start a stopped sandbox in place | ⛔ blocked | Opening a project whose sandbox is stopped leads nowhere today. It should offer a start button. |
 | Show a sandbox's real state | ○ next | Say clearly what is wrong or outdated: warnings also while a sandbox runs, the real disk size, an old version, a full cluster. |
@@ -337,6 +337,7 @@ flowchart TB
 - `accounts-model-selector`: Sign in at the model selector
 - `accounts-any-model`: Any model in any agent
 - `frontend-project-flow`: New project really opens a project
+- `frontend-project-first`: Projects first, sandboxes behind them
 - `sandbox-basics`: Everyday work without surprises
 <!-- END GENERATED: running -->
 
@@ -368,7 +369,6 @@ flowchart TB
 - `harness-open-model-choice`: Choose the open-model harness
 - `frontend-browser-first`: Browser before native apps
 - `secrets-ssh-issuer`: OpenBao for SSH certificates
-- `frontend-preview-domain`: A second domain for previews
 - `frontend-api-key-door`: A door without the sign-in
 <!-- END GENERATED: waiting-on-owner -->
 
@@ -383,7 +383,7 @@ Generated on 2026-12-24.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 34 done, 1 abandoned</summary>
+<details><summary><b>Dec 2026</b>: 35 done, 1 abandoned</summary>
 
 - `accounts-per-sandbox`: One sign-in for each sandbox (✔ done · unrated). Each user signs in to Claude and ChatGPT inside every sandbox, and the login stays there. With one sandbox per project this means signing in again for each project.
 - `frontend-home-server`: A home server for each user (✔ done · successful). Each user gets their own Paseo server that lists only their workspaces, on a private network.
@@ -453,6 +453,7 @@ Generated on 2026-12-24.
 - `accounts-per-user-decision`: Accounts belong to the user (✔ done · n/a). A user signs in to an account once and all their sandboxes can use it. Several accounts of one provider are possible, and signing in again always is.
 - `frontend-defect-browser-leaks`: Sandbox content could leak data (✔ fixed). Outside images and HTML previews from a sandbox could carry data out through the user's browser, and terminal output could read the clipboard. Both are closed.
 - `frontend-defect-first-use`: First use got the owner lost (✔ fixed). "Workspace" meant two things, new projects landed on a server without agents, and deleting a sandbox left a broken project behind.
+- `frontend-preview-domain`: Preview address is a setting (✔ done · n/a). Web apps from a sandbox get a subdomain each to start with. A domain of their own, which keeps them further away from the user's sign-ins, can be set instead.
 - `frontend-sandbox-first`: Start a project with its sandbox (✔ done · unrated). A project is created together with its isolated machine, and nothing can be put where no agent can run.
   - Renamed to sandbox (2026-12-23)
   - No question before our own plugin runs (2026-12-23)
@@ -487,7 +488,7 @@ Generated on 2026-12-24.
 Each track has its own page with its tree, node table and per-node details.
 
 - [sandbox - sandbox](roadmap/tracks/sandbox.md): 11 nodes (6 done, 2 in progress, 1 next, 2 parked)
-- [frontend - frontend](roadmap/tracks/frontend.md): 32 nodes (7 done, 6 in progress, 10 next, 5 blocked, 3 parked, 1 abandoned)
+- [frontend - frontend](roadmap/tracks/frontend.md): 33 nodes (8 done, 7 in progress, 9 next, 5 blocked, 3 parked, 1 abandoned)
 - [accounts - accounts](roadmap/tracks/accounts.md): 12 nodes (4 done, 4 in progress, 1 next, 3 blocked)
 - [harness - harnesses](roadmap/tracks/harness.md): 3 nodes (1 in progress, 1 blocked, 1 parked)
 - [guard - guard](roadmap/tracks/guard.md): 2 nodes (1 in progress, 1 blocked)
