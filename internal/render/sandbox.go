@@ -187,7 +187,10 @@ func (w Workspace) Sandbox(running bool, proxyIP string) (*unstructured.Unstruct
 func (w Workspace) proxyEnv() []corev1.EnvVar {
 	proxy := "http://" + names.Proxy(w.Name) + ":8080"
 	// Vendor names must not go through HTTPS_PROXY: hostAliases lead them to the other proxy.
-	noProxy := strings.Join(append([]string{"localhost", "127.0.0.1"}, w.Profile.VendorHosts...), ",")
+	// The sandbox's own addresses, which Node's proxy support sends to the proxy unless named.
+	// Node, curl and Python each match an IPv6 address with or without brackets, not both.
+	local := []string{"localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]"}
+	noProxy := strings.Join(append(local, w.Profile.VendorHosts...), ",")
 	env := []corev1.EnvVar{
 		{Name: "HTTPS_PROXY", Value: proxy},
 		{Name: "HTTP_PROXY", Value: proxy},

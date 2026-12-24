@@ -4,6 +4,11 @@
 # Also makes package managers that ignore the usual variables work behind the sandbox's proxy.
 set -eu
 
+# PATH has folders of the home volume before the system's (Dockerfile). Nothing that starts
+# the sandbox may be taken from there, least of all as root: only the last process gets them.
+export KAW_PATH="$PATH"
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
 # Started as root, Paseo drops to its user later: create the file as that user. A new
 # volume belongs to root; hand it over as the base entrypoint would, only later.
 as=
@@ -15,7 +20,9 @@ $as sh -c '
   umask 077
   dir=${PASEO_HOME:-/home/paseo/.paseo}
   mkdir -p "$dir"
-  [ -e "$dir/config.json" ] || cp /etc/kaw/paseo-config.json "$dir/config.json"
+  # Renamed into place: a full disk must not leave half a file.
+  [ -e "$dir/config.json" ] ||
+    { cp /etc/kaw/paseo-config.json "$dir/config.json.tmp" && mv "$dir/config.json.tmp" "$dir/config.json"; }
   /usr/local/bin/node /etc/kaw/paseo-setup.js || echo "kaw: config.json was not updated" >&2
   # The provider files must not keep a workspace from starting.
   /usr/local/bin/node /etc/kaw/litellm-setup.js || echo "kaw: the LiteLLM provider was not set up" >&2
@@ -38,4 +45,5 @@ if [ -n "${HTTPS_PROXY:-}" ] && [ -n "${SSL_CERT_FILE:-}" ]; then
   fi
 fi
 
+# It runs on this PATH too, and hands KAW_PATH to what it starts (Dockerfile).
 exec /usr/local/bin/paseo-docker-entrypoint "$@"

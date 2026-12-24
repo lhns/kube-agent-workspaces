@@ -66,6 +66,24 @@ RUN sed -i '1s|^#!/usr/bin/env node$|#!/usr/local/bin/node|' /opt/harness/lib/no
  && git config --system user.name "Sandbox agent" \
  && git config --system user.email "agent@sandbox.invalid"
 
+# The base's entrypoint runs as root and takes commands by name: it keeps the entrypoint's
+# system PATH, finds its shell without PATH, and gives the user's PATH to what it starts.
+RUN f=/usr/local/bin/paseo-docker-entrypoint \
+ && sed -i -e '1s|^#!/usr/bin/env bash$|#!/bin/bash|' \
+      -e 's|^set -euo pipefail$|&\nuser_path=${KAW_PATH:-$PATH}; unset KAW_PATH|' \
+      -e 's|exec gosu paseo |exec gosu paseo env "PATH=$user_path" |' \
+      -e 's|^\( *\)exec "$@"|\1exec env "PATH=$user_path" "$@"|' \
+      -e 's|^exec /usr/local/bin/node |exec env "PATH=$user_path" /usr/local/bin/node |' "$f" \
+ && head -1 "$f" | grep -q '^#!/bin/bash$' \
+ && grep -q '^user_path=' "$f" \
+ && [ "$(grep -c 'exec gosu paseo env "PATH=$user_path" ' "$f")" = 2 ] \
+ && [ "$(grep -c '^ *exec env "PATH=$user_path" ' "$f")" = 2 ] \
+ && [ "$(grep -c '^ *exec ' "$f")" = 4 ]
+# Docker runs the health check as the container's user, root by default: none of the user's
+# commands or curl settings. Kubernetes ignores it.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s \
+  CMD /usr/bin/curl -q -fsS "http://127.0.0.1:${PASEO_LISTEN##*:}/api/health" >/dev/null || exit 1
+
 # The GitHub CLI, which signs users in to GitHub; git uses its login for github.com. Unpacked
 # as root in one layer, so the archive doesn't stay.
 RUN curl -fsSL -o /tmp/gh.tar.gz "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_amd64.tar.gz" \

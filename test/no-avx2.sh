@@ -53,6 +53,11 @@ for _ in $(seq 20); do
   sleep 3
 done
 [ "$n" = 4 ] && echo "ok: Paseo finds all four" || { echo "FAIL: Paseo finds $n of 4"; failed=1; }
+if mise use -g -q python@3.13 >/tmp/mise.log 2>&1 && "$(mise which python3)" -c 'import ctypes, hashlib, sqlite3, ssl'; then
+  echo "ok: Python from mise"
+else
+  echo "FAIL: mise or its Python: $(tail -c 300 /tmp/mise.log)"; failed=1
+fi
 exit $failed
 S
 echo PASS

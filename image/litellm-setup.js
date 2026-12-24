@@ -10,7 +10,9 @@ const { HOME, LITELLM_BASE_URL: baseURL, KAW_LLM_MODELS: models, PI_CODING_AGENT
 function put(file, content) {
   if (content === undefined) return fs.rmSync(file, { force: true });
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, content);
+  // Renamed into place: a full disk must not leave half a file.
+  fs.writeFileSync(`${file}.tmp`, content);
+  fs.renameSync(`${file}.tmp`, file);
 }
 
 const on = Boolean(baseURL && models);

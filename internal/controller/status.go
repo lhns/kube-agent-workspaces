@@ -119,6 +119,15 @@ func outOfMemory(p corev1.Pod, now time.Time) string {
 	return ""
 }
 
+// withOutOfMemory puts the restart before the message, as it says why the agents' work was
+// interrupted. It is a whole sentence, so both read by themselves.
+func withOutOfMemory(restart, message string) string {
+	if restart == "" || message == "" {
+		return restart + message
+	}
+	return restart + " Also: " + message
+}
+
 // initMessage is what an init container that succeeded has to say, such as that the
 // repository was not cloned.
 func initMessage(p corev1.Pod) string {
@@ -215,11 +224,8 @@ func (r *Reconciler) updateStatus(ctx context.Context, ws *v1alpha1.Workspace, o
 			st.Message = fmt.Sprintf("stop and start the sandbox to set %s", strings.Join(m, ", "))
 		}
 	}
-	// Before the rest: it says why the agents' work was interrupted.
 	if in.problem == "" && !in.off && in.sandbox != nil {
-		if m := outOfMemory(*in.sandbox, time.Now()); m != "" {
-			st.Message = m
-		}
+		st.Message = withOutOfMemory(outOfMemory(*in.sandbox, time.Now()), st.Message)
 	}
 	if in.sandbox != nil {
 		cloneCondition(&st.Conditions, *in.sandbox, ws.Generation)

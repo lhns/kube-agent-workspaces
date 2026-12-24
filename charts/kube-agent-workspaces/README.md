@@ -154,11 +154,11 @@ the cluster has no room for it.
 - **Own `allowedHosts`**: Helm replaces lists, so none of the new hosts arrive. Take what you want
   from the chart's [`values.yaml`](values.yaml), and use the new workspace image.
 - **Own `storage`** of a profile stays. The default is now 20Gi (was 5Gi). Existing volumes keep
-  their size unless their `Workspace` asks for more; the gateway counts an existing sandbox
-  without `spec.storage` with the profile's size, so raise `userLimits.storage` to match, or
-  users may be refused new ones while their disks are smaller than counted. For the same reason
-  the user API refuses to grow such a sandbox to less than 20Gi.
-- Running sandboxes get all of this at their next start.
+  their size: the controller writes it into the `spec.storage` of a `Workspace` without one, so it
+  is shown, counted and grown from there. A tool that replaces the whole object (`kubectl
+  replace`, rather than apply) must then name the size too, or the API server refuses it.
+- The proxies of running sandboxes restart with the upgrade, so the new allowed hosts apply at
+  once (open connections break). The new image and variables reach a sandbox at its next start.
 - The image grows by about 540 MB.
 
 ## Model costs

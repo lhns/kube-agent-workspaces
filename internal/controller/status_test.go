@@ -114,6 +114,13 @@ func TestOutOfMemory(t *testing.T) {
 	if got := outOfMemory(pod("OOMKilled", 30*time.Minute), now); got != want {
 		t.Errorf("%q", got)
 	}
+	// Another message stays.
+	if got := withOutOfMemory(want, "stop and start the sandbox to set X"); got != want+" Also: stop and start the sandbox to set X" {
+		t.Errorf("both messages: %q", got)
+	}
+	if withOutOfMemory("", "x") != "x" || withOutOfMemory(want, "") != want {
+		t.Error("one message alone changed")
+	}
 	if got := outOfMemory(pod("OOMKilled", 2*time.Hour), now); got != "" {
 		t.Errorf("an old one stays: %q", got)
 	}

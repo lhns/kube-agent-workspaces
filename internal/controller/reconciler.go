@@ -25,6 +25,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
+	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
@@ -37,7 +38,7 @@ import (
 // children go with the Workspace's owner references and volumes stay.
 // Secrets are only the CA's and the model key's, so they are neither listed nor watched.
 //
-// +kubebuilder:rbac:groups=workspaces.lhns.github.io,resources=workspaces,verbs=get;list;watch
+// +kubebuilder:rbac:groups=workspaces.lhns.github.io,resources=workspaces,verbs=get;list;watch;patch
 // +kubebuilder:rbac:groups=workspaces.lhns.github.io,resources=workspaces/status,verbs=get;patch
 // +kubebuilder:rbac:groups=agents.x-k8s.io,resources=sandboxes,verbs=get;list;watch;create;patch
 // +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;list;watch;create;patch
@@ -374,7 +375,7 @@ func (r *Reconciler) restore(ctx context.Context, ws *v1alpha1.Workspace, w rend
 }
 
 // markVolume records on the workspace's volume its owner and repository: on volumes from before
-// that too.
+// that too. And it records on the workspace the volume's size, where the spec doesn't name one.
 func (r *Reconciler) markVolume(ctx context.Context, ws *v1alpha1.Workspace) error {
 	pvc := &corev1.PersistentVolumeClaim{}
 	if err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: ws.Namespace, Name: names.Volume(ws.Name)}, pvc); err != nil {
@@ -382,6 +383,9 @@ func (r *Reconciler) markVolume(ctx context.Context, ws *v1alpha1.Workspace) err
 	}
 	if pvc.Labels[names.LabelUID] != string(ws.UID) {
 		return nil
+	}
+	if err := r.fillStorage(ctx, ws, pvc); err != nil {
+		return err
 	}
 	orig := pvc.DeepCopy()
 	pvc.Labels[names.LabelOwner] = names.User(ws.Spec.Owner)
@@ -395,6 +399,27 @@ func (r *Reconciler) markVolume(ctx context.Context, ws *v1alpha1.Workspace) err
 		return nil
 	}
 	return r.Patch(ctx, pvc, client.MergeFrom(orig))
+}
+
+// fillStorage writes the volume's size into an empty spec.storage, once: the profile's default
+// only sizes a new volume, and may have changed since this one was made. With it in the spec,
+// the gateway shows and counts the size there is, and it can grow from there.
+func (r *Reconciler) fillStorage(ctx context.Context, ws *v1alpha1.Workspace, pvc *corev1.PersistentVolumeClaim) error {
+	size, ok := pvc.Spec.Resources.Requests[corev1.ResourceStorage]
+	if !ok || ws.Spec.Storage != "" {
+		return nil
+	}
+	// The lock: not onto another workspace that has got the name since.
+	orig := ws.DeepCopy()
+	ws.Spec.Storage = size.String()
+	err := r.Patch(ctx, ws, client.MergeFromWithOptions(orig, client.MergeFromWithOptimisticLock{}))
+	// The sandbox runs without it.
+	if apierrors.IsForbidden(err) || apierrors.IsInvalid(err) {
+		log.FromContext(ctx).Info("spec.storage was not set", "error", err.Error())
+		ws.Spec.Storage = ""
+		return nil
+	}
+	return client.IgnoreNotFound(err)
 }
 
 // ensureCA returns the workspace's CA certificate. An existing CA is never replaced.

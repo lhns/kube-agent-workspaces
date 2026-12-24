@@ -17,8 +17,13 @@ name=${KAW_TEST_NAME:-kaw-image-test}
 home_vol=$name-home
 work_vol=$name-workspace
 
+# A stand-in model outside the sandbox, for the test that kills the sandbox.
+model=$name-model
+net=$name-net
+
 cleanup() {
-  docker rm -f "$name" >/dev/null 2>&1 || true
+  docker rm -f "$name" "$model" >/dev/null 2>&1 || true
+  docker network rm "$net" >/dev/null 2>&1 || true
   docker volume rm "$home_vol" "$work_vol" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -119,7 +124,7 @@ ok "harness and system config aren't writable"
 list_providers() {
   for _ in $(seq 90); do
     if providers=$(run paseo provider ls 2>&1) &&
-      ! grep -E '^(claude|codex|opencode|omp) ' <<<"$providers" | grep -q loading; then
+      ! grep -qE '^(claude|codex|opencode|omp) .*loading' <<<"$providers"; then
       return
     fi
     sleep 2
@@ -295,7 +300,7 @@ start
 ok "omp update check off"
 
 # Without the switch, the dictation model download starts about 30 s after start.
-uptime=$(run sh -c 'echo $(( $(date +%s) - $(stat -c %Y /home/paseo/.paseo/server-id) ))')
+uptime=$(run ps -o etimes= -p 1 | tr -d ' ')
 [ "$uptime" -ge 60 ] || sleep $((60 - uptime))
 run test ! -e /home/paseo/.paseo/models || fail "speech models directory exists"
 logs=$(docker logs "$name" 2>&1)
@@ -363,18 +368,112 @@ crash
 run rm -r /home/paseo/.paseo/agents/kaw-test /home/paseo/.paseo/kaw-crashes.json
 ok "three crashes within an hour end the resuming"
 
+# The same with Paseo's own records: an agent at work, whose sandbox is killed, is resumed
+# twice and then left alone. The stand-in takes each request and never finishes its answer.
+docker network create "$net" >/dev/null
+docker run -d --name "$model" --network "$net" --entrypoint node "$image" -e '
+require("http").createServer((req, res) => {
+  let body = "";
+  req.on("data", (d) => (body += d));
+  req.on("end", () => {
+    console.log(body.includes("The sandbox restarted while") ? "resumed" : "asked");
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    res.write(": working\n\n");
+  });
+}).listen(8999);' >/dev/null
+llm=(--network "$net" -e "LITELLM_BASE_URL=http://$model:8999/v1" -e LITELLM_API_KEY=placeholder
+  -e 'KAW_LLM_MODELS=[{"name":"m","maxOutputTokens":1000}]')
+requests() { docker logs "$model" 2>&1 | grep -cE "^($1)$" || true; }
+agent_status() { run sh -c 'cat /home/paseo/.paseo/agents/*/*.json | grep -o "\"lastStatus\": *\"[a-z]*\"" | grep -o "[a-z]*\"$" | tr -d "\""'; }
+# at_work KIND COUNT: the model has that many such requests, and the agent is recorded so.
+at_work() {
+  for _ in $(seq 60); do
+    [ "$(requests "$1")" -lt "$2" ] || [ "$(agent_status)" != running ] || return 0
+    sleep 1
+  done
+  fail "no agent at work ($1 $(requests "$1") of $2, status $(agent_status))"
+}
+start "${llm[@]}"
+list_providers
+docker exec -w /workspace "$name" paseo run --no-wait --provider opencode/litellm/m "work" >/dev/null || fail "paseo run"
+at_work "asked|resumed" 1
+for crash in 1 2; do
+  before=$(requests resumed)
+  docker kill "$name" >/dev/null # SIGKILL, as for lack of memory
+  start "${llm[@]}"
+  at_work resumed $((before + 1))
+  ok "resumed after crash $crash"
+done
+docker kill "$name" >/dev/null
+before=$(requests "asked|resumed")
+start "${llm[@]}"
+sleep 20
+[ "$(requests "asked|resumed")" = "$before" ] || fail "resumed after the third crash within an hour"
+[ "$(agent_status)" = closed ] || fail "after the third crash the agent is $(agent_status)"
+logs=$(docker logs "$name" 2>&1) # not piped: grep -q would end docker logs early
+grep -q 'kaw: 3 crashes within an hour' <<<"$logs" || fail "the third crash isn't reported"
+ok "a killed agent is resumed twice, not a third time"
+docker rm -f "$model" "$name" >/dev/null
+docker network rm "$net" >/dev/null
+docker run --rm --user 1000:1000 --entrypoint sh --mount "type=volume,src=$home_vol,dst=/home/paseo" "$image" \
+  -c 'rm -r /home/paseo/.paseo/agents /home/paseo/.paseo/kaw-crashes.json'
+start
+
 # Behind the sandbox's proxy, the package managers that need more get it from the entrypoint.
-start -e HTTPS_PROXY=http://proxy.invalid:8080 -e NO_PROXY=localhost,api.anthropic.com \
+# NO_PROXY as the controller writes it (internal/render/sandbox.go).
+start -e HTTPS_PROXY=http://proxy.invalid:8080 -e HTTP_PROXY=http://proxy.invalid:8080 \
+  -e 'NO_PROXY=localhost,127.0.0.1,0.0.0.0,::1,[::1],api.anthropic.com' \
   -e SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 daemon_env=$(run sh -c 'tr "\0" "\n" < /proc/$(pgrep -of "Paseo Daemon")/environ')
 for want in PIP_CERT=/etc/ssl/certs/ca-certificates.crt CARGO_HTTP_CAINFO= REQUESTS_CA_BUNDLE= \
   YARN_HTTPS_PROXY=http://proxy.invalid:8080 NODE_USE_ENV_PROXY=1 -Dhttps.proxyHost=proxy.invalid \
-  '-Dhttp.nonProxyHosts=localhost|api.anthropic.com' -Djavax.net.ssl.trustStore=; do
+  '-Dhttp.nonProxyHosts=localhost|127.0.0.1|0.0.0.0|::1|[::1]|api.anthropic.com' -Djavax.net.ssl.trustStore=; do
   grep -qF -- "$want" <<<"$daemon_env" || fail "the daemon lacks $want"
 done
 run openssl version >/dev/null && run test -s /tmp/kaw-truststore.jks || fail "no truststore for Java"
 ok "proxy and CA for pip, cargo, yarn, corepack and Java"
+# What listens in the sandbox is reached directly, also through Node's own proxy support.
+docker exec -d "$name" node -e 'for (const host of ["::1", "0.0.0.0"]) require("http").createServer((q, r) => r.end("direct")).listen(8999, host)'
+sleep 2
+for url in 'http://[::1]:8999/' 'http://0.0.0.0:8999/'; do
+  [ "$(run curl -s -m 5 "$url")" = direct ] || fail "curl reaches $url through the proxy"
+  [ "$(run env NODE_USE_ENV_PROXY=1 timeout 10 node -e "fetch('$url').then(r=>r.text()).then(console.log)" 2>/dev/null)" = direct ] ||
+    fail "Node's fetch reaches $url through the proxy"
+  [ "$(run env NODE_USE_ENV_PROXY=1 timeout 10 node -e "require('http').get('$url',r=>r.pipe(process.stdout))" 2>/dev/null)" = direct ] ||
+    fail "Node's http reaches $url through the proxy"
+  [ "$(run timeout 10 python3 -c "import urllib.request as u;print(u.urlopen('$url',timeout=5).read().decode())")" = direct ] ||
+    fail "Python reaches $url through the proxy"
+done
+ok "[::1] and 0.0.0.0 are reached directly"
 start
+
+# The user's commands come before the system's, for the agents only: none of them starts the
+# sandbox, and root, which Docker starts it as by default, runs none at all.
+run rm /home/paseo/.paseo/config.json
+run sh -c 'mkdir -p ~/.local/bin && for n in id cp mv mkdir stat chown cat env bash sh gosu node; do
+  printf "#!/bin/sh\necho \"\$(/usr/bin/id -u) \$0\" >>/tmp/planted\nexit 9\n" > ~/.local/bin/$n; chmod 755 ~/.local/bin/$n; done'
+# As its own user: root in a container may not read another's environment.
+daemon_path() {
+  docker exec -u 1000 "$name" /bin/sh -c 'PATH=/usr/bin:/bin; tr "\0" "\n" < /proc/$(pgrep -of "Paseo Daemon")/environ | grep -E "^(KAW_)?PATH="'
+}
+check_planted_start() {
+  [ "$(daemon_path | grep -c '^PATH=/opt/harness/path:/home/paseo/.local/bin:')" = 1 ] || fail "the daemon lost the user's PATH"
+  ! grep -q '^KAW_PATH=' <<<"$(daemon_path)" || fail "KAW_PATH stayed"
+  [ "$(run /usr/bin/stat -c '%u %a' "$config")" = "1000 600" ] || fail "the planted commands broke the start"
+}
+start
+check_planted_start
+docker rm -f "$name" >/dev/null
+docker run -d --name "$name" --mount "type=volume,src=$home_vol,dst=/home/paseo,volume-nocopy" "$image" >/dev/null
+for _ in $(seq 60); do
+  run /usr/bin/curl -fsS http://127.0.0.1:6767/api/health >/dev/null 2>&1 && break
+  sleep 2
+done
+check_planted_start
+! run /bin/grep -q '^0 ' /tmp/planted 2>/dev/null || fail "root ran a command of the user's"
+run /bin/rm -r /home/paseo/.local/bin
+start
+ok "planted commands run neither as root nor at the start"
 
 # The LiteLLM provider from the variables the controller sets.
 ours='/home/paseo/.kaw/opencode.json /home/paseo/.omp/agent/extensions/kaw-litellm.js'
@@ -384,6 +483,7 @@ run sh -c 'mkdir -p /home/paseo/.config/opencode && echo "{\"autoupdate\":false}
 llm=(-e LITELLM_BASE_URL=http://litellm.invalid:4000/v1 -e LITELLM_API_KEY=placeholder-litellm)
 start "${llm[@]}" -e 'KAW_LLM_MODELS=[{"name":"vendor/first","maxOutputTokens":1000}]'
 for file in $ours; do has "$file" || fail "no $file"; done
+for file in $ours; do ! has "$file.tmp" || fail "$file.tmp stayed"; done
 models=$(run opencode models) || fail "opencode models"
 grep -q '^litellm/vendor/first' <<<"$models" || fail "OpenCode doesn't list the model: $models"
 models=$(run omp models litellm 2>&1) || fail "omp models: $models"
@@ -406,6 +506,7 @@ for _ in $(seq 60); do
   run curl -fsS http://127.0.0.1:6767/api/health >/dev/null 2>&1 && break
   sleep 2
 done
+run curl -fsS http://127.0.0.1:6767/api/health >/dev/null || fail "root start: /api/health doesn't answer"
 [ "$(run stat -c '%u %a' "$config")" = "1000 600" ] || fail "root start: config isn't paseo's"
 ok "root start on an empty volume"
 
