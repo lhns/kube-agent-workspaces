@@ -113,7 +113,9 @@ litellm:
   existingSecret: ""
   models: []
   #   - name: deepseek                        # what workspaces call it
-  #     model: deepseek/deepseek-v4-pro       # as LiteLLM knows it
+  #     model: deepseek/deepseek-v4-pro       # as LiteLLM knows it; custom_openai/<model> for
+  #                                           # a server with chat completions only (openai/
+  #                                           # sends Claude Code and Codex to its /responses)
   #     apiBase: https://api.deepseek.com/v1  # always set: it fixes where the key goes
   #     apiKey: {name: deepseek, key: api-key}
   #     inputCostPerToken: 0.0000005          # optional, both or neither; without a known

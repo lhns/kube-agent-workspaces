@@ -251,3 +251,17 @@ The query string, a `Host` header such as `x/?a=1` and a stored chat completion 
 ### Upgrades
 
 LiteLLM starts the new pod first, and the old one serves for minutes without the new filter, while the controller is already new. It would open the routes unfiltered, so it first sends a field no filter allows to `/v1/messages` and adds them only once that is refused by name. The filter of the release before answers that probe differently (checked).
+
+## Question 10: what accounts per user would rest on
+
+**Mostly not run yet.** The scripts are `test/litellm/q10*.py`, started by `q10.sh`; the Docker host stopped answering before they produced output, so they have never run.
+
+| | Question | Result |
+|---|---|---|
+| a | A key with `aliases` and `models` of one account | not run |
+| b | A model added with `/model/new`, its key changed, a restart, `os.environ/` in it | not run. The source lets a proxy admin store `os.environ/` references, so expect them to resolve and refuse them |
+| c | Which prefix serves all formats from chat completions only | `custom_openai/` does, all three routes, streamed and not (above). The source sends `openai/` to `/responses`; the other prefixes are not run |
+| d | Spend of a second user `x.own` against `x`'s budget | not run |
+| e | A setup-token as an `anthropic/` key: headers, betas, cache marks, thinking, tools, 429 and 401 | not run |
+| f | A word of a prompt in the database and the log | not run |
+| g | Claude Code and Codex do a tool task | both do (above) |
