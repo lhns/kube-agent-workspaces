@@ -3,14 +3,18 @@
 package controller
 
 import (
+	"slices"
 	"testing"
+	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
+	"github.com/lhns/kube-agent-workspaces/internal/render"
 )
 
 func TestInitMessage(t *testing.T) {
@@ -57,6 +61,11 @@ func TestPhase(t *testing.T) {
 			{Name: name, State: corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: reason, Message: msg}}},
 		}}}
 	}
+	unschedulable := func(message string) *corev1.Pod {
+		return &corev1.Pod{Status: corev1.PodStatus{Conditions: []corev1.PodCondition{{
+			Type: corev1.PodScheduled, Status: corev1.ConditionFalse, Reason: corev1.PodReasonUnschedulable, Message: message,
+		}}}}
+	}
 	up := &appsv1.Deployment{Status: appsv1.DeploymentStatus{Replicas: 1, UpdatedReplicas: 1, AvailableReplicas: 1}}
 	clone := waitingPod("clone", "CrashLoopBackOff", "back-off")
 	for name, tc := range map[string]struct {
@@ -70,6 +79,16 @@ func TestPhase(t *testing.T) {
 		"running":  {phaseInput{sandbox: ready, proxy: up}, v1alpha1.PhaseRunning, ""},
 		"no pod":   {phaseInput{sandboxMessage: "quota", proxy: up}, v1alpha1.PhaseStarting, "quota"},
 		"no proxy": {phaseInput{sandbox: ready}, v1alpha1.PhaseStarting, ""},
+		"no room": {
+			phaseInput{sandbox: unschedulable("0/3 nodes are available: 3 Insufficient memory."),
+				proxies: []corev1.Pod{*unschedulable("0/3 nodes are available: 3 Too many pods.")}},
+			v1alpha1.PhaseStarting, noRoom,
+		},
+		// Not a full cluster: the scheduler's own words say more.
+		"unbound volume": {
+			phaseInput{sandbox: unschedulable("pod has unbound immediate PersistentVolumeClaims"), proxy: up},
+			v1alpha1.PhaseStarting, "pod has unbound immediate PersistentVolumeClaims",
+		},
 		"missing secret": {
 			phaseInput{sandbox: &clone, proxies: []corev1.Pod{waitingPod("tls", "CreateContainerConfigError", `secret "x" not found`)}},
 			v1alpha1.PhaseStarting, `tls: CreateContainerConfigError: secret "x" not found; clone: CrashLoopBackOff: back-off`,
@@ -78,5 +97,38 @@ func TestPhase(t *testing.T) {
 		if p, m := phase(tc.in); p != tc.phase || m != tc.message {
 			t.Errorf("%s: %s %q", name, p, m)
 		}
+	}
+}
+
+func TestOutOfMemory(t *testing.T) {
+	now := time.Date(2026, 12, 24, 15, 0, 0, 0, time.UTC)
+	pod := func(reason string, ago time.Duration) corev1.Pod {
+		return corev1.Pod{Status: corev1.PodStatus{ContainerStatuses: []corev1.ContainerStatus{{
+			Name: "session-server",
+			LastTerminationState: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{
+				Reason: reason, FinishedAt: metav1.NewTime(now.Add(-ago)),
+			}},
+		}}}}
+	}
+	want := "The sandbox ran out of memory and restarted on 24 Dec at 14:30 UTC."
+	if got := outOfMemory(pod("OOMKilled", 30*time.Minute), now); got != want {
+		t.Errorf("%q", got)
+	}
+	if got := outOfMemory(pod("OOMKilled", 2*time.Hour), now); got != "" {
+		t.Errorf("an old one stays: %q", got)
+	}
+	if outOfMemory(pod("Error", time.Minute), now) != "" || outOfMemory(corev1.Pod{}, now) != "" {
+		t.Error("a message without reason")
+	}
+}
+
+func TestMissingVariables(t *testing.T) {
+	desired := &unstructured.Unstructured{Object: map[string]any{"spec": map[string]any{"podTemplate": map[string]any{"spec": map[string]any{
+		"containers": []any{map[string]any{"env": []any{map[string]any{"name": "NEW"}, map[string]any{"name": render.EnvAllowedHosts}}}},
+	}}}}}
+	// The list of hosts is for the agents' information: not worth asking for a restart.
+	got := missingVariables(desired, &corev1.Pod{Spec: corev1.PodSpec{Containers: []corev1.Container{{}}}})
+	if !slices.Equal(got, []string{"NEW"}) {
+		t.Error(got)
 	}
 }

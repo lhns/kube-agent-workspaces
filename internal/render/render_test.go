@@ -373,3 +373,28 @@ func TestPlainName(t *testing.T) {
 		t.Error(s.Hostname)
 	}
 }
+
+func TestAllowedHosts(t *testing.T) {
+	w := testWorkspace()
+	env := envOf(w.PodTemplate("10.0.0.9").Spec.Containers[0])
+	if got := env[EnvAllowedHosts]; got != "api.anthropic.com api.deepseek.com github.com" {
+		t.Errorf("%q", got)
+	}
+
+	// Go's proxy sends large modules to a bucket host that holds anyone's files: only its
+	// own folder there, and only to read.
+	const rule = "/proxy-golang-org-prod/*"
+	if strings.Contains(ProxyConfigs(w.Profile, nil, nil)[configFileTLS], rule) {
+		t.Error("a rule without the Go proxy")
+	}
+	w.Profile.AllowedHosts = []string{"proxy.golang.org"}
+	tls := ProxyConfigs(w.Profile, nil, nil)[configFileTLS]
+	for _, want := range []string{rule, "host: storage.googleapis.com", "- GET", "- HEAD"} {
+		if !strings.Contains(tls, want) {
+			t.Error("missing", want, tls)
+		}
+	}
+	if strings.Contains(ProxyConfigs(w.Profile, nil, nil)[configFileSNI], rule) {
+		t.Error("the SNI proxy has the rule")
+	}
+}
