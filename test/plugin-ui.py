@@ -1434,8 +1434,6 @@ def account_sign_in(pg, api):
 
     # On a phone, from a sandbox's chat: the dialog comes back there too.
     resize(pg, PHONE)
-    open_screen(pg)
-    tid("kaw-to-accounts").click()
     shot(pg, "phone-sign-in-accounts-page")
     tid("kaw-add-account").click()
     expect(tid("kaw-sign-in")).to_be_visible()
