@@ -555,7 +555,8 @@ func (h *Handler) patch(r *http.Request, u *v1alpha1.User, ws *v1alpha1.Workspac
 		// Not null, which a merge patch reads as "leave it out".
 		spec["gitServers"] = append([]string{}, open...)
 	}
-	if req.GitAccounts != nil || req.Grants != nil && len(ws.Spec.GitAccounts) > 0 {
+	// Also a new grant is checked against the accounts held, where accounts are on.
+	if req.GitAccounts != nil || req.Grants != nil && len(ws.Spec.GitAccounts) > 0 && h.o.Config.Accounts != nil {
 		names := ws.Spec.Grants
 		if req.Grants != nil {
 			names = *req.Grants
