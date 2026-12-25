@@ -1423,6 +1423,7 @@ def account_sign_in(pg, api):
     expect(tid("kaw-sign-in-refused-a000000000001")).to_have_count(0)
     tid("kaw-test-a000000000001").click()
     expect(tid("kaw-tested-a000000000001")).to_have_text("The key was refused.")
+    expect(tid("kaw-sign-in-a000000000001")).to_have_count(0)  # one button for it, not two
     shot(pg, "sign-in-after-refused-test")
     tid("kaw-sign-in-refused-a000000000001").click()
     expect(tid("kaw-signin-open")).to_be_visible(timeout=30000)
@@ -1431,6 +1432,8 @@ def account_sign_in(pg, api):
     shot(pg, "sign-in-again-done")
     tid("kaw-added-done").click()
     expect(status).to_have_count(0)
+    # What the old token was told is gone with it.
+    expect(tid("kaw-tested-a000000000001")).to_have_count(0)
 
     # On a phone, from a sandbox's chat: the dialog comes back there too.
     resize(pg, PHONE)

@@ -138,6 +138,13 @@ function Card({ theme, account, vendor, ask, signIn }: { theme: Theme; account: 
   const [more, setMore] = useState(false);
   const id = (what: string) => `kaw-${what}-${account.id}`;
   const vendorName = vendor?.label ?? account.provider;
+  // After a refused test, signing in again is offered beside it.
+  const refused = Boolean(signIn && tested?.result === "refused");
+  const signInAgain = () => {
+    // What the old token was told doesn't hold for the new one.
+    setTested(null);
+    signIn?.();
+  };
   const color = { Pending: theme.colors.statusWarning, Ready: theme.colors.statusSuccess, Failed: theme.colors.statusDanger }[account.phase];
   return (
     <SettingsCard testID={id("account")}>
@@ -166,9 +173,9 @@ function Card({ theme, account, vendor, ask, signIn }: { theme: Theme; account: 
             {tested.message}
           </Note>
         ) : null}
-        {signIn && tested?.result === "refused" ? (
+        {refused ? (
           <View style={{ alignItems: "flex-start" }}>
-            <Button theme={theme} testID={id("sign-in-refused")} kind="primary" label="Sign in again" onPress={signIn} />
+            <Button theme={theme} testID={id("sign-in-refused")} kind="primary" label="Sign in again" onPress={signInAgain} />
           </View>
         ) : null}
         {error ? (
@@ -180,7 +187,7 @@ function Card({ theme, account, vendor, ask, signIn }: { theme: Theme; account: 
           <Button theme={theme} testID={id("rename")} label="Rename" onPress={() => ask("rename")} />
           <Button theme={theme} testID={id("edit-models")} label="Models" onPress={() => ask("models")} />
           <Button theme={theme} testID={id("edit-agents")} label="Agents" onPress={() => ask("agents")} />
-          {signIn ? <Button theme={theme} testID={id("sign-in")} label="Sign in again" onPress={signIn} /> : null}
+          {signIn && !refused ? <Button theme={theme} testID={id("sign-in")} label="Sign in again" onPress={signInAgain} /> : null}
           <Button theme={theme} testID={id("more")} label={more ? "Less" : "More"} onPress={() => setMore(!more)} />
         </View>
         {more ? (
