@@ -14,7 +14,7 @@ export default function (pi) {
       input: ["text"],
       // LiteLLM counts the costs.
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-      contextWindow: 128000,
+      contextWindow: m.contextWindow || 128000,
       maxTokens: m.maxOutputTokens,
     })),
   });

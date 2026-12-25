@@ -206,9 +206,72 @@ Proposed changes; the ADR is not edited.
 ## Not proven
 
 - Nothing was run against a real provider, and nothing at the peak price. The usage format, what DeepSeek bills for a broken stream and its off-peak hours are taken from the mock and LiteLLM's price list.
-- Only `/v1/chat/completions`. `/v1/messages` and `/v1/responses`, which Claude Code and Codex use, are untested.
+- `/v1/messages` and `/v1/responses` were tried only with translated models (below).
 - A budget that runs out in the middle of a harness session, parallel subagents, and the harnesses inside Paseo.
 - More than one LiteLLM replica, Redis, and many keys or users.
 - A search for other request fields that change the price. Only `openai` was tried as the other vendor.
 - The monthly reset of a user budget.
 - Outbound connections after the first few minutes, and from the Admin UI in a browser.
+
+## The routes of Claude Code and Codex
+
+Added later: sandbox keys may call `/v1/messages`, `/v1/messages/count_tokens` and `/v1/responses`. `test/litellm/routes.sh` runs the chart's filter and `q9-workspace.sh` against a mock that offers only chat completions; `hack/e2e.sh` runs the latter through a sandbox's proxy. e2e was not run when this was written.
+
+### What LiteLLM does with `allowed_routes`
+
+From its source (`matches_prefix`), it takes each entry as a prefix. So a key allowed `/v1/responses` may also call `/v1/responses/{id}`, its `cancel`, `input_items` and `compact`, and open the websocket on `/v1/responses`, whose frames no filter sees (with the master key the upgrade answers 101). The filter therefore refuses, for every key but the master key, anything at or under a model call that it has no list for, and every other request that would change something. Expect the LiteLLM admin UI, which logs in with a key of its own, to be unable to write; not tried.
+
+### What the harnesses send (Claude Code 2.1.354, Codex 0.179.0)
+
+| | Fields | Notes |
+|---|---|---|
+| Claude Code | `context_management`, `max_tokens`, `messages`, `metadata`, `model`, `output_config`, `stream`, `system`, `thinking`, `tools` | `?beta=true`; `metadata` is `{"user_id": <JSON string>}` |
+| Codex | `client_metadata`, `include`, `input`, `model`, `parallel_tool_calls`, `prompt_cache_key`, `reasoning`, `store`, `stream`, `text`, `tool_choice`, `tools` | tools of type `function`, `custom`, `namespace`, `tool_search` (client) and, by default, `web_search` |
+
+Codex needs `web_search = "disabled"`: with its defaults every request is refused. LiteLLM takes `metadata.user_id` as the end user and as a source of a session id, and merges `metadata.tags` into the tags, so only `user_id` as text passes.
+
+### Results
+
+- Every other field, tool type, content block and spelling of the path tried is refused: `routes.sh` on 2026-12-24 printed 291 checks, all passed.
+- A tool call and its result go through both routes, streamed and not, to the chat completions of the mock.
+- A call on each of the three routes, streamed and not, costs $0.014 on the key and on its user. A used-up key or user budget refuses all three (HTTP 422), another model is refused with 403, `count_tokens` is free and estimated locally.
+- Claude Code and Codex each ran a shell command and reported its output, through LiteLLM from the workspace image.
+
+| Unknown model name | Default | Setting |
+|---|---|---|
+| Claude Code, context | 1,000,000 (warns `unrecognized_model`) | `CLAUDE_CODE_MAX_CONTEXT_TOKENS` |
+| Claude Code, output | `max_tokens` 32000 | `CLAUDE_CODE_MAX_OUTPUT_TOKENS` |
+| Codex, context | 258,400 (warns about fallback metadata) | `model_context_window` (128000 gives 121,600) |
+| Codex, output | no `max_output_tokens` sent | |
+
+Codex's tools took 17k characters with an unknown name, not the 155k tokens LiteLLM's documentation warns of; no MCP servers were configured.
+
+Against the filter as it was before, a `Host` header such as `x/?a=1` changed nothing, and `?custom_llm_provider=openai` was accepted (200) with the usual price and destination. Query strings are now refused.
+
+### Upgrades
+
+LiteLLM starts the new pod first, and the old one serves for minutes without the new filter, while the controller is already new. It would open the routes unfiltered, so it first sends a field no filter allows to `/v1/messages` and adds them only once that is refused by name. The filter of the release before answers that probe differently (checked). An old pod may still answer for some seconds beside a new one, so the controller also waits until LiteLLM's rollout is complete before it probes (tested with a fake cluster only).
+
+### What a message may carry
+
+For Anthropic models LiteLLM builds blocks of the provider's request out of keys of a message (`thinking_blocks`, `provider_specific_fields`), so a key could have made the provider fetch any address or read stored files. Shown against the earlier filter with LiteLLM's translation code (1.114.2); the released filter doesn't look into messages either. The filter now allows each role a list of keys, and Responses items a list per type. The client's `anthropic-beta` header only reaches Anthropic-family providers, and what a beta unlocks needs a field or a block that the filter refuses, so it passes.
+
+### The four harnesses of the image
+
+Against the final filter (2026-12-24), OpenCode, omp, Claude Code and Codex each ran one shell command through Paseo and reported its output. The mock sends thoughts with the call, so each sent them back with the result. Claude Code and Codex ran as the entries `harnesses` makes, also with a stand-in sign-in of the user's in their home, which stayed as it was. Codex found the model in the catalog written for it and counted 121,600 tokens of context.
+
+At its first task omp also sends about twenty requests that are refused with 400 (`chat_template_kwargs`, `enable_thinking`, `reasoning`, `thinking`, and `reasoning_effort`, which LiteLLM won't translate on chat completions); its task is not affected.
+
+## Question 10: what accounts per user would rest on
+
+`test/litellm/q10.sh` (2026-12-24): LiteLLM 1.114.2 with the chart's filter, models added while it runs, a mock, and a fake Anthropic API with a made-up setup-token. No real provider was called.
+
+| | Question | Result |
+|---|---|---|
+| a | A key with `aliases` and `models` of one account | Works on all three routes and `count_tokens`: the alias and the full name reach the model. Another user's model, an alias pointing at it and a shared model the key doesn't name get 403. `/v1/models` lists only the key's model and its alias |
+| b | A model added with `/model/new`, its key changed, a restart, `os.environ/` in it | Both the model and the changed key apply at once and survive a restart. **`os.environ/` in `api_key` or `api_base` of a stored model is resolved**: a secret of LiteLLM's environment reached the provider, and a key reached a server named by a variable. Whoever builds the parameters from a user's input must refuse such values |
+| c | Which prefix serves all formats from chat completions only | `custom_openai/` and `lm_studio/`, all three routes, streamed and not. `openai/` sends `/v1/messages` and `/v1/responses` to the server's `/responses`; `hosted_vllm/`, `litellm_proxy/` and `openrouter/` send `/v1/responses` there (seen unstreamed; where a failed call left the model cooling down, the other cells show nothing, as with `deepseek/` on `/v1/responses`); `deepseek/` sends `/v1/messages` to `/anthropic/v1/messages`; `openai_like/` serves none |
+| d | Spend of a second user `x.own` against `x`'s budget | None: the key and `x.own` had 0.084, `x` had 0 |
+| e | A setup-token as an `anthropic/` key | Sent as bearer token, no `x-api-key`. Body unchanged (system, tools, thinking, effort, context management, cache marks with `ttl`). The client's `anthropic-beta` passes and `oauth-2025-04-20` is added. Chat completions and Responses reach `/v1/messages` too. A 429 is tried 3 times and arrives without `retry-after`; a good call right after works. After one 401 the model cools down: the next calls get 429 "no deployments available" |
+| f | A word of a prompt in the database and the log | Stored by a successful call: nowhere. **A provider error that quotes the prompt stores it**, in `metadata` of `LiteLLM_SpendLogs`, and writes it to the log with its trace |
+| g | Claude Code and Codex do a tool task | both do (above) |

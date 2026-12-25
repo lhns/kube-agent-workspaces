@@ -13,6 +13,8 @@
 {{- range .models }}
 {{- $m := dict "name" .name }}
 {{- with .maxOutputTokens }}{{ $_ := set $m "maxOutputTokens" (int .) }}{{ end }}
+{{- with .contextWindow }}{{ $_ := set $m "contextWindow" (int .) }}{{ end }}
+{{- with .harnesses }}{{ $_ := set $m "harnesses" . }}{{ end }}
 {{- $models = append $models $m }}
 {{- end }}
 {{- $budgets := dict }}

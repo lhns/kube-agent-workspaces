@@ -1615,7 +1615,8 @@
   state: in-progress
   outcome: unrated
   evidence:
-  - branch litellm-routes
+  - PR 13
+  - commit d97b17b
   verdict_quote: ''
   headline: ''
   depends_on:
@@ -1627,26 +1628,27 @@
   folded: []
   overview: false
   plain: Claude Code and Codex can use the same models as OpenCode, for example DeepSeek. LiteLLM translates between the formats and counts the costs.
-  notes: 'Both agents reach LiteLLM, which refuses them today. The request filter has to cover their formats first, or an agent could avoid the costs or send a key elsewhere. Done when: both finish a small task with a shared model and its cost is counted.'
+  notes: 'Merged with PR 13, off for every model until the administrator names it. Each agent did a small task with a simulated model. Open: whether Claude Code''s automatic mode works with another vendor''s model, and a longer real session. Done when: both finish a small task with a shared model and its cost is counted.'
 
 - id: frontend-preview-domain
-  title: A second domain for previews
+  title: Preview address is a setting
   track: frontend
   kind: owner-decision
-  state: next
+  state: done
   outcome: n/a
-  evidence: []
+  evidence:
+  - session record 2026-12-24
   verdict_quote: ''
   headline: ''
   depends_on:
   - frontend-gateway
   replaced_by: []
   lane: owner
-  start: ''
-  end: ''
+  start: 2026-12-24
+  end: 2026-12-24
   folded: []
   overview: false
-  plain: Web apps from a sandbox need a domain of their own, because on a subdomain the browser could hand them the user's sign-in.
+  plain: Web apps from a sandbox get a subdomain each to start with. A domain of their own, which keeps them further away from the user's sign-ins, can be set instead.
   notes: 'Done when: the owner names a domain, or drops the preview.'
 
 - id: accounts-own-keys
@@ -1696,6 +1698,28 @@
   plain: '"New project" creates the sandbox, waits for it and opens the project, instead of stopping at a sandbox.'
   notes: 'Merged with PR 12 after the browser test passed. Done when: the owner gets from sign-in to a working agent without help.'
 
+- id: frontend-project-first
+  title: Projects first, sandboxes behind them
+  track: frontend
+  kind: feature
+  state: in-progress
+  outcome: unrated
+  evidence:
+  - branch project-first
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-project-flow
+  replaced_by: []
+  lane: local
+  start: 2026-12-24
+  end: ''
+  folded:
+  - A new sandbox connects as soon as it answers (2026-12-24, PR 13)
+  overview: false
+  plain: A new project is there at once, and its sandbox starts behind it. Deleting the last project of a sandbox deletes the sandbox, which can be restored.
+  notes: 'Asked for by the owner. Later the Sandboxes page moves out of the way, and one project can use several sandboxes. Done when: a user makes, uses and deletes a project without visiting the Sandboxes page.'
+
 - id: frontend-web-preview
   title: See web apps from a sandbox
   track: frontend
@@ -1717,7 +1741,7 @@
   folded: []
   overview: true
   plain: A web app that an agent starts can be opened in the user's browser. Today Paseo shows a link that points to the user's own computer.
-  notes: 'Designed: a plugin of its own on the home server uses the tunnel Paseo already has; each sandbox and port gets its own address on a separate domain. Done when: a dev server in a sandbox opens in the browser, for its owner only.'
+  notes: 'Designed: a plugin of its own on the home server uses the tunnel Paseo already has; each sandbox and port gets its own address under a domain that is a setting. On a shared domain the gateway removes the sign-in before the app, and an app could still send requests to neighbouring services. Done when: a dev server in a sandbox opens in the browser, for its owner only.'
 
 - id: frontend-start-stopped
   title: Start a stopped sandbox in place
@@ -1857,7 +1881,7 @@
   folded: []
   overview: false
   plain: A project, its sandbox and its folder show up under three names today.
-  notes: 'Done when: a new project has the same name everywhere it appears.'
+  notes: 'The word "workspace" stays, as the owner decided on 24 December. Done when: a new project has the same name everywhere it appears.'
 
 - id: frontend-upstream-patches
   title: Offer our changes to Paseo

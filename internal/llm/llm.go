@@ -44,6 +44,10 @@ type API interface {
 	UpdateKey(ctx context.Context, value string, k Key) error
 	Keys(ctx context.Context) ([]Key, error)
 	DeleteKey(ctx context.Context, id string) error
+
+	// FiltersModelCalls reports whether the LiteLLM that answers checks /v1/messages and
+	// /v1/responses (the chart's kaw_filter.py).
+	FiltersModelCalls(ctx context.Context) (bool, error)
 }
 
 // Dollars formats an amount the way budgets are written: at most six decimals.

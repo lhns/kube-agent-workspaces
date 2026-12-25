@@ -35,7 +35,9 @@ gantt
     Second try was still confusing :active, frontend_defect_second_use, 2026-12-24, 2026-12-24
     Sandbox content could leak data :frontend_defect_browser_leaks, 2026-12-23, 2026-12-24
     Leave a deleted sandbox's page :frontend_leave_deleted_page, 2026-12-24, 2026-12-24
+    Preview address is a setting :frontend_preview_domain, 2026-12-24, 2026-12-24
     New project really opens a project :active, frontend_project_flow, 2026-12-24, 2026-12-24
+    Projects first, sandboxes behind them :active, frontend_project_first, 2026-12-24, 2026-12-24
     section accounts - accounts
     One sign-in for each sandbox :accounts_per_sandbox, 2026-12-22, 2026-12-22
     Sign-in buttons in the page :accounts_login_buttons, 2026-12-23, 2026-12-24
@@ -75,5 +77,5 @@ gantt
     Search for what else annoys :ops_usability_audit, 2026-12-24, 2026-12-24
 ```
 
-Not shown (no `start`): `sandbox-openshell`, `sandbox-remote-codex`, `sandbox-own-settings`, `frontend-t3-test`, `frontend-maka-test`, `frontend-choice`, `frontend-browser-first`, `frontend-api-keys`, `frontend-defect-deleted-page`, `frontend-preview-domain`, `frontend-web-preview`, `frontend-start-stopped`, `frontend-sandbox-status`, `frontend-notifications`, `frontend-hide-unusable`, `frontend-repository-input`, `frontend-session-expired`, `frontend-one-name`, `frontend-upstream-patches`, `frontend-api-key-door`, `accounts-per-user`, `accounts-switcher`, `accounts-chatgpt-shared`, `accounts-own-keys`, `harness-open-model-choice`, `harness-acp-layer`, `guard-locked-config`, `secrets-github`, `secrets-services`, `secrets-ssh-issuer`, `secrets-ssh`, `spawn-switchboard`, `spawn-disk-usage`, `spawn-disk-cleanup`, `spawn-sandbox-types`, `spawn-idle-stop`, `ops-accept-design`, `ops-ci-runner`
+Not shown (no `start`): `sandbox-openshell`, `sandbox-remote-codex`, `sandbox-own-settings`, `frontend-t3-test`, `frontend-maka-test`, `frontend-choice`, `frontend-browser-first`, `frontend-api-keys`, `frontend-defect-deleted-page`, `frontend-web-preview`, `frontend-start-stopped`, `frontend-sandbox-status`, `frontend-notifications`, `frontend-hide-unusable`, `frontend-repository-input`, `frontend-session-expired`, `frontend-one-name`, `frontend-upstream-patches`, `frontend-api-key-door`, `accounts-per-user`, `accounts-switcher`, `accounts-chatgpt-shared`, `accounts-own-keys`, `harness-open-model-choice`, `harness-acp-layer`, `guard-locked-config`, `secrets-github`, `secrets-services`, `secrets-ssh-issuer`, `secrets-ssh`, `spawn-switchboard`, `spawn-disk-usage`, `spawn-disk-cleanup`, `spawn-sandbox-types`, `spawn-idle-stop`, `ops-accept-design`, `ops-ci-runner`
 <!-- END GENERATED: timeline -->

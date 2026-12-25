@@ -24,6 +24,8 @@ probe q9-cost.py            # Q9: request fields and counting
 probe q9-models.py          # Q9: every GET route, for other models and users (about 4 min)
 probe q9-leaks.py           # Q9: what the routes it finds show
 ./q9-vendor.sh              # Q9: where custom_llm_provider sends the provider key
+./routes.sh             # the routes of Claude Code and Codex; starts its own stack
+./q10.sh                # Q10: accounts per user; starts its own stack (never run yet)
 ./down.sh                   # removes the containers and networks
 docker image rm kaw-llm-harness:test
 ```
@@ -31,6 +33,8 @@ docker image rm kaw-llm-harness:test
 `q9-workspace.sh` asks the same of a workspace's own key, through its proxy; `hack/e2e.sh` runs it on pull requests that touch the code, the chart or the image, so run that before the pinned LiteLLM moves.
 
 Most runs are longer than a minute, because LiteLLM writes spend in batches and resets budgets every 10 minutes, and it is slow to start.
+
+On a host that others use, `PREFIX=name` names the containers and networks of `up.sh`, `down.sh`, `routes.sh` and `q10.sh` (the other scripts expect the default).
 
 The mock picks its behaviour from a marker in the last user message, see the top of `mock.py`. `GET http://kaw-llm-mock:8000/_log` shows what reached it.
 

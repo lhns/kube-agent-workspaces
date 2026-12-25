@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -76,6 +77,32 @@ func (c *client) do(ctx context.Context, method, path string, query url.Values, 
 		return fmt.Errorf("LiteLLM answered %s with something else than expected", path)
 	}
 	return nil
+}
+
+// FiltersModelCalls sends a field no filter allows: only a LiteLLM that filters /v1/messages
+// refuses it by name. No model is named, so nothing can be called either way.
+func (c *client) FiltersModelCalls(ctx context.Context) (bool, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/v1/messages", strings.NewReader(`{"kaw_probe":true}`))
+	if err != nil {
+		return false, errors.New("LiteLLM /v1/messages: bad address")
+	}
+	req.Header.Set("Authorization", "Bearer "+c.master)
+	req.Header.Set("Content-Type", "application/json")
+	res, err := c.http.Do(req)
+	if err != nil {
+		return false, errors.New("LiteLLM is not reachable (/v1/messages)")
+	}
+	defer res.Body.Close()
+	reply, err := io.ReadAll(io.LimitReader(res.Body, maxReply))
+	if err != nil {
+		return false, errors.New("LiteLLM is not reachable (/v1/messages)")
+	}
+	// A gateway error says nothing about the filter.
+	if res.StatusCode >= http.StatusBadGateway {
+		return false, fmt.Errorf("LiteLLM answered %d to /v1/messages", res.StatusCode)
+	}
+	return res.StatusCode == http.StatusBadRequest && bytes.Contains(reply, []byte("kaw_probe")) &&
+		bytes.Contains(reply, []byte("is not allowed in the request")), nil
 }
 
 // hash is how LiteLLM stores a key. Asking by it keeps the value out of URLs and logs.

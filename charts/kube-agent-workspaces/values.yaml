@@ -158,12 +158,18 @@ litellm:
   existingSecret: ""
   models: []
   #   - name: deepseek                        # what workspaces call it
-  #     model: deepseek/deepseek-v4-pro       # as LiteLLM knows it
+  #     model: deepseek/deepseek-v4-pro       # as LiteLLM knows it; custom_openai/<model> for
+  #                                           # a server with chat completions only (openai/
+  #                                           # sends Claude Code and Codex to its /responses)
   #     apiBase: https://api.deepseek.com/v1  # always set: it fixes where the key goes
   #     apiKey: {name: deepseek, key: api-key}
   #     inputCostPerToken: 0.0000005          # optional, both or neither; without a known
   #     outputCostPerToken: 0.000002          # price the model is refused
   #     maxOutputTokens: 32000                # of one answer; a running call holds its price
+  #     contextWindow: 128000                 # what the model takes in; this is the default
+  #     harnesses: [claude, codex]            # also offer it in Claude Code and Codex, as
+  #                                           # entries of their own; off unless named, since
+  #                                           # few models are proven in them
   # Budgets of those without their own, in dollars, such as "20". Both are required.
   # A workspace's lasts its life; a user's is per month.
   workspaceBudget: ""

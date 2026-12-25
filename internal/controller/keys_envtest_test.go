@@ -139,6 +139,15 @@ func (f *fakeLLM) DeleteKey(_ context.Context, id string) error {
 	return nil
 }
 
+func (f *fakeLLM) FiltersModelCalls(context.Context) (bool, error) {
+	unlock, err := f.locked(false)
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
+	return true, nil
+}
+
 func (f *fakeLLM) change(do func()) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

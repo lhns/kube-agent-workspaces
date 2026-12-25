@@ -502,6 +502,28 @@ opencode_lists litellm/vendor/second
 ! grep -q 'vendor/first' <<<"$models" || fail "not refreshed: $models"
 [ "$(run cat /home/paseo/.config/opencode/opencode.json)" = '{"autoupdate":false}' ] || fail "the user's OpenCode config changed"
 ok "a later start takes the new models and leaves the user's config"
+
+# A model offered in Claude Code and Codex gets an entry of its own in each.
+offered='KAW_LLM_MODELS=[{"name":"vendor/first","maxOutputTokens":1000,"contextWindow":64000,"harnesses":["claude","codex"]}]'
+entry() { run node -p "const p=require('$config').agents.providers;$1"; }
+start "${llm[@]}" -e "$offered"
+[ "$(entry "Object.keys(p).filter(k=>k.startsWith('kaw-')).join()")" = kaw-claude-vendor-first,kaw-codex-vendor-first ] ||
+  fail "entries: $(entry 'JSON.stringify(p)')"
+list_providers
+grep -q 'Claude Code · vendor/first' <<<"$providers" && grep -q 'Codex · vendor/first' <<<"$providers" ||
+  fail "Paseo doesn't list the entries: $providers"
+# Codex reads the catalog that entry names, and finds the model in it.
+catalog=$(run sh -c 'codex -c "model_catalog_json=\"$HOME/.kaw/codex-models.json\"" debug models') ||
+  fail "Codex doesn't read the catalog"
+grep -q '"slug":"vendor/first"' <<<"$catalog" || fail "the model isn't in Codex's catalog"
+edit "c.agents.providers['kaw-codex-vendor-first'].enabled=false;c.agents.providers.mine={extends:'codex',label:'mine'}"
+start "${llm[@]}" -e "$offered"
+[ "$(entry "p['kaw-codex-vendor-first'].enabled")" = false ] || fail "a switched-off entry came back"
+start "${llm[@]}" -e 'KAW_LLM_MODELS=[{"name":"vendor/first","maxOutputTokens":1000}]'
+[ "$(entry "[Object.keys(p).filter(k=>k.startsWith('kaw-')).length,p.mine.label].join()")" = 0,mine ] ||
+  fail "entries of a model no longer offered: $(entry 'JSON.stringify(p)')"
+ok "Claude Code and Codex have entries only for models that are offered there"
+
 start
 for file in $ours; do ! has "$file" || fail "$file stayed"; done
 ok "removed without LiteLLM"

@@ -65,6 +65,10 @@ type Model struct {
 	// MaxOutputTokens limits one answer. Until it is done, a call holds the price of that
 	// many tokens of the budget.
 	MaxOutputTokens int `json:"maxOutputTokens"`
+	// ContextWindow is what the model takes in, in tokens. The image assumes one if absent.
+	ContextWindow int `json:"contextWindow,omitempty"`
+	// Harnesses also offer the model, besides OpenCode and omp: "claude", "codex".
+	Harnesses []string `json:"harnesses,omitempty"`
 }
 
 const (
@@ -317,6 +321,14 @@ func (l *LiteLLM) validate(grants []Grant) []error {
 		seen[m.Name] = true
 		if m.MaxOutputTokens < 1 {
 			fail("model %q: maxOutputTokens must be positive", m.Name)
+		}
+		if m.ContextWindow < 0 {
+			fail("model %q: contextWindow must be positive", m.Name)
+		}
+		for _, h := range m.Harnesses {
+			if h != "claude" && h != "codex" {
+				fail("model %q: harness %q is not claude or codex", m.Name, h)
+			}
 		}
 	}
 	for name, v := range map[string]string{"workspaceBudget": l.WorkspaceBudget, "userBudget": l.UserBudget} {

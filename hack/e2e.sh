@@ -82,11 +82,12 @@ in_ws() {
   shift
   k exec "$ws" -c session-server -- sh -c 'export http_proxy="$HTTP_PROXY"; '"$*"
 }
-# chat WORKSPACE prints the answer and the status of one call with the workspace's key.
-chat() {
+# post WORKSPACE PATH BODY prints the answer and the status of one call with the workspace's key.
+post() {
   in_ws "$1" 'curl -s --max-time 60 -w " %{http_code}" -H "Authorization: Bearer $LITELLM_API_KEY" -H "Content-Type: application/json" \
-    --data "{\"model\":\"mock\",\"max_tokens\":1000,\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}" "$LITELLM_BASE_URL/chat/completions"'
+    --data '"'$3'"' "$LITELLM_BASE_URL/'"$2"'"'
 }
+chat() { post "$1" chat/completions '{"model":"mock","max_tokens":1000,"messages":[{"role":"user","content":"hi"}]}'; }
 of_ws() { k get ws "$1" -o "jsonpath=$2"; }
 models_ready() { [ "$(of_ws "$1" '{.status.conditions[?(@.type=="ModelsReady")].status}')" = "$2" ]; }
 spent() { local s; s=$(of_ws "$1" '{.status.cost.spend}') && [ -n "$s" ] && [ "$s" != 0 ]; }
@@ -259,7 +260,8 @@ litellm:
   models:
     # Priced here, so that the sums don't depend on LiteLLM's list: \$0.014 a call of the mock.
     - name: mock
-      model: openai/mock
+      # Not openai/: LiteLLM would send /v1/messages and /v1/responses to the server's /responses.
+      model: custom_openai/mock
       apiBase: http://mock:8000/v1
       apiKey: {name: provider, key: key}
       inputCostPerToken: 0.000001
@@ -577,6 +579,11 @@ done
 echo "$out"
 grep -q 'Budget has been exceeded' <<<"$out" || fail "no budget error: $out"
 [ "$i" -gt 1 ] || fail "refused at once"
+# The routes of Claude Code and Codex hold the same budget.
+out=$(post cost-b messages '{"model":"mock","max_tokens":1000,"messages":[{"role":"user","content":"hi"}]}')
+grep -q 'Budget has been exceeded' <<<"$out" || fail "no budget error by message: $out"
+out=$(post cost-b responses '{"model":"mock","input":"hi"}')
+grep -q 'Budget has been exceeded' <<<"$out" || fail "no budget error by response: $out"
 # LiteLLM writes spend in batches and the status follows about once a minute.
 more_than_a() { spent cost-a && spent cost-b && awk -v a="$(of_ws cost-a '{.status.cost.spend}')" -v b="$(of_ws cost-b '{.status.cost.spend}')" 'BEGIN { exit !(b > 1.5 * a) }'; }
 wait_for 180 "the costs in the status" more_than_a

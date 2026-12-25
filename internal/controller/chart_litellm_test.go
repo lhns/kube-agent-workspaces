@@ -48,6 +48,11 @@ func TestChartLiteLLM(t *testing.T) {
 		t.Error(err, section)
 	}
 
+	offered := append(slices.Clone(litellmValues), "--set", "litellm.models[0].contextWindow=64000", "--set", "litellm.models[0].harnesses={claude,codex}")
+	if out, err := renderChart(t, offered...); err != nil || !strings.Contains(out, "- contextWindow: 64000\n        harnesses:\n        - claude\n        - codex\n        name: m") {
+		t.Error("harnesses", err, out)
+	}
+
 	priced := append(slices.Clone(litellmValues), "--set", "litellm.models[0].inputCostPerToken=0.0000001", "--set", "litellm.models[0].outputCostPerToken=0.000002")
 	if out, err := renderChart(t, priced...); err != nil || !strings.Contains(out, "input_cost_per_token: 0.000000100000") {
 		t.Error("prices", err)
