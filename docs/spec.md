@@ -12,7 +12,7 @@ Agreed with the owner on 25 December 2026. Every change to the interface names t
 
 ## Projects
 
-- **P1.** Create a project in a sandbox of your choice, or in a new one. It is in the sidebar at once, with a spinner until it is ready.
+- **P1.** Create a project with a name of your choice in a sandbox of your choice, or in a new one. It is in the sidebar at once, with a spinner until it is ready.
 - **P2.** Have several projects in one sandbox.
 - **P3.** Remove a project without losing its sandbox. With the last one, you are asked whether the sandbox goes too.
 
