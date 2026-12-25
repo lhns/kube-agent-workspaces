@@ -7,11 +7,12 @@ Four places differ from the plan, each marked **[differs]**: one way for every p
 ## 0a. The dialog is Paseo's own, extended (25 Dec, asked for by the owner; counts over section 0 and 4.1)
 
 - Base: Paseo's Add project sheet (`add-project-flow/`) with its tabs, GitHub search, keyboard and look. Title `New project`. Only where our plugin runs; elsewhere it is unchanged.
-- `Location` becomes `Sandbox`, in the same form: running and stopped sandboxes, then `New sandbox`. The host pill at the top goes. Everything goes to /workspace.
-- **Two tabs instead of three (owner, 25 Dec, as in GitHub Desktop): `Empty` and `Git`.** `Empty`: `Name`, `Sandbox`. `Git`: `Repository` (Paseo's search field and results, placeholder `Search GitHub or paste a Git URL`), `Name (optional)` with the repository's name as placeholder, `Sandbox`.
-- `More options`: in `Git` the branch; for a new sandbox type, disk, access. Not shown when it would be empty.
+- `Location` becomes `Sandbox`, in the same form: running and stopped sandboxes, then `New sandbox`, the first field under `More options`. The host pill at the top goes. Everything goes to /workspace.
+- **Two tabs instead of three (owner, 25 Dec, as in GitHub Desktop): `Empty` and `Git`.** `Empty`: `Name`. `Git`: `Repository` (Paseo's search field and results, placeholder `Search GitHub or paste a Git URL`), `Name (optional)` with the repository's name as placeholder.
+- `More options` (owner, 25 Dec): `Sandbox`; in `Git` the branch; for a new sandbox type, disk, access.
+- **A new sandbox is the default, always** (owner, 25 Dec): nothing is proposed from the sandbox used last, or from the one Paseo's own controls are at. `Add project` on a sandbox's card chooses that one and opens `More options`, as does a failure after the sheet's new sandbox was created.
 - Button `Create project` in both.
-- `New sandbox`: `It will be called NAME.` and `More options` (type, disk, access), drawn by our plugin.
+- One line above `More options`: `It gets its own sandbox, called NAME.`, or `It goes into the sandbox NAME.` with the note that it is stopped or shared. Type, disk and access are drawn by our plugin.
 - Search needs a sandbox that is on and signed in to GitHub. Otherwise the field takes a pasted address, as Paseo has it, and says so in place of gh's error.
 - Paseo's `Existing` tab isn't shown where our plugin runs. `Use that folder` (4.3) covers a folder left by a removed project.
 - Submit hands over to our server half (`projects.add`) and closes; it doesn't run Paseo's actions. Texts and checks of 4.1 and pages of 4.3 stay.
@@ -20,7 +21,6 @@ Four places differ from the plan, each marked **[differs]**: one way for every p
   ```ts
   interface NewProjectSource {
     sandboxes: { id: string; label: string; stopped: boolean }[]; // id: Paseo's server ID
-    proposed: string | null;                                    // null: a new sandbox
     newName(project: string): string;                            // what a new sandbox would be called
     NewOptions: ComponentType;                                   // type, disk, access; keeps its own values
     note(id: string): string;                                    // the line below the choice
@@ -30,7 +30,9 @@ Four places differ from the plan, each marked **[differs]**: one way for every p
   interface NewProjectInput { sandbox: string | null; name: string; url?: string; branch?: string }
   ```
 
-  `submit` starts or creates the sandbox, calls `projects.add` and goes to the project's page. Without a source the sheet is Paseo's own, unchanged. The sheet opens from everywhere Paseo opens it, so the part of 0003 that sends `useOpenAddProject` to the Sandboxes page goes without a replacement; the sidebar's `New project` row and `Add project` on a card open it through a function the component gets (`open(sandbox?)`).
+  `submit` starts or creates the sandbox, calls `projects.add` and goes to the project's page. Without a source the sheet is Paseo's own, unchanged. With one, only `open(sandbox)` chooses a sandbox: `useOpenAddProject` drops the host Paseo passes. The sheet opens from everywhere Paseo opens it, so the part of 0003 that sends `useOpenAddProject` to the Sandboxes page goes without a replacement; the sidebar's `New project` row and `Add project` on a card open it through a function the component gets (`open(sandbox?)`).
+- **Buttons are Paseo's own** (R3): patch 0017 lends `Button` to plugins. `Delete` is its `destructive` variant, as in Paseo's confirmations.
+- **Errors:** a technical failure of a call to our server half shows `Something went wrong here. Try again.`; the detail is in the browser's console.
 - **One repository in two sandboxes:** Paseo shows the first name it finds. Accepted; a name typed for the second one may not show.
 
 ## 0. Changed after the owner saw the first pictures (counts over everything below)
@@ -243,7 +245,7 @@ Opened by `New sandbox` on the Sandboxes page.
 | Place | What |
 | --- | --- |
 | Top | `New project` (as today), then one row per pending entry: spinner and name; a failed one has the icon `TriangleAlert` instead. A click opens its page |
-| Bottom, beside Usage | `Sandboxes`: `addSidebarFooterItem` with the same ID `workspaces` |
+| Paseo's icon row at the very bottom | `Sandboxes`, an icon with that tooltip: `addSidebarFooterIcon` with the same ID `workspaces`. On a phone it is in `More`, with its name |
 
 - On a computer the row stands under Usage (tried). **[differs]** **On a phone Paseo puts such rows into the "…" menu at the bottom left**, and Usage is at the top there (tried). We keep Paseo's place (R1).
 - `SettingUpItem` asks `projects.state` every 30 s, every 2 s while something is pending. It keeps `known` fresh as long as a browser is open.
