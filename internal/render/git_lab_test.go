@@ -24,7 +24,7 @@ func TestWriteGitLabConfig(t *testing.T) {
 	for _, host := range []string{"codeberg.org", "flip.lab", "priv.lab", "loop.lab", "zero.lab", "meta.lab", "both.lab", "map6.lab", "nat64.lab", "nat64b.lab", "six0.lab", "six1.lab"} {
 		git = append(git, config.GitServer{URL: "https://" + host})
 	}
-	for name, content := range ProxyConfigs(config.Profile{AllowedHosts: []string{"example.com"}}, nil, nil, git) {
+	for name, content := range ProxyConfigs(config.Profile{AllowedHosts: []string{"example.com"}}, nil, nil, git, nil) {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
 			t.Fatal(err)
 		}

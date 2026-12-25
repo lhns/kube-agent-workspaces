@@ -39,8 +39,10 @@ import (
 // +kubebuilder:rbac:groups="",resources=secrets,verbs=patch
 
 const (
-	// accountSecretKey is the entry of an account's Secret.
-	accountSecretKey = "key"
+	// accountSecretKey is the entry of an account's Secret; a plain Git server's also has a
+	// user name.
+	accountSecretKey   = "key"
+	accountUsernameKey = "username"
 
 	// What keys and deployments say about themselves, so that the sweep knows its own.
 	metaAccount = "kaw-account"
@@ -89,10 +91,8 @@ func (a applier) accountSecret(ctx context.Context, acc *v1alpha1.Account) (*cor
 	return secret, nil
 }
 
-// offered are the owner's accounts that a workspace gets: valid, offered in a harness and with
-// a secret. It goes by what exists and not by the phase, so that a LiteLLM that doesn't answer
-// restarts no proxy.
-func (a applier) offered(ctx context.Context, ws *v1alpha1.Workspace) ([]v1alpha1.Account, error) {
+// owner is the User object of a workspace's owner, or nil.
+func (a applier) owner(ctx context.Context, ws *v1alpha1.Workspace) (*v1alpha1.User, error) {
 	user := &v1alpha1.User{}
 	err := a.Get(ctx, client.ObjectKey{Namespace: ws.Namespace, Name: names.User(ws.Spec.Owner)}, user)
 	// A hash collision must not give one user another's accounts.
@@ -100,6 +100,17 @@ func (a applier) offered(ctx context.Context, ws *v1alpha1.Workspace) ([]v1alpha
 		return nil, nil
 	}
 	if err != nil {
+		return nil, err
+	}
+	return user, nil
+}
+
+// offered are the owner's accounts that a workspace gets: valid, offered in a harness and with
+// a secret. It goes by what exists and not by the phase, so that a LiteLLM that doesn't answer
+// restarts no proxy.
+func (a applier) offered(ctx context.Context, ws *v1alpha1.Workspace) ([]v1alpha1.Account, error) {
+	user, err := a.owner(ctx, ws)
+	if user == nil || err != nil {
 		return nil, err
 	}
 	var list v1alpha1.AccountList
@@ -223,7 +234,10 @@ func accountsApplied(ws *v1alpha1.Workspace, desired *unstructured.Unstructured,
 			}
 		}
 	}
-	if desired == nil || pod == nil || want == have {
+	// A sandbox from before has no stand-ins for the Git accounts chosen for it.
+	gitMissing := len(ws.Spec.GitAccounts) > 0 && pod != nil && len(pod.Spec.Containers) > 0 &&
+		!slices.ContainsFunc(pod.Spec.Containers[0].Env, func(e corev1.EnvVar) bool { return e.Name == render.EnvGitAccounts })
+	if desired == nil || pod == nil || want == have && !gitMissing {
 		meta.RemoveStatusCondition(&ws.Status.Conditions, v1alpha1.ConditionAccountsApplied)
 		return
 	}
@@ -264,6 +278,10 @@ func (r *AccountReconciler) Reconcile(ctx context.Context, req reconcile.Request
 		return reconcile.Result{}, err
 	}
 
+	// Of a Git server: nothing to register, nothing to cost, and LiteLLM doesn't get it.
+	if accounts.IsGit(acc.Spec.Provider) {
+		return r.ready(ctx, acc)
+	}
 	base := acc.DeepCopy()
 	message, spend, err := r.sync(ctx, acc)
 	result := reconcile.Result{RequeueAfter: costInterval}
@@ -299,6 +317,15 @@ func (r *AccountReconciler) Reconcile(ctx context.Context, req reconcile.Request
 		return reconcile.Result{RequeueAfter: keyRetry}, nil
 	}
 	return result, client.IgnoreNotFound(err)
+}
+
+func (r *AccountReconciler) ready(ctx context.Context, acc *v1alpha1.Account) (reconcile.Result, error) {
+	if acc.Status.Phase == v1alpha1.AccountReady {
+		return reconcile.Result{}, nil
+	}
+	base := acc.DeepCopy()
+	acc.Status.Phase = v1alpha1.AccountReady
+	return reconcile.Result{}, client.IgnoreNotFound(r.Status().Patch(ctx, acc, client.MergeFrom(base)))
 }
 
 // sync brings LiteLLM's deployments of the account up to date. The message is a remark for a

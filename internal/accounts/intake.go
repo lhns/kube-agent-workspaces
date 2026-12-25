@@ -37,7 +37,45 @@ type GitCheckResponse struct {
 	To string `json:"to,omitempty"`
 }
 
-// CreateRequest makes an account. User is the name of the User object.
+// PathGitSearch searches the repositories of all of a user's Git accounts.
+const PathGitSearch = "/v1/git/repositories" // POST GitSearchRequest, answers GitSearchResponse
+
+// GitSearchRequest asks as the user. An empty query lists their own repositories.
+type GitSearchRequest struct {
+	User  string `json:"user"`
+	Query string `json:"query"`
+}
+
+// Repository is a repository that one of the accounts found.
+type Repository struct {
+	ID string `json:"id"`
+	// Account is the one that found it, and clones it.
+	Account       string `json:"account"`
+	NameWithOwner string `json:"nameWithOwner"`
+	Description   string `json:"description"`
+	// Visibility is "public", "private" or "internal".
+	Visibility string `json:"visibility"`
+	UpdatedAt  string `json:"updatedAt"`
+	CloneURL   string `json:"cloneUrl"`
+	CanPush    bool   `json:"canPush"`
+}
+
+// SearchProblem is why one account found nothing. Text is ours, never the server's.
+type SearchProblem struct {
+	Account string `json:"account"`
+	Code    string `json:"code"` // as in the user API, and "limited"
+	Text    string `json:"text"`
+}
+
+// GitSearchResponse is what the accounts found together.
+type GitSearchResponse struct {
+	Repositories []Repository    `json:"repositories"`
+	Problems     []SearchProblem `json:"problems"`
+}
+
+// CreateRequest makes an account. User is the name of the User object. A Git account has a
+// Server (for GitHub it may be left out), a kind git perhaps a Username, and no label, models or
+// harnesses.
 type CreateRequest struct {
 	User      string   `json:"user"`
 	Provider  string   `json:"provider"`
@@ -45,6 +83,10 @@ type CreateRequest struct {
 	Key       string   `json:"key"`
 	Models    []string `json:"models"`
 	Harnesses []string `json:"harnesses"`
+	Server    string   `json:"server,omitempty"`
+	Username  string   `json:"username,omitempty"`
+	// SignedIn says the token comes from signing in.
+	SignedIn bool `json:"signedIn,omitempty"`
 }
 
 // CreateResponse names the new Account.
@@ -57,6 +99,8 @@ type KeyRequest struct {
 	User    string `json:"user"`
 	Account string `json:"account"`
 	Key     string `json:"key"`
+	// SignedIn says the token comes from signing in.
+	SignedIn bool `json:"signedIn,omitempty"`
 }
 
 // TestRequest sends one tiny call: with the key given, or with that of the account.
@@ -86,4 +130,6 @@ type TestResponse struct {
 type Error struct {
 	Code    string `json:"code"` // as in the user API
 	Message string `json:"message"`
+	// Field names the request's field that is missing or wrong, where one does.
+	Field string `json:"field,omitempty"`
 }

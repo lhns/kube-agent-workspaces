@@ -45,6 +45,7 @@ const (
 )
 
 func Proxy(ws string) string    { return ws + "-proxy" }
+func Git(ws string) string      { return ws + "-git" }
 func Volume(ws string) string   { return ws + "-home" }
 func CASecret(ws string) string { return ws + "-proxy-ca" }
 

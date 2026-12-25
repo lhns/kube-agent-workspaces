@@ -42,7 +42,7 @@ func parsed(t *testing.T, file string) (c proxyConfig) {
 
 func TestOpenedGitServers(t *testing.T) {
 	w := testWorkspace()
-	plain := ProxyConfigs(w.Profile, w.Grants, nil, nil)
+	plain := ProxyConfigs(w.Profile, w.Grants, nil, nil, nil)
 	w.Git = []config.GitServer{{URL: "https://codeberg.org"}}
 	files := w.ConfigMap().Data
 	tls := parsed(t, files[configFileTLS])

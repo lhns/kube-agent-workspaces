@@ -44,6 +44,8 @@ type Intake struct {
 	Addr string
 	// lock lets one request at a time count a user's accounts and then add one.
 	lock sync.Mutex
+	// gitClient, if set, stands in for guard.Client; tests have no public server.
+	gitClient func(config.GitServer) *http.Client
 }
 
 // NeedLeaderElection: every replica behind the Service answers.
@@ -72,15 +74,17 @@ func (in *Intake) Start(ctx context.Context) error {
 type refusal struct {
 	status        int
 	code, message string
+	// field names what of the request is wrong, where one thing is.
+	field string
 }
 
 func (r refusal) Error() string { return r.message }
 
 func badRequest(message string) refusal {
-	return refusal{http.StatusBadRequest, "invalid", message}
+	return refusal{status: http.StatusBadRequest, code: "invalid", message: message}
 }
 
-var errNoAccount = refusal{http.StatusNotFound, "not_found", "there is no such account"}
+var errNoAccount = refusal{status: http.StatusNotFound, code: "not_found", message: "there is no such account"}
 
 func (in *Intake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	given, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -90,7 +94,7 @@ func (in *Intake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
-	status, body, err := http.StatusNotFound, any(nil), error(refusal{http.StatusNotFound, "not_found", "there is nothing here"})
+	status, body, err := http.StatusNotFound, any(nil), error(refusal{status: http.StatusNotFound, code: "not_found", message: "there is nothing here"})
 	switch {
 	case r.Method != http.MethodPost:
 	case r.URL.Path == accounts.PathCreate:
@@ -101,11 +105,13 @@ func (in *Intake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		status, body, err = in.test(r)
 	case r.URL.Path == accounts.PathGitCheck:
 		status, body, err = in.checkGit(r)
+	case r.URL.Path == accounts.PathGitSearch:
+		status, body, err = in.searchGit(r)
 	}
 	var ref refusal
 	switch {
 	case errors.As(err, &ref):
-		reply(w, ref.status, accounts.Error{Code: ref.code, Message: ref.message})
+		reply(w, ref.status, accounts.Error{Code: ref.code, Message: ref.message, Field: ref.field})
 	case err != nil:
 		// The reason only: an error of the cluster could quote the object it refused.
 		slog.Error("intake", "path", r.URL.Path, "reason", apierrors.ReasonForError(err))
@@ -181,6 +187,12 @@ func (in *Intake) create(r *http.Request) (int, any, error) {
 	if err := read(r, &req); err != nil {
 		return 0, nil, err
 	}
+	if accounts.IsGit(req.Provider) {
+		return in.createGit(r.Context(), req)
+	}
+	if req.Server != "" || req.Username != "" || req.SignedIn {
+		return 0, nil, badRequest("bad request body")
+	}
 	p, err := provider(req.Provider, req.Key)
 	if err != nil {
 		return 0, nil, err
@@ -196,10 +208,15 @@ func (in *Intake) create(r *http.Request) (int, any, error) {
 			return 0, nil, badRequest(err.Error())
 		}
 	}
-	ctx := r.Context()
+	spec := v1alpha1.AccountSpec{Provider: p.ID, Label: req.Label, Models: req.Models, Harnesses: req.Harnesses}
+	return in.store(r.Context(), req.User, spec, false, map[string][]byte{accountSecretKey: []byte(req.Key)})
+}
+
+// store adds an account of the user with its secret, within what one user may have.
+func (in *Intake) store(ctx context.Context, userName string, spec v1alpha1.AccountSpec, signedIn bool, data map[string][]byte) (int, any, error) {
 	in.lock.Lock()
 	defer in.lock.Unlock()
-	user, err := in.user(ctx, req.User)
+	user, err := in.user(ctx, userName)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -209,18 +226,21 @@ func (in *Intake) create(r *http.Request) (int, any, error) {
 	}
 	n := 0
 	for _, acc := range list.Items {
-		if acc.Spec.User == user.Name {
-			n++
+		if acc.Spec.User != user.Name {
+			continue
+		}
+		n++
+		if accounts.IsGit(spec.Provider) && acc.DeletionTimestamp.IsZero() && acc.Spec.Server == spec.Server && acc.Spec.Label == spec.Label {
+			return 0, nil, refusal{status: http.StatusConflict, code: "conflict", message: "you have this account already"}
 		}
 	}
 	if n >= accounts.MaxPerUser {
-		return 0, nil, refusal{http.StatusForbidden, "forbidden", "you have as many accounts as one user may have: delete one first"}
+		return 0, nil, refusal{status: http.StatusForbidden, code: "forbidden", message: "you have as many accounts as one user may have: delete one first"}
 	}
-	acc := &v1alpha1.Account{
-		ObjectMeta: metav1.ObjectMeta{Name: newAccountID(), Namespace: in.Namespace},
-		Spec: v1alpha1.AccountSpec{
-			User: user.Name, Provider: p.ID, Label: req.Label, Models: req.Models, Harnesses: req.Harnesses,
-		},
+	spec.User = user.Name
+	acc := &v1alpha1.Account{ObjectMeta: metav1.ObjectMeta{Name: newAccountID(), Namespace: in.Namespace}, Spec: spec}
+	if signedIn {
+		setSignedIn(acc, true)
 	}
 	if err := in.own(user, acc); err != nil {
 		return 0, nil, err
@@ -228,11 +248,7 @@ func (in *Intake) create(r *http.Request) (int, any, error) {
 	if err := in.Create(ctx, acc); err != nil {
 		return 0, nil, err
 	}
-	secret, err := in.createSecret(ctx, acc, req.Key)
-	if err == nil {
-		err = in.stamp(ctx, acc, secret.ResourceVersion)
-	}
-	if err != nil {
+	if err := in.writeSecret(ctx, acc, data); err != nil {
 		// Not an account without a key; its Secret goes with it.
 		if derr := in.Delete(context.WithoutCancel(ctx), acc); derr != nil {
 			slog.Warn("an account without a key was left", "account", acc.Name, "reason", apierrors.ReasonForError(derr))
@@ -240,6 +256,35 @@ func (in *Intake) create(r *http.Request) (int, any, error) {
 		return 0, nil, err
 	}
 	return http.StatusCreated, accounts.CreateResponse{ID: acc.Name}, nil
+}
+
+// writeSecret makes or replaces the Secret of an account and records on it that it changed. The
+// Secret goes when the account does.
+func (in *Intake) writeSecret(ctx context.Context, acc *v1alpha1.Account, data map[string][]byte) error {
+	secret, err := in.accountSecret(ctx, acc)
+	if err != nil {
+		return err
+	}
+	if secret == nil {
+		// Also an account that lost its key: a new one is what its status asks for.
+		secret = &corev1.Secret{
+			ObjectMeta: metav1.ObjectMeta{Name: names.AccountSecret(acc.Name), Namespace: in.Namespace},
+			Type:       corev1.SecretTypeOpaque,
+			Data:       data,
+		}
+		if err := in.own(acc, secret); err != nil {
+			return err
+		}
+		err = in.Create(ctx, secret)
+	} else {
+		orig := secret.DeepCopy()
+		secret.Data = data
+		err = in.Patch(ctx, secret, client.MergeFrom(orig))
+	}
+	if err != nil {
+		return err
+	}
+	return in.stamp(ctx, acc, secret.ResourceVersion)
 }
 
 // stamp records on the account that its secret changed: this is what wakes the controllers.
@@ -262,38 +307,16 @@ func (in *Intake) replaceKey(r *http.Request) (int, any, error) {
 	if err != nil {
 		return 0, nil, err
 	}
+	if accounts.IsGit(acc.Spec.Provider) {
+		return in.replaceGitKey(ctx, acc, req)
+	}
+	if req.SignedIn && acc.Spec.Provider != "claude" {
+		return 0, nil, badRequest("bad request body")
+	}
 	if _, err := provider(acc.Spec.Provider, req.Key); err != nil {
 		return 0, nil, err
 	}
-	secret, err := in.accountSecret(ctx, acc)
-	if err != nil {
-		return 0, nil, err
-	}
-	if secret == nil {
-		// The account lost its key: a new one is what its status asks for.
-		secret, err = in.createSecret(ctx, acc, req.Key)
-	} else {
-		orig := secret.DeepCopy()
-		secret.Data = map[string][]byte{accountSecretKey: []byte(req.Key)}
-		err = in.Patch(ctx, secret, client.MergeFrom(orig))
-	}
-	if err != nil {
-		return 0, nil, err
-	}
-	return http.StatusOK, struct{}{}, in.stamp(ctx, acc, secret.ResourceVersion)
-}
-
-// createSecret makes the Secret of an account's key, which goes when the account does.
-func (in *Intake) createSecret(ctx context.Context, acc *v1alpha1.Account, key string) (*corev1.Secret, error) {
-	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: names.AccountSecret(acc.Name), Namespace: in.Namespace},
-		Type:       corev1.SecretTypeOpaque,
-		Data:       map[string][]byte{accountSecretKey: []byte(key)},
-	}
-	if err := in.own(acc, secret); err != nil {
-		return nil, err
-	}
-	return secret, in.Create(ctx, secret)
+	return http.StatusOK, struct{}{}, in.writeSecret(ctx, acc, map[string][]byte{accountSecretKey: []byte(req.Key)})
 }
 
 // test sends one tiny call through LiteLLM, with the key given or the account's own.
@@ -311,12 +334,15 @@ func (in *Intake) test(r *http.Request) (int, any, error) {
 		if err != nil {
 			return 0, nil, err
 		}
+		if accounts.IsGit(acc.Spec.Provider) {
+			return 0, nil, badRequest("a Git account is checked when its token is stored")
+		}
 		secret, err := in.accountSecret(ctx, acc)
 		if err != nil {
 			return 0, nil, err
 		}
 		if secret == nil {
-			return 0, nil, refusal{http.StatusConflict, "conflict", "this account lost its key: delete it and add it again"}
+			return 0, nil, refusal{status: http.StatusConflict, code: "conflict", message: "this account lost its key: delete it and add it again"}
 		}
 		req.Provider, req.Key = acc.Spec.Provider, string(secret.Data[accountSecretKey])
 	}
@@ -333,7 +359,7 @@ func (in *Intake) test(r *http.Request) (int, any, error) {
 	said, err := in.LLM.TestDeployment(ctx, llm.Deployment{Model: p.Prefix + "/" + req.Model, APIBase: p.APIBase, APIKey: req.Key})
 	if err != nil {
 		slog.Info("account not tested", "error", err)
-		return 0, nil, refusal{http.StatusServiceUnavailable, "unavailable", "the account could not be tested: try again in a moment"}
+		return 0, nil, refusal{status: http.StatusServiceUnavailable, code: "unavailable", message: "the account could not be tested: try again in a moment"}
 	}
 	return http.StatusOK, accounts.TestResponse{Result: testResult(said)}, nil
 }

@@ -132,14 +132,19 @@ func flip(ip netip.Addr, n int) netip.Addr {
 }
 
 // ProxyConfigs are the files of the two iron-proxy instances: one opens TLS and holds the
-// secrets, the other only checks host names. git are the servers opened for reading (ADR 0035).
-func ProxyConfigs(p config.Profile, grants []config.Grant, llm *LLM, git []config.GitServer) map[string]string {
+// secrets, the other only checks host names. git are the servers opened for reading and accs the
+// Git accounts (ADR 0035).
+func ProxyConfigs(p config.Profile, grants []config.Grant, llm *LLM, git []config.GitServer, accs []GitAccount) map[string]string {
 	hosts := config.TLSHosts(p, grants)
 	// The private addresses this workspace's proxy may connect to.
 	var private []string
 	var secrets []m
 	var cas string
-	for _, g := range git {
+	servers := slices.Clone(git)
+	for _, a := range accs {
+		servers = append(servers, a.Server)
+	}
+	for _, g := range servers {
 		private = append(private, g.Addresses...)
 		if ca := strings.TrimSpace(g.CA); ca != "" {
 			cas += ca + "\n"
@@ -179,6 +184,19 @@ func ProxyConfigs(p config.Profile, grants []config.Grant, llm *LLM, git []confi
 			m{"host": host, "ports": []int{port}, "methods": []string{"GET", "POST"}, "paths": gitReadPaths},
 		)
 	}
+	for _, a := range accs {
+		for _, r := range a.rules() {
+			// An account opens its server, where nothing else does.
+			if config.MatchHost(hosts, r.host) && r.port == 443 {
+				continue
+			}
+			rule := m{"host": r.host, "ports": []int{r.port}, "methods": r.methods}
+			if r.paths != nil {
+				rule["paths"] = r.paths
+			}
+			rules = append(rules, m{"host": r.host, "ports": []int{r.port}, "methods": []string{"CONNECT"}}, rule)
+		}
+	}
 	if len(rules) > 0 {
 		allowlist["rules"] = rules
 	}
@@ -197,6 +215,9 @@ func ProxyConfigs(p config.Profile, grants []config.Grant, llm *LLM, git []confi
 			"replace": m{"proxy_value": g.Placeholder(), "match_headers": []string{g.Header}},
 			"rules":   rules,
 		})
+	}
+	for _, a := range accs {
+		secrets = append(secrets, a.secrets()...)
 	}
 	if len(secrets) > 0 {
 		transforms = append(transforms, m{"name": "secrets", "config": m{"secrets": secrets}})
@@ -276,7 +297,7 @@ func (w Workspace) ConfigMap() *corev1.ConfigMap {
 	return &corev1.ConfigMap{
 		TypeMeta:   metav1.TypeMeta{APIVersion: "v1", Kind: "ConfigMap"},
 		ObjectMeta: w.meta(names.Proxy(w.Name), names.RoleProxy),
-		Data:       ProxyConfigs(w.Profile, w.Grants, w.LLM, w.Git),
+		Data:       ProxyConfigs(w.Profile, w.Grants, w.LLM, w.Git, w.Accounts.Accounts),
 	}
 }
 
@@ -365,8 +386,21 @@ func (w Workspace) Deployment(replicas int32, configHash string) *appsv1.Deploym
 		}}},
 		{Name: "ca", VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{SecretName: names.CASecret(w.Name)}}},
 	}
+	// The tokens go to the proxy that opens TLS alone. Not by subPath, which wouldn't follow a
+	// new one. Optional: an account that goes must not hold up the proxy that still names it.
+	for _, a := range w.Accounts.Accounts {
+		items := []corev1.KeyToPath{{Key: "key", Path: "key"}}
+		if a.Kind == accounts.PlainGit {
+			items = append(items, corev1.KeyToPath{Key: "username", Path: "username"})
+		}
+		name := "git-" + a.ID
+		tls.VolumeMounts = append(tls.VolumeMounts, corev1.VolumeMount{Name: name, MountPath: gitTokenDir + "/" + a.ID, ReadOnly: true})
+		volumes = append(volumes, corev1.Volume{Name: name, VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{
+			SecretName: names.AccountSecret(a.ID), Items: items, Optional: new(true),
+		}}})
+	}
 	// Go reads the folder in addition to the system's CAs.
-	if slices.ContainsFunc(w.Git, func(g config.GitServer) bool { return strings.TrimSpace(g.CA) != "" }) {
+	if _, ok := ProxyConfigs(w.Profile, w.Grants, w.LLM, w.Git, w.Accounts.Accounts)[gitCAFile]; ok {
 		tls.Env = append(tls.Env, corev1.EnvVar{Name: "SSL_CERT_DIR", Value: "/etc/ssl/certs:" + gitCADir})
 		tls.VolumeMounts = append(tls.VolumeMounts, corev1.VolumeMount{Name: "git-ca", MountPath: gitCADir, ReadOnly: true})
 		volumes = append(volumes, corev1.Volume{Name: "git-ca", VolumeSource: corev1.VolumeSource{ConfigMap: &corev1.ConfigMapVolumeSource{

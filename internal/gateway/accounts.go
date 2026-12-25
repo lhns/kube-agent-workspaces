@@ -71,6 +71,8 @@ type accountsView struct {
 	RestartNeeded []string `json:"restartNeeded"`
 	// SignIn names the providers one can sign in to instead of pasting a key.
 	SignIn []string `json:"signIn,omitempty"`
+	// Git are the accounts on Git servers, apart from those of models.
+	Git *gitAccountsView `json:"git,omitempty"`
 }
 
 type newAccountRequest struct {
@@ -79,6 +81,9 @@ type newAccountRequest struct {
 	Key       string    `json:"key"`
 	Models    *[]string `json:"models"`
 	Harnesses *[]string `json:"harnesses"`
+	// Of a Git account.
+	Server   string `json:"server"`
+	Username string `json:"username"`
 }
 
 type accountPatchRequest struct {
@@ -112,6 +117,8 @@ func accountMethods(rest string) []string {
 	switch {
 	case rest == "":
 		return []string{http.MethodGet, http.MethodPost}
+	case rest == "git/repositories":
+		return []string{http.MethodGet}
 	case rest == "test", rest == "sign-in", rest == "sign-in/state", rest == "sign-in/code", rest == "sign-in/cancel":
 		return []string{http.MethodPost}
 	case !hasSub && id != "":
@@ -137,6 +144,8 @@ func (h *Handler) accounts(r *http.Request, u *v1alpha1.User, rest string) (int,
 		return h.addAccount(r, u)
 	case rest == "test":
 		return h.testAccount(r, u)
+	case rest == "git/repositories":
+		return h.searchRepositories(r, u)
 	case rest == "sign-in":
 		return h.startSignIn(r, u)
 	case strings.HasPrefix(rest, "sign-in/"):
@@ -201,15 +210,16 @@ func (h *Handler) listAccounts(r *http.Request, u *v1alpha1.User) (int, any, err
 	if err := h.o.Client.List(r.Context(), &list, client.InNamespace(h.o.Namespace)); err != nil {
 		return 0, nil, err
 	}
-	out := accountsView{Enabled: true, Providers: []providerView{}, Accounts: []Account{}, RestartNeeded: []string{}}
+	out := accountsView{Enabled: true, Providers: []providerView{}, Accounts: []Account{}, RestartNeeded: []string{},
+		Git: &gitAccountsView{SignIn: h.o.Config.Accounts.SignIn != "", Accounts: gitAccountsOf(u, list.Items)}}
 	if h.o.Config.Accounts.SignIn != "" {
-		out.SignIn = accounts.SignInProviders
+		out.SignIn = slices.DeleteFunc(slices.Clone(accounts.SignInProviders), accounts.IsGit)
 	}
 	for _, p := range accounts.Providers {
 		out.Providers = append(out.Providers, providerView{p.ID, p.Label, p.Billing, p.ModelNames(), p.Harnesses, p.Defaults})
 	}
 	for _, a := range list.Items {
-		if owns(u, &a) && a.DeletionTimestamp.IsZero() {
+		if owns(u, &a) && a.DeletionTimestamp.IsZero() && !accounts.IsGit(a.Spec.Provider) {
 			out.Accounts = append(out.Accounts, accountView(&a))
 		}
 	}
@@ -262,6 +272,12 @@ func (h *Handler) addAccount(r *http.Request, u *v1alpha1.User) (int, any, error
 	if err := decodeSecret(r, &req); err != nil {
 		return 0, nil, err
 	}
+	if accounts.IsGit(req.Provider) {
+		return h.addGitAccount(r, u, req)
+	}
+	if req.Server != "" || req.Username != "" {
+		return 0, nil, invalid("bad request body")
+	}
 	p, err := providerOf(req.Provider, req.Key)
 	if err != nil {
 		return 0, nil, err
@@ -295,11 +311,21 @@ func (h *Handler) replaceKey(r *http.Request, u *v1alpha1.User, acc *v1alpha1.Ac
 	if err := decodeSecret(r, &req); err != nil {
 		return 0, nil, err
 	}
-	if _, err := providerOf(acc.Spec.Provider, req.Key); err != nil {
-		return 0, nil, err
+	if !accounts.IsGit(acc.Spec.Provider) {
+		if _, err := providerOf(acc.Spec.Provider, req.Key); err != nil {
+			return 0, nil, err
+		}
 	}
 	if err := h.intake(r.Context(), accounts.PathKey, accounts.KeyRequest{User: u.Name, Account: acc.Name, Key: req.Key}, &struct{}{}); err != nil {
 		return 0, nil, err
+	}
+	if accounts.IsGit(acc.Spec.Provider) {
+		// Read again: it may have been marked as refused.
+		cur, err := h.ownAccount(r.Context(), u, acc.Name)
+		if err != nil {
+			return 0, nil, err
+		}
+		return http.StatusOK, gitAccountView(cur), nil
 	}
 	return http.StatusOK, accountView(acc), nil
 }
@@ -308,6 +334,9 @@ func (h *Handler) patchAccount(r *http.Request, acc *v1alpha1.Account) (int, any
 	var req accountPatchRequest
 	if err := decodeSecret(r, &req); err != nil {
 		return 0, nil, err
+	}
+	if accounts.IsGit(acc.Spec.Provider) {
+		return 0, nil, invalid("a Git account has nothing to change but its token")
 	}
 	p, _ := accounts.ProviderByID(acc.Spec.Provider)
 	spec := map[string]any{}
@@ -439,6 +468,9 @@ func (h *Handler) send(ctx context.Context, to, url string, in, out any) error {
 		if res.StatusCode == http.StatusUnauthorized || d.Decode(&e) != nil || e.Message == "" {
 			slog.Error(to+" refused", "path", req.URL.Path, "status", res.StatusCode)
 			return unavailable
+		}
+		if e.Field != "" {
+			return fieldError{apiError{res.StatusCode, e.Code, e.Message}, e.Field}
 		}
 		return apiError{res.StatusCode, e.Code, e.Message}
 	}

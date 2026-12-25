@@ -47,6 +47,12 @@ type apiError struct {
 
 func (e apiError) Error() string { return e.message }
 
+// fieldError is an apiError about one field of the request.
+type fieldError struct {
+	apiError
+	field string
+}
+
 func invalid(message string) apiError {
 	return apiError{http.StatusBadRequest, codeInvalid, message}
 }
@@ -79,12 +85,14 @@ type Workspace struct {
 	Storage    string      `json:"storage"`
 	Grants     []string    `json:"grants"`
 	// GitServers are the hosts opened for reading with git (ADR 0035).
-	GitServers []string            `json:"gitServers"`
-	PowerState v1alpha1.PowerState `json:"powerState"`
-	Phase      v1alpha1.Phase      `json:"phase"`
-	Message    string              `json:"message"`
-	ServerID   string              `json:"serverID"`
-	CreatedAt  time.Time           `json:"createdAt"`
+	GitServers []string `json:"gitServers"`
+	// GitAccounts are the Git accounts the sandbox uses, one per server.
+	GitAccounts []string            `json:"gitAccounts"`
+	PowerState  v1alpha1.PowerState `json:"powerState"`
+	Phase       v1alpha1.Phase      `json:"phase"`
+	Message     string              `json:"message"`
+	ServerID    string              `json:"serverID"`
+	CreatedAt   time.Time           `json:"createdAt"`
 	// RepositoryMissing: the last start could not clone the repository.
 	RepositoryMissing bool `json:"repositoryMissing,omitempty"`
 	// RestartNeeded: the running sandbox gets the owner's accounts at its next start.
@@ -101,27 +109,29 @@ type me struct {
 }
 
 type createRequest struct {
-	Name       string      `json:"name"`
-	Repository *Repository `json:"repository"`
-	Profile    string      `json:"profile"`
-	Storage    string      `json:"storage"`
-	Grants     []string    `json:"grants"`
-	GitServers []string    `json:"gitServers"`
+	Name        string      `json:"name"`
+	Repository  *Repository `json:"repository"`
+	Profile     string      `json:"profile"`
+	Storage     string      `json:"storage"`
+	Grants      []string    `json:"grants"`
+	GitServers  []string    `json:"gitServers"`
+	GitAccounts []string    `json:"gitAccounts"`
 	// Restore takes over the user's kept disk of this name, with its repository and size.
 	Restore bool `json:"restore"`
 }
 
 type patchRequest struct {
-	PowerState *v1alpha1.PowerState `json:"powerState"`
-	Storage    *string              `json:"storage"`
-	Grants     *[]string            `json:"grants"`
-	GitServers *[]string            `json:"gitServers"`
+	PowerState  *v1alpha1.PowerState `json:"powerState"`
+	Storage     *string              `json:"storage"`
+	Grants      *[]string            `json:"grants"`
+	GitServers  *[]string            `json:"gitServers"`
+	GitAccounts *[]string            `json:"gitAccounts"`
 }
 
 func (h *Handler) view(ws *v1alpha1.Workspace) Workspace {
 	v := Workspace{
 		Name: names.Plain(ws.Name, ws.Spec.Owner), Profile: ws.Spec.Profile, Storage: ws.Spec.Storage, Grants: ws.Spec.Grants,
-		GitServers: ws.Spec.GitServers,
+		GitServers: ws.Spec.GitServers, GitAccounts: ws.Spec.GitAccounts,
 		PowerState: ws.Spec.PowerState, Phase: ws.Status.Phase, Message: ws.Status.Message,
 		// Not from the status, which is still empty in the answer to a creation.
 		ServerID: names.ServerID(string(ws.UID)), CreatedAt: ws.CreationTimestamp.UTC(), Cost: ws.Status.Cost,
@@ -139,6 +149,9 @@ func (h *Handler) view(ws *v1alpha1.Workspace) Workspace {
 	}
 	if v.GitServers == nil {
 		v.GitServers = []string{}
+	}
+	if v.GitAccounts == nil {
+		v.GitAccounts = []string{}
 	}
 	// Not yet seen by the controller.
 	if v.Phase == "" {
@@ -216,7 +229,10 @@ func (h *Handler) api(w http.ResponseWriter, r *http.Request, u *v1alpha1.User, 
 		status, body, err = h.workspace(r, u, name)
 	}
 	var ae apiError
+	var fe fieldError
 	switch {
+	case errors.As(err, &fe):
+		writeJSON(w, fe.status, map[string]any{"error": map[string]string{"code": fe.code, "message": fe.message, "field": fe.field}})
 	case errors.As(err, &ae):
 		writeError(w, ae.status, ae.code, ae.message)
 	case apierrors.IsInvalid(err):
@@ -263,8 +279,15 @@ func (h *Handler) list(r *http.Request, user string) (int, any, error) {
 		return 0, nil, err
 	}
 	out := []Workspace{}
+	var shown []*Workspace
 	for _, ws := range mine {
 		out = append(out, h.view(&ws))
+	}
+	for i := range out {
+		shown = append(shown, &out[i])
+	}
+	if err := h.presentAccounts(r.Context(), shown...); err != nil {
+		return 0, nil, err
 	}
 	slices.SortFunc(out, func(a, b Workspace) int { return cmp.Compare(a.Name, b.Name) })
 	return http.StatusOK, map[string]any{"workspaces": out}, nil
@@ -405,6 +428,9 @@ func (h *Handler) create(r *http.Request, u *v1alpha1.User) (int, any, error) {
 	if ws.Spec.GitServers, err = h.openServers(p, grants, nil, servers); err != nil {
 		return 0, nil, err
 	}
+	if ws.Spec.GitAccounts, err = h.chosenAccounts(r.Context(), u, grants, req.GitAccounts); err != nil {
+		return 0, nil, err
+	}
 	if err := h.checkNew(r.Context(), u, ws); err != nil {
 		return 0, nil, err
 	}
@@ -463,7 +489,13 @@ func (h *Handler) workspace(r *http.Request, u *v1alpha1.User, name string) (int
 	case http.MethodPatch:
 		return h.patch(r, u, ws)
 	}
-	return http.StatusOK, h.view(ws), nil
+	return h.shown(r.Context(), ws)
+}
+
+// shown answers one sandbox.
+func (h *Handler) shown(ctx context.Context, ws *v1alpha1.Workspace) (int, any, error) {
+	v := h.view(ws)
+	return http.StatusOK, v, h.presentAccounts(ctx, &v)
 }
 
 func (h *Handler) patch(r *http.Request, u *v1alpha1.User, ws *v1alpha1.Workspace) (int, any, error) {
@@ -523,8 +555,33 @@ func (h *Handler) patch(r *http.Request, u *v1alpha1.User, ws *v1alpha1.Workspac
 		// Not null, which a merge patch reads as "leave it out".
 		spec["gitServers"] = append([]string{}, open...)
 	}
+	if req.GitAccounts != nil || req.Grants != nil && len(ws.Spec.GitAccounts) > 0 {
+		names := ws.Spec.Grants
+		if req.Grants != nil {
+			names = *req.Grants
+		}
+		_, grants, _ := h.o.Config.Resolve(ws.Spec.Profile, names)
+		var ids []string
+		if a := req.GitAccounts; a != nil {
+			ids = *a
+		} else {
+			// Those that are gone don't stand in a new grant's way.
+			held := h.view(ws)
+			if err := h.presentAccounts(r.Context(), &held); err != nil {
+				return 0, nil, err
+			}
+			ids = held.GitAccounts
+		}
+		chosen, err := h.chosenAccounts(r.Context(), u, grants, ids)
+		if err != nil {
+			return 0, nil, err
+		}
+		if req.GitAccounts != nil {
+			spec["gitAccounts"] = chosen
+		}
+	}
 	if len(spec) == 0 {
-		return http.StatusOK, h.view(ws), nil
+		return h.shown(r.Context(), ws)
 	}
 	b, err := json.Marshal(map[string]any{"metadata": map[string]any{"uid": ws.UID}, "spec": spec})
 	if err != nil {
@@ -539,5 +596,5 @@ func (h *Handler) patch(r *http.Request, u *v1alpha1.User, ws *v1alpha1.Workspac
 		}
 		return 0, nil, err
 	}
-	return http.StatusOK, h.view(ws), nil
+	return h.shown(r.Context(), ws)
 }

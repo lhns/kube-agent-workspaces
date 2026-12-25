@@ -154,10 +154,21 @@ type SecretRef struct {
 // Placeholder is what the sandbox sees instead of the grant's secret.
 func (g Grant) Placeholder() string { return "placeholder-" + g.Name }
 
+// GitHubTokenGrant is a grant that sets a GitHub token in the sandbox, which a GitHub account
+// can't stand beside: gh knows one.
+func GitHubTokenGrant(grants []Grant) (Grant, bool) {
+	i := slices.IndexFunc(grants, func(g Grant) bool { return g.Env == "GH_TOKEN" || g.Env == "GITHUB_TOKEN" })
+	if i < 0 {
+		return Grant{}, false
+	}
+	return grants[i], true
+}
+
 // reservedEnv are sandbox variables the controller or the session server depends on.
 var reservedEnv = []string{
 	"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "PATH", "HOME",
 	"NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "GIT_SSL_CAINFO", "CURL_CA_BUNDLE", "CODEX_CA_CERTIFICATE",
+	"KAW_GIT_ACCOUNTS",
 }
 
 var (

@@ -157,6 +157,11 @@ func cloneCondition(conditions *[]metav1.Condition, p corev1.Pod, generation int
 	}
 }
 
+func standIn(env any) bool {
+	v, _ := env.(map[string]any)["value"].(string)
+	return v == render.GitPlaceholder
+}
+
 // missingVariables lists the variables of the desired session container that the running pod
 // does not have: a pod's environment is fixed until it is started again.
 func missingVariables(desired *unstructured.Unstructured, pod *corev1.Pod) []string {
@@ -170,7 +175,8 @@ func missingVariables(desired *unstructured.Unstructured, pod *corev1.Pod) []str
 		name, _ := e.(map[string]any)["name"].(string)
 		// The list of hosts is only for the agents to read: not worth asking for a restart. New
 		// accounts have a condition of their own (accounts.go).
-		if name != render.EnvAllowedHosts && name != render.EnvAccounts && !slices.ContainsFunc(pod.Spec.Containers[0].Env, func(v corev1.EnvVar) bool { return v.Name == name }) {
+		// The stand-ins for Git accounts matter once one is chosen (accountsApplied).
+		if name != render.EnvAllowedHosts && name != render.EnvAccounts && name != render.EnvGitAccounts && !(name == "GH_TOKEN" && standIn(e)) && !slices.ContainsFunc(pod.Spec.Containers[0].Env, func(v corev1.EnvVar) bool { return v.Name == name }) {
 			missing = append(missing, name)
 		}
 	}

@@ -98,6 +98,13 @@ type WorkspaceSpec struct {
 	// +kubebuilder:validation:items:Pattern=`^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]([a-z0-9-]*[a-z0-9])?(:[0-9]{1,5})?$`
 	// +optional
 	GitServers []string `json:"gitServers,omitempty"`
+	// GitAccounts are the Git accounts of the owner that the sandbox uses, at most one per
+	// server (ADR 0035).
+	// +kubebuilder:validation:MaxItems=8
+	// +kubebuilder:validation:items:Pattern=`^a[0-9a-f]{12}$`
+	// +listType=set
+	// +optional
+	GitAccounts []string `json:"gitAccounts,omitempty"`
 	// Budget is the most the workspace's models may cost over its life, in dollars. Empty means
 	// the installation's default.
 	// +kubebuilder:validation:MaxLength=16

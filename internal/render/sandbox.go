@@ -44,7 +44,9 @@ type Workspace struct {
 	Profile config.Profile
 	Grants  []config.Grant
 	// Git are the servers opened for reading, besides what profile and grants reach.
-	Git        []config.GitServer
+	Git []config.GitServer
+	// Accounts are the Git accounts of the sandbox.
+	Accounts   Git
 	ProxyImage string
 	// HomeNetwork is the kube-vnet network of the owner's home server.
 	HomeNetwork string
@@ -103,8 +105,7 @@ func (w Workspace) PVC(size resource.Quantity) *corev1.PersistentVolumeClaim {
 // variables, so URL and ref stay data. It clones aside and then moves the content into the folder,
 // .git last, so a broken clone is not taken for a finished one. The folder itself stays, as a
 // terminal or Paseo may have it open; one with other files is left alone. A few attempts cover
-// passing network errors. The init container runs it, and in the session container the image's
-// kaw-github-login, from KAW_CLONE_SCRIPT.
+// passing network errors. The init container runs it.
 const cloneScript = `set -eu
 [ -e "$KAW_REPO_DIR/.git" ] && exit 0
 empty() {
@@ -149,7 +150,7 @@ done
 sh -c "$1" && exit 0
 mkdir -p -- "$KAW_REPO_DIR" || true
 message="` + notCloned + `"
-case "$KAW_REPO_URL" in https://github.com/*) message="$message: for a private one, run kaw-github-login" ;; esac
+[ -z "${KAW_GIT_ACCOUNTS:-}" ] || message="$message: for a private one, choose an account under Access and restart the sandbox"
 echo "$message" | tee /dev/termination-log >&2
 exit 0
 `
@@ -233,10 +234,7 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 		corev1.EnvVar{Name: "PASEO_HOSTNAMES", Value: "true"},
 		corev1.EnvVar{Name: EnvAllowedHosts, Value: w.reachableHosts()},
 	)
-	// For kaw-github-login, which clones what the init container could not.
-	if w.RepoURL != "" {
-		env = append(env, escaped(append(w.repositoryEnv(), corev1.EnvVar{Name: "KAW_CLONE_SCRIPT", Value: cloneScript}))...)
-	}
+	env = append(env, w.gitEnv()...)
 	for _, g := range w.Grants {
 		if g.Env != "" {
 			env = append(env, corev1.EnvVar{Name: g.Env, Value: g.Placeholder()})
@@ -284,7 +282,7 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 		clone := container("clone", workspace, caMount, bundleMount)
 		clone.Command = []string{"sh", "-c", initCloneScript, "sh", cloneScript}
 		clone.WorkingDir = workspace.MountPath
-		clone.Env = escaped(append(append(w.proxyEnv(),
+		clone.Env = escaped(append(append(append(w.proxyEnv(), w.gitEnv()...),
 			corev1.EnvVar{Name: "HOME", Value: "/tmp"},
 			corev1.EnvVar{Name: "GIT_ALLOW_PROTOCOL", Value: "https"},
 			corev1.EnvVar{Name: "GIT_TERMINAL_PROMPT", Value: "0"},
@@ -298,6 +296,9 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 	session := container("session-server", home, workspace, caMount, bundleMount)
 	session.Ports = []corev1.ContainerPort{{Name: "http", ContainerPort: SessionPort, Protocol: corev1.ProtocolTCP}}
 	session.Env = env
+	if w.Accounts.StandIns {
+		session.VolumeMounts = append(session.VolumeMounts, corev1.VolumeMount{Name: "git", MountPath: gitConfigDir, ReadOnly: true})
+	}
 	session.ReadinessProbe = &corev1.Probe{ProbeHandler: corev1.ProbeHandler{
 		HTTPGet: &corev1.HTTPGetAction{Path: "/api/health", Port: intstr.FromString("http")},
 	}}
@@ -328,6 +329,11 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 			}}},
 			{Name: "bundle", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}},
 		},
+	}
+	if w.Accounts.StandIns {
+		spec.Volumes = append(spec.Volumes, corev1.Volume{Name: "git", VolumeSource: corev1.VolumeSource{ConfigMap: &corev1.ConfigMapVolumeSource{
+			LocalObjectReference: corev1.LocalObjectReference{Name: names.Git(w.Name)},
+		}}})
 	}
 	// Shown by shells and the session server. Only where it differs, so that other pods stay.
 	if w.Plain != "" && w.Plain != w.Name && w.Plain != "localhost" {
