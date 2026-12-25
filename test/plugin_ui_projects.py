@@ -116,6 +116,23 @@ def choose_sandbox(pg, label):
     pg.get_by_text(label, exact=True).locator("visible=true").last.click()
 
 
+def choose_listed_sandbox(pg, label):
+    """choose_sandbox for the one that is chosen already: its name is then also on the field
+    itself, which the list covers. The row is the one that can be tapped."""
+    on(pg, "new-project-sandbox").click()
+    rows = pg.get_by_text(label, exact=True).locator("visible=true")
+    expect(pg.get_by_text("New sandbox", exact=True).locator("visible=true")).to_be_visible()
+    for n in range(rows.count()):
+        try:
+            rows.nth(n).click(timeout=2000)
+            break
+        except ui.TimeoutError:
+            continue
+    else:
+        raise AssertionError(f"no row {label} to tap")
+    expect(pg.get_by_text("New sandbox", exact=True).locator("visible=true")).to_have_count(0)
+
+
 def paste(pg, url):
     """The address as Paseo takes it: typed, then chosen among the results."""
     on(pg, "add-project-flow-input").fill(url)
@@ -278,7 +295,7 @@ def typed_servers(pg, api):
     open_sheet(pg, "git")
     paste(pg, "https://down.example.org/someone/tools2.git")
     expect(on(pg, "new-project-address")).to_have_text("down.example.org can't be reached.")
-    expect(on(pg, "new-project-sandbox")).to_contain_text("shop-app")  # the one used last
+    choose_listed_sandbox(pg, "shop-app")
     submit(pg)
     expect(on(pg, "kaw-project-status")).to_have_text("down.example.org can't be reached.", timeout=60000)
     shot(pg, f"{prefix}project-unreachable")
