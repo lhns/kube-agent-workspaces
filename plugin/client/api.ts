@@ -22,6 +22,8 @@ export interface Workspace {
   grants: string[];
   // The hosts opened for reading with git. A gateway from before doesn't say.
   gitServers?: string[];
+  // The Git accounts it uses, one per server. A gateway from before doesn't say.
+  gitAccounts?: string[];
   powerState: "On" | "Off";
   phase: Phase;
   message: string;
@@ -63,6 +65,39 @@ export interface Account {
   cost?: { spend: string };
 }
 
+// An account on a Git server (ADR 0035). Its token is never sent back.
+export interface GitAccount {
+  id: string;
+  // "git": any server that is neither GitHub nor Forgejo; it can't be searched.
+  kind: "github" | "forgejo" | "git";
+  // "https://host", with the port if it isn't 443.
+  server: string;
+  login: string;
+  // The token was pasted, not got by signing in.
+  pasted: boolean;
+  // The server refused it when it was last used here.
+  signInNeeded: boolean;
+  createdAt: string;
+}
+
+// A repository that one of the Git accounts found.
+export interface FoundRepository {
+  id: string;
+  account: string;
+  nameWithOwner: string;
+  description: string;
+  visibility: string;
+  updatedAt: string;
+  cloneUrl: string;
+  canPush: boolean;
+}
+
+export interface SearchProblem {
+  account: string;
+  code: string;
+  text: string;
+}
+
 // What an account can be of.
 export interface Vendor {
   id: string;
@@ -81,6 +116,8 @@ export interface Accounts {
   restartNeeded: string[];
   // The providers one can sign in to instead of pasting; a gateway without the service says none.
   signIn?: string[];
+  // The accounts on Git servers; a gateway from before doesn't say.
+  git?: { signIn: boolean; accounts: GitAccount[] };
 }
 
 // How far a sign-in to an account is (ADR 0032).
@@ -89,13 +126,15 @@ export interface SignInState {
   state: "starting" | "waiting" | "checking" | "done" | "failed";
   // The vendor's page, where the code is.
   link?: string;
+  // GitHub's: what to type on its page.
+  userCode?: string;
   codeRefused?: boolean;
   account?: string;
   message?: string;
 }
 
 // A new account under this name, or a new token for one.
-export type SignInFor = { provider: string; label: string } | { provider: string; account: string };
+export type SignInFor = { provider: string; label?: string } | { provider: string; account: string };
 
 export interface TestResult {
   result: string;
@@ -109,6 +148,7 @@ export interface NewWorkspace {
   storage?: string;
   grants?: string[];
   gitServers?: string[];
+  gitAccounts?: string[];
   // Takes over the kept disk of this name, with its repository.
   restore?: boolean;
 }
@@ -118,6 +158,7 @@ export interface Change {
   storage?: string;
   grants?: string[];
   gitServers?: string[];
+  gitAccounts?: string[];
 }
 
 // What a typed repository address leads to, as far as the gateway says.
@@ -146,10 +187,13 @@ export class ApiError extends Error {
   readonly signedOut: boolean;
   // The gateway's, such as "not_found".
   readonly code: string | undefined;
-  constructor(message: string, signedOut = false, code?: string) {
+  // The field of the request that is wrong or missing, where the gateway names one.
+  readonly field: string | undefined;
+  constructor(message: string, signedOut = false, code?: string, field?: string) {
     super(message);
     this.signedOut = signedOut;
     this.code = code;
+    this.field = field;
   }
 }
 
@@ -189,8 +233,8 @@ export function createApi(fetch: Fetch) {
       throw new ApiError(UNEXPECTED);
     }
     if (!ok) {
-      const error = (data as { error?: { code?: string; message?: string } })?.error;
-      throw new ApiError(sentence(error?.message) ?? UNEXPECTED, false, error?.code);
+      const error = (data as { error?: { code?: string; message?: string; field?: string } })?.error;
+      throw new ApiError(sentence(error?.message) ?? UNEXPECTED, false, error?.code, error?.field);
     }
     return data as T;
   }
@@ -217,6 +261,11 @@ export function createApi(fetch: Fetch) {
     changeAccount: (id: string, c: { label?: string; models?: string[]; harnesses?: string[] }) => change<Account>("PATCH", account(id), c),
     replaceKey: (id: string, key: string) => change<Account>("PUT", `${account(id)}/key`, { key }),
     deleteAccount: (id: string) => change<unknown>("DELETE", account(id)),
+    // A new account on a Git server: "github", or "git" for the others.
+    addGitAccount: (of: { provider: "github"; key: string } | { provider: "git"; server: string; key: string; username?: string }) =>
+      change<GitAccount>("POST", "accounts", of),
+    searchRepositories: (query: string) =>
+      request<{ repositories: FoundRepository[]; problems: SearchProblem[] }>("GET", `accounts/git/repositories?query=${encodeURIComponent(query)}`),
     startSignIn: (of: SignInFor) => change<SignInState>("POST", "accounts/sign-in", of),
     signInState: (id: string) => change<SignInState>("POST", "accounts/sign-in/state", { id }),
     signInCode: (id: string, code: string) => change<SignInState>("POST", "accounts/sign-in/code", { id, code }),

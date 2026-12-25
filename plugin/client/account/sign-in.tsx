@@ -1,12 +1,15 @@
 // Signing in to an account: the sign-in service runs the vendor's command (ADR 0032), and this
-// shows its link and takes the code. Closing the dialog ends it; a dropped page doesn't.
+// shows its link and takes the code, or for GitHub (ADR 0035) shows the code to type there.
+// Closing the dialog ends it; a dropped page doesn't.
 import { openExternalUrl } from "@getpaseo/plugin/client";
 import { copyText, Modal, TextInput } from "@getpaseo/plugin/client/ui";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import { ApiError, type SignInState, type Workspace } from "../api";
 import { Button, inputStyle, message, Note, useAction, type Theme } from "../controls";
 import { api } from "../data";
+import { accountName } from "../model";
 import { store } from "../open";
 import { accounts as signIns, allowedLink, pastedCode } from "../signin/signin";
 import { Added } from "./added";
@@ -14,6 +17,8 @@ import { useRefreshAccounts } from "./data";
 import { keepSignIn, signInFor, type PendingSignIn } from "./model";
 
 const [claude] = signIns;
+// The only place a GitHub sign-in sends the user.
+const deviceLink = "https://github.com/login/device";
 
 export function AccountSignIn({
   theme,
@@ -107,7 +112,12 @@ export function AccountSignIn({
       setTyped("");
     });
 
-  if (state?.state === "done" && !pending.account) {
+  const github = pending.provider === "github";
+  // The login is only known once the account is there.
+  const added = useQuery({ queryKey: ["accounts"], queryFn: api.accounts, enabled: github && state?.state === "done", refetchOnMount: "always" }).data;
+  const account = added?.git?.accounts.find((a) => a.id === state?.account);
+
+  if (state?.state === "done" && !pending.account && !github) {
     return <Added theme={theme} label={pending.label} sandbox={sandbox} onClose={close} />;
   }
 
@@ -122,15 +132,35 @@ export function AccountSignIn({
       {say(text, "muted")}
     </View>
   );
-  const link = state?.link ? allowedLink(state.link, claude) : undefined;
+  const link = state?.link ? (github ? (state.link === deviceLink ? deviceLink : undefined) : allowedLink(state.link, claude)) : undefined;
 
   let body;
   let action;
   if (state?.state === "done") {
-    body = say(`${pending.label} is signed in. Running sandboxes use it at once.`);
+    if (!github) body = say(`${pending.label} is signed in. Running sandboxes use it at once.`);
+    else if (pending.account) body = say("Your sandboxes use it within two minutes.");
+    else body = say(account ? `Added ${accountName(account)}. Choose it for a sandbox under Access, or in New project.` : "The account was added.");
   } else if (problem?.over || state?.state === "failed" || (state?.state === "waiting" && !link)) {
     body = say(problem?.text || state?.message || "Signing in didn't work. Try again.", "danger");
     action = <Button wide testID="kaw-signin-retry" kind="primary" label="Try again" onPress={again} />;
+  } else if (state?.state === "waiting" && link && github) {
+    body = (
+      <>
+        <Note theme={theme} tone="normal">
+          Enter this code on GitHub's page:
+        </Note>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
+          <Text testID="kaw-device-code" selectable style={{ color: theme.colors.foreground, fontSize: 28, fontWeight: "600", letterSpacing: 2 }}>
+            {state.userCode}
+          </Text>
+          <Button testID="kaw-signin-copy" label="Copy code" onPress={() => void copyText(state.userCode ?? "")} />
+        </View>
+        <View style={{ alignItems: "flex-start" }}>
+          <Button testID="kaw-signin-open" kind="primary" label="Open github.com" onPress={() => void openExternalUrl(link)} />
+        </View>
+        {wait('GitHub names the app "GitHub CLI". Waiting for you to finish there.')}
+      </>
+    );
   } else if (state?.state === "waiting" && link) {
     body = (
       <>
@@ -159,11 +189,11 @@ export function AccountSignIn({
     );
     action = <Button wide testID="kaw-signin-send" kind="primary" label="Continue" disabled={busy || typed.trim() === ""} onPress={send} />;
   } else {
-    body = wait(state?.state === "checking" ? "Checking the code…" : "Getting the sign-in link…");
+    body = wait(state?.state !== "checking" ? "Getting the sign-in link…" : github ? "Saving the account…" : "Checking the code…");
   }
 
   return (
-    <Modal title={pending.account ? `Sign in to ${pending.label}` : "Sign in with Claude"} open onOpenChange={(open) => !open && close()}>
+    <Modal title={github ? "Sign in to GitHub" : pending.account ? `Sign in to ${pending.label}` : "Sign in with Claude"} open onOpenChange={(open) => !open && close()}>
       <Modal.Content>
         {/* What changes here is read out by screen readers. */}
         <View accessibilityLiveRegion="polite" style={{ gap: 16 }}>

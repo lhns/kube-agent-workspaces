@@ -165,5 +165,7 @@ export function keepSignIn(store: Store | undefined, pending: PendingSignIn | un
 }
 
 export function signInFor({ provider, label, account }: PendingSignIn): SignInFor {
-  return account ? { provider, account } : { provider, label };
+  if (account) return { provider, account };
+  // A GitHub account is named after its login.
+  return provider === "github" ? { provider } : { provider, label };
 }

@@ -52,16 +52,20 @@ index eb5d415..153b84d 100644
 +export { styles as addProjectStyles };
 diff --git a/packages/app/src/add-project-flow/new-project-sheet.tsx b/packages/app/src/add-project-flow/new-project-sheet.tsx
 new file mode 100644
-index 0000000..1b67fe9
+index 0000000..505468e
 --- /dev/null
 +++ b/packages/app/src/add-project-flow/new-project-sheet.tsx
-@@ -0,0 +1,743 @@
+@@ -0,0 +1,831 @@
 +import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 +import { Text, View } from "react-native";
 +import { StyleSheet, withUnistyles } from "react-native-unistyles";
 +import Box from "lucide-react-native/icons/box";
 +import FolderPlus from "lucide-react-native/icons/folder-plus";
-+import type { PluginHostProps, PluginNewProjectInput } from "@getpaseo/plugin/client";
++import type {
++  PluginHostProps,
++  PluginNewProjectAction,
++  PluginNewProjectInput,
++} from "@getpaseo/plugin/client";
 +import { AdaptiveModalSheet, type SheetKeyboard } from "@/components/adaptive-modal-sheet";
 +import { GitHubIcon } from "@/components/icons/github-icon";
 +import { Button } from "@/components/ui/button";
@@ -75,7 +79,6 @@ index 0000000..1b67fe9
 +import { useHardwareKeyboardPresent, type KeyboardInputEvent } from "@/keyboard";
 +import type { useNewProjectStore } from "@/plugins/new-project/store";
 +import { PluginRoot } from "@/plugins/plugin-root";
-+import { getHostRuntimeStore } from "@/runtime/host-runtime";
 +import { FieldTrigger } from "@/screens/new-workspace/form/field-trigger";
 +import type { AddProjectFlowRequest } from "@/stores/add-project-flow-store";
 +import { usePanelStore } from "@/stores/panel-store";
@@ -100,11 +103,12 @@ index 0000000..1b67fe9
 +const SNAP_POINTS = ["90%"];
 +// Four results and the edge of a fifth, so that the fields below stay in view.
 +const RESULTS_HEIGHT = 250;
-+const SEARCH_DEBOUNCE_MS = 250;
++// The plugin's server allows a few searches a minute.
++const SEARCH_DEBOUNCE_MS = 500;
 +// An address is typed, not picked: longer, so that half of one isn't looked at.
 +const ADDRESS_DEBOUNCE_MS = 600;
 +const NEW_SANDBOX = "New sandbox";
-+const PASTE_ONLY = "Paste an address, or sign in to GitHub in a sandbox to search.";
++const NO_ACCOUNT = "None";
 +const NO_REPOSITORIES: GithubRepositoryChoice[] = [];
 +
 +type Tab = "empty" | "git";
@@ -153,32 +157,29 @@ index 0000000..1b67fe9
 +  query: string;
 +  items: GithubRepositoryChoice[];
 +  error: string | null;
++  problem: { text: string; action?: PluginNewProjectAction } | null;
 +}
 +
-+/** The repositories the first of these sandboxes that is signed in to GitHub can see. */
-+function useSandboxRepositorySearch(sandboxes: string[], query: string, enabled: boolean) {
-+  const key = sandboxes.join(" ");
++/** What the plugin finds; nothing where it has nothing to search. */
++function useRepositorySearch(
++  searching: Entry["source"]["search"],
++  query: string,
++  enabled: boolean,
++) {
++  const key = searching.key;
 +  const debouncedQuery = useDebouncedValue(query, SEARCH_DEBOUNCE_MS);
-+  const active = enabled && sandboxes.length > 0;
++  const active = enabled && !searching.hint;
 +  const search = useFetchQuery({
-+    queryKey: ["new-project-github", key, debouncedQuery],
++    queryKey: ["new-project-search", key, debouncedQuery],
 +    queryFn: async (): Promise<Answer> => {
-+      for (const serverId of sandboxes) {
-+        const client = getHostRuntimeStore().getClient(serverId);
-+        if (!client) continue;
-+        try {
-+          const payload = await client.searchGithubRepositories({
-+            query: debouncedQuery,
-+            limit: 30,
-+          });
-+          if (!payload.error && payload.available !== false) {
-+            return { hostId: key, query: debouncedQuery, items: payload.repositories, error: null };
-+          }
-+        } catch {
-+          // The next one may answer.
-+        }
++      const answer = { hostId: key, query: debouncedQuery, error: null };
++      try {
++        const { repositories, problem } = await searching.run(debouncedQuery);
++        return { ...answer, items: repositories, problem };
++      } catch (reason) {
++        const text = reason instanceof Error ? reason.message : String(reason);
++        return { ...answer, items: NO_REPOSITORIES, problem: { text } };
 +      }
-+      return { hostId: key, query: debouncedQuery, items: NO_REPOSITORIES, error: PASTE_ONLY };
 +    },
 +    enabled: active,
 +    dataShape: "list",
@@ -191,26 +192,18 @@ index 0000000..1b67fe9
 +    query,
 +    debouncedQuery,
 +    data: search.data,
-+    failed: search.isError ? PASTE_ONLY : null,
++    failed: null,
 +    empty: NO_REPOSITORIES,
 +  });
-+  return { ...result, error: sandboxes.length === 0 ? PASTE_ONLY : result.error };
++  const problem = result.pending ? null : (search.data?.problem ?? null);
++  return { ...result, hint: searching.hint, problem };
 +}
 +
 +/** The repository field with its results: what is typed, found and chosen. */
-+function useRepositoryPick(
-+  sandboxes: Entry["source"]["sandboxes"],
-+  sandbox: string | null,
-+  enabled: boolean,
-+) {
++function useRepositoryPick(searching: Entry["source"]["search"], enabled: boolean) {
 +  const [query, setQuery] = useState("");
 +  const [selectedId, setSelectedId] = useState<string | null>(null);
-+  // The chosen sandbox first, then the others that are on.
-+  const searchIn = useMemo(() => {
-+    const on = sandboxes.filter((s) => !s.stopped).map((s) => s.id);
-+    return sandbox && on.includes(sandbox) ? [sandbox, ...on.filter((id) => id !== sandbox)] : on;
-+  }, [sandbox, sandboxes]);
-+  const search = useSandboxRepositorySearch(searchIn, query, enabled);
++  const search = useRepositorySearch(searching, query, enabled);
 +
 +  const choices = useMemo(() => cloneChoices(query, search.items), [query, search.items]);
 +  const rows = useMemo<ResultRow[]>(
@@ -246,6 +239,10 @@ index 0000000..1b67fe9
 +    activeIndex,
 +    repository: choices[activeIndex] ?? null,
 +    notice: searchNotice(search, query),
++    // The button that helps, and what went wrong where something was found all the same.
++    help: search.hint?.action ?? search.problem?.action ?? null,
++    problem: rows.length > 0 ? (search.problem?.text ?? null) : null,
++    placeholder: searching.placeholder,
 +    changeQuery,
 +    selectRow,
 +  };
@@ -255,7 +252,7 @@ index 0000000..1b67fe9
 +function useAddressLook(source: Entry["source"], url: string) {
 +  const settled = useDebouncedValue(url, ADDRESS_DEBOUNCE_MS);
 +  const look = useFetchQuery({
-+    queryKey: ["new-project-address", settled],
++    queryKey: ["new-project-address", source.search.key, settled],
 +    queryFn: () => source.look(settled),
 +    enabled: settled !== "",
 +    dataShape: "value",
@@ -267,16 +264,18 @@ index 0000000..1b67fe9
 +}
 +
 +function searchNotice(
-+  search: { error: string | null; pending: boolean },
++  search: {
++    pending: boolean;
++    hint: { text: string } | null;
++    problem: { text: string } | null;
++  },
 +  query: string,
 +): { kind: "empty" | "pending"; text: string } {
 +  // Not as an error: a pasted address still works.
-+  if (search.error) return { kind: "empty", text: search.error };
++  const told = search.hint ?? search.problem;
++  if (told) return { kind: "empty", text: told.text };
 +  if (search.pending) return { kind: "pending", text: "Searching..." };
-+  return {
-+    kind: "empty",
-+    text: query.trim() ? "No matching projects" : "Search GitHub or paste a Git URL",
-+  };
++  return { kind: "empty", text: query.trim() ? "No matching projects" : "No repositories" };
 +}
 +
 +/** An empty folder of this name, or else the chosen repository. */
@@ -292,6 +291,24 @@ index 0000000..1b67fe9
 +    url: git.repository?.cloneUrl ?? "",
 +    ...(git.branch.trim() ? { branch: git.branch } : {}),
 +  };
++}
++
++/** The account for the chosen repository: the plugin's choice until another is made by hand. */
++function useAccountChoice(
++  source: Entry["source"],
++  repository: GithubRepositoryChoice | null,
++  url: string,
++) {
++  const [picked, setPicked] = useState<{ repository: string; account: string } | null>(null);
++  const { options, preset } = url ? source.accounts(url) : { options: [], preset: null };
++  // By hand it stays until another repository is picked.
++  const byHand = picked && picked.repository === repository?.id ? picked.account : null;
++  const account = byHand ?? preset ?? "";
++  const pick = useCallback(
++    (id: string) => setPicked({ repository: repository?.id ?? "", account: id }),
++    [repository?.id],
++  );
++  return { options, account: options.some((o) => o.id === account) ? account : "", pick };
 +}
 +
 +/** The chosen sandbox, null for a new one: the one picked, else the one asked for. */
@@ -380,8 +397,6 @@ index 0000000..1b67fe9
 +  const [branch, setBranch] = useState("");
 +  const [options, setOptions] = useState<unknown>(undefined);
 +  const { sandbox, pickSandbox } = useSandboxChoice(source, request.preferredHostId);
-+  const chosen = source.sandboxes.find((s) => s.id === sandbox);
-+
 +  // Where the sandbox is chosen: open by itself when it isn't a new one.
 +  const [more, setMore] = useState<boolean | undefined>(undefined);
 +  const moreOpen = more ?? sandbox !== null;
@@ -394,12 +409,13 @@ index 0000000..1b67fe9
 +    [pickSandbox],
 +  );
 +
-+  const pick = useRepositoryPick(source.sandboxes, sandbox, tab === "git");
++  const pick = useRepositoryPick(source.search, tab === "git");
 +  const { rows, activeIndex, repository, selectRow } = pick;
 +  const checkout = repository ? checkoutName(repository.nameWithOwner) : "";
 +  const url = tab === "git" ? (repository?.cloneUrl ?? "") : "";
 +  const typed = repository?.id.startsWith(MANUAL_CHOICE_PREFIX) ? url : "";
 +  const look = useAddressLook(source, typed);
++  const git = useAccountChoice(source, repository, url);
 +
 +  const input = askedFor(
 +    sandbox,
@@ -407,10 +423,19 @@ index 0000000..1b67fe9
 +    name,
 +  );
 +  if (sandbox === null && options !== undefined) input.options = options;
++  if (git.account) input.account = git.account;
 +  const ready = tab === "git" ? repository !== null && !look?.refused : name.trim() !== "";
 +  const { error, clearError, submitting, submit } = useSubmit(source, input, onClose, showSandbox);
 +  // What was said about the old entries doesn't hold for new ones.
-+  useEffect(clearError, [tab, name, repositoryName, repository?.id, branch, clearError]);
++  useEffect(clearError, [
++    tab,
++    name,
++    repositoryName,
++    repository?.id,
++    branch,
++    git.account,
++    clearError,
++  ]);
 +  // Not on every change of the sandbox: an error can come with a new one.
 +  const selectSandbox = useCallback(
 +    (id: string | null) => {
@@ -451,6 +476,8 @@ index 0000000..1b67fe9
 +    [],
 +  );
 +  const canMove = tab === "git" && rows.length > 0;
++  const project = tab === "git" ? repositoryName.trim() || checkout : name.trim();
++  const { note, action } = source.says(input, project);
 +  const footer = useMemo(
 +    () => (
 +      <Footer
@@ -460,11 +487,11 @@ index 0000000..1b67fe9
 +        disabled={!ready || submitting}
 +        submitting={submitting}
 +        onSubmit={submit}
++        action={action}
 +      />
 +    ),
-+    [canMove, error, isCompact, ready, submit, submitting],
++    [action, canMove, error, isCompact, ready, submit, submitting],
 +  );
-+  const project = tab === "git" ? repositoryName.trim() || checkout : name.trim();
 +
 +  return (
 +    <AdaptiveModalSheet
@@ -501,7 +528,8 @@ index 0000000..1b67fe9
 +      ) : (
 +        <GitFields
 +          pick={pick}
-+          address={look?.text ?? null}
++          address={look && !(look.login && git.account) ? look : null}
++          account={git}
 +          name={repositoryName}
 +          placeholder={checkout}
 +          onNameChange={setRepositoryName}
@@ -511,9 +539,7 @@ index 0000000..1b67fe9
 +        />
 +      )}
 +      <Text style={styles.note} testID="new-project-note">
-+        {chosen
-+          ? `It goes into the sandbox ${chosen.label}. ${source.note(chosen.id, url || undefined)}`
-+          : `It gets its own sandbox, called ${source.newName(project)}.`}
++        {note}
 +      </Text>
 +      <MoreOptions
 +        open={moreOpen}
@@ -536,6 +562,7 @@ index 0000000..1b67fe9
 +function GitFields({
 +  pick,
 +  address,
++  account,
 +  name,
 +  placeholder,
 +  onNameChange,
@@ -545,7 +572,8 @@ index 0000000..1b67fe9
 +}: {
 +  pick: ReturnType<typeof useRepositoryPick>;
 +  /** What there is to say about the typed address. */
-+  address: string | null;
++  address: { text: string; action?: PluginNewProjectAction } | null;
++  account: ReturnType<typeof useAccountChoice>;
 +  name: string;
 +  placeholder: string;
 +  onNameChange: (name: string) => void;
@@ -562,7 +590,7 @@ index 0000000..1b67fe9
 +          onChangeText={pick.changeQuery}
 +          onSubmitEditing={onSubmit}
 +          leading={githubIcon}
-+          placeholder="Search GitHub or paste a Git URL"
++          placeholder={pick.placeholder}
 +          accessibilityLabel="Repository"
 +          autoFocus={autoFocus}
 +          autoCapitalize="none"
@@ -581,11 +609,19 @@ index 0000000..1b67fe9
 +        maxHeight={RESULTS_HEIGHT}
 +        testID={RESULTS_TEST_ID}
 +      />
-+      {address ? (
-+        <Text style={styles.note} testID="new-project-address">
-+          {address}
++      {pick.problem ? (
++        <Text style={styles.note} testID="new-project-problem">
++          {pick.problem}
 +        </Text>
 +      ) : null}
++      {pick.help ? <Help action={pick.help} testID="new-project-search-help" /> : null}
++      {address ? (
++        <Text style={styles.note} testID="new-project-address">
++          {address.text}
++        </Text>
++      ) : null}
++      {address?.action ? <Help action={address.action} testID="new-project-address-help" /> : null}
++      {account.options.length > 0 ? <AccountField {...account} disabled={disabled} /> : null}
 +      <Field label="Name (optional)">
 +        <FormTextInput
 +          key="git-name"
@@ -599,6 +635,56 @@ index 0000000..1b67fe9
 +        />
 +      </Field>
 +    </>
++  );
++}
++
++function Help({ action, testID }: { action: PluginNewProjectAction; testID: string }) {
++  return (
++    <Button variant="secondary" size="sm" onPress={action.run} style={styles.more} testID={testID}>
++      {action.label}
++    </Button>
++  );
++}
++
++/** Which account copies the repository, in the open: it decides what the sandbox can do. */
++function AccountField({
++  options,
++  account,
++  pick,
++  disabled,
++}: ReturnType<typeof useAccountChoice> & { disabled: boolean }) {
++  const anchorRef = useRef<View>(null);
++  const [open, setOpen] = useState(false);
++  const openList = useCallback(() => setOpen(true), []);
++  const list = useMemo<ComboboxOption[]>(
++    () => [...options.map((o) => ({ id: o.id, label: o.label })), { id: "", label: NO_ACCOUNT }],
++    [options],
++  );
++  return (
++    <View>
++      <FieldTrigger
++        ref={anchorRef}
++        variant="field"
++        label="Git account"
++        accessibilityLabel="Git account"
++        icon={githubIcon}
++        value={options.find((o) => o.id === account)?.label ?? NO_ACCOUNT}
++        onPress={openList}
++        disabled={disabled}
++        testID="new-project-account"
++      />
++      <Combobox
++        options={list}
++        value={account}
++        onSelect={pick}
++        searchable={false}
++        title="Git account"
++        open={open}
++        onOpenChange={setOpen}
++        anchorRef={anchorRef}
++        desktopPlacement="bottom-start"
++      />
++    </View>
 +  );
 +}
 +
@@ -679,7 +765,9 @@ index 0000000..1b67fe9
 +  disabled,
 +  submitting,
 +  onSubmit,
++  action,
 +}: {
++  action: string;
 +  error: string | null;
 +  canMove: boolean;
 +  compact: boolean;
@@ -708,7 +796,7 @@ index 0000000..1b67fe9
 +        style={compact ? addProjectStyles.primaryCompact : addProjectStyles.primary}
 +        testID="add-project-flow-submit"
 +      >
-+        Create project
++        {action}
 +      </Button>
 +    </>
 +  );
@@ -1259,15 +1347,18 @@ index fe2f56d..4a3ce63 100644
    addFilePanel(contribution: PluginFilePanelContribution<PluginText>): PluginCleanup;
    addChatFooterItem(contribution: PluginChatFooterItemContribution): PluginCleanup;
 diff --git a/packages/plugin/src/client/index.ts b/packages/plugin/src/client/index.ts
-index 14218e8..aa937b8 100644
+index 14218e8..5f2ae4f 100644
 --- a/packages/plugin/src/client/index.ts
 +++ b/packages/plugin/src/client/index.ts
-@@ -214,3 +214,10 @@ export type {
+@@ -214,3 +214,13 @@ export type {
    PluginModelAccountsContribution,
    PluginModelAccountsProps,
  } from "./model-accounts.js";
 +export type {
++  PluginNewProjectAction,
 +  PluginNewProjectContribution,
++  PluginNewProjectRepository,
++  PluginNewProjectSearch,
 +  PluginNewProjectInput,
 +  PluginNewProjectOptionsProps,
 +  PluginNewProjectProps,
@@ -1275,10 +1366,10 @@ index 14218e8..aa937b8 100644
 +} from "./new-project.js";
 diff --git a/packages/plugin/src/client/new-project.ts b/packages/plugin/src/client/new-project.ts
 new file mode 100644
-index 0000000..92ec93c
+index 0000000..b4b04b2
 --- /dev/null
 +++ b/packages/plugin/src/client/new-project.ts
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,103 @@
 +import type { ComponentType } from "react";
 +import type { PluginHostProps } from "./contracts.js";
 +
@@ -1292,6 +1383,37 @@ index 0000000..92ec93c
 +  branch?: string;
 +  /** What `NewOptions` reported, if the user opened it. */
 +  options?: unknown;
++  /** One of `accounts(url)`, for the repository. */
++  account?: string;
++}
++
++/** A button beside a text of the sheet's. */
++export interface PluginNewProjectAction {
++  label: string;
++  run(): void;
++}
++
++export interface PluginNewProjectRepository {
++  id: string;
++  nameWithOwner: string;
++  cloneUrl: string;
++  cloneProtocol: "https";
++  description: string | null;
++  updatedAt: string | null;
++}
++
++/** What the Repository field searches: the plugin's, in place of a sandbox's GitHub. */
++export interface PluginNewProjectSearch {
++  /** Changes when the same query would find something else. */
++  key: string;
++  placeholder: string;
++  /** Set where there is nothing to search: shown in the list's place. */
++  hint: { text: string; action?: PluginNewProjectAction } | null;
++  run(query: string): Promise<{
++    repositories: PluginNewProjectRepository[];
++    /** Shown beside what was found, or in its place. */
++    problem: { text: string; action?: PluginNewProjectAction } | null;
++  }>;
 +}
 +
 +export interface PluginNewProjectOptionsProps extends PluginHostProps {
@@ -1309,10 +1431,24 @@ index 0000000..92ec93c
 +  newName(project: string): string;
 +  /** What a new sandbox is made with, shown under "More options". */
 +  NewOptions: ComponentType<PluginNewProjectOptionsProps>;
-+  /** What is said of a chosen sandbox of the user's; `url` is the repository's, once one is chosen. */
-+  note(sandbox: string, url?: string): string;
-+  /** What there is to say about a typed address; `refused` keeps it from being created. */
-+  look(url: string): Promise<{ text: string; refused: boolean } | null>;
++  search: PluginNewProjectSearch;
++  /** The accounts that could copy this repository, and the one chosen unless the user chooses. */
++  accounts(url: string): {
++    options: readonly { id: string; label: string }[];
++    preset: string | null;
++  };
++  /**
++   * What there is to say about a typed address. `refused` keeps it from being created; `login`
++   * says it wants one, which no longer matters once an account is chosen.
++   */
++  look(url: string): Promise<{
++    text: string;
++    refused: boolean;
++    login?: boolean;
++    action?: PluginNewProjectAction;
++  } | null>;
++  /** What is said of where a project of this name goes, and what the button is called. */
++  says(input: PluginNewProjectInput, project: string): { note: string; action: string };
 +  /** Why this can't be asked for, or null. */
 +  check(input: PluginNewProjectInput): string | null;
 +  /**

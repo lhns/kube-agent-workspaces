@@ -11,6 +11,7 @@ import { Dialog, Field } from "../dialogs";
 import { toggle } from "../model";
 import { store } from "../open";
 import { AddAccountDialog, PasteHint } from "./add";
+import { GitAccounts } from "./git";
 import { useAccounts, useRefreshAccounts, useRestarting } from "./data";
 import { agentList, agentNames, pendingSignIn, spentText, type PendingSignIn } from "./model";
 import { RestartNotice } from "./restart";
@@ -58,6 +59,13 @@ function List({ theme }: { theme: Theme }) {
   const add = <Button testID="kaw-add-account" kind="primary" label="Add account" onPress={() => setAsked({ what: "add" })} />;
   return (
     <>
+      {/* Accounts on Git servers, apart from those of models. */}
+      {data.git ? (
+        <>
+          <GitAccounts theme={theme} git={data.git} />
+          <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.lg ?? 16, fontWeight: "600", marginTop: 8 }}>Model accounts</Text>
+        </>
+      ) : null}
       {data.accounts.length === 0 ? (
         <View testID="kaw-no-accounts" style={{ alignItems: "center", gap: 12, paddingVertical: 48 }}>
           <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.lg ?? 16, fontWeight: "600" }}>Add your first account</Text>

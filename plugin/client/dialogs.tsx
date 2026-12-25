@@ -3,10 +3,11 @@ import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { Text, View, type TextInputProps } from "react-native";
 import { projectsForget, projectsState } from "../shared/projects";
-import type { Disk, Options, Workspace } from "./api";
+import { useAccounts } from "./account/data";
+import type { Disk, GitAccount, Options, Workspace } from "./api";
 import { Button, inputStyle, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useRefresh, useServer } from "./data";
-import { addDeleting, defaultOptions, keptNameText, newWorkspace, repositoryText, sandboxName, sizeText, sizeValue, toggle, typedServer, unlisted, type SandboxOptions } from "./model";
+import { accountHost, accountsOn, addDeleting, defaultOptions, heldAccount, keptNameText, newWorkspace, repositoryText, sandboxName, sizeText, sizeValue, toggle, typedServer, unlisted, withAccount, type SandboxOptions } from "./model";
 import { hideSandbox, store } from "./open";
 
 // What Enter in one of a dialog's fields does.
@@ -151,6 +152,35 @@ function Grants({ options, chosen, onChange }: { options: Options; chosen: strin
   );
 }
 
+// The user's Git accounts, none without accounts here.
+function useGitAccounts(): GitAccount[] {
+  return useAccounts().data?.git?.accounts ?? [];
+}
+
+// Which account a sandbox uses on each server the user has one on: "None" or one of them.
+function GitAccountChoices({ accounts, chosen, onChange }: { accounts: GitAccount[]; chosen: string[]; onChange(accounts: string[]): void }) {
+  const hosts = [...new Set(accounts.map(accountHost))].sort();
+  if (!hosts.length) return null;
+  return (
+    <SettingsCard>
+      {hosts.map((host) => (
+        <SettingsSelect
+          key={host}
+          testID={`kaw-git-account-on-${host}`}
+          label={host}
+          value={heldAccount(accounts, { gitAccounts: chosen }, host)?.id ?? ""}
+          options={[{ label: "None", value: "" }, ...accountsOn(accounts, host).map((a) => ({ label: a.login, value: a.id }))]}
+          onValueChange={(id) => {
+            const account = accounts.find((a) => a.id === id);
+            const others = accountsOn(accounts, host).map((a) => a.id);
+            onChange(account ? withAccount(accounts, chosen, account) : chosen.filter((c) => !others.includes(c)));
+          }}
+        />
+      ))}
+    </SettingsCard>
+  );
+}
+
 // The types a sandbox can be, and the one chosen.
 function useProfile(options: Options | undefined, chosen: string) {
   const profiles = options?.profiles ?? [];
@@ -206,6 +236,8 @@ export function NewSandboxDialog({ theme, workspaces, disks, onClose }: { theme:
   const options = useOptions();
   const [form, setForm] = useState(typed);
   const set = (change: Partial<typeof typed>) => setForm((f) => (typed = { ...f, ...change }));
+  const gitAccounts = useGitAccounts();
+  const [chosen, setChosen] = useState<string[]>([]);
   const forget = () => void (typed = { options: defaultOptions });
   const [offered] = useState(() => sandboxName("", [...workspaces, ...disks]));
   const name = (form.name ?? offered).trim();
@@ -218,7 +250,7 @@ export function NewSandboxDialog({ theme, workspaces, disks, onClose }: { theme:
       action="Create"
       ready={name !== "" && !kept && !taken}
       onSubmit={async () => {
-        const workspace = await api.create(newWorkspace(name, form.options));
+        const workspace = await api.create(newWorkspace(name, form.options, [], chosen));
         hideSandbox(workspace.serverID, false);
         forget();
       }}
@@ -245,6 +277,7 @@ export function NewSandboxDialog({ theme, workspaces, disks, onClose }: { theme:
           {message(options.error)}
         </Note>
       ) : null}
+      <GitAccountChoices accounts={gitAccounts} chosen={chosen} onChange={setChosen} />
       {options.data ? <SandboxFields theme={theme} options={options.data} value={form.options} onChange={(options) => set({ options })} /> : null}
     </Dialog>
   );
@@ -255,6 +288,8 @@ export function RestoreDialog({ theme, disk, onClose }: { theme: Theme; disk: Di
   const options = useOptions();
   const [chosen, setChosen] = useState("");
   const [grants, setGrants] = useState<string[]>([]);
+  const gitAccounts = useGitAccounts();
+  const [accounts, setAccounts] = useState<string[]>([]);
   const { profiles, profile } = useProfile(options.data, chosen);
   return (
     <Dialog
@@ -262,7 +297,13 @@ export function RestoreDialog({ theme, disk, onClose }: { theme: Theme; disk: Di
       title={`Restore ${disk.name}?`}
       action="Restore"
       onSubmit={async () => {
-        const workspace = await api.create({ name: disk.name, restore: true, ...(profile ? { profile: profile.name } : {}), ...(grants.length ? { grants } : {}) });
+        const workspace = await api.create({
+          name: disk.name,
+          restore: true,
+          ...(profile ? { profile: profile.name } : {}),
+          ...(grants.length ? { grants } : {}),
+          ...(accounts.length ? { gitAccounts: accounts } : {}),
+        });
         hideSandbox(workspace.serverID, false);
       }}
       onClose={onClose}
@@ -281,6 +322,7 @@ export function RestoreDialog({ theme, disk, onClose }: { theme: Theme; disk: Di
           <Type profiles={profiles} value={profile.name} onChange={setChosen} />
         </SettingsCard>
       ) : null}
+      <GitAccountChoices accounts={gitAccounts} chosen={accounts} onChange={setAccounts} />
       {options.data ? <Grants options={options.data} chosen={grants} onChange={setGrants} /> : null}
     </Dialog>
   );
@@ -327,8 +369,6 @@ function GitServers({
             >
               <Text style={{ flexShrink: 1, color: theme.colors.foreground, fontSize: theme.fontSize?.base ?? 14 }}>{server}</Text>
               <Button
-                theme={theme}
-                small
                 testID={`kaw-git-close-${server}`}
                 label="×"
                 accessibilityLabel={`Close ${server}`}
@@ -351,7 +391,7 @@ function GitServers({
             onSubmitEditing={open}
           />
         </View>
-        <Button theme={theme} testID="kaw-git-open" label="Open" disabled={!address.trim()} onPress={open} />
+        <Button testID="kaw-git-open" label="Open" disabled={!address.trim()} onPress={open} />
       </View>
       {error ? (
         <Note theme={theme} tone="danger" testID="kaw-git-error">
@@ -367,6 +407,10 @@ export function AccessDialog({ theme, workspace, options, onClose }: { theme: Th
   const [grants, setGrants] = useState(workspace.grants);
   const [servers, setServers] = useState(workspace.gitServers ?? []);
   const [address, setAddress] = useState("");
+  const gitAccounts = useGitAccounts();
+  // Null until changed: then the list is left as it is.
+  const [accounts, setAccounts] = useState<string[] | null>(null);
+  const chosen = accounts ?? workspace.gitAccounts ?? [];
   const offersGrants = options.grants.length > 0 || workspace.grants.length > 0;
   const save = async () => {
     // What was typed counts, also without "Open".
@@ -378,11 +422,19 @@ export function AccessDialog({ theme, workspace, options, onClose }: { theme: Th
     const change = {
       ...(same(grants, workspace.grants) ? {} : { grants }),
       ...(same(gitServers, workspace.gitServers ?? []) ? {} : { gitServers }),
+      ...(accounts === null || same(accounts, workspace.gitAccounts ?? []) ? {} : { gitAccounts: accounts }),
     };
     if (Object.keys(change).length) await api.patch(workspace.name, change);
   };
   return (
     <Dialog theme={theme} title={`Access of ${workspace.name}`} action="Save" long onSubmit={save} onClose={onClose}>
+      {gitAccounts.length ? (
+        <View testID="kaw-access-accounts" style={{ gap: 8 }}>
+          <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.base ?? 14, fontWeight: "600" }}>Git accounts</Text>
+          <GitAccountChoices accounts={gitAccounts} chosen={chosen} onChange={setAccounts} />
+          <Note theme={theme}>Agents in this sandbox can do on a server all the chosen account can do there.</Note>
+        </View>
+      ) : null}
       <GitServers theme={theme} servers={servers} address={address} onAddress={setAddress} onChange={setServers} />
       {offersGrants ? (
         <>

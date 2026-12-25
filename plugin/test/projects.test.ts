@@ -348,14 +348,13 @@ test("what goes from the list", () => {
 });
 
 test("why it failed", () => {
-  const code = (text: string, url = "https://git.example.com/you/x", errorCode?: string) => failure(text, url, errorCode).code;
+  const code = (text: string, errorCode?: string) => failure(text, errorCode).code;
   assert.equal(code("Checkout path already exists: /workspace/x"), "exists");
-  assert.equal(code("whatever", "", "directory_exists"), "exists");
-  assert.equal(code("Directory not found", "", "directory_not_found"), "other");
+  assert.equal(code("whatever", "directory_exists"), "exists");
+  assert.equal(code("Directory not found", "directory_not_found"), "other");
   const login = "fatal: could not read Username for 'https://github.com': terminal prompts disabled";
-  assert.equal(code(login, "https://github.com/you/x"), "signin");
-  assert.equal(code("fatal: Authentication failed for 'https://github.com/you/x/'", "https://GitHub.com/you/x"), "signin");
-  assert.equal(code(login), "private");
+  assert.equal(code(login), "signin");
+  assert.equal(code("fatal: Authentication failed for 'https://git.example.com/you/x/'"), "signin");
   assert.equal(code("fatal: unable to access 'https://x/': Received HTTP code 403 from proxy after CONNECT: response 403"), "blocked");
   assert.equal(code("fatal: unable to access 'https://x/': The requested URL returned error: 403"), "blocked");
   assert.equal(code("fatal: unable to access 'https://x/': Could not resolve host: x"), "blocked");

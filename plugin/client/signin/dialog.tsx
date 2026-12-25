@@ -22,8 +22,8 @@ export interface SignInProps {
   account: Account;
   // Whether the installation tracks model costs.
   costs: boolean;
-  // Closed after signing in. `complete`: nothing is left to do, as when the repository was copied in.
-  onDone(complete: boolean): void;
+  // Closed after signing in.
+  onDone(): void;
   onClose(): void;
 }
 
@@ -82,8 +82,6 @@ export function SignInDialog({ theme, serverId, name, account, costs, onDone, on
   const [typed, setTyped] = useState("");
   const [sent, setSent] = useState<{ at: number; lines: number } | null>(null);
   const [refused, setRefused] = useState(false);
-  // GitHub asks first what a sign-in opens to the sandbox; Claude and Codex start at once.
-  const asks = account.id === "github";
   const cancelled = useRef(false);
   const { busy, error, run } = useAction();
   const session = running?.session ?? null;
@@ -97,10 +95,10 @@ export function SignInDialog({ theme, serverId, name, account, costs, onDone, on
         // Cancelled while looking.
         if (found && cancelled.current) await found.kill();
         else if (found) setRunning({ session: found, since: Date.now() });
-        else if (!asks && !cancelled.current) start();
+        else if (!cancelled.current) start();
       } catch {
         // Starting one says what is wrong.
-        if (!asks && !cancelled.current) start();
+        if (!cancelled.current) start();
       } finally {
         setLooking(false);
       }
@@ -128,11 +126,11 @@ export function SignInDialog({ theme, serverId, name, account, costs, onDone, on
   const lines = seen?.lines;
   const signIn = lines && readSignIn(lines, account);
   const end = signIn?.end;
-  const signedIn = Boolean(signIn && succeeded(signIn, account));
+  const signedIn = Boolean(signIn && succeeded(signIn));
   const done = () => {
     // The result has been seen; a failed copy can be tried again.
     void session?.kill();
-    onDone(end?.exit === 0);
+    onDone();
   };
   // Closing any other way than by Cancel leaves a sign-in running.
   const close = () => (signedIn ? done() : onClose());
@@ -141,7 +139,7 @@ export function SignInDialog({ theme, serverId, name, account, costs, onDone, on
   const again = Boolean(sent && lines && asksAgain(lines, sent.lines));
   const checking = Boolean(sent && !again && waited < 20000);
   const gone = Boolean(seen && !seen.offline && !lines);
-  const silent = !end && !gone && !signIn?.link && !signIn?.cloning && age > 30000;
+  const silent = !end && !gone && !signIn?.link && age > 30000;
   const host = signIn?.link ? new URL(signIn.link).hostname : "";
 
   const send = () =>
@@ -182,8 +180,8 @@ export function SignInDialog({ theme, serverId, name, account, costs, onDone, on
       {say(text, "muted")}
     </View>
   );
-  // Where the login goes, under the steps of a sign-in that started by itself.
-  const stored = asks ? null : (
+  // Where the login goes, under the steps.
+  const stored = (
     <Note theme={theme} testID="kaw-signin-stored">
       {signInWarning(account, name, costs)}
     </Note>
@@ -193,31 +191,12 @@ export function SignInDialog({ theme, serverId, name, account, costs, onDone, on
   let actions;
   if (looking) {
     body = say("One moment…", "muted");
-  } else if (!running && !asks) {
+  } else if (!running) {
     body = busy || !error ? spinner("Getting the sign-in link…") : null;
     if (!busy && error) actions = retry("Try again");
-  } else if (!running) {
-    body = (
-      <>
-        <Note theme={theme} tone="normal">
-          {signInWarning(account, name, costs)}
-        </Note>
-        {busy ? say("Getting the sign-in link…", "muted") : null}
-      </>
-    );
-    actions = (
-      <>
-        <Button testID="kaw-confirm" kind="primary" label="Continue" disabled={busy} onPress={start} />
-      </>
-    );
   } else if (signedIn) {
-    body = say(end!.exit === 0 ? `You are signed in to ${account.name} in ${name}.` : "You are signed in, but the repository couldn't be copied in.");
-    actions = (
-      <>
-        {end!.exit === 0 ? null : terminal}
-        <Button testID="kaw-signin-done" kind="primary" label="Done" onPress={done} />
-      </>
-    );
+    body = say(`You are signed in to ${account.name} in ${name}.`);
+    actions = <Button testID="kaw-signin-done" kind="primary" label="Done" onPress={done} />;
   } else if (end) {
     body = say(account.id === "claude" ? "That didn't work. The code may be wrong or expired." : "That didn't work. The code may have expired.", "danger");
     actions = (
@@ -229,9 +208,6 @@ export function SignInDialog({ theme, serverId, name, account, costs, onDone, on
   } else if (gone) {
     body = say("The sign-in was interrupted.", "danger");
     actions = retry("Try again");
-  } else if (signIn?.cloning) {
-    body = say("You are signed in. Copying the repository in…");
-    actions = terminal;
   } else if (!signIn?.link) {
     body = silent ? say("The sign-in link didn't show up.", "muted") : spinner("Getting the sign-in link…");
     if (silent) {
@@ -287,13 +263,12 @@ export function SignInDialog({ theme, serverId, name, account, costs, onDone, on
       </>
     );
   } else {
-    const github = account.id === "github";
     body = (
       <>
         {signIn.code ? (
           <>
             <Note theme={theme} tone="normal">
-              {`Enter this code on ${github ? "GitHub's" : "OpenAI's"} page:`}
+              Enter this code on OpenAI's page:
             </Note>
             <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
               <Text testID="kaw-device-code" selectable style={{ color: theme.colors.foreground, fontSize: 28, fontWeight: "600", letterSpacing: 2 }}>
@@ -306,10 +281,8 @@ export function SignInDialog({ theme, serverId, name, account, costs, onDone, on
           say("The code couldn't be read.", "danger")
         )}
         {open}
-        {say(github ? "GitHub should name the app as GitHub CLI. Waiting for you to finish there." : "Waiting for you to finish there. The code works for 15 minutes.", "muted")}
-        {github ? null : (
-          <Note theme={theme}>If ChatGPT says device codes are turned off, turn them on in its security settings.</Note>
-        )}
+        {say("Waiting for you to finish there. The code works for 15 minutes.", "muted")}
+        <Note theme={theme}>If ChatGPT says device codes are turned off, turn them on in its security settings.</Note>
       </>
     );
     if (!signIn.code) actions = terminal;

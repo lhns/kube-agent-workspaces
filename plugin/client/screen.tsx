@@ -11,10 +11,10 @@ import { AccessDialog, DeleteDialog, DeleteKeptDialog, DiskDialog, NewSandboxDia
 import { shownMessage, costText, diskKey, isDeleting, pruneDeleting, repositoryText, sizeText, stateLabel } from "./model";
 import { hasSheet, openAccounts, openNewProject, store } from "./open";
 import { ProjectRows } from "./project-rows";
-import { GitHubDialog, github, missingText, useRepository } from "./repository";
+import { missingText, useMissingRepository } from "./repository";
 
 type Navigation = PluginScreenProps["navigation"];
-type Action = "access" | "disk" | "stop" | "delete" | "signin";
+type Action = "access" | "disk" | "stop" | "delete";
 type Asked =
   | { what: Action; workspace: Workspace }
   | { what: "new" }
@@ -108,7 +108,7 @@ function Workspaces({ theme, navigation }: { theme: Theme; navigation: Navigatio
             </View>
           </View>
           <Note theme={theme} testID="kaw-about">
-            A sandbox is an isolated machine. Its projects share its files, access, disk, GitHub sign-in and cost limit.
+            A sandbox is an isolated machine. Its projects share its files, access, disk, Git accounts and cost limit.
           </Note>
         </>
       )}
@@ -144,7 +144,6 @@ function Workspaces({ theme, navigation }: { theme: Theme; navigation: Navigatio
           remove={(disk) => setAsked({ what: "kept", disk })}
         />
       ) : null}
-      {asked?.what === "signin" ? <GitHubDialog theme={theme} workspace={asked.workspace} onClose={close} /> : null}
       {asked?.what === "restore" ? <RestoreDialog theme={theme} disk={asked.disk} onClose={close} /> : null}
       {asked?.what === "kept" ? (
         <DeleteKeptDialog theme={theme} disk={asked.disk} onDeleted={() => setDeleting((keys) => new Set(keys).add(diskKey(asked.disk)))} onClose={close} />
@@ -176,7 +175,7 @@ function Card({
   const refresh = useRefresh();
   const { busy, error, run } = useAction();
   const { name, phase, cost, serverID } = workspace;
-  const { missing, wantsGitHub } = useRepository(workspace);
+  const missing = useMissingRepository(workspace);
   const online = useHosts().find((h) => h.serverId === serverID)?.status === "online";
   const running = phase === "Running" && workspace.powerState === "On";
   const [more, setMore] = useState(false);
@@ -221,14 +220,9 @@ function Card({
           {[cost ? `Model costs: ${costText(cost)}` : "", `Disk: ${sizeText(workspace.storage)}`].filter(Boolean).join(" · ")}
         </Note>
         {missing ? (
-          <View style={{ gap: 8, alignItems: "flex-start" }}>
-            <Note theme={theme} tone="normal" testID={id("missing")}>
-              {missingText(wantsGitHub)}
-            </Note>
-            {wantsGitHub ? (
-              <Button testID={id("copy")} label={`Sign in to ${github.label}`} disabled={busy || !online} onPress={() => ask("signin")} />
-            ) : null}
-          </View>
+          <Note theme={theme} tone="normal" testID={id("missing")}>
+            {missingText}
+          </Note>
         ) : null}
         {error ? (
           <Note theme={theme} tone="danger" testID={id("error")}>
@@ -245,9 +239,6 @@ function Card({
         </View>
         {more ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {running ? (
-              <Button testID={id("signin-github")} label={github.label} accessibilityLabel={`Sign in to ${github.label}`} disabled={busy || !online} onPress={() => ask("signin")} />
-            ) : null}
             <Button testID={id("access")} label="Access" disabled={busy || !options} onPress={() => ask("access")} />
             <Button testID={id("disk")} label="Add disk space" disabled={busy} onPress={() => ask("disk")} />
             <Button testID={id("delete")} kind="remove" label="Delete" disabled={busy} onPress={() => ask("delete")} />

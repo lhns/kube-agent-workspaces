@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { accounts, allowedLink, asksAgain, lineCount, pastedCode, readSignIn, remember, signInScript, signInTerminals, signInWarning, size, started, succeeded } from "./signin.ts";
 
-const [claude, codex, github] = accounts;
+const [claude, codex] = accounts;
 
 // What the real commands of the workspace image print (fixtures/), as Paseo's capture gives it:
 // the terminal's lines without escape sequences.
@@ -18,8 +18,7 @@ test("the real output of each command", () => {
   const read = readSignIn(captured("claude-prompt").slice(0, 4), claude);
   assert.match(read.link!, /^https:\/\/claude\.ai\/oauth\/authorize\?/);
   assert.equal(read.code, undefined);
-  assert.deepEqual(readSignIn(captured("codex-prompt"), codex), { link: "https://auth.openai.com/codex/device", code: "ABCD-12345", cloning: false });
-  assert.deepEqual(readSignIn(captured("github-prompt"), github), { link: "https://github.com/login/device", code: "ABCD-1234", cloning: false });
+  assert.deepEqual(readSignIn(captured("codex-prompt"), codex), { link: "https://auth.openai.com/codex/device", code: "ABCD-12345" });
 });
 
 test("a code Claude finds incomplete is asked for again, a wrong one ends the command", () => {
@@ -49,14 +48,14 @@ test("only the vendor's own link is shown", () => {
 });
 
 test("what can't be told is left out", () => {
-  assert.deepEqual(readSignIn(["nothing here"], codex), { cloning: false });
+  assert.deepEqual(readSignIn(["nothing here"], codex), {});
   assert.equal(readSignIn(["AAAA-1111 BBBB-2222"], codex).code, undefined);
   const long = `https://claude.ai/oauth/authorize?${"a".repeat(size.cols)}`.slice(0, size.cols);
   assert.equal(readSignIn([long], claude).link, undefined);
 });
 
 test("how it ended", () => {
-  assert.deepEqual(readSignIn(["Cloning https://github.com/o/r", "[sign-in exit=1 status=0]"], github), { cloning: true, end: { exit: 1, status: 0 } });
+  assert.deepEqual(readSignIn(["[sign-in exit=1 status=0]"], claude), { end: { exit: 1, status: 0 } });
   assert.equal(readSignIn(["echo [sign-in exit=0 status=0] more"], claude).end, undefined);
 });
 
@@ -68,7 +67,7 @@ test("only one line of visible characters is typed", () => {
 test("the script runs the vendor's command unchanged and reports the end", () => {
   assert.deepEqual(
     accounts.map((a) => a.command),
-    ["claude auth login", "codex login --device-auth", "kaw-github-login"],
+    ["claude auth login", "codex login --device-auth"],
   );
   for (const account of accounts) {
     const script = signInScript(account);
@@ -80,24 +79,19 @@ test("the script runs the vendor's command unchanged and reports the end", () =>
 });
 
 test("the warning before signing in", () => {
-  assert.equal(signInWarning(github, "a", true), "An agent in a can then read and change every repository this sign-in covers.");
   assert.equal(signInWarning(claude, "a", false), "Your Claude login is stored in a. Agents in it could read it.");
   assert.match(signInWarning(claude, "a", true), /could read it\. A subscription isn't counted under model costs\.$/);
 });
 
 test("signed in from before is not a success", () => {
-  const read = (exit: number, status: number, ...lines: string[]) => [...lines, `[sign-in exit=${exit} status=${status}]`];
-  const worked = (account: (typeof accounts)[number], lines: string[]) => succeeded(readSignIn(lines, account), account);
+  const read = (exit: number, status: number) => [`[sign-in exit=${exit} status=${status}]`];
+  const worked = (account: (typeof accounts)[number], lines: string[]) => succeeded(readSignIn(lines, account));
   assert.equal(worked(claude, read(0, 0)), true);
   // A wrong code, with a login from before.
   assert.equal(worked(claude, read(1, 0)), false);
   assert.equal(worked(codex, read(124, 0)), false);
   assert.equal(worked(claude, read(0, 1)), false);
-  // GitHub signed in, then the clone failed.
-  assert.equal(worked(github, read(1, 0, "Cloning https://github.com/o/r")), true);
-  assert.equal(worked(github, read(1, 0)), false);
-  assert.equal(worked(claude, read(1, 0, "Cloning x")), false);
-  assert.equal(succeeded(readSignIn([], claude), claude), false);
+  assert.equal(succeeded(readSignIn([], claude)), false);
 });
 
 test("another terminal of the name is left over, not taken up", () => {

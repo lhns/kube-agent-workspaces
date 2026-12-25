@@ -163,7 +163,7 @@ export function createProjects({ file, now = Date.now, every = 2000, pause = 500
     const there = async () => (await projects.list()).projects.find((p) => p.projectRootPath === path);
     // A sandbox that went away hasn't refused anything.
     const fail = async (text: string, errorCode?: string | null) =>
-      set(id, (await online(serverID)) ? { state: "failed", failure: failure(text, url, errorCode) } : { state: "waiting" });
+      set(id, (await online(serverID)) ? { state: "failed", failure: failure(text, errorCode) } : { state: "waiting" });
     try {
       await set(id, { state: "working" });
       let project = await there();
@@ -189,7 +189,7 @@ export function createProjects({ file, now = Date.now, every = 2000, pause = 500
         // The answer can get lost while the clone finishes.
         project = result.project ?? (await there().catch(() => undefined));
         if (project) break;
-        const why = failure(result.error ?? "", url, result.errorCode);
+        const why = failure(result.error ?? "", result.errorCode);
         if (!entry.accessChanged || why.code === "exists" || now() - since >= SETTLING) return await fail(result.error ?? "", result.errorCode);
         await new Promise((resolve) => setTimeout(resolve, pause));
         // Taken off the list, or the sandbox is gone or stopped: the next round sees to it.

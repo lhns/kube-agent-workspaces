@@ -3,6 +3,7 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 
+// "private" is from before Git accounts, in what the server half kept.
 export const failureCode = z.enum(["signin", "private", "blocked", "unreachable", "notfound", "exists", "timeout", "other"]);
 export type FailureCode = z.infer<typeof failureCode>;
 
