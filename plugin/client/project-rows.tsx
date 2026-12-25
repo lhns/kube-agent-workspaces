@@ -37,7 +37,7 @@ export function ProjectRows({
   ];
   if (!all.length) {
     // Nothing is known of one that was never seen on.
-    const none = on || known ? "No projects yet" : "Start the sandbox to see its projects.";
+    const none = workspace.powerState === "Off" && !known ? "Start the sandbox to see its projects." : "No projects yet";
     return (
       <Note theme={theme} testID={`kaw-projects-${workspace.name}`}>
         {none}
@@ -53,7 +53,7 @@ export function ProjectRows({
           </View>
         ))}
       </View>
-      {!on && rows.length ? (
+      {workspace.powerState === "Off" && rows.length ? (
         <Text style={{ color: theme.colors.foregroundMuted, fontSize: theme.fontSize?.sm ?? 13 }}>Start the sandbox to open its projects.</Text>
       ) : null}
     </View>

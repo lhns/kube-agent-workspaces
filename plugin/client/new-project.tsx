@@ -9,7 +9,7 @@ import type { Workspace } from "./api";
 import { message, type Theme } from "./controls";
 import { api, useOptions, useProjectsState } from "./data";
 import { LastProjectDialog, SandboxFields } from "./dialogs";
-import { defaultOptions, isDeleting, newWorkspace, pollInterval, sandboxName, sharedText, type SandboxOptions } from "./model";
+import { defaultOptions, isDeleting, newWorkspace, sandboxName, sharedText, type SandboxOptions } from "./model";
 import { hideSandbox, lendOpen, openProjectPage, store } from "./open";
 
 // The types of our Paseo's plugin SDK, which the published one doesn't have yet.
@@ -28,6 +28,8 @@ interface OptionsProps extends PluginHostProps {
 
 export interface Source {
   sandboxes: { id: string; label: string; stopped: boolean }[];
+  // The sheet opened: what it shows is to be current.
+  opened(): void;
   proposed: string | null;
   newName(project: string): string;
   NewOptions: ComponentType<OptionsProps>;
@@ -65,7 +67,8 @@ const used = (w: { lastPromptAt: string | null; createdAt: string | null }) => w
 function Provide({ provide }: { provide: NewProjectProps["provide"] }) {
   const queries = useQueryClient();
   const add = useRpc(projectsAdd);
-  const { data } = useQuery({
+  // Asked when the sheet opens and after a change, not every so often: mounted as long as the app runs.
+  const { data, refetch } = useQuery({
     queryKey: ["new-project"],
     queryFn: async () => {
       const [me, workspaces, disks, options] = await Promise.all([
@@ -76,7 +79,6 @@ function Provide({ provide }: { provide: NewProjectProps["provide"] }) {
       ]);
       return { costs: Boolean(me.cost), workspaces, disks, longest: options?.maxNameLength };
     },
-    refetchInterval: (query) => pollInterval(query.state.data?.workspaces),
     retry: false,
   });
   const projects = useProjectsState().data;
@@ -154,6 +156,7 @@ function Provide({ provide }: { provide: NewProjectProps["provide"] }) {
     return {
       sandboxes: offered.map((w) => ({ id: w.serverID, label: w.name, stopped: w.powerState !== "On" })),
       proposed,
+      opened: () => void refetch(),
       newName,
       NewOptions,
       note: (id) => (find(id)?.powerState === "Off" ? "It is stopped and will be started. " : "") + sharedText(data?.costs ?? false),
@@ -161,7 +164,7 @@ function Provide({ provide }: { provide: NewProjectProps["provide"] }) {
       submit,
     };
     // `offered` and `proposed` follow from the data.
-  }, [data, projects, proposed, add, queries]);
+  }, [data, projects, proposed, add, queries, refetch]);
 
   useEffect(() => provide(source), [provide, source]);
   return null;
