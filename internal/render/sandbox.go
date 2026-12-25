@@ -41,8 +41,10 @@ type Workspace struct {
 	// Owner is the name of the owner's User object.
 	Owner string
 
-	Profile    config.Profile
-	Grants     []config.Grant
+	Profile config.Profile
+	Grants  []config.Grant
+	// Git are the servers opened for reading, besides what profile and grants reach.
+	Git        []config.GitServer
 	ProxyImage string
 	// HomeNetwork is the kube-vnet network of the owner's home server.
 	HomeNetwork string

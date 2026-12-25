@@ -511,7 +511,7 @@ func TestRequestBodies(t *testing.T) {
 		"grant":         `{"name":"a","grants":["nope"]}`,
 		"storage":       `{"name":"a","storage":"lots"}`,
 		"scheme":        `{"name":"a","repository":{"url":"file:///etc/x"}}`,
-		"host":          `{"name":"a","repository":{"url":"https://git.example.org/a/b"}}`,
+		"private host":  `{"name":"a","repository":{"url":"https://git.internal/a/b"}}`,
 	} {
 		if rec := e.change("POST", "workspaces", body); rec.Code != 400 || !strings.Contains(rec.Body.String(), codeInvalid) {
 			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
@@ -531,14 +531,6 @@ func TestRequestBodies(t *testing.T) {
 	if err := e.c.List(t.Context(), &all); err != nil || len(all.Items) != 1 || all.Items[0].Spec.Owner != "alice" {
 		t.Fatal(all.Items, err)
 	}
-}
-
-// As at create: without the repository's host the workspace would be stuck in Error.
-func TestPatchKeepsRepositoryHost(t *testing.T) {
-	e := newEnv(t, nil, homeUser("alice", true))
-	expect(t, e.change("POST", "workspaces", `{"name":"demo","repository":{"url":"https://api.deepseek.com/a/b"},"grants":["deepseek"]}`), 201)
-	expect(t, e.change("PATCH", "workspaces/demo", `{"grants":[]}`), 400, codeInvalid, "repository")
-	expect(t, e.change("PATCH", "workspaces/demo", `{"grants":["deepseek"]}`), 200)
 }
 
 // Budgets are the administrator's: a user sees cost and budget and sets neither.

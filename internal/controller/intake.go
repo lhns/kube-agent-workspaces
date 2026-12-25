@@ -25,6 +25,7 @@ import (
 
 	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
 	"github.com/lhns/kube-agent-workspaces/internal/accounts"
+	"github.com/lhns/kube-agent-workspaces/internal/config"
 	"github.com/lhns/kube-agent-workspaces/internal/llm"
 	"github.com/lhns/kube-agent-workspaces/internal/names"
 )
@@ -35,6 +36,8 @@ type Intake struct {
 	applier
 	Namespace string
 	LLM       llm.API
+	// Config says which private Git servers are listed, and the platform's own name.
+	Config *config.Config
 	// Token is what the gateway must send; without one every request is refused.
 	Token string
 	// Addr to listen on.
@@ -96,6 +99,8 @@ func (in *Intake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		status, body, err = in.replaceKey(r)
 	case r.URL.Path == accounts.PathTest:
 		status, body, err = in.test(r)
+	case r.URL.Path == accounts.PathGitCheck:
+		status, body, err = in.checkGit(r)
 	}
 	var ref refusal
 	switch {

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -178,16 +179,36 @@ func (r *Reconciler) workspace(ws *v1alpha1.Workspace) (render.Workspace, error)
 		return w, blocked{err.Error()}
 	}
 	if repo := ws.Spec.Repository; repo != nil {
-		host, dir, err := names.Repository(repo.URL)
+		_, dir, err := names.Repository(repo.URL)
 		if err != nil {
 			return w, blocked{err.Error()}
 		}
-		if !config.AllowsRepository(w.Profile, w.Grants, host) {
-			return w, blockedf("repository host %s is not allowed by profile %q or a grant", host, ws.Spec.Profile)
-		}
 		w.RepoURL, w.RepoRef, w.RepoDir = repo.URL, repo.Ref, dir
 	}
+	w.Git = gitServers(r.Config, w.Profile, w.Grants, ws.Spec.GitServers)
 	return w, nil
+}
+
+// gitServers are what the proxy opens for reading besides what profile and grants reach. What
+// doesn't hold (any more) is left out silently: it must not stop a sandbox.
+func gitServers(c *config.Config, p config.Profile, grants []config.Grant, opened []string) []config.GitServer {
+	var out []config.GitServer
+	for _, server := range slices.Compact(slices.Sorted(slices.Values(opened))) {
+		name, err := c.GitServerName(server)
+		if err != nil || name != server {
+			continue
+		}
+		g, listed := c.Listed(name)
+		if !listed {
+			// Nothing to open where the host is reached already.
+			if config.AllowsRepository(p, grants, name) {
+				continue
+			}
+			g = config.GitServer{URL: "https://" + name}
+		}
+		out = append(out, g)
+	}
+	return out
 }
 
 func (r *Reconciler) sync(ctx context.Context, ws *v1alpha1.Workspace) (observed, error) {

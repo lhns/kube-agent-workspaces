@@ -115,7 +115,7 @@ func TestSandboxPod(t *testing.T) {
 
 func TestProxy(t *testing.T) {
 	w := testWorkspace()
-	files := ProxyConfigs(w.Profile, w.Grants, nil)
+	files := ProxyConfigs(w.Profile, w.Grants, nil, nil)
 	for _, want := range []string{"api.deepseek.com", "github.com", "GRANT_OPEN_MODEL", "placeholder-open-model", "192.168.0.0/16"} {
 		if !strings.Contains(files[configFileTLS], want) {
 			t.Errorf("tls config misses %s", want)
@@ -135,7 +135,7 @@ func TestProxy(t *testing.T) {
 		t.Error("require_tls", files[configFileTLS])
 	}
 	// LiteLLM is plain HTTP inside the cluster.
-	if llm := ProxyConfigs(w.Profile, nil, &LLM{Host: "llm.ns.svc"}); strings.Contains(llm[configFileTLS], "require_tls") {
+	if llm := ProxyConfigs(w.Profile, nil, &LLM{Host: "llm.ns.svc"}, nil); strings.Contains(llm[configFileTLS], "require_tls") {
 		t.Error("require_tls on LiteLLM", llm[configFileTLS])
 	}
 
@@ -152,7 +152,7 @@ func TestProxy(t *testing.T) {
 		t.Error("hash ignores the CA")
 	}
 	w.Grants = nil
-	if ConfigHash(files, nil, nil) == ConfigHash(ProxyConfigs(w.Profile, w.Grants, nil), nil, nil) {
+	if ConfigHash(files, nil, nil) == ConfigHash(ProxyConfigs(w.Profile, w.Grants, nil, nil), nil, nil) {
 		t.Error("hash ignores grants")
 	}
 }
@@ -350,17 +350,17 @@ func TestAllowedHosts(t *testing.T) {
 	// Go's proxy sends large modules to a bucket host that holds anyone's files: only its
 	// own folder there, and only to read.
 	const rule = "/proxy-golang-org-prod/*"
-	if strings.Contains(ProxyConfigs(w.Profile, nil, nil)[configFileTLS], rule) {
+	if strings.Contains(ProxyConfigs(w.Profile, nil, nil, nil)[configFileTLS], rule) {
 		t.Error("a rule without the Go proxy")
 	}
 	w.Profile.AllowedHosts = []string{"proxy.golang.org"}
-	tls := ProxyConfigs(w.Profile, nil, nil)[configFileTLS]
+	tls := ProxyConfigs(w.Profile, nil, nil, nil)[configFileTLS]
 	for _, want := range []string{rule, "host: storage.googleapis.com", "- CONNECT", "- GET", "- HEAD"} {
 		if !strings.Contains(tls, want) {
 			t.Error("missing", want, tls)
 		}
 	}
-	if strings.Contains(ProxyConfigs(w.Profile, nil, nil)[configFileSNI], rule) {
+	if strings.Contains(ProxyConfigs(w.Profile, nil, nil, nil)[configFileSNI], rule) {
 		t.Error("the SNI proxy has the rule")
 	}
 }

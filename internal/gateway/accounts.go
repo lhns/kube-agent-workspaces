@@ -345,19 +345,21 @@ func (h *Handler) patchAccount(r *http.Request, acc *v1alpha1.Account) (int, any
 	return http.StatusOK, accountView(acc), nil
 }
 
-// mayTest counts the user's tests of the last minute. It is per gateway replica.
-func (h *Handler) mayTest(user string, now time.Time) bool {
-	h.testsMu.Lock()
-	defer h.testsMu.Unlock()
-	if h.tests == nil {
-		h.tests = map[string][]time.Time{}
+// may counts what a user did of one kind in the last minute, and allows at most that many. It is
+// per gateway replica.
+func (h *Handler) may(what, user string, most int, now time.Time) bool {
+	h.recentMu.Lock()
+	defer h.recentMu.Unlock()
+	if h.recent == nil {
+		h.recent = map[string][]time.Time{}
 	}
-	recent := slices.DeleteFunc(h.tests[user], func(t time.Time) bool { return now.Sub(t) >= testWindow })
-	if len(recent) >= testsPerWindow {
-		h.tests[user] = recent
+	key := what + "/" + user
+	recent := slices.DeleteFunc(h.recent[key], func(t time.Time) bool { return now.Sub(t) >= testWindow })
+	if len(recent) >= most {
+		h.recent[key] = recent
 		return false
 	}
-	h.tests[user] = append(recent, now)
+	h.recent[key] = append(recent, now)
 	return true
 }
 
@@ -387,7 +389,7 @@ func (h *Handler) testAccount(r *http.Request, u *v1alpha1.User) (int, any, erro
 			return 0, nil, err
 		}
 	}
-	if !h.mayTest(u.Name, time.Now()) {
+	if !h.may("test", u.Name, testsPerWindow, time.Now()) {
 		return 0, nil, apiError{http.StatusTooManyRequests, codeForbidden, "too many tests: wait a minute"}
 	}
 	var out accounts.TestResponse

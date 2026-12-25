@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -50,8 +51,6 @@ func invalid(message string) apiError {
 	return apiError{http.StatusBadRequest, codeInvalid, message}
 }
 
-var errRepositoryHost = invalid("the repository's host is not allowed by the profile or a grant")
-
 var errNotFound = apiError{http.StatusNotFound, codeNotFound, "there is no such sandbox"}
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -74,11 +73,13 @@ type Repository struct {
 }
 
 type Workspace struct {
-	Name       string              `json:"name"`
-	Repository *Repository         `json:"repository"`
-	Profile    string              `json:"profile"`
-	Storage    string              `json:"storage"`
-	Grants     []string            `json:"grants"`
+	Name       string      `json:"name"`
+	Repository *Repository `json:"repository"`
+	Profile    string      `json:"profile"`
+	Storage    string      `json:"storage"`
+	Grants     []string    `json:"grants"`
+	// GitServers are the hosts opened for reading with git (ADR 0035).
+	GitServers []string            `json:"gitServers"`
 	PowerState v1alpha1.PowerState `json:"powerState"`
 	Phase      v1alpha1.Phase      `json:"phase"`
 	Message    string              `json:"message"`
@@ -105,6 +106,7 @@ type createRequest struct {
 	Profile    string      `json:"profile"`
 	Storage    string      `json:"storage"`
 	Grants     []string    `json:"grants"`
+	GitServers []string    `json:"gitServers"`
 	// Restore takes over the user's kept disk of this name, with its repository and size.
 	Restore bool `json:"restore"`
 }
@@ -113,11 +115,13 @@ type patchRequest struct {
 	PowerState *v1alpha1.PowerState `json:"powerState"`
 	Storage    *string              `json:"storage"`
 	Grants     *[]string            `json:"grants"`
+	GitServers *[]string            `json:"gitServers"`
 }
 
 func (h *Handler) view(ws *v1alpha1.Workspace) Workspace {
 	v := Workspace{
 		Name: names.Plain(ws.Name, ws.Spec.Owner), Profile: ws.Spec.Profile, Storage: ws.Spec.Storage, Grants: ws.Spec.Grants,
+		GitServers: ws.Spec.GitServers,
 		PowerState: ws.Spec.PowerState, Phase: ws.Status.Phase, Message: ws.Status.Message,
 		ServerID: ws.Status.ServerID, CreatedAt: ws.CreationTimestamp.UTC(), Cost: ws.Status.Cost,
 	}
@@ -131,6 +135,9 @@ func (h *Handler) view(ws *v1alpha1.Workspace) Workspace {
 	}
 	if v.Grants == nil {
 		v.Grants = []string{}
+	}
+	if v.GitServers == nil {
+		v.GitServers = []string{}
 	}
 	// Not yet seen by the controller.
 	if v.Phase == "" {
@@ -154,6 +161,8 @@ func (h *Handler) api(w http.ResponseWriter, r *http.Request, u *v1alpha1.User, 
 	// Without this "accounts/" would read as "accounts".
 	case isAccounts && !strings.HasSuffix(path, "/") && accountMethods(accountPath) != nil:
 		methods = accountMethods(accountPath)
+	case path == "git/check":
+		methods = []string{http.MethodPost}
 	case path == "me", path == "options", path == "disks":
 		methods = []string{http.MethodGet}
 	case path == "workspaces":
@@ -190,6 +199,8 @@ func (h *Handler) api(w http.ResponseWriter, r *http.Request, u *v1alpha1.User, 
 		status, body = http.StatusOK, me{Name: user, CSRF: token, Cost: u.Status.Cost}
 	case isAccounts:
 		status, body, err = h.accounts(r, u, accountPath)
+	case path == "git/check":
+		status, body, err = h.checkGit(r, u)
 	case path == "options":
 		status, body = http.StatusOK, h.options(h.groups(r))
 	case path == "workspaces" && r.Method == http.MethodGet:
@@ -378,15 +389,20 @@ func (h *Handler) create(r *http.Request, u *v1alpha1.User) (int, any, error) {
 			Owner: user, Profile: profile, Storage: req.Storage, Grants: req.Grants, RestoreVolumeUID: restore,
 		},
 	}
+	servers := req.GitServers
 	if repo := req.Repository; repo != nil {
 		host, _, err := names.Repository(repo.URL)
 		if err != nil {
 			return 0, nil, invalid(err.Error())
 		}
-		if !config.AllowsRepository(p, grants, host) {
-			return 0, nil, errRepositoryHost
+		// Whoever creates a sandbox with a repository has typed its address.
+		if u, err := url.Parse(repo.URL); err == nil && !config.AllowsRepository(p, grants, host) {
+			servers = append(slices.Clone(servers), u.Host)
 		}
 		ws.Spec.Repository = &v1alpha1.Repository{URL: repo.URL, Ref: repo.Ref}
+	}
+	if ws.Spec.GitServers, err = h.openServers(p, grants, nil, servers); err != nil {
+		return 0, nil, err
 	}
 	if err := h.checkNew(r.Context(), u, ws); err != nil {
 		return 0, nil, err
@@ -479,7 +495,7 @@ func (h *Handler) patch(r *http.Request, u *v1alpha1.User, ws *v1alpha1.Workspac
 		spec["storage"] = *s
 	}
 	if g := req.Grants; g != nil {
-		p, grants, err := h.o.Config.Resolve(ws.Spec.Profile, *g)
+		_, grants, err := h.o.Config.Resolve(ws.Spec.Profile, *g)
 		if err != nil {
 			return 0, nil, invalid(err.Error())
 		}
@@ -490,14 +506,21 @@ func (h *Handler) patch(r *http.Request, u *v1alpha1.User, ws *v1alpha1.Workspac
 				return 0, nil, forbidden("you may not use the grant %q", gr.Name)
 			}
 		}
-		if repo := ws.Spec.Repository; repo != nil {
-			// The controller checks this on every change, long after the clone.
-			host, _, err := names.Repository(repo.URL)
-			if err != nil || !config.AllowsRepository(p, grants, host) {
-				return 0, nil, errRepositoryHost
-			}
-		}
 		spec["grants"] = *g
+	}
+	if s := req.GitServers; s != nil {
+		names := ws.Spec.Grants
+		if req.Grants != nil {
+			names = *req.Grants
+		}
+		// A grant that is gone covers nothing: what was opened can still be closed.
+		p, grants, _ := h.o.Config.Resolve(ws.Spec.Profile, names)
+		open, err := h.openServers(p, grants, ws.Spec.GitServers, *s)
+		if err != nil {
+			return 0, nil, err
+		}
+		// Not null, which a merge patch reads as "leave it out".
+		spec["gitServers"] = append([]string{}, open...)
 	}
 	if len(spec) == 0 {
 		return http.StatusOK, h.view(ws), nil

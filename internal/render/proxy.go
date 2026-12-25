@@ -19,6 +19,7 @@ import (
 
 	"github.com/lhns/kube-agent-workspaces/internal/accounts"
 	"github.com/lhns/kube-agent-workspaces/internal/config"
+	"github.com/lhns/kube-agent-workspaces/internal/guard"
 	"github.com/lhns/kube-agent-workspaces/internal/names"
 )
 
@@ -31,10 +32,24 @@ const (
 
 	configFileTLS = "tls.yaml"
 	configFileSNI = "sni.yaml"
+	// The CAs of opened private servers, and where the proxy that opens TLS finds them.
+	gitCAFile = "git-ca.pem"
+	gitCADir  = "/git-ca"
 )
 
 // denyCIDRs keeps both proxies away from the cluster and the local network.
-var denyCIDRs = []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "169.254.0.0/16", "127.0.0.0/8", "::1/128", "fc00::/7", "fe80::/10"}
+var denyCIDRs = guard.Denied
+
+// gitReadPaths are what clone and fetch ask for, with one to eight folders before them: a "*" of
+// the proxy stands for one.
+var gitReadPaths = func() (paths []string) {
+	for folders := 1; folders <= 8; folders++ {
+		for _, end := range []string{"info/refs", "git-upload-pack"} {
+			paths = append(paths, strings.Repeat("/*", folders)+"/"+end)
+		}
+	}
+	return paths
+}()
 
 type m = map[string]any
 
@@ -117,13 +132,22 @@ func flip(ip netip.Addr, n int) netip.Addr {
 }
 
 // ProxyConfigs are the files of the two iron-proxy instances: one opens TLS and holds the
-// secrets, the other only checks host names.
-func ProxyConfigs(p config.Profile, grants []config.Grant, llm *LLM) map[string]string {
-	hosts, deny := config.TLSHosts(p, grants), denyCIDRs
+// secrets, the other only checks host names. git are the servers opened for reading (ADR 0035).
+func ProxyConfigs(p config.Profile, grants []config.Grant, llm *LLM, git []config.GitServer) map[string]string {
+	hosts := config.TLSHosts(p, grants)
+	// The private addresses this workspace's proxy may connect to.
+	var private []string
 	var secrets []m
+	var cas string
+	for _, g := range git {
+		private = append(private, g.Addresses...)
+		if ca := strings.TrimSpace(g.CA); ca != "" {
+			cas += ca + "\n"
+		}
+	}
 	if llm != nil {
 		hosts = append(hosts, llm.Host)
-		deny = without(denyCIDRs, llm.IPs)
+		private = append(private, llm.IPs...)
 		secrets = append(secrets, m{
 			"source":  m{"type": "env", "var": llmKeyEnv},
 			"replace": m{"proxy_value": llmPlaceholder, "match_headers": []string{"Authorization"}},
@@ -138,14 +162,25 @@ func ProxyConfigs(p config.Profile, grants []config.Grant, llm *LLM) map[string]
 		}
 	}
 	allowlist := m{"domains": nonNil(hosts)}
+	var rules []m
 	// The Go module proxy redirects large modules to a bucket of its own on a host where anyone
 	// may have one: reading its folder is all that is let through.
 	if slices.Contains(hosts, "proxy.golang.org") {
-		allowlist["rules"] = []m{
+		rules = append(rules,
 			// The tunnel is asked for first and has no path; the requests in it are checked again.
-			{"host": "storage.googleapis.com", "methods": []string{"CONNECT"}},
-			{"host": "storage.googleapis.com", "methods": []string{"GET", "HEAD"}, "paths": []string{"/proxy-golang-org-prod/*"}},
-		}
+			m{"host": "storage.googleapis.com", "methods": []string{"CONNECT"}},
+			m{"host": "storage.googleapis.com", "methods": []string{"GET", "HEAD"}, "paths": []string{"/proxy-golang-org-prod/*"}},
+		)
+	}
+	for _, g := range git {
+		host, port := config.HostPort(g.Name())
+		rules = append(rules,
+			m{"host": host, "ports": []int{port}, "methods": []string{"CONNECT"}},
+			m{"host": host, "ports": []int{port}, "methods": []string{"GET", "POST"}, "paths": gitReadPaths},
+		)
+	}
+	if len(rules) > 0 {
+		allowlist["rules"] = rules
 	}
 	transforms := []m{{"name": "allowlist", "config": allowlist}}
 	for _, g := range grants {
@@ -166,12 +201,12 @@ func ProxyConfigs(p config.Profile, grants []config.Grant, llm *LLM) map[string]
 	if len(secrets) > 0 {
 		transforms = append(transforms, m{"name": "secrets", "config": m{"secrets": secrets}})
 	}
-	return map[string]string{
+	files := map[string]string{
 		configFileTLS: marshal(m{
 			"dns": m{"enabled": false},
 			"proxy": m{
 				"http_listen": "127.0.0.1:8081", "https_listen": "127.0.0.1:8444", "tunnel_listen": ":8080",
-				"upstream_deny_cidrs": deny,
+				"upstream_deny_cidrs": without(denyCIDRs, private),
 				// The default of 30s cuts off a model that thinks before a call that doesn't stream answers.
 				"upstream_response_header_timeout": "10m",
 			},
@@ -190,6 +225,10 @@ func ProxyConfigs(p config.Profile, grants []config.Grant, llm *LLM) map[string]
 			"transforms": []m{{"name": "allowlist", "config": m{"domains": nonNil(p.VendorHosts)}}},
 		}),
 	}
+	if cas != "" {
+		files[gitCAFile] = cas
+	}
+	return files
 }
 
 func nonNil(s []string) []string {
@@ -215,6 +254,9 @@ func proxyEnv(g config.Grant) string {
 // The model key is part of it only with LiteLLM, so that nothing rolls without.
 func ConfigHash(files map[string]string, caCert []byte, llm *LLM) string {
 	parts := []string{files[configFileTLS], files[configFileSNI], string(caCert)}
+	if ca, ok := files[gitCAFile]; ok {
+		parts = append(parts, ca)
+	}
 	if llm != nil {
 		parts = append(parts, string(llm.Key))
 		// Nothing more without accounts, so that no proxy rolls.
@@ -234,7 +276,7 @@ func (w Workspace) ConfigMap() *corev1.ConfigMap {
 	return &corev1.ConfigMap{
 		TypeMeta:   metav1.TypeMeta{APIVersion: "v1", Kind: "ConfigMap"},
 		ObjectMeta: w.meta(names.Proxy(w.Name), names.RoleProxy),
-		Data:       ProxyConfigs(w.Profile, w.Grants, w.LLM),
+		Data:       ProxyConfigs(w.Profile, w.Grants, w.LLM, w.Git),
 	}
 }
 
@@ -317,6 +359,21 @@ func (w Workspace) Deployment(replicas int32, configHash string) *appsv1.Deploym
 	}
 	tls := container("tls", configFileTLS, tunnelPort, corev1.VolumeMount{Name: "ca", MountPath: "/ca", ReadOnly: true})
 	tls.Env = env
+	volumes := []corev1.Volume{
+		{Name: "config", VolumeSource: corev1.VolumeSource{ConfigMap: &corev1.ConfigMapVolumeSource{
+			LocalObjectReference: corev1.LocalObjectReference{Name: names.Proxy(w.Name)},
+		}}},
+		{Name: "ca", VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{SecretName: names.CASecret(w.Name)}}},
+	}
+	// Go reads the folder in addition to the system's CAs.
+	if slices.ContainsFunc(w.Git, func(g config.GitServer) bool { return strings.TrimSpace(g.CA) != "" }) {
+		tls.Env = append(tls.Env, corev1.EnvVar{Name: "SSL_CERT_DIR", Value: "/etc/ssl/certs:" + gitCADir})
+		tls.VolumeMounts = append(tls.VolumeMounts, corev1.VolumeMount{Name: "git-ca", MountPath: gitCADir, ReadOnly: true})
+		volumes = append(volumes, corev1.Volume{Name: "git-ca", VolumeSource: corev1.VolumeSource{ConfigMap: &corev1.ConfigMapVolumeSource{
+			LocalObjectReference: corev1.LocalObjectReference{Name: names.Proxy(w.Name)},
+			Items:                []corev1.KeyToPath{{Key: gitCAFile, Path: gitCAFile}},
+		}}})
+	}
 
 	labels := w.labels(names.RoleProxy)
 	labels[names.NetworkLabel(names.Proxy(w.Name))] = "ingress"
@@ -341,12 +398,7 @@ func (w Workspace) Deployment(replicas int32, configHash string) *appsv1.Deploym
 						SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
 					},
 					Containers: []corev1.Container{tls, container("sni", configFileSNI, httpsPort)},
-					Volumes: []corev1.Volume{
-						{Name: "config", VolumeSource: corev1.VolumeSource{ConfigMap: &corev1.ConfigMapVolumeSource{
-							LocalObjectReference: corev1.LocalObjectReference{Name: names.Proxy(w.Name)},
-						}}},
-						{Name: "ca", VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{SecretName: names.CASecret(w.Name)}}},
-					},
+					Volumes:    volumes,
 				},
 			},
 		},

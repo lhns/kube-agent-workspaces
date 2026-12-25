@@ -80,7 +80,7 @@ func llmWorkspace() Workspace {
 
 func TestLLMProxy(t *testing.T) {
 	w := llmWorkspace()
-	files := ProxyConfigs(w.Profile, w.Grants, w.LLM)
+	files := ProxyConfigs(w.Profile, w.Grants, w.LLM, nil)
 	type proxy struct {
 		Proxy struct {
 			Deny []string `json:"upstream_deny_cidrs"`
@@ -145,7 +145,7 @@ func TestLLMSandbox(t *testing.T) {
 // Without LiteLLM nothing of it shows, so that no workspace restarts.
 func TestWithoutLLM(t *testing.T) {
 	w := testWorkspace()
-	all, _ := json.Marshal([]any{ProxyConfigs(w.Profile, w.Grants, nil), w.Deployment(1, "h"), w.PodTemplate("10.0.0.9")})
+	all, _ := json.Marshal([]any{ProxyConfigs(w.Profile, w.Grants, nil, nil), w.Deployment(1, "h"), w.PodTemplate("10.0.0.9")})
 	if s := strings.ToLower(string(all)); strings.Contains(s, "litellm") {
 		t.Error(s)
 	}

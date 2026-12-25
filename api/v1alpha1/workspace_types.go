@@ -89,6 +89,15 @@ type WorkspaceSpec struct {
 	// +kubebuilder:validation:MaxItems=32
 	// +optional
 	Grants []string `json:"grants,omitempty"`
+	// GitServers are hosts opened for reading with git, on port 443, such as codeberg.org; one
+	// that the administrator lists on another port has that port. Only the user API sets it
+	// (ADR 0035).
+	// +listType=set
+	// +kubebuilder:validation:MaxItems=20
+	// +kubebuilder:validation:items:MaxLength=259
+	// +kubebuilder:validation:items:Pattern=`^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]([a-z0-9-]*[a-z0-9])?(:[0-9]{1,5})?$`
+	// +optional
+	GitServers []string `json:"gitServers,omitempty"`
 	// Budget is the most the workspace's models may cost over its life, in dollars. Empty means
 	// the installation's default.
 	// +kubebuilder:validation:MaxLength=16
