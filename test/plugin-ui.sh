@@ -142,7 +142,7 @@ sandbox() { # NAME
 # What image/litellm-setup.js adds for a model the administrator offers and for the user's
 # accounts, whose ids it takes. Paseo reads it at its next start.
 account() { # ID LABEL
-  echo "{\"id\":\"$1\",\"label\":\"$2\",\"key\":\"made-up\",\"harnesses\":[\"claude\"],\"models\":[{\"name\":\"claude-sonnet-4-5\",\"contextWindow\":200000,\"maxOutputTokens\":8192},{\"name\":\"claude-haiku-4-5\",\"contextWindow\":200000,\"maxOutputTokens\":8192}]}"
+  echo "{\"id\":\"$1\",\"label\":\"$2\",\"key\":\"made-up\",\"harnesses\":[\"claude\"],\"models\":[{\"name\":\"claude-opus-5-6\",\"contextWindow\":200000,\"maxOutputTokens\":8192},{\"name\":\"claude-haiku-5-5\",\"contextWindow\":200000,\"maxOutputTokens\":8192}]}"
 }
 give_accounts() { # SERVER ACCOUNT...
   local at=$1 list

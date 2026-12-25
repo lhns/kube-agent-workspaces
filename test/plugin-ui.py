@@ -49,8 +49,8 @@ class Api:
             return 200, {
                 "enabled": self.accounts is not None,
                 "providers": [] if self.accounts is None else [
-                    vendor("claude", "Claude subscription", "plan", ["claude"], ["claude"], ["claude-sonnet-4-5", "claude-haiku-4-5"]),
-                    vendor("anthropic", "Anthropic", "vendor", ["claude", "codex", "opencode"], ["claude", "opencode"], ["claude-sonnet-4-5"]),
+                    vendor("claude", "Claude subscription", "plan", ["claude"], ["claude"], ["claude-opus-5-6", "claude-haiku-5-5"]),
+                    vendor("anthropic", "Anthropic", "vendor", ["claude", "codex", "opencode"], ["claude", "opencode"], ["claude-opus-5-6"]),
                     vendor("openai", "OpenAI", "vendor", ["claude", "codex", "opencode"], ["codex", "opencode"], ["gpt-5.1"]),
                     vendor("deepseek", "DeepSeek", "vendor", ["claude", "codex", "opencode"], ["opencode"], ["deepseek-chat", "deepseek-reasoner"])],
                 "accounts": self.accounts or [],
@@ -59,7 +59,7 @@ class Api:
             ok = not str(body.get("key", "")).startswith("bad")
             return 200, {"result": "ok" if ok else "refused", "message": "It works." if ok else "The key was refused."}
         if path == "accounts":
-            account = new_account(f"a{len(self.accounts) + 1:012d}", body["provider"], body["label"], "claude-sonnet-4-5")
+            account = new_account(f"a{len(self.accounts) + 1:012d}", body["provider"], body["label"], "claude-opus-5-6")
             self.accounts.append(account)
             self.restart_needed = ["notes"]
             return 201, account
@@ -1092,7 +1092,7 @@ def by_account(pg, api):
     the Accounts page. test/plugin-ui.sh gives "notes" a shared model and the account "Work"."""
     tid = lambda t: on(pg, t)
     field = lambda name: tid(name).locator("input")
-    api.accounts = [new_account("a000000000001", "claude", "Work", "claude-sonnet-4-5", "claude-haiku-4-5", cost={"spend": "9.21"}),
+    api.accounts = [new_account("a000000000001", "claude", "Work", "claude-opus-5-6", "claude-haiku-5-5", cost={"spend": "9.21"}),
                     new_account("a000000000002", "deepseek", "DeepSeek", "deepseek-chat", cost={"spend": "1.1"}, harnesses=["opencode"])]
     api.reply("POST", "workspaces", {"name": "notes"})
     wanted("notes")
@@ -1115,7 +1115,7 @@ def by_account(pg, api):
     expect(pg.get_by_test_id("model-row-kaw-claude-deepseek-chat-deepseek-chat")).to_be_visible()
     shot(pg, "picker-shared")
     tid("model-account-a000000000001").click()
-    pg.get_by_test_id("model-row-kaw-claude-a000000000001-claude-sonnet-4-5").click()
+    pg.get_by_test_id("model-row-kaw-claude-a000000000001-claude-opus-5-6").click()
     expect(selector).to_contain_text("Work")
     shot(pg, "pill")
     # The keyboard reaches the accounts above the first model.
@@ -1126,7 +1126,7 @@ def by_account(pg, api):
     pg.keyboard.press("ArrowLeft")
     expect(pg.get_by_test_id("model-row-kaw-claude-deepseek-chat-deepseek-chat")).to_be_visible()
     shot(pg, "picker-keyboard")
-    pg.get_by_test_id("model-search-input").fill("sonnet")
+    pg.get_by_test_id("model-search-input").fill("opus")
     expect(pg.get_by_text("Claude Code · Work").first).to_be_visible()
     shot(pg, "picker-search")
     pg.get_by_test_id("model-search-input").fill("")
