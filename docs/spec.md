@@ -28,7 +28,8 @@ Agreed with the owner on 25 December 2026. Every change to the interface names t
 - **A2.** Sign in once for all sandboxes, and again at any time.
 - **A3.** Choose the account where the model is chosen, and only there.
 - **A4.** Accounts are managed in Paseo's settings. "Manage accounts" in the model selector leads there.
-- **A5.** Git accounts: sign in once to GitHub, or to a server of one's own such as Forgejo with its address and a token. Several are possible. Each sandbox has the ones chosen for it, since its projects share them, and none by default. Searching and copying private repositories then work everywhere, also into a new sandbox, and the token stays out of the sandboxes.
+- **A5.** Any Git server on the internet works by typing its address; nobody has to list it first. The address a user types for a project or an account is opened for that sandbox only, and an agent can't open one. Only servers on private networks need the administrator.
+- **A6.** Git accounts: sign in to GitHub with a button and a code, and it stays signed in; for other servers such as Forgejo, address and token. Several are possible. Each sandbox has the ones chosen for it, since its projects share them, and none by default. Searching and copying private repositories then work everywhere, also into a new sandbox, and the token stays out of the sandboxes.
 
 ## Own setup
 
@@ -79,7 +80,7 @@ Agreed with the owner on 25 December 2026. Every change to the interface names t
 | Patch 0012: a deleted sandbox leaves the sidebar at once | S2 | stays |
 | Patch 0013: selector by agent and account | A3, M1, M3 | opens as in the original at every width, plus the account; not yet tried on the cluster |
 | "New project" opens the Sandboxes page | R1, P1 | Paseo's own dialog, with a name and a sandbox |
-| GitHub sign-in in every sandbox | against A5, X2 | goes once there are Git accounts |
+| GitHub sign-in in every sandbox | against A6, X2 | goes once there are Git accounts |
 | "Sandboxes" at the top of the sidebar | S2 | is at the bottom, on a phone under "More"; not yet tried on the cluster |
 | A page of our own for accounts | A4 | is "Accounts" in the settings menu (patch 0016); not yet tried on the cluster |
 | Projects being set up, in the sidebar | P1 | stays |

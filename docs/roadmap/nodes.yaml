@@ -1609,7 +1609,7 @@
   folded: []
   overview: false
   plain: Sign in once to GitHub or a Git server of your own, and choose for each sandbox which account it uses. The token stays outside.
-  notes: 'Line A5 of docs/spec.md, asked for by the owner. Tried with a stand-in for GitHub: the proxy can add the token to what git and gh send, and a new token counts without a restart. Open: whether GitHub gives its command line a token that does not expire. Done when: a private repository of GitHub and one of a Forgejo are copied into new sandboxes without signing in there.'
+  notes: 'Lines A5 and A6 of docs/spec.md, asked for by the owner. Tried with a stand-in for GitHub and a real Forgejo: the proxy can add the token to what git and gh send, and a new token counts without a restart. Open: whether GitHub gives its command line a token that does not expire. Done when: a private repository of GitHub and one of a Forgejo are copied into new sandboxes without signing in there.'
 
 - id: accounts-chatgpt-shared
   title: Share one ChatGPT login
