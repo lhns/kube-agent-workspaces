@@ -5,6 +5,7 @@
 "use strict";
 
 const { execFile } = require("node:child_process");
+const { randomBytes } = require("node:crypto");
 const { readFileSync } = require("node:fs");
 const http = require("node:http");
 
@@ -77,14 +78,31 @@ function answers(address) {
   });
 }
 
+// Paseo reports healthy before it has loaded its plugins, and until then refuses connections.
+function accepts(address) {
+  return new Promise((resolve) => {
+    const headers = { Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": randomBytes(16).toString("base64") };
+    const request = http.get(`http://${address}/ws`, { headers, agent: false, timeout: 2000 }, (response) => {
+      response.resume();
+      resolve(response.statusCode < 500);
+    });
+    request.on("upgrade", (_response, socket) => {
+      socket.destroy();
+      resolve(true);
+    });
+    request.on("timeout", () => request.destroy());
+    request.on("error", () => resolve(false));
+  });
+}
+
 // Paseo waits longer after each failed try, up to half a minute. A sandbox that has just begun to
 // answer, new or started again, is connected at once instead.
-async function wake(workspaces, up, ask = paseo, probe = answers) {
+async function wake(workspaces, up, ask = paseo, probe = answers, ready = accepts) {
   const woken = [];
   await Promise.all(
     workspaces.map(async ({ address }) => {
       if (!(await probe(address))) up.delete(address);
-      else if (!up.has(address)) woken.push(address);
+      else if (!up.has(address) && (await ready(address))) woken.push(address);
     }),
   );
   if (!woken.length) return;
@@ -123,5 +141,5 @@ async function main(file) {
   }
 }
 
-module.exports = { plan, wake };
+module.exports = { accepts, plan, wake };
 if (require.main === module) main(process.argv[2]);

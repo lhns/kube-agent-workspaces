@@ -536,7 +536,12 @@ start "${llm[@]}" -e 'KAW_LLM_MODELS=[{"name":"vendor/first","maxOutputTokens":1
 [ "$(entry "p['kaw-claude-a000000000002'].env.ANTHROPIC_AUTH_TOKEN")" = placeholder_account_a000000000002 ] ||
   fail "an account's entry has another key"
 [ "$(entry "p['kaw-claude-a000000000001'].models[0].label")" = 'Own 1' ] || fail "an account's model lacks its readable name"
-providers=$(run paseo provider ls 2>&1) || fail "paseo provider ls: $providers"
+# Paseo is healthy before it takes connections.
+for _ in $(seq 30); do
+  providers=$(run paseo provider ls 2>&1) && break
+  sleep 1
+done
+run paseo provider ls >/dev/null 2>&1 || fail "paseo provider ls: $providers"
 for entry_of in 'a000000000001 *Claude Code · Work' 'a000000000002 *Codex · Home'; do
   grep -q "$entry_of" <<<"$providers" || fail "Paseo doesn't list an account's entry: $providers"
 done
