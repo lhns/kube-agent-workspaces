@@ -103,7 +103,9 @@ export function freeName(wanted: string, taken: (name: string) => boolean): stri
 // Why these can't be added, as the dialog says it, or "".
 export function checkProject({ kind, name, url = "", branch = "" }: Pick<Added, "kind" | "name" | "url" | "branch">): string {
   // No "@" before the path: a token in an address would be kept and logged.
-  if (kind === "clone" && !/^https:\/\/[^\s/?#@]+\/[^\s?#]*[^\s?#/][^\s?#]*$/i.test(url.trim())) {
+  const address = /^https:\/\/[^\s/?#@]+\/[^\s?#]*[^\s?#/][^\s?#]*$/i;
+  // The folder is named after its end, which mustn't lead out of /workspace.
+  if ((kind === "clone" || url.trim()) && (!address.test(url.trim()) || /^\.{0,2}$/.test(repositoryName(url)))) {
     return "Use the address you clone from, starting with https://";
   }
   if (/^-|\s/.test(branch.trim())) return "This isn't a branch name.";

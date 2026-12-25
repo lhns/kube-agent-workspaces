@@ -20,20 +20,24 @@ interface Box {
   projects: Project[];
   calls: string[];
   // What the next creation does instead of working.
-  answer?: (path: string) => { error: string; errorCode?: string };
+  answer?: (path: string) => { error: string; errorCode?: string } | undefined;
   branches?: string[];
+  // How long a creation takes.
+  takes?: number;
+  unnameable?: boolean;
 }
 
 // The home server's connection, as far as the worker uses it.
 function fakePaseo(boxes: Record<string, Box>): Paseo {
   const api = (box: Box): Projects => {
-    const make = (call: string, path: string) => {
+    const make = async (call: string, path: string) => {
       box.calls.push(call);
+      if (box.takes) await new Promise((resolve) => setTimeout(resolve, box.takes));
       const refused = box.answer?.(path);
-      if (refused) return Promise.resolve({ project: null, errorCode: null, ...refused });
+      if (refused) return { project: null, errorCode: null, ...refused };
       const made = project(path);
       box.projects.push(made);
-      return Promise.resolve({ project: made, error: null });
+      return { project: made, error: null };
     };
     return {
       list: async () => ({ projects: box.projects.map((p) => ({ ...p })) }),
@@ -43,6 +47,7 @@ function fakePaseo(boxes: Record<string, Box>): Paseo {
       switchBranch: async (_, branch) => ({ success: box.branches?.includes(branch) ?? false }),
       rename: async (id, name) => {
         box.calls.push(`rename ${name}`);
+        if (box.unnameable) throw new Error("renameProject rejected");
         box.projects.find((p) => p.projectId === id)!.projectCustomName = name;
       },
     };
@@ -196,6 +201,35 @@ test("a sandbox that went away is waited for", async () => {
   assert.equal((await only(projects, paseo)).state, "waiting");
 });
 
+test("goes on by itself after the sandbox went away while it worked", async (t) => {
+  const a = box({ takes: 50 });
+  const paseo = fakePaseo({ a });
+  const projects = createProjects({ file: await file(), every: 5 });
+  t.after(() => projects.stop());
+  let tries = 0;
+  a.answer = () => {
+    if (tries++) return undefined;
+    a.online = false;
+    setTimeout(() => (a.online = true), 30);
+    return { error: "Host a is offline" };
+  };
+  await projects.add(paseo, folder("shop"));
+  // Nothing asks meanwhile.
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  assert.equal(a.calls.filter((c) => c === "create shop").length, 2);
+  assert.equal(a.projects.length, 1);
+});
+
+test("a failed rename still counts as done", async () => {
+  const a = box({ unnameable: true });
+  const paseo = fakePaseo({ a });
+  const projects = await make();
+  await projects.add(paseo, folder("My Shop"));
+  await projects.run();
+  const entry = await only(projects, paseo);
+  assert.deepEqual([entry.state, entry.projectId], ["done", "id:/workspace/my-shop"]);
+});
+
 test("a branch that isn't there doesn't undo the project", async () => {
   const a = box({ branches: ["next"] });
   const paseo = fakePaseo({ a });
@@ -299,6 +333,9 @@ test("what is checked before anything happens", () => {
   }
   for (const branch of ["-x", "a b"]) assert.match(ok({ branch }), /branch/, branch);
   assert.match(checkProject({ kind: "existing", name: "../x" }), /without/);
+  for (const url of ["https://example.com/..", "https://example.com/x/.git"]) {
+    assert.match(checkProject({ kind: "existing", name: "x", url }), /https/, url);
+  }
 });
 
 test("the calls' schemas", () => {

@@ -188,7 +188,7 @@ export function createProjects({ file, now = Date.now, every = 2000 }: { file: s
       // Also for a project found there: the restart may have come before the branch.
       let noBranch = false;
       if (branch) {
-        const switched = await projects.switchBranch!(path, branch).catch(() => ({ success: false }));
+        const switched = await projects.switchBranch!(project.projectRootPath, branch).catch(() => ({ success: false }));
         noBranch = !switched.success;
         if (noBranch && !(await online(serverID))) return await set(id, { state: "waiting" });
       }
@@ -213,23 +213,34 @@ export function createProjects({ file, now = Date.now, every = 2000 }: { file: s
     const started: Promise<void>[] = [];
     for (const entry of data.pending) {
       if (entry.state !== "waiting" || !found.get(entry.serverID) || jobs.has(entry.serverID)) continue;
-      const job = work(entry).finally(() => jobs.delete(entry.serverID));
+      const job = work(entry).finally(() => {
+        jobs.delete(entry.serverID);
+        // It may wait again, and the timer stopped while nothing did.
+        start();
+      });
       jobs.set(entry.serverID, job);
       started.push(job);
     }
     await Promise.all(started);
   }
 
-  function stop(): void {
+  let stopped = false;
+
+  function idle(): void {
     clearInterval(timer);
     timer = undefined;
   }
 
+  function stop(): void {
+    stopped = true;
+    idle();
+  }
+
   // Runs while something waits.
   function start(): void {
-    if (timer || !every || !data.pending.some((p) => p.state === "waiting")) return;
+    if (stopped || timer || !every || !data.pending.some((p) => p.state === "waiting")) return;
     const round = () => {
-      if (!data.pending.some((p) => p.state === "waiting")) return stop();
+      if (!data.pending.some((p) => p.state === "waiting")) return idle();
       run().catch((error) => console.warn("kaw: projects wait", message(error)));
     };
     timer = setInterval(round, every);
