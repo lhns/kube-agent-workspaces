@@ -5,9 +5,8 @@ The plan for the lines P1 to P3 and S1 to S3 of the [spec](spec.md), 25 December
 ## What is wrong today
 1. "New project" opens the Sandboxes page and its dialog always makes a new sandbox.
 2. The Sandboxes page has a "New project" button and no "New sandbox". No sandbox without a project, no second project in one.
-3. "Sandboxes" is the second row at the top of the sidebar.
-4. Our patch 0003 switched off Paseo's own way to add a project to a running machine (new folder, clone).
-5. Code, texts and tests take project name = sandbox name.
+3. Our patch 0003 switched off Paseo's own way to add a project to a running machine (new folder, clone).
+4. Code, texts and tests take project name = sandbox name.
 
 ## The model
 - **Sandbox**: a machine. Has a size, disk, access, costs, on/off. Holds none, one or many projects.
