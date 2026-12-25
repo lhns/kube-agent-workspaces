@@ -1572,9 +1572,10 @@
   title: Several accounts of one provider
   track: accounts
   kind: feature
-  state: blocked
+  state: in-progress
   outcome: unrated
-  evidence: []
+  evidence:
+  - PR 15
   verdict_quote: ''
   headline: ''
   depends_on:
@@ -1586,7 +1587,7 @@
   folded: []
   overview: true
   plain: For example a work and a private Claude account, each its own entry in the model selector.
-  notes: 'The first version takes a one-year Claude token that the user makes with claude setup-token and pastes once, so it needs no sign-in sandbox. Done when: two Claude accounts can be used side by side and swapped at the model selector.'
+  notes: 'Built in PR 15 together with one selector for agent, account and model, not tried with a real subscription yet. The first version takes a one-year Claude token that the user makes with claude setup-token and pastes once, so it needs no sign-in sandbox. Done when: two Claude accounts can be used side by side and swapped at the model selector.'
 
 - id: accounts-chatgpt-shared
   title: Share one ChatGPT login
@@ -1655,10 +1656,11 @@
   title: Own API keys for models
   track: accounts
   kind: feature
-  state: blocked
+  state: in-progress
   outcome: unrated
   evidence:
   - session record 2026-12-24
+  - PR 15
   verdict_quote: ''
   headline: ''
   depends_on:
@@ -1672,7 +1674,7 @@
   folded: []
   overview: false
   plain: A user adds a provider's address and key once and can use its models in all their sandboxes, without an agent seeing the key.
-  notes: 'Designed: through LiteLLM by default, so that costs are counted, under names only this user''s sandboxes may call; without LiteLLM the proxy adds the key. The user''s own spending does not count against the administrator''s budget. Done when: a model behind a user''s own key answers in that user''s sandboxes only.'
+  notes: 'Built in PR 15, not merged and not tried with a real vendor yet. Designed: through LiteLLM by default, so that costs are counted, under names only this user''s sandboxes may call; without LiteLLM the proxy adds the key. The user''s own spending does not count against the administrator''s budget. Done when: a model behind a user''s own key answers in that user''s sandboxes only.'
 
 - id: frontend-project-flow
   title: New project really opens a project
@@ -1702,10 +1704,11 @@
   title: Projects first, sandboxes behind them
   track: frontend
   kind: feature
-  state: in-progress
+  state: done
   outcome: unrated
   evidence:
-  - branch project-first
+  - PR 14
+  - commit 4758fa2
   verdict_quote: ''
   headline: ''
   depends_on:
@@ -1713,12 +1716,12 @@
   replaced_by: []
   lane: local
   start: 2026-12-24
-  end: ''
+  end: 2026-12-25
   folded:
   - A new sandbox connects as soon as it answers (2026-12-24, PR 13)
   overview: false
   plain: A new project is there at once, and its sandbox starts behind it. Deleting the last project of a sandbox deletes the sandbox, which can be restored.
-  notes: 'Asked for by the owner. Later the Sandboxes page moves out of the way, and one project can use several sandboxes. Done when: a user makes, uses and deletes a project without visiting the Sandboxes page.'
+  notes: 'Asked for by the owner. Published as chart 0.1.0-main.56, not tried by the owner yet. Later the Sandboxes page moves out of the way, and one project can use several sandboxes. Done when: a user makes, uses and deletes a project without visiting the Sandboxes page.'
 
 - id: frontend-web-preview
   title: See web apps from a sandbox

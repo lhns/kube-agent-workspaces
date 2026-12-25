@@ -24,7 +24,7 @@ flowchart TB
     frontend_defect_second_use>"⚠ Second try was still<br/>confusing"]
     frontend_preview_domain{{"✔ Preview address is a<br/>setting"}}
     frontend_project_flow["▶ New project really<br/>opens a project"]
-    frontend_project_first["▶ Projects first,<br/>sandboxes behind them"]
+    frontend_project_first["✔ Projects first,<br/>sandboxes behind them"]
     frontend_t3_test[/"⏸ Test T3 Code in a<br/>pod"/]
     frontend_maka_test[/"⏸ Test Apache Maka in<br/>a pod"/]
     frontend_api_keys["⛔ API keys for IDEs"]
@@ -117,11 +117,11 @@ flowchart TB
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class frontend_openagents dead
-    class frontend_paseo_test,frontend_home_test,frontend_project_flow,frontend_project_first inprog
+    class frontend_paseo_test,frontend_home_test,frontend_project_flow inprog
     class frontend_home_server,frontend_plugin_patch,frontend_defect_first_use,frontend_defect_browser_leaks succ
     class frontend_one_platform,frontend_preview_domain decided
     class frontend_gateway,frontend_content_policy waiting
-    class frontend_plugin,frontend_sandbox_first unrated
+    class frontend_plugin,frontend_sandbox_first,frontend_project_first unrated
     class frontend_defect_second_use,frontend_defect_deleted_page finding
     class frontend_t3_test,frontend_maka_test,frontend_leave_deleted_page parked
     class frontend_api_keys,frontend_web_preview,frontend_start_stopped,frontend_one_name blocked
@@ -156,7 +156,7 @@ flowchart TB
 | `frontend-leave-deleted-page` | Leave a deleted sandbox's page | experiment | local | parked | unrated | 2026-12-24 |  | frontend-sandbox-first, frontend-defect-deleted-page |  |  |  | PR #11; branch leave-deleted-sandbox |
 | `frontend-preview-domain` | Preview address is a setting | owner-decision | owner | done | n/a | 2026-12-24 | 2026-12-24 | frontend-gateway |  |  |  | session record 2026-12-24 |
 | `frontend-project-flow` | New project really opens a project | feature | local | in-progress | unrated | 2026-12-24 |  | frontend-sandbox-first |  |  |  | PR 12; commit c613488 |
-| `frontend-project-first` | Projects first, sandboxes behind them | feature | local | in-progress | unrated | 2026-12-24 |  | frontend-project-flow |  |  |  | branch project-first |
+| `frontend-project-first` | Projects first, sandboxes behind them | feature | local | done | unrated | 2026-12-24 | 2026-12-25 | frontend-project-flow |  |  |  | PR 14; commit 4758fa2 |
 | `frontend-web-preview` | See web apps from a sandbox | feature | local | blocked | unrated |  |  | frontend-gateway, frontend-content-policy, frontend-preview-domain |  |  |  | session record 2026-12-24 |
 | `frontend-start-stopped` | Start a stopped sandbox in place | feature | local | blocked | unrated |  |  | frontend-project-flow |  |  |  |  |
 | `frontend-sandbox-status` | Show a sandbox's real state | feature | local | next | unrated |  |  | frontend-plugin |  |  |  |  |
@@ -194,7 +194,7 @@ flowchart TB
 | `frontend-leave-deleted-page` | Leave a deleted sandbox's page |  |  | A first fix for the endless spinner. It also threw users out of sandboxes that still exist, so it was not merged. | Pull request 11, still an open draft; the cause is unknown. In its own words: "Not to be merged as it is". Look again when the cause is found. |  |  |  |  |
 | `frontend-preview-domain` | Preview address is a setting |  |  | Web apps from a sandbox get a subdomain each to start with. A domain of their own, which keeps them further away from the user's sign-ins, can be set instead. | Done when: the owner names a domain, or drops the preview. |  |  |  |  |
 | `frontend-project-flow` | New project really opens a project |  |  | "New project" creates the sandbox, waits for it and opens the project, instead of stopping at a sandbox. | Merged with PR 12 after the browser test passed. Done when: the owner gets from sign-in to a working agent without help. |  |  |  |  |
-| `frontend-project-first` | Projects first, sandboxes behind them |  |  | A new project is there at once, and its sandbox starts behind it. Deleting the last project of a sandbox deletes the sandbox, which can be restored. | Asked for by the owner. Later the Sandboxes page moves out of the way, and one project can use several sandboxes. Done when: a user makes, uses and deletes a project without visiting the Sandboxes page. |  |  |  |  |
+| `frontend-project-first` | Projects first, sandboxes behind them |  |  | A new project is there at once, and its sandbox starts behind it. Deleting the last project of a sandbox deletes the sandbox, which can be restored. | Asked for by the owner. Published as chart 0.1.0-main.56, not tried by the owner yet. Later the Sandboxes page moves out of the way, and one project can use several sandboxes. Done when: a user makes, uses and deletes a project without visiting the Sandboxes page. |  |  |  |  |
 | `frontend-web-preview` | See web apps from a sandbox |  |  | A web app that an agent starts can be opened in the user's browser. Today Paseo shows a link that points to the user's own computer. | Designed: a plugin of its own on the home server uses the tunnel Paseo already has; each sandbox and port gets its own address under a domain that is a setting. On a shared domain the gateway removes the sign-in before the app, and an app could still send requests to neighbouring services. Done when: a dev server in a sandbox opens in the browser, for its owner only. |  |  |  |  |
 | `frontend-start-stopped` | Start a stopped sandbox in place |  |  | Opening a project whose sandbox is stopped leads nowhere today. It should offer a start button. | Done when: a stopped project can be started and opened from its own page. |  |  |  |  |
 | `frontend-sandbox-status` | Show a sandbox's real state |  |  | Say clearly what is wrong or outdated: warnings also while a sandbox runs, the real disk size, an old version, a full cluster. | Done when: each of these four cases shows a plain message on the sandbox's card. |  |  |  |  |
