@@ -53,10 +53,10 @@ index eb5d415..153b84d 100644
 +export { styles as addProjectStyles };
 diff --git a/packages/app/src/add-project-flow/new-project-sheet.tsx b/packages/app/src/add-project-flow/new-project-sheet.tsx
 new file mode 100755
-index 0000000..3f6f146
+index 0000000..5159c16
 --- /dev/null
 +++ b/packages/app/src/add-project-flow/new-project-sheet.tsx
-@@ -0,0 +1,691 @@
+@@ -0,0 +1,694 @@
 +import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 +import { Text, View } from "react-native";
 +import { StyleSheet, withUnistyles } from "react-native-unistyles";
@@ -352,6 +352,9 @@ index 0000000..3f6f146
 +  onClose: () => void;
 +}) {
 +  const { source } = entry;
++  // Only on opening: each new source would ask again.
++  const [opened] = useState(() => source.opened);
++  useEffect(() => opened(), [opened]);
 +  const isCompact = useIsCompactFormFactor();
 +  const isMac = getShortcutOs() === "mac";
 +  const keyboardPresent = useHardwareKeyboardPresent();
@@ -916,7 +919,7 @@ index a6c0ffc..4ddca77 100644
 diff --git a/packages/app/src/plugins/model-accounts/host.tsx b/packages/app/src/plugins/model-accounts/host.tsx
 old mode 100644
 new mode 100755
-index 84eb1a1..4ae4a5f
+index 4139912..4ae4a5f
 --- a/packages/app/src/plugins/model-accounts/host.tsx
 +++ b/packages/app/src/plugins/model-accounts/host.tsx
 @@ -1,12 +1,13 @@
@@ -938,14 +941,9 @@ index 84eb1a1..4ae4a5f
  import type { InstalledPlugin } from "../types";
  import { useModelAccountsStore } from "./store";
  
-@@ -20,47 +21,46 @@ export function PluginModelAccountsHosts() {
-   const { home, plugin } = useMemo(() => splitHome(hosts, installed), [hosts, installed]);
-   if (!plugin?.modelAccounts?.length) return null;
-   return hosts
--    .filter((host) => host.connections.some((c) => c.type === "routed" && c.originServerId === home))
-+    .filter((host) =>
-+      host.connections.some((c) => c.type === "routed" && c.originServerId === home),
-+    )
+@@ -24,45 +25,42 @@ export function PluginModelAccountsHosts() {
+       host.connections.some((c) => c.type === "routed" && c.originServerId === home),
+     )
      .map((host) => (
 -      <ThemedModelAccounts
 -        key={host.serverId}
@@ -1200,10 +1198,10 @@ index 14218e8..aa937b8 100644
 +} from "./new-project.js";
 diff --git a/packages/plugin/src/client/new-project.ts b/packages/plugin/src/client/new-project.ts
 new file mode 100755
-index 0000000..93a2427
+index 0000000..c814422
 --- /dev/null
 +++ b/packages/plugin/src/client/new-project.ts
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,58 @@
 +import type { ComponentType } from "react";
 +import type { PluginHostProps } from "./contracts.js";
 +
@@ -1228,6 +1226,8 @@ index 0000000..93a2427
 +export interface PluginNewProjectSource {
 +  /** `id` is Paseo's server ID of the sandbox. */
 +  sandboxes: readonly { id: string; label: string; stopped: boolean }[];
++  /** Called as the sheet opens, for what it shows to be current. */
++  opened(): void;
 +  /** Null: a new sandbox. */
 +  proposed: string | null;
 +  /** What a new sandbox for a project of this name would be called. */
