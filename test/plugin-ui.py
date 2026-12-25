@@ -574,6 +574,7 @@ def sidebar_new_project(pg):
     expect(sandboxes).to_have_attribute("aria-label", "Sandboxes")
     expect(sandboxes).to_have_attribute("aria-selected", "true")  # its page is open
     expect(sandboxes).to_have_text("")
+    pg.mouse.move(600, 400)  # it may rest on the icon, from the click that opened the page
     sandboxes.hover()
     expect(pg.get_by_test_id(f"{sidebar_id('workspaces')}-tooltip")).to_have_text("Sandboxes")
     shot(pg, "sidebar-icon")
