@@ -55,7 +55,8 @@ A subscription or API key that all the caller's sandboxes use through LiteLLM, w
   `Ready` account's `message` may say that no price is known for a model, whose use counts as $0.
 - `result` of a test is `ok`, `refused`, `unreachable`, `unknown_model` or `failed`, with a
   `message` to show. A test is one tiny request that the vendor bills. More than 5 a minute is
-  429 with the code `forbidden`. Adding an account does not test it.
+  429 with the code `forbidden`. Adding an account does not test it. Without `model`, the
+  provider's cheapest one is called.
 - `restartNeeded` names running sandboxes that get the accounts, or their changes, at their next
   stop and start; a `Workspace` says it with `restartNeeded: true`. Adding or removing an
   account restarts the proxies of the caller's sandboxes once, which can break off an answer. A

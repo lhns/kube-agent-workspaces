@@ -132,6 +132,16 @@ func (f *fakeLLM) setUser(id string, u llm.User) error {
 func (f *fakeLLM) CreateUser(_ context.Context, id string, u llm.User) error { return f.setUser(id, u) }
 func (f *fakeLLM) UpdateUser(_ context.Context, id string, u llm.User) error { return f.setUser(id, u) }
 
+func (f *fakeLLM) DeleteUser(_ context.Context, id string) error {
+	unlock, err := f.locked(true)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	delete(f.users, id)
+	return nil
+}
+
 func (f *fakeLLM) Key(_ context.Context, value string) (*llm.Key, error) {
 	unlock, err := f.locked(false)
 	if err != nil {

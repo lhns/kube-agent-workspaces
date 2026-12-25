@@ -299,3 +299,7 @@ The controller's Go client against the same LiteLLM (`internal/llm/live_test.go`
 - `/model/info` has no price for a model that LiteLLM doesn't know, and 0 for one registered so.
 - A call to a registered model at the list price, with an account's key under `<user>.own`, was
   counted on the key and on `<user>.own` ($0.006732 both) and $0 on `<user>`.
+
+The price list that comes with the pinned LiteLLM (read without network) has every suggested
+model except `anthropic/claude-opus-5-6` and `anthropic/claude-sonnet-5-6`, which the list it
+downloads does have. The controller sends their prices from the vendor's page.

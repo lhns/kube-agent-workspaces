@@ -306,16 +306,13 @@ func (in *Intake) test(r *http.Request) (int, any, error) {
 			return 0, nil, refusal{http.StatusConflict, "conflict", "this account lost its key: delete it and add it again"}
 		}
 		req.Provider, req.Key = acc.Spec.Provider, string(secret.Data[accountSecretKey])
-		if req.Model == "" && len(acc.Spec.Models) > 0 {
-			req.Model = acc.Spec.Models[0]
-		}
 	}
 	p, err := provider(req.Provider, req.Key)
 	if err != nil {
 		return 0, nil, err
 	}
 	if req.Model == "" {
-		req.Model = p.Suggested[0].Name
+		req.Model = p.Test
 	}
 	if err := accounts.CheckModel(req.Model); err != nil {
 		return 0, nil, badRequest(err.Error())

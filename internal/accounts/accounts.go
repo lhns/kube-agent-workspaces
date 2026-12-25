@@ -38,6 +38,14 @@ type Model struct {
 	Name            string `json:"name"`
 	ContextWindow   int    `json:"contextWindow"`
 	MaxOutputTokens int    `json:"maxOutputTokens"`
+	// Price is set where LiteLLM's own list, as it comes with LiteLLM, has none.
+	Price *Price `json:"-"`
+}
+
+// Price is in dollars per million tokens. CacheWrite keeps for 5 minutes, CacheWriteHour for
+// an hour.
+type Price struct {
+	Input, Output, CacheWrite, CacheWriteHour, CacheRead float64
 }
 
 // Provider is a vendor whose accounts users may store. The addresses are fixed: no user
@@ -48,18 +56,24 @@ type Provider struct {
 	// Prefix is LiteLLM's, and APIBase where it sends the calls.
 	Prefix, APIBase string
 	Billing         string
-	// Suggested are offered when an account is added. The first is the one tested.
+	// Suggested are offered when an account is added.
 	Suggested []Model
+	// Test is the cheapest model, which a test of a key calls.
+	Test string
 	// Harnesses are those allowed, Defaults those of a new account.
 	Harnesses, Defaults []string
 }
 
 var all = []string{HarnessClaude, HarnessCodex, HarnessOpenCode}
 
+// The prices: platform.claude.com/docs/en/about-claude/pricing, December 2026.
 var claudeModels = []Model{
-	{"claude-opus-5-5", 1000000, 128000},
-	{"claude-sonnet-5-5", 1000000, 128000},
-	{"claude-haiku-5-5", 1000000, 128000},
+	{Name: "claude-opus-5-6", ContextWindow: 1000000, MaxOutputTokens: 128000,
+		Price: &Price{Input: 4, Output: 20, CacheWrite: 5, CacheWriteHour: 8, CacheRead: 0.2}},
+	{Name: "claude-sonnet-5-6", ContextWindow: 1000000, MaxOutputTokens: 128000,
+		Price: &Price{Input: 2, Output: 10, CacheWrite: 2.5, CacheWriteHour: 4, CacheRead: 0.1}},
+	{Name: "claude-fable-5-2", ContextWindow: 1000000, MaxOutputTokens: 128000},
+	{Name: "claude-haiku-5-5", ContextWindow: 1000000, MaxOutputTokens: 128000},
 }
 
 // Providers are those of this version, in the order a form shows them.
@@ -67,40 +81,40 @@ var Providers = []Provider{
 	{
 		// Claude Code alone: Anthropic takes a subscription's token from nothing else.
 		ID: "claude", Label: "Claude subscription", Prefix: "anthropic", APIBase: "https://api.anthropic.com",
-		Billing: CoveredByAPlan, Suggested: claudeModels,
+		Billing: CoveredByAPlan, Suggested: claudeModels, Test: "claude-haiku-5-5",
 		Harnesses: []string{HarnessClaude}, Defaults: []string{HarnessClaude},
 	},
 	{
 		ID: "anthropic", Label: "Anthropic", Prefix: "anthropic", APIBase: "https://api.anthropic.com",
-		Billing: BilledByVendor, Suggested: claudeModels,
+		Billing: BilledByVendor, Suggested: claudeModels, Test: "claude-haiku-5-5",
 		Harnesses: all, Defaults: []string{HarnessClaude, HarnessOpenCode},
 	},
 	{
 		ID: "openai", Label: "OpenAI", Prefix: "openai", APIBase: "https://api.openai.com/v1",
-		Billing: BilledByVendor,
+		Billing: BilledByVendor, Test: "gpt-6-luna",
 		Suggested: []Model{
-			{"gpt-6.2-sol", 922000, 128000},
-			{"gpt-6.2-astra", 922000, 128000},
-			{"gpt-6-luna", 922000, 128000},
+			{Name: "gpt-6.2-sol", ContextWindow: 922000, MaxOutputTokens: 128000},
+			{Name: "gpt-6.2-astra", ContextWindow: 922000, MaxOutputTokens: 128000},
+			{Name: "gpt-6-luna", ContextWindow: 922000, MaxOutputTokens: 128000},
 		},
 		Harnesses: all, Defaults: []string{HarnessCodex, HarnessOpenCode},
 	},
 	{
 		ID: "deepseek", Label: "DeepSeek", Prefix: "deepseek", APIBase: "https://api.deepseek.com/v1",
-		Billing: BilledByVendor,
+		Billing: BilledByVendor, Test: "deepseek-v4-flash",
 		Suggested: []Model{
-			{"deepseek-v4-pro", 1000000, 393216},
-			{"deepseek-v4-flash", 1000000, 393216},
+			{Name: "deepseek-v4-pro", ContextWindow: 1000000, MaxOutputTokens: 393216},
+			{Name: "deepseek-v4-flash", ContextWindow: 1000000, MaxOutputTokens: 393216},
 		},
 		Harnesses: all, Defaults: []string{HarnessOpenCode},
 	},
 	{
 		ID: "openrouter", Label: "OpenRouter", Prefix: "openrouter", APIBase: "https://openrouter.ai/api/v1",
-		Billing: BilledByVendor,
+		Billing: BilledByVendor, Test: "deepseek/deepseek-v4-pro",
 		Suggested: []Model{
-			{"openai/gpt-6.2-sol", 1050000, 128000},
-			{"deepseek/deepseek-v4-pro", 1048576, 393216},
-			{"anthropic/claude-fable-5.2", 1000000, 128000},
+			{Name: "openai/gpt-6.2-sol", ContextWindow: 1050000, MaxOutputTokens: 128000},
+			{Name: "deepseek/deepseek-v4-pro", ContextWindow: 1048576, MaxOutputTokens: 393216},
+			{Name: "anthropic/claude-fable-5.2", ContextWindow: 1000000, MaxOutputTokens: 128000},
 		},
 		Harnesses: all, Defaults: []string{HarnessOpenCode},
 	},

@@ -13,6 +13,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
@@ -342,11 +343,15 @@ func (r *AccountReconciler) sync(ctx context.Context, acc *v1alpha1.Account) (me
 	for _, m := range acc.Spec.Models {
 		sum := sha256.Sum256([]byte(m))
 		id := "kaw-" + acc.Namespace + "-" + acc.Name + "-" + hex.EncodeToString(sum[:8])
-		want[id] = llm.Deployment{
+		d := llm.Deployment{
 			ID: id, Name: accountModel(acc.Spec.User, acc.Name, m),
 			Model: p.Prefix + "/" + m, APIBase: p.APIBase, APIKey: key,
 			Info: map[string]string{infoNS: acc.Namespace, infoAccount: acc.Name, infoVersion: secret.ResourceVersion},
 		}
+		if price := p.Model(m).Price; price != nil {
+			d.Price = new(llm.Price(*price))
+		}
+		want[id] = d
 	}
 	unpriced, err := r.register(ctx, acc, want)
 	if err != nil {
@@ -358,7 +363,7 @@ func (r *AccountReconciler) sync(ctx context.Context, acc *v1alpha1.Account) (me
 	}
 	if len(unpriced) > 0 {
 		slices.Sort(unpriced)
-		message = "no price is known for " + strconv.Quote(unpriced[0]) + ": its use counts as $0"
+		message = "no price is known for " + strconv.Quote(strings.TrimPrefix(unpriced[0], p.Prefix+"/")) + ": its use counts as $0"
 	}
 	return message, spend, nil
 }
@@ -457,5 +462,29 @@ func (r *AccountReconciler) remove(ctx context.Context, account string) error {
 			}
 		}
 	}
+	if err := r.removeSecondUser(ctx, account); err != nil {
+		return err
+	}
 	return r.removeDeployments(ctx, account)
+}
+
+// removeSecondUser deletes "<user>.own" of an account whose User is gone. Only the account's
+// models still say whose it was.
+func (r *AccountReconciler) removeSecondUser(ctx context.Context, account string) error {
+	have, err := r.LLM.Deployments(ctx)
+	if err != nil {
+		return err
+	}
+	for _, d := range have {
+		parts := strings.SplitN(d.Name, "/", 3)
+		if d.Info[infoNS] != r.Namespace || d.Info[infoAccount] != account || len(parts) < 3 {
+			continue
+		}
+		err := r.Get(ctx, client.ObjectKey{Namespace: r.Namespace, Name: parts[1]}, &v1alpha1.User{})
+		if !apierrors.IsNotFound(err) {
+			return err
+		}
+		return r.LLM.DeleteUser(ctx, parts[1]+ownSuffix)
+	}
+	return nil
 }

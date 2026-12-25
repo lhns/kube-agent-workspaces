@@ -203,7 +203,7 @@ func TestAccount(t *testing.T) {
 	check(suite.c.Create(ctx, pod))
 
 	acc := addAccount(t, accounts.CreateRequest{User: user.Name, Provider: "anthropic", Label: "Work $(HOME)", Key: secret,
-		Models: []string{"claude-opus-5-5", "my-own-model"}, Harnesses: []string{"claude", "opencode"}})
+		Models: []string{"claude-opus-5-6", "my-own-model"}, Harnesses: []string{"claude", "opencode"}})
 	if ref := metav1.GetControllerOf(acc); ref == nil || ref.Kind != "User" || ref.UID != user.UID {
 		t.Error("the account is not owned by its user", ref)
 	}
@@ -213,9 +213,10 @@ func TestAccount(t *testing.T) {
 		t.Error("the Secret is wrong")
 	}
 	waitAccount(t, acc.Name, "ready", ready)
-	full := "u/" + user.Name + "/" + acc.Name + "/claude-opus-5-5"
+	full := "u/" + user.Name + "/" + acc.Name + "/claude-opus-5-6"
 	d := deploymentsOf(acc.Name)
-	if len(d) != 2 || d[0].Name != full || d[0].Model != "anthropic/claude-opus-5-5" || d[0].APIBase != "https://api.anthropic.com" || d[0].APIKey != secret || d[0].Free {
+	if len(d) != 2 || d[0].Name != full || d[0].Model != "anthropic/claude-opus-5-6" || d[0].APIBase != "https://api.anthropic.com" || d[0].APIKey != secret || d[0].Free ||
+		d[0].Price == nil || d[0].Price.Output != 20 || d[1].Price != nil {
 		t.Fatalf("deployments: %d", len(d))
 	}
 	var own llm.User
@@ -236,7 +237,7 @@ func TestAccount(t *testing.T) {
 	})
 	ws := &v1alpha1.Workspace{}
 	get(t, "acc-one", ws)
-	if k.UserID != user.Name+".own" || k.MaxBudget != 0 || k.Aliases["claude-opus-5-5"] != full || len(k.Models) != 2 ||
+	if k.UserID != user.Name+".own" || k.MaxBudget != 0 || k.Aliases["claude-opus-5-6"] != full || len(k.Models) != 2 ||
 		!slices.Equal(k.Routes, keyRoutes) || k.Alias != "acc-one-"+string(ws.UID)+"-"+acc.Name {
 		t.Errorf("key: %+v", k)
 	}
@@ -338,7 +339,7 @@ func TestAccount(t *testing.T) {
 	}
 	var tested llm.Deployment
 	suite.llm.change(func() { tested = suite.llm.tested })
-	if tested.APIKey != second || tested.Model != "anthropic/claude-opus-5-5" {
+	if tested.APIKey != second || tested.Model != "anthropic/claude-haiku-5-5" {
 		t.Error("tested", tested.Model)
 	}
 
@@ -424,6 +425,10 @@ func TestAccountUnpricedModel(t *testing.T) {
 	suite.llm.change(func() { suite.llm.unpriced["openrouter/new/model"] = true })
 	acc := addAccount(t, accounts.CreateRequest{User: user.Name, Provider: "openrouter", Label: "r", Key: "sk-or-made-up-1", Models: []string{"new/model"}})
 	got := waitAccount(t, acc.Name, "ready", ready)
+	// The message names the model as the user did.
+	if !strings.Contains(got.Status.Message, `"new/model"`) {
+		t.Error(got.Status.Message)
+	}
 	if d := deploymentsOf(acc.Name); len(d) != 1 || !d[0].Free || !strings.Contains(got.Status.Message, "no price") {
 		t.Error(got.Status.Message)
 	}
@@ -469,4 +474,31 @@ func TestAccountUserDeleted(t *testing.T) {
 			suite.c.Get(ctx, key("acc-ivan-accounts"), stored) == nil && len(stored.Data) == 0
 	})
 	check(suite.c.Delete(ctx, newWS("acc-ivan")))
+}
+
+// With no sandbox left, nothing makes the User again: the second LiteLLM user goes too.
+func TestAccountSecondUserDeleted(t *testing.T) {
+	ctx := need(t)
+	user := newUser(t, "judy")
+	acc := addAccount(t, accounts.CreateRequest{User: user.Name, Provider: "deepseek", Label: "j", Key: "sk-made-up-judy-01"})
+	waitAccount(t, acc.Name, "ready", ready)
+	has := func() (ok bool) {
+		suite.llm.change(func() { _, ok = suite.llm.users[user.Name+ownSuffix] })
+		return ok
+	}
+	if !has() {
+		t.Fatal("no second user")
+	}
+	// An account deleted by its user leaves it.
+	other := addAccount(t, accounts.CreateRequest{User: user.Name, Provider: "deepseek", Label: "k", Key: "sk-made-up-judy-02"})
+	waitAccount(t, other.Name, "ready", ready)
+	check(suite.c.Delete(ctx, other))
+	eventually(t, "the other gone", func() bool { return len(deploymentsOf(other.Name)) == 0 })
+	if !has() {
+		t.Fatal("the second user went with one account")
+	}
+
+	check(suite.c.Delete(ctx, user))
+	check(suite.c.Delete(ctx, acc))
+	eventually(t, "gone", func() bool { return len(deploymentsOf(acc.Name)) == 0 && !has() })
 }
