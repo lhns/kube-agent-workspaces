@@ -204,7 +204,7 @@ for name in notes shop vault; do sandbox $name & pids+=($!); done
 for pid in "${pids[@]}"; do wait "$pid"; done
 # The sandboxes of "screens" have a project already; those of "projects" none.
 if [ "$part" = screens ]; then
-  add_project() { docker exec -u paseo "$prefix-$1" paseo workspace create --path "/workspace/$2" >/dev/null; }
+  add_project() { docker exec -u paseo "$prefix-$1" paseo workspace create --isolation local --path "/workspace/$2" >/dev/null; }
   docker exec -u paseo $prefix-notes mkdir /workspace/notes
   add_project notes notes
   # What a clone leaves, as far as Paseo looks.

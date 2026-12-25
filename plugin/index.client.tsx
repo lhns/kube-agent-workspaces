@@ -30,4 +30,5 @@ export default function contribute(client: PluginClientContext) {
   lendSheet(Boolean(addNewProject));
   addNewProject?.call(client, { id: "new-project", Component: NewProject });
   lend(client);
+  return () => {};
 }
