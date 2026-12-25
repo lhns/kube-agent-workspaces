@@ -1,0 +1,17 @@
+# What the chart writes with accounts.enabled: models are also stored in the database.
+model_list:
+  - model_name: mock
+    litellm_params:
+      model: custom_openai/mock
+      api_base: http://kaw-llm-mock:8000/v1
+      api_key: sk-mock-upstream
+      input_cost_per_token: 0.000001
+      output_cost_per_token: 0.000002
+litellm_settings:
+  block_requests_for_models_without_pricing: true
+general_settings:
+  custom_auth: kaw_filter.auth
+  custom_auth_run_common_checks: true
+  store_model_in_db: true
+  supported_db_objects: [models]
+  store_prompts_in_spend_logs: false

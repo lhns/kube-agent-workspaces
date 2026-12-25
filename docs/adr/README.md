@@ -34,3 +34,4 @@ One file per decision that is hard to reverse or shapes the rest. An accepted de
 | [0028](0028-sign-ins-are-a-plugin-of-their-own.md) | Sign-ins are a plugin of their own | Proposed |
 | [0029](0029-sandboxes-install-packages.md) | Sandboxes install packages from public registries | Proposed |
 | [0030](0030-a-project-comes-and-goes-with-its-sandbox.md) | A project comes and goes with its sandbox | Proposed |
+| [0031](0031-accounts-belong-to-users-litellm-uses-them.md) | Accounts belong to users, LiteLLM uses them | Proposed |

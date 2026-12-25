@@ -33,9 +33,64 @@ type fakeLLM struct {
 	down  bool
 	// writes counts the calls that change something.
 	writes int
+	// deployments by ID; unpriced names the models without a known price.
+	deployments map[string]llm.Deployment
+	unpriced    map[string]bool
+	// testSays is the error of the next tests, and tested what was last tested.
+	testSays string
+	tested   llm.Deployment
 }
 
-func newFakeLLM() *fakeLLM { return &fakeLLM{users: map[string]llm.User{}, keys: map[string]llm.Key{}} }
+func newFakeLLM() *fakeLLM {
+	return &fakeLLM{users: map[string]llm.User{}, keys: map[string]llm.Key{}, deployments: map[string]llm.Deployment{}, unpriced: map[string]bool{}}
+}
+
+func (f *fakeLLM) Deployments(context.Context) ([]llm.Deployment, error) {
+	unlock, err := f.locked(false)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	var out []llm.Deployment
+	for _, d := range f.deployments {
+		// As the client reads them: no parameters.
+		out = append(out, llm.Deployment{ID: d.ID, Name: d.Name, Info: maps.Clone(d.Info), Priced: d.Free || !f.unpriced[d.Model]})
+	}
+	return out, nil
+}
+
+func (f *fakeLLM) CreateDeployment(_ context.Context, d llm.Deployment) error {
+	unlock, err := f.locked(true)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if _, ok := f.deployments[d.ID]; ok {
+		return errors.New("id taken")
+	}
+	f.deployments[d.ID] = d
+	return nil
+}
+
+func (f *fakeLLM) DeleteDeployment(_ context.Context, id string) error {
+	unlock, err := f.locked(true)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	delete(f.deployments, id)
+	return nil
+}
+
+func (f *fakeLLM) TestDeployment(_ context.Context, d llm.Deployment) (string, error) {
+	unlock, err := f.locked(false)
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
+	f.tested = d
+	return f.testSays, nil
+}
 
 var errDown = errors.New("LiteLLM is not reachable")
 
@@ -115,7 +170,7 @@ func (f *fakeLLM) UpdateKey(_ context.Context, value string, k llm.Key) error {
 	}
 	defer unlock()
 	cur := f.keys[value]
-	cur.UserID, cur.Models, cur.Routes, cur.MaxBudget = k.UserID, k.Models, k.Routes, k.MaxBudget
+	cur.UserID, cur.Models, cur.Aliases, cur.Routes, cur.MaxBudget = k.UserID, k.Models, k.Aliases, k.Routes, k.MaxBudget
 	f.keys[value] = cur
 	return nil
 }

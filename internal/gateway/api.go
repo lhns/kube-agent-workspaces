@@ -86,6 +86,8 @@ type Workspace struct {
 	CreatedAt  time.Time           `json:"createdAt"`
 	// RepositoryMissing: the last start could not clone the repository.
 	RepositoryMissing bool `json:"repositoryMissing,omitempty"`
+	// RestartNeeded: the running sandbox gets the owner's accounts at its next start.
+	RestartNeeded bool `json:"restartNeeded,omitempty"`
 	// Cost is shown, never taken: budgets are the administrator's, so requests have no field for one.
 	Cost *v1alpha1.Cost `json:"cost,omitempty"`
 }
@@ -123,6 +125,7 @@ func (h *Handler) view(ws *v1alpha1.Workspace) Workspace {
 		v.Repository = &Repository{URL: r.URL, Ref: r.Ref}
 		v.RepositoryMissing = meta.IsStatusConditionFalse(ws.Status.Conditions, v1alpha1.ConditionRepositoryCloned)
 	}
+	v.RestartNeeded = meta.IsStatusConditionFalse(ws.Status.Conditions, v1alpha1.ConditionAccountsApplied)
 	if v.Storage == "" {
 		v.Storage = h.o.Config.Profiles[ws.Spec.Profile].Storage
 	}
@@ -145,7 +148,12 @@ func (h *Handler) api(w http.ResponseWriter, r *http.Request, u *v1alpha1.User, 
 	collection, name, sub := strings.Cut(path, "/")
 	sub = sub && name != "" && !strings.Contains(name, "/")
 	var methods []string
+	accountPath, isAccounts := strings.CutPrefix(path+"/", "accounts/")
+	accountPath = strings.TrimSuffix(accountPath, "/")
 	switch {
+	// Without this "accounts/" would read as "accounts".
+	case isAccounts && !strings.HasSuffix(path, "/") && accountMethods(accountPath) != nil:
+		methods = accountMethods(accountPath)
 	case path == "me", path == "options", path == "disks":
 		methods = []string{http.MethodGet}
 	case path == "workspaces":
@@ -180,6 +188,8 @@ func (h *Handler) api(w http.ResponseWriter, r *http.Request, u *v1alpha1.User, 
 			HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode,
 		})
 		status, body = http.StatusOK, me{Name: user, CSRF: token, Cost: u.Status.Cost}
+	case isAccounts:
+		status, body, err = h.accounts(r, u, accountPath)
 	case path == "options":
 		status, body = http.StatusOK, h.options(h.groups(r))
 	case path == "workspaces" && r.Method == http.MethodGet:

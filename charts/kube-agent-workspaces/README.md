@@ -167,7 +167,7 @@ the cluster has no room for it.
 
 Optional: LiteLLM counts what each workspace and user spend on paid models and stops at a limit
 ([ADR 0018](../../docs/adr/0018-litellm-for-paid-models.md)). The chart brings LiteLLM and a
-Postgres. Claude and ChatGPT subscriptions never go through them.
+Postgres. A sign-in inside a sandbox never goes through them.
 
 First make a Secret in the namespace (the chart never makes one):
 
@@ -218,6 +218,37 @@ For a `ResourceQuota`, on top of the workspaces: two pods (three while LiteLLM i
 memory requests of 1.15 GiB and limits of 2.5 GiB (2 GiB more during an update), CPU requests
 of 150m, one volume of `litellm.postgres.storage` (2 GiB), two Services and one Secret per
 workspace.
+
+## Accounts
+
+Optional, with LiteLLM: users store subscriptions and API keys once, and all their sandboxes use
+them without seeing the secret ([ADR 0031](../../docs/adr/0031-accounts-belong-to-users-litellm-uses-them.md),
+[user API](../../docs/user-api.md#accounts)). Providers: Claude (a pasted `claude setup-token`),
+Anthropic, OpenAI, DeepSeek and OpenRouter.
+
+1. Add a token to LiteLLM's Secret, with which the gateway hands the controller new secrets:
+
+   ```sh
+   kubectl -n agent-workspaces patch secret litellm -p \
+     "{\"stringData\":{\"accountsToken\":\"$(openssl rand -hex 24)\"}}"
+   ```
+
+2. When upgrading, apply the new CRD, which Helm doesn't do:
+   `kubectl apply -f crds/workspaces.lhns.github.io_accounts.yaml`.
+3. Set `accounts.enabled: true`. LiteLLM restarts once.
+
+- The workspace image must be of the same release, or a sandbox offers nothing new.
+- A secret is in a Secret of its own. The controller, LiteLLM (encrypted with `saltKey`) and
+  whoever reads Secrets in the namespace can use it. From the gateway to the controller it
+  travels unencrypted inside the cluster; network rules let only the gateway connect. With
+  `networkPolicy.enabled: false` only the token guards that port.
+- With kube-vnet the controller joins a network for incoming connections, `accounts`. If you
+  scrape its metrics, check that they are still reachable.
+- If LiteLLM's database is lost, the controller registers every account again. Costs are lost.
+- A user's own accounts are counted on a second LiteLLM user, `<user>.own`, without a budget.
+- A provider's error that quotes a prompt is stored in LiteLLM's database and log.
+- Administrators' models must not have names starting with `u/`, or holding `*`.
+- The terms of a subscription may not allow this use; that is between the user and the vendor.
 
 ## Behaviour worth knowing
 

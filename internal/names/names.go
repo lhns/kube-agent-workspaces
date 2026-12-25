@@ -177,3 +177,8 @@ func Repository(raw string) (host, dir string, err error) {
 	}
 	return u.Hostname(), dir, nil
 }
+
+// AccountSecret holds the secret of an account; LLMAccountsSecret a sandbox's keys of its
+// owner's accounts, one entry per account.
+func AccountSecret(account string) string { return "account-" + account }
+func LLMAccountsSecret(ws string) string  { return ws + "-accounts" }

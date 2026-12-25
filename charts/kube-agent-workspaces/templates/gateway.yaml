@@ -16,6 +16,9 @@ metadata:
   labels:
     {{- include "kaw.labels" (list . "-gateway") | nindent 4 }}
 rules:
+  {{- if include "kaw.accounts" . }}
+  - {apiGroups: [workspaces.lhns.github.io], resources: [accounts], verbs: [delete, get, list, patch]}
+  {{- end }}
   - {apiGroups: [workspaces.lhns.github.io], resources: [diskdeletions], verbs: [create]}
   - {apiGroups: [workspaces.lhns.github.io], resources: [users], verbs: [create, get, list, watch]}
   - {apiGroups: [workspaces.lhns.github.io], resources: [workspaces], verbs: [create, delete, get, list, patch]}
@@ -75,6 +78,9 @@ spec:
       labels:
         {{- include "kaw.labels" (list . "-gateway") | nindent 8 }}
         kube-vnet/net.{{ .Values.config.home.gatewayNetwork }}: egress
+        {{- if include "kaw.accounts" . }}
+        kube-vnet/net.accounts: egress
+        {{- end }}
         {{- with $g.podLabels }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -109,6 +115,10 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
+            {{- if include "kaw.accounts" . }}
+            - name: KAW_ACCOUNTS_TOKEN
+              valueFrom: {secretKeyRef: {name: {{ .Values.litellm.existingSecret }}, key: accountsToken}}
+            {{- end }}
           ports:
             - {name: http, containerPort: 8080}
             - {name: health, containerPort: 8081}

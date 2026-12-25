@@ -25,7 +25,8 @@ probe q9-models.py          # Q9: every GET route, for other models and users (a
 probe q9-leaks.py           # Q9: what the routes it finds show
 ./q9-vendor.sh              # Q9: where custom_llm_provider sends the provider key
 ./routes.sh             # the routes of Claude Code and Codex; starts its own stack
-./q10.sh                # Q10: accounts per user; starts its own stack (never run yet)
+./q10.sh                # Q10: accounts per user; starts its own stack
+./accounts.sh           # accounts: two of one vendor, restart, emptied database; its own stack
 ./down.sh                   # removes the containers and networks
 docker image rm kaw-llm-harness:test
 ```

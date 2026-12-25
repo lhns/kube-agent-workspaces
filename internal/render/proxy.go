@@ -17,6 +17,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"sigs.k8s.io/yaml"
 
+	"github.com/lhns/kube-agent-workspaces/internal/accounts"
 	"github.com/lhns/kube-agent-workspaces/internal/config"
 	"github.com/lhns/kube-agent-workspaces/internal/names"
 )
@@ -47,7 +48,25 @@ type LLM struct {
 	Models []config.Model
 	// Key is the value in the workspace's Secret, so that the proxy restarts if it changes.
 	Key []byte
+	// Accounts are those of the owner that are offered somewhere.
+	Accounts []Account
 }
+
+// Account is an account of the owner, as a workspace uses it (ADR 0031).
+type Account struct {
+	ID        string
+	Label     string
+	Harnesses []string
+	Models    []accounts.Model
+	// Key is the workspace's key for this account.
+	Key []byte
+}
+
+// AccountPlaceholder stands for the account's key in the sandbox. No grant's placeholder is
+// part of it or holds it, as grants have no "_", and ids have one length.
+func AccountPlaceholder(id string) string { return "placeholder_account_" + id }
+
+func accountKeyEnv(id string) string { return "ACCOUNT_" + strings.ToUpper(id) }
 
 // llmPlaceholder is what the sandbox sees instead of its model key.
 var llmPlaceholder = config.Grant{Name: config.LiteLLMGrant}.Placeholder()
@@ -110,6 +129,13 @@ func ProxyConfigs(p config.Profile, grants []config.Grant, llm *LLM) map[string]
 			"replace": m{"proxy_value": llmPlaceholder, "match_headers": []string{"Authorization"}},
 			"rules":   []m{{"host": llm.Host}},
 		})
+		for _, a := range llm.Accounts {
+			secrets = append(secrets, m{
+				"source":  m{"type": "env", "var": accountKeyEnv(a.ID)},
+				"replace": m{"proxy_value": AccountPlaceholder(a.ID), "match_headers": []string{"Authorization"}},
+				"rules":   []m{{"host": llm.Host}},
+			})
+		}
 	}
 	allowlist := m{"domains": nonNil(hosts)}
 	// The Go module proxy redirects large modules to a bucket of its own on a host where anyone
@@ -191,6 +217,10 @@ func ConfigHash(files map[string]string, caCert []byte, llm *LLM) string {
 	parts := []string{files[configFileTLS], files[configFileSNI], string(caCert)}
 	if llm != nil {
 		parts = append(parts, string(llm.Key))
+		// Nothing more without accounts, so that no proxy rolls.
+		for _, a := range llm.Accounts {
+			parts = append(parts, string(a.Key))
+		}
 	}
 	h := sha256.New()
 	for _, s := range parts {
@@ -279,6 +309,11 @@ func (w Workspace) Deployment(replicas int32, configHash string) *appsv1.Deploym
 		env = append(env, corev1.EnvVar{Name: llmKeyEnv, ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
 			LocalObjectReference: corev1.LocalObjectReference{Name: names.LLMSecret(w.Name)}, Key: LLMSecretKey,
 		}}})
+		for _, a := range w.LLM.Accounts {
+			env = append(env, corev1.EnvVar{Name: accountKeyEnv(a.ID), ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
+				LocalObjectReference: corev1.LocalObjectReference{Name: names.LLMAccountsSecret(w.Name)}, Key: a.ID,
+			}}})
+		}
 	}
 	tls := container("tls", configFileTLS, tunnelPort, corev1.VolumeMount{Name: "ca", MountPath: "/ca", ReadOnly: true})
 	tls.Env = env
