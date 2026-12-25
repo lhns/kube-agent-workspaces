@@ -61,6 +61,8 @@ class Api:
                 return 409, {"error": {"code": "conflict", "message": message}}
             self.disks[path.split("/")[1]]["until"] = time.time() + 7
             return 202, {}
+        # A deleted workspace goes a few seconds after it was asked to.
+        self.workspaces = {n: w for n, w in self.workspaces.items() if not w.get("gone") or time.time() < w["gone"]}
         if path == "workspaces" and method == "GET":
             return 200, {"workspaces": [self.view(w) for w in self.workspaces.values()]}
         if path == "workspaces":
@@ -81,7 +83,7 @@ class Api:
             return 201, self.view(w)
         w = self.workspaces[path.split("/")[1]]
         if method == "DELETE":
-            del self.workspaces[w["name"]]
+            w["gone"] = time.time() + 6
             self.disks[w["name"]] = {"name": w["name"], "storage": w["storage"], "createdAt": w["createdAt"], "repository": w["repository"], "until": 0}
             return 202, {"volume": w["name"] + "-home"}
         if body.get("storage") == "1Gi":
@@ -198,11 +200,13 @@ def touch(sandbox, file):
     with open("/tmp/touch.tmp", "w") as f:
         f.write(f"{sandbox} {file}")
     os.replace("/tmp/touch.tmp", "/tmp/touch")
+    while os.path.exists("/tmp/touch"):  # taken; a moment later it is there
+        time.sleep(0.2)
 
 
 def opened_project(pg, server_id, folder=None):
-    """The new sandbox's project has opened by itself."""
-    pg.wait_for_url(re.compile(f"/h/{re.escape(server_id)}/workspace/"), timeout=60000)
+    """The new sandbox's project has opened by itself, on the page for its first task."""
+    pg.wait_for_url(re.compile(rf"/new\?(.*&)?serverId={re.escape(server_id)}(&|$)"), timeout=60000)
 
 
 def stays(pg, seconds=8):
@@ -297,12 +301,15 @@ def on_screen(pg, *texts):
         pg.wait_for_timeout(300)
 
 
-def sign_in(pg, button):
-    """Up to the link: the dialog, and nothing else."""
+def sign_in(pg, button, asks=False):
+    """Up to the link: the dialog, and nothing else. GitHub asks before it starts."""
     tid = lambda t: on(pg, t)
     at = pg.url
     button.click()
-    tid("kaw-confirm").dblclick()
+    if asks:
+        tid("kaw-confirm").dblclick()
+    else:
+        expect(tid("kaw-confirm")).to_have_count(0)
     expect(tid("kaw-signin-open")).to_be_visible(timeout=30000)
     assert pg.url == at, f"went to {pg.url}"
 
@@ -328,11 +335,43 @@ def rows(pg):
     return pg.locator('[data-testid^="sidebar-project-row-"]')
 
 
+def sidebar(pg, item):
+    """A row of ours in Paseo's sidebar."""
+    return on(pg, f"plugin-sidebar-kube-agent-workspaces-{item}")
+
+
+def setting_up(pg):
+    """The sidebar's rows of projects being set up."""
+    return pg.locator('[data-testid^="plugin-sidebar-kube-agent-workspaces-setting-up"]').locator("visible=true")
+
+
+def project_page(pg, name, status):
+    """The new project's own page."""
+    pg.wait_for_url(re.compile(rf"/plugin/kube-agent-workspaces/surface/project\?param\.name={name}"))
+    expect(on(pg, "kaw-confirm")).to_have_count(0)
+    expect(on(pg, "kaw-project-status")).to_have_text(status)
+
+
+def sidebar_new_project(pg):
+    """The sidebar's first row opens the dialog, and the sandboxes' row is below it."""
+    item = sidebar(pg, "new-project")
+    expect(item).to_have_attribute("aria-label", "New project")
+    assert item.bounding_box()["y"] < sidebar(pg, "workspaces").bounding_box()["y"]
+    expect(setting_up(pg)).to_have_count(0)
+    item.click()
+    expect(on(pg, "kaw-name")).to_be_visible()
+    on(pg, "kaw-cancel").click()
+    expect(on(pg, "kaw-confirm")).to_have_count(0)
+
+
 def new_project(pg):
     """Without a sandbox, Paseo's ways to start work lead to the Sandboxes screen."""
     tid = lambda t: on(pg, t)
     # Where a new browser lands.
     expect(tid("kaw-new")).to_be_visible()
+    # The sidebar's "New project" is the one way to a project; Paseo's own row for it is gone.
+    expect(tid("sidebar-empty-import-session")).to_be_visible()
+    expect(tid("sidebar-empty-add-project")).to_have_count(0)
     shot(pg, "landed")
     # Twice: the screen stays mounted.
     for _ in range(2):
@@ -345,6 +384,20 @@ def new_project(pg):
     pg.wait_for_url(re.compile("/plugin/"))
     expect(tid("kaw-new")).to_be_visible()
     expect(on(pg, "host-picker-trigger")).to_have_count(0)
+
+
+def remove_project(pg):
+    """Removing the last project of a sandbox is deleting the sandbox, which our dialog asks."""
+    key = "remote:github.com/someone/online-shop"
+    project(pg, key).click(button="right")
+    pg.get_by_test_id(f"sidebar-project-menu-remove-{key}").click()
+    expect(pg.get_by_text("Delete shop?")).to_be_visible()
+    expect(pg.get_by_text("The project and its sandbox are removed")).to_be_visible()
+    shot(pg, "remove-project")
+    on(pg, "kaw-cancel").click()
+    expect(on(pg, "kaw-confirm")).to_have_count(0)
+    # Nothing was archived meanwhile.
+    expect(project(pg, key)).to_be_visible()
 
 
 def accounts(pg, api):
@@ -393,6 +446,10 @@ def composer(pg, api):
     # No model chosen yet: both accounts are offered.
     expect(button).to_have_text("Claude account", timeout=60000)
     expect(chatgpt).to_have_text("ChatGPT account")
+    # As quiet as Paseo's own controls beside it.
+    pg.mouse.move(0, 0)
+    look = button.evaluate("e => { const s = getComputedStyle(e); return [e.getBoundingClientRect().height, s.borderTopWidth, s.backgroundColor] }")
+    assert look == [28, "0px", "rgba(0, 0, 0, 0)"], look
     shot(pg, "composer-no-model")
     # Codex, while no model is chosen: a code to enter on OpenAI's page. (The stand-in has no
     # app-server, so its models can't be picked.)
@@ -409,7 +466,6 @@ def composer(pg, api):
     touch("notes", "broken")
     pg.wait_for_timeout(3000)
     chatgpt.click()
-    tid("kaw-confirm").click()
     expect(tid("kaw-signin-terminal")).to_be_visible(timeout=45000)
     shot(pg, "signin-unreadable")
     with pg.expect_event("load", timeout=30000):
@@ -434,9 +490,11 @@ def composer(pg, api):
     tid("kaw-cancel").click()
     expect(tid("kaw-signin-open")).to_have_count(0)
     pg.wait_for_timeout(2000)
+    # It starts at once, and says below where the login goes.
     button.click()
-    expect(tid("kaw-confirm")).to_be_visible()
+    expect(tid("kaw-confirm")).to_have_count(0)
     expect(pg.get_by_text("Your Claude login is stored in notes, and agents in it could read it.")).to_be_visible()
+    expect(tid("kaw-signin-open")).to_be_visible(timeout=30000)
     shot(pg, "signin-intro")
     tid("kaw-cancel").click()
 
@@ -493,15 +551,22 @@ def composer(pg, api):
     resize(pg, PHONE)
     on(pg, "combined-model-selector").click()
     expect(button).to_be_visible()
-    assert button.bounding_box()["height"] >= 40, button.bounding_box()
+    # A row as wide as the sheet, like the others.
+    box = button.bounding_box()
+    assert box["height"] >= 40 and box["width"] > 300, box
+    reveal(pg, button)
     shot(pg, "phone-composer")
     button.click()
-    expect(tid("kaw-confirm")).to_be_visible()
-    reveal(pg, tid("kaw-confirm"))
+    expect(tid("kaw-signin-open")).to_be_visible(timeout=30000)
     shot(pg, "phone-signin-intro")
+    reveal(pg, tid("kaw-cancel"))
     tid("kaw-cancel").click()
-    expect(tid("kaw-confirm")).to_have_count(0)
-    pg.keyboard.press("Escape")
+    expect(tid("kaw-signin-open")).to_have_count(0)
+    done = pg.get_by_test_id("agent-settings-done")
+    expect(done).to_have_text("Done")
+    shot(pg, "phone-agent-settings")
+    done.click()
+    expect(button).to_have_count(0)
     resize(pg, DESKTOP)
 
 
@@ -528,7 +593,18 @@ def github(pg, api):
     field("kaw-url").fill(repository)
     field("kaw-name").fill("vault")
     tid("kaw-confirm").click()
+    project_page(pg, "vault", "Starting the sandbox and copying your code…")
     wanted("notes", "shop", "vault")
+    # Its page offers the same step as the card.
+    expect(tid("kaw-project-signin")).to_be_enabled(timeout=60000)
+    expect(tid("kaw-project-status")).to_contain_text("If it's private, sign in to GitHub")
+    expect(setting_up(pg)).to_have_count(0)
+    shot(pg, "project-not-cloned")
+    tid("kaw-project-signin").click()
+    expect(pg.get_by_text("An agent in vault can then read and change every repository")).to_be_visible()
+    tid("kaw-cancel").click()
+    expect(tid("kaw-confirm")).to_have_count(0)
+    open_screen(pg)
     expect(tid("kaw-missing-vault")).to_be_visible(timeout=60000)
     expect(tid("kaw-open-vault")).to_be_enabled(timeout=60000)
     expect(tid("kaw-open-vault")).to_have_text("Sign in to GitHub")
@@ -571,7 +647,7 @@ def github(pg, api):
     expect(pg.get_by_text(warning)).to_be_visible()
     shot(pg, "github-intro")
     tid("kaw-cancel").click()
-    sign_in(pg, sign_in_instead)
+    sign_in(pg, sign_in_instead, asks=True)
     expect(tid("kaw-device-code")).to_have_text("ABCD-1234")
     shot(pg, "signin-github")
     touch("vault", "approve")
@@ -668,6 +744,11 @@ def restore(pg, api):
     shot(pg, "added-while-away")
     act(pg, "delete", "notes")
     tid("kaw-confirm").click()
+    # Still listed for a while, but not as a sandbox to work with.
+    expect(tid("kaw-state-notes")).to_have_text("Deleting…")
+    expect(tid("kaw-open-notes")).to_have_count(0)
+    shot(pg, "deleting")
+    expect(tid("kaw-workspace-notes")).to_have_count(0, timeout=30000)
     expect(tid("kaw-kept-notes")).to_be_visible()
 
 
@@ -719,13 +800,22 @@ def first(pg, api):
         assert len(asked) == 1 and "kube-agent-workspaces" in asked[0], f"approval asked: {asked}"
     shot(pg, "home")
     open_screen(pg)
-    expect(tid("kaw-empty")).to_be_visible()
-    expect(tid("kaw-about")).to_have_text(ABOUT)
-    expect(tid("kaw-month")).to_have_text("Model costs this month: $3.50 of $20.00")
+    # Before there is a project: only what to do first.
+    expect(tid("kaw-empty")).to_contain_text("Start your first project")
+    expect(tid("kaw-empty")).to_contain_text("Agents work on it in their own safe machine.")
+    expect(tid("kaw-about")).to_have_count(0)
+    expect(tid("kaw-month")).to_have_count(0)
     shot(pg, "empty")
+    sidebar_new_project(pg)
 
     tid("kaw-new").click()
+    # Ready to type, and a click beside the dialog loses nothing.
+    expect(field("kaw-url")).to_be_focused()
     field("kaw-name").fill("notes")
+    pg.mouse.click(10, 400)
+    expect(tid("kaw-confirm")).to_have_count(0)
+    tid("kaw-new").click()
+    expect(field("kaw-name")).to_have_value("notes")
     # Access is offered without opening anything.
     expect(tid("kaw-grant-deepseek")).to_be_visible()
     tid("kaw-more").click()
@@ -733,16 +823,28 @@ def first(pg, api):
     pg.get_by_text("large", exact=True).click()
     field("kaw-storage").fill("20")
     tid("kaw-grant-deepseek").get_by_role("switch").click()
+    # The buttons show without scrolling, also with every option open.
+    expect(tid("kaw-confirm")).to_be_in_viewport(ratio=1)
+    expect(tid("kaw-cancel")).to_be_in_viewport(ratio=1)
     shot(pg, "create")
-    tid("kaw-confirm").dblclick()
-    expect(tid("kaw-state-notes")).to_have_text("Starting…")
+    # Enter creates.
+    field("kaw-name").press("Enter")
+    # The dialog closes at once; the project has a page and a row of its own.
+    project_page(pg, "notes", "Starting the sandbox…")
+    expect(sidebar(pg, "setting-up-notes")).to_have_attribute("aria-label", "notes")
     assert api.sent("POST") == [("workspaces", {"name": "notes", "profile": "large", "storage": "20Gi", "grants": ["deepseek"]})], api.sent("POST")
-    wanted("notes")
+    shot(pg, "waiting")
+    open_screen(pg)
+    expect(tid("kaw-state-notes")).to_have_text("Starting…")
     expect(tid("kaw-message-notes")).to_be_visible()
     setup = "Setting up the project. It opens by itself when it's ready."
     expect(tid("kaw-setup-notes")).to_have_text(setup)
     shot(pg, "starting")
+    sidebar(pg, "setting-up-notes").click()
+    project_page(pg, "notes", re.compile("Starting the sandbox|Opening the project"))
+    wanted("notes")
     opened_project(pg, notes_id)
+    expect(setting_up(pg)).to_have_count(0)
     expect(project(pg, f"host:{notes_id}:/workspace/notes")).to_be_visible()
     shot(pg, "opened-by-itself")
     # Once.
@@ -756,6 +858,13 @@ def first(pg, api):
     expect(tid("kaw-details-notes")).to_have_text("Model costs: $0.42 of $5.00 · Disk: 20 GB")
     expect(tid("kaw-message-notes")).to_have_count(0)
     shot(pg, "running")
+    expect(tid("kaw-about")).to_have_text(ABOUT)
+    expect(tid("kaw-month")).to_have_text("Model costs this month: $3.50 of $20.00")
+    # What the sandbox says shows while it runs too.
+    oom = "The sandbox ran out of memory and restarted on 24 Dec at 21:14 UTC."
+    api.workspaces["notes"]["message"] = oom
+    expect(tid("kaw-message-notes")).to_have_text(oom, timeout=30000)
+    api.workspaces["notes"]["message"] = ""
 
     tid("kaw-new").click()
     field("kaw-name").fill("notes")
@@ -794,10 +903,11 @@ def first(pg, api):
     tid("kaw-new").click()
     field("kaw-name").fill("second")
     tid("kaw-more").click()
+    # The button shows without scrolling, and the rest of the sheet can be reached.
+    expect(tid("kaw-confirm")).to_be_in_viewport(ratio=1)
     shot(pg, "phone-create")
-    # The rest of the sheet, down to the button, can be reached.
-    reveal(pg, tid("kaw-confirm"))
-    expect(tid("kaw-confirm")).to_be_in_viewport()
+    reveal(pg, tid("kaw-storage"))
+    expect(tid("kaw-confirm")).to_be_in_viewport(ratio=1)
     shot(pg, "phone-create-more")
     tid("kaw-cancel").click()
     expect(tid("kaw-confirm")).to_have_count(0)
@@ -816,12 +926,19 @@ def first(pg, api):
     expect(tid("kaw-confirm")).to_be_enabled()
     shot(pg, "create-derived-name")
     field("kaw-name").fill("shop")
+    # An address can be read: the field takes the line.
+    assert field("kaw-url").bounding_box()["width"] > 350, field("kaw-url").bounding_box()
     shot(pg, "create-repository")
     tid("kaw-confirm").click()
-    expect(tid("kaw-setup-shop")).to_be_visible()
+    project_page(pg, "shop", "Starting the sandbox and copying your code…")
     # A reload while it starts: it still opens.
     pg.reload()
-    expect(tid("kaw-setup-shop")).to_have_text(setup)
+    expect(tid("kaw-project-status")).to_be_visible()
+    expect(sidebar(pg, "setting-up-shop")).to_be_visible()
+    shot(pg, "waiting-repository")
+    resize(pg, PHONE)
+    shot(pg, "phone-waiting")
+    resize(pg, DESKTOP)
     wanted("notes", "shop")
     opened_project(pg, shop_id)
     open_screen(pg)
@@ -833,6 +950,8 @@ def first(pg, api):
     shot(pg, "page")
     # Open goes to the sandbox's host, which the home server connects to.
     sidebar_and_tabs(pg)
+    if PATCHED:
+        remove_project(pg)
     accounts(pg, api)
     if PATCHED:  # stock Paseo shows no item of ours in a sandbox's composer
         composer(pg, api)
@@ -874,6 +993,11 @@ def first(pg, api):
     tid("kaw-confirm").click()
     expect(tid("kaw-empty")).to_be_visible()
     assert api.sent("DELETE") == [("workspaces/notes", None)], api.sent("DELETE")
+    if PATCHED:  # its project goes at once, while the home server still lists the sandbox
+        expect(project(pg, f"host:{notes_id}:/workspace/notes")).to_have_count(0, timeout=15000)
+        # And the user stays where they are.
+        pg.wait_for_timeout(2000)
+        expect(tid("kaw-empty")).to_be_visible()
     # The host sync takes their hosts away. Our build drops them and their projects with them;
     # stock Paseo keeps them in the browser.
     wanted()
@@ -899,6 +1023,8 @@ def first(pg, api):
     api.disks, api.no_disks = {}, True
     api.reply("POST", "workspaces", {"name": "plain"})
     wanted("plain")
+    # It runs on the host of "notes", which stays hidden since its deletion; a real one gets its own.
+    pg.evaluate("localStorage.removeItem('kaw-hidden-hosts')")
     start(pg)
     open_screen(pg)
     expect(tid("kaw-workspace-plain")).to_be_visible()

@@ -1,11 +1,14 @@
-import { Modal, SettingsCard, SettingsInput, SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
-import { useState, type ReactNode } from "react";
-import { View } from "react-native";
+import { Modal, ScrollView, SettingsCard, SettingsSelect, SettingsSwitch, TextInput } from "@getpaseo/plugin/client/ui";
+import { createContext, useContext, useState, type ReactNode } from "react";
+import { Text, View, type TextInputProps } from "react-native";
 import type { Disk, Options, Workspace } from "./api";
-import { Button, message, Note, useAction, type Theme } from "./controls";
+import { Button, inputStyle, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useRefresh } from "./data";
-import { derivedName, emptyForm, forgetNewProject, formName, newWorkspace, repositoryText, sizeText, sizeValue, toggle, unlisted, type CreateForm } from "./model";
-import { store } from "./open";
+import { addDeleting, derivedName, emptyForm, forgetNewProject, formName, newWorkspace, repositoryText, sizeText, sizeValue, toggle, unlisted, type CreateForm } from "./model";
+import { hideSandbox, store } from "./open";
+
+// What Enter in one of a dialog's fields does.
+const Enter = createContext<() => void>(() => {});
 
 // A dialog that does one thing and closes when the server accepted it.
 function Dialog({
@@ -17,6 +20,8 @@ function Dialog({
   onSubmit,
   onClose,
   other,
+  long = false,
+  onCancel,
   children,
 }: {
   theme: Theme;
@@ -28,6 +33,11 @@ function Dialog({
   onClose(): void;
   // A second way out, beside the action.
   other?: { label: string; onSubmit(): Promise<unknown> } | undefined;
+  // For a form that may not fit: it scrolls, and the buttons stay in view. It also closes as soon
+  // as the server took the request.
+  long?: boolean;
+  // The Cancel button, as opposed to every other way of closing.
+  onCancel?(): void;
   children: ReactNode;
 }) {
   const refresh = useRefresh();
@@ -38,26 +48,72 @@ function Dialog({
         await what();
       } finally {
         // Also after a refusal, which may mean the list is out of date.
-        await refresh();
+        if (long) void refresh();
+        else await refresh();
       }
       onClose();
     });
+  const failure = error ? (
+    <Note theme={theme} tone="danger" testID="kaw-dialog-error">
+      {error}
+    </Note>
+  ) : null;
+  const cancel = () => {
+    onCancel?.();
+    onClose();
+  };
+  const buttons = (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+      <Button theme={theme} wide testID="kaw-cancel" label="Cancel" onPress={cancel} />
+      {other ? <Button theme={theme} wide testID="kaw-other" label={other.label} disabled={busy} onPress={submit(other.onSubmit)} /> : null}
+      <Button theme={theme} wide testID="kaw-confirm" kind={kind} label={busy ? "Please wait…" : action} disabled={busy || !ready} onPress={submit(onSubmit)} />
+    </View>
+  );
+  const enter = () => {
+    if (!busy && ready) submit(onSubmit)();
+  };
   return (
     <Modal title={title} open onOpenChange={(open) => !open && onClose()}>
-      <Modal.Content>
-        {children}
-        {error ? (
-          <Note theme={theme} tone="danger" testID="kaw-dialog-error">
-            {error}
-          </Note>
-        ) : null}
-        <View style={{ flexDirection: "row", justifyContent: "flex-end", flexWrap: "wrap", gap: 8 }}>
-          <Button theme={theme} testID="kaw-cancel" label="Cancel" onPress={onClose} />
-          {other ? <Button theme={theme} testID="kaw-other" label={other.label} disabled={busy} onPress={submit(other.onSubmit)} /> : null}
-          <Button theme={theme} testID="kaw-confirm" kind={kind} label={busy ? "Please wait…" : action} disabled={busy || !ready} onPress={submit(onSubmit)} />
-        </View>
-      </Modal.Content>
+      <Enter.Provider value={enter}>
+        {long ? (
+          <Modal.Content scrollable={false} contentContainerStyle={{ flex: 1, padding: 0, gap: 0 }}>
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 24, gap: 16 }}>
+              {children}
+            </ScrollView>
+            <View style={{ paddingHorizontal: 24, paddingVertical: 12, gap: 8, borderTopWidth: 1, borderTopColor: theme.colors.border }}>
+              {failure}
+              {buttons}
+            </View>
+          </Modal.Content>
+        ) : (
+          <Modal.Content>
+            {children}
+            {failure}
+            {buttons}
+          </Modal.Content>
+        )}
+      </Enter.Provider>
     </Modal>
+  );
+}
+
+// As Paseo's own dialogs have a field: its label above, the whole line wide.
+function Field({ theme, testID, label, hint, ...input }: { theme: Theme; testID: string; label: string; hint?: string } & TextInputProps) {
+  const enter = useContext(Enter);
+  return (
+    <View testID={testID} style={{ gap: 8 }}>
+      <Text style={{ color: theme.colors.foregroundMuted, fontSize: theme.fontSize?.base ?? 14 }}>{label}</Text>
+      <TextInput
+        accessibilityLabel={label}
+        autoCapitalize="none"
+        autoCorrect={false}
+        placeholderTextColor={theme.colors.foregroundMuted}
+        onSubmitEditing={enter}
+        style={inputStyle(theme)}
+        {...input}
+      />
+      {hint ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: theme.fontSize?.sm ?? 13 }}>{hint}</Text> : null}
+    </View>
   );
 }
 
@@ -103,6 +159,10 @@ function Type({ profiles, value, onChange }: { profiles: Options["profiles"]; va
   );
 }
 
+// What was typed for a new project is still there after the dialog was closed by a click beside
+// it. Creating it or Cancel forgets it.
+let typed = emptyForm;
+
 export function CreateDialog({
   theme,
   disks,
@@ -117,9 +177,10 @@ export function CreateDialog({
   onClose(): void;
 }) {
   const options = useOptions();
-  const [form, setForm] = useState<CreateForm>(emptyForm);
+  const [form, setForm] = useState<CreateForm>(typed);
   const [more, setMore] = useState(false);
-  const set = (change: Partial<CreateForm>) => setForm((f) => ({ ...f, ...change }));
+  const set = (change: Partial<CreateForm>) => setForm((f) => (typed = { ...f, ...change }));
+  const forget = () => void (typed = emptyForm);
   const { profiles, profile } = useProfile(options.data, form.profile);
   const longest = options.data?.maxNameLength;
   const name = formName(form, longest);
@@ -130,26 +191,40 @@ export function CreateDialog({
       theme={theme}
       title="New project"
       action="Create"
+      long
       ready={name !== "" && !kept}
       onSubmit={async () => {
-        onCreated(await api.create(newWorkspace({ ...form, profile: profile?.name ?? "" }, longest)));
+        const workspace = await api.create(newWorkspace({ ...form, profile: profile?.name ?? "" }, longest));
+        hideSandbox(workspace.serverID, false);
+        forget();
+        onCreated(workspace);
       }}
+      onCancel={forget}
       onClose={onClose}
     >
       <Note theme={theme} testID="kaw-own-sandbox">
         The project runs in its own sandbox.
       </Note>
-      <SettingsCard>
-        <SettingsInput testID="kaw-url" label="Repository" hint="Its code is copied in. Leave empty to start without one." placeholder="https://github.com/you/project" onChangeText={(url) => set({ url })} />
-        <SettingsInput testID="kaw-ref" label="Branch (optional)" placeholder="main" onChangeText={(ref) => set({ ref })} />
-        <SettingsInput
-          testID="kaw-name"
-          label="Name"
-          hint={derived ? "Leave empty to use the name shown" : "Lower-case letters, numbers and dashes"}
-          placeholder={derived || "my-project"}
-          onChangeText={(name) => set({ name })}
-        />
-      </SettingsCard>
+      <Field
+        theme={theme}
+        testID="kaw-url"
+        label="Repository"
+        hint="Its code is copied in. Leave empty to start without one."
+        placeholder="https://github.com/you/project"
+        defaultValue={form.url}
+        autoFocus
+        onChangeText={(url) => set({ url })}
+      />
+      <Field theme={theme} testID="kaw-ref" label="Branch (optional)" placeholder="main" defaultValue={form.ref} onChangeText={(ref) => set({ ref })} />
+      <Field
+        theme={theme}
+        testID="kaw-name"
+        label="Name"
+        hint={derived ? "Leave empty to use the name shown" : "Lower-case letters, numbers and dashes"}
+        placeholder={derived || "my-project"}
+        defaultValue={form.name}
+        onChangeText={(name) => set({ name })}
+      />
       {kept ? (
         <View style={{ gap: 8, alignItems: "flex-start" }}>
           <Note theme={theme} tone="normal" testID="kaw-kept-name">
@@ -168,16 +243,22 @@ export function CreateDialog({
         </Note>
       ) : null}
       {more && options.data ? (
-        <SettingsCard>
-          {profiles.length > 1 && profile ? <Type profiles={profiles} value={profile.name} onChange={(name) => set({ profile: name })} /> : null}
-          <SettingsInput
+        <>
+          {profiles.length > 1 && profile ? (
+            <SettingsCard>
+              <Type profiles={profiles} value={profile.name} onChange={(name) => set({ profile: name })} />
+            </SettingsCard>
+          ) : null}
+          <Field
+            theme={theme}
             testID="kaw-storage"
             label="Disk space in GB"
-            initialValue={form.storage}
             placeholder={profile ? sizeText(profile.storage) : ""}
+            defaultValue={form.storage}
+            keyboardType="numeric"
             onChangeText={(storage) => set({ storage })}
           />
-        </SettingsCard>
+        </>
       ) : null}
     </Dialog>
   );
@@ -195,7 +276,9 @@ export function RestoreDialog({ theme, disk, onCreated, onClose }: { theme: Them
       title={`Restore ${disk.name}?`}
       action="Restore"
       onSubmit={async () => {
-        onCreated(await api.create({ name: disk.name, restore: true, ...(profile ? { profile: profile.name } : {}), ...(grants.length ? { grants } : {}) }));
+        const workspace = await api.create({ name: disk.name, restore: true, ...(profile ? { profile: profile.name } : {}), ...(grants.length ? { grants } : {}) });
+        hideSandbox(workspace.serverID, false);
+        onCreated(workspace);
       }}
       onClose={onClose}
     >
@@ -240,9 +323,7 @@ export function DiskDialog({ theme, workspace, onClose }: { theme: Theme; worksp
       onClose={onClose}
     >
       <Note theme={theme}>{`It has ${sizeText(workspace.storage)} now. Disk space can be added, but not taken away again.`}</Note>
-      <SettingsCard>
-        <SettingsInput testID="kaw-new-storage" label="New size in GB" onChangeText={setStorage} />
-      </SettingsCard>
+      <Field theme={theme} testID="kaw-new-storage" label="New size in GB" keyboardType="numeric" autoFocus onChangeText={setStorage} />
     </Dialog>
   );
 }
@@ -270,6 +351,8 @@ export function DeleteDialog({ theme, workspace, onClose }: { theme: Theme; work
   const refresh = useRefresh();
   const remove = async () => {
     await api.remove(workspace.name);
+    addDeleting(store(), workspace);
+    hideSandbox(workspace.serverID, true);
     forgetNewProject(store(), workspace.name);
     // Its disk is listed a moment after the workspace is gone.
     setTimeout(() => void refresh(), 3000);
@@ -277,7 +360,7 @@ export function DeleteDialog({ theme, workspace, onClose }: { theme: Theme; work
   return (
     <Dialog theme={theme} title={`Delete ${workspace.name}?`} action="Delete" kind="danger" onSubmit={remove} onClose={onClose}>
       <Note theme={theme} tone="normal">
-        The sandbox is removed and its agents end.
+        The project and its sandbox are removed, and its agents end.
       </Note>
       <Note theme={theme} tone="normal">
         {`Its files are kept, and you can restore it under "Kept disks". Until you delete them there, no new sandbox can be named "${workspace.name}".`}
@@ -308,9 +391,7 @@ export function DeleteKeptDialog({ theme, disk, onDeleted, onClose }: { theme: T
       <Note theme={theme} tone="normal">
         {`The name "${disk.name}" is free again afterwards.`}
       </Note>
-      <SettingsCard>
-        <SettingsInput testID="kaw-confirm-name" label={`Type ${disk.name} to confirm`} onChangeText={setTyped} />
-      </SettingsCard>
+      <Field theme={theme} testID="kaw-confirm-name" label={`Type ${disk.name} to confirm`} autoFocus onChangeText={setTyped} />
     </Dialog>
   );
 }

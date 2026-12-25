@@ -1,0 +1,121 @@
+Tell plugins the model chosen for the next message.
+
+Base: Paseo v0.22.2, on top of 0010. After choosing another vendor's model in a running chat, the
+composer shows it but plugins still got the running agent's provider, so our button at the model
+selector offered the wrong account (ADR 0028).
+Apply with: git apply
+
+diff --git a/packages/app/src/composer/agent-composer/index.test.ts b/packages/app/src/composer/agent-composer/index.test.ts
+index b16b583..a4d05ff 100644
+--- a/packages/app/src/composer/agent-composer/index.test.ts
++++ b/packages/app/src/composer/agent-composer/index.test.ts
+@@ -9,6 +9,7 @@ import { useDraftStore } from "@/stores/draft-store";
+ import { useSessionStore, type Agent } from "@/stores/session-store";
+ import { providersSnapshotQueryRoot } from "@/data/providers-snapshot";
+ import { agentComposer, createAgentComposer } from "./index";
++import { useStagedProviderSwitchStore } from "@/composer/provider-switch/store";
+ 
+ const serverId = "host-1";
+ const agentId = "agent-1";
+@@ -402,6 +403,27 @@ describe("agent composer", () => {
+     stop();
+   });
+ 
++  it("reports the provider and model chosen for the next message", () => {
++    openSession(agent());
++    const model = composer();
++    const listener = vi.fn();
++    const stop = model.subscribe(listener);
++
++    useStagedProviderSwitchStore.getState().stage(serverId, agentId, {
++      provider: "codex",
++      model: "next-model",
++      modeId: null,
++      thinkingOptionId: null,
++      providerOptions: {},
++    });
++
++    expect(listener).toHaveBeenCalled();
++    expect(model.getState()).toMatchObject({ provider: "codex", model: "next-model" });
++    useStagedProviderSwitchStore.getState().clear(serverId, agentId);
++    expect(model.getState().provider).toBe("claude");
++    stop();
++  });
++
+   it("adds and removes attachments in the stored draft", () => {
+     openSession(agent());
+     const model = composer();
+diff --git a/packages/app/src/composer/agent-composer/index.ts b/packages/app/src/composer/agent-composer/index.ts
+index 9a0792b..a2eaecc 100644
+--- a/packages/app/src/composer/agent-composer/index.ts
++++ b/packages/app/src/composer/agent-composer/index.ts
+@@ -15,6 +15,7 @@ import {
+   setLiveAgentThinkingOption,
+ } from "@/composer/agent-mutations";
+ import type { ComposerFocusOptions, ComposerModel, ComposerState } from "@/composer/model";
++import { useStagedProviderSwitchStore, type SwitchDraft } from "@/composer/provider-switch/store";
+ import { filterSelectableModels } from "@/provider-selection/model-catalog";
+ import { buildDraftStoreKey } from "@/stores/draft-keys";
+ import { useDraftStore } from "@/stores/draft-store";
+@@ -97,6 +98,7 @@ export function createAgentComposer(
+     agent: Agent | null;
+     draft: DraftRecord | undefined;
+     catalog: Catalog;
++    staged: SwitchDraft | undefined;
+     state: ComposerState;
+   } | null = null;
+ 
+@@ -152,6 +154,9 @@ export function createAgentComposer(
+       useDraftStore.subscribe((state, previous) => {
+         if (state.drafts[draftKey] !== previous.drafts[draftKey]) notify();
+       }),
++      useStagedProviderSwitchStore.subscribe((state, previous) => {
++        if (state.stagedByKey !== previous.stagedByKey) notify();
++      }),
+     ];
+     return () => {
+       for (const stop of stops) stop();
+@@ -199,6 +204,7 @@ export function createAgentComposer(
+     agent: Agent | null,
+     catalog: Catalog,
+     record: DraftRecord | undefined,
++    staged: SwitchDraft | undefined,
+   ): ComposerState {
+     const draft = toDraftInputIfReady(record);
+     const selection = agent ? selectModel(agent, catalog) : null;
+@@ -206,10 +212,11 @@ export function createAgentComposer(
+       context: "agent",
+       prompt: draft?.text ?? "",
+       attachments: draft?.attachments ?? NO_ATTACHMENTS,
+-      provider: agent?.provider ?? null,
+-      model: selection?.activeModelId ?? null,
+-      mode: agent?.currentModeId ?? null,
+-      thinking: selection?.selectedThinkingId ?? null,
++      // What the next message goes to, as the composer shows it, not what still runs.
++      provider: staged?.provider ?? agent?.provider ?? null,
++      model: staged ? staged.model : (selection?.activeModelId ?? null),
++      mode: staged ? staged.modeId : (agent?.currentModeId ?? null),
++      thinking: staged ? staged.thinkingOptionId : (selection?.selectedThinkingId ?? null),
+       options: agent?.options ?? NO_VALUES,
+       metadata: agent?.metadata ?? NO_VALUES,
+     };
+@@ -223,16 +230,18 @@ export function createAgentComposer(
+   function getState(): ComposerState {
+     const agent = readAgent();
+     const draft = readDraft();
++    const staged = useStagedProviderSwitchStore.getState().stagedByKey.get(`${serverId}:${agentId}`);
+     const catalog = agent ? readCatalog(agent) : ({ status: "loading" } as const);
+     if (
+       last &&
+       last.agent === agent &&
+       last.draft === draft &&
++      last.staged === staged &&
+       sameCatalog(last.catalog, catalog)
+     ) {
+       return last.state;
+     }
+-    last = { agent, draft, catalog, state: buildState(agent, catalog, draft) };
++    last = { agent, draft, catalog, staged, state: buildState(agent, catalog, draft, staged) };
+     return last.state;
+   }
+ 

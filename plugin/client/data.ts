@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, createApi, type Fetch } from "./api";
-import { diskKey, pollInterval } from "./model";
-import { onScreen } from "./open";
+import { diskKey, isDeleting, pollInterval } from "./model";
+import { onScreen, store } from "./open";
 
 // Relative URLs: the gateway serves the app and the API.
 export const api = createApi((url, init) => (fetch as unknown as Fetch)(url, init));
@@ -31,7 +31,8 @@ export function useOverview(deleting: ReadonlySet<string>) {
         ? false
         : pollInterval(
             query.state.data?.workspaces,
-            query.state.data?.disks.some((disk) => deleting.has(diskKey(disk))),
+            query.state.data?.disks.some((disk) => deleting.has(diskKey(disk))) ||
+              query.state.data?.workspaces.some((workspace) => isDeleting(store(), workspace)),
           ),
     retry: false,
   });

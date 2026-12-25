@@ -1,0 +1,183 @@
+Removing a sandbox's last project deletes the sandbox, on our screen.
+
+Base: Paseo v0.22.2, on top of 0008. Reason: a project starts with its sandbox (0003). "Remove
+project" left the sandbox behind. Where the project's only host is a sandbox without another
+project, our plugin's dialog asks instead; everything else is removed as before.
+Apply with: git apply
+
+diff --git a/packages/app/src/hosts/work-hosts.ts b/packages/app/src/hosts/work-hosts.ts
+index b09d987..6204b2c 100644
+--- a/packages/app/src/hosts/work-hosts.ts
++++ b/packages/app/src/hosts/work-hosts.ts
+@@ -1,9 +1,10 @@
+ import { router, type Href } from "expo-router";
+ import { useCallback, useEffect, useMemo, useState } from "react";
+-import { splitHome } from "@/plugins/bundled";
++import { sandboxOfLastProject, splitHome } from "@/plugins/bundled";
+ import { openPluginScreen } from "@/plugins/navigation";
+ import { useInstalledPlugins, usePluginCatalogStatus } from "@/plugins/registry";
+ import { useHostRuntimeIsConnected, useHosts } from "@/runtime/host-runtime";
++import { useSessionStore } from "@/stores/session-store";
+ 
+ // The plugin catalog may never settle, so waiting for it has an end.
+ const PLUGIN_WAIT_MS = 10_000;
+@@ -19,15 +20,16 @@ export function useSandboxesEntry() {
+   const connected = useHostRuntimeIsConnected(home ?? "");
+   const status = usePluginCatalogStatus(home);
+   const open = useCallback(
+-    (options: { create?: boolean; replace?: boolean } = {}) => {
++    (options: { create?: boolean; delete?: string; replace?: boolean } = {}) => {
++      // A new value each time, so that the screen opens its dialog again.
++      const now = String(Date.now());
++      let params: Record<string, string> | undefined;
++      if (options.create) params = { new: now };
++      if (options.delete) params = { delete: options.delete, asked: now };
+       if (!plugin) return;
+       openPluginScreen({
+         plugin,
+-        // A new value each time, so that the screen opens its dialog again.
+-        screen: {
+-          screenId: "workspaces",
+-          ...(options.create ? { params: { new: String(Date.now()) } } : {}),
+-        },
++        screen: { screenId: "workspaces", ...(params ? { params } : {}) },
+         ...(options.replace ? { navigate: (route) => router.replace(route as Href) } : {}),
+       });
+     },
+@@ -40,7 +42,24 @@ export function useSandboxesEntry() {
+     const timer = setTimeout(() => setWaitedEnough(true), PLUGIN_WAIT_MS);
+     return () => clearTimeout(timer);
+   }, [waiting]);
++  // The sandbox that goes with a project, if the project is its last one.
++  const sandboxOf = useCallback(
++    (targets: readonly { serverId: string; projectId: string }[]) =>
++      sandboxOfLastProject({
++        targets,
++        home,
++        hosts: all,
++        projectIds: (serverId) => {
++          const session = useSessionStore.getState().sessions[serverId];
++          if (!session) return [];
++          const open = Array.from(session.workspaces.values(), (w) => w.projectId);
++          return [...session.projects.keys(), ...open];
++        },
++      }),
++    [all, home],
++  );
+   return {
++    sandboxOf,
+     hosts: work,
+     openSandboxes: plugin ? open : null,
+     loading: waiting && !waitedEnough,
+diff --git a/packages/app/src/plugins/bundled.test.ts b/packages/app/src/plugins/bundled.test.ts
+index c2bef7c..39ce29e 100644
+--- a/packages/app/src/plugins/bundled.test.ts
++++ b/packages/app/src/plugins/bundled.test.ts
+@@ -1,5 +1,5 @@
+ import { afterEach, expect, it, vi } from "vitest";
+-import { BUNDLED_PLUGIN_ID, splitHome } from "./bundled";
++import { BUNDLED_PLUGIN_ID, sandboxOfLastProject, splitHome } from "./bundled";
+ 
+ afterEach(() => vi.unstubAllGlobals());
+ 
+@@ -45,3 +45,24 @@ it("keeps a host that didn't serve the page, even with our plugin", () => {
+   const split = splitHome([direct("home", "elsewhere:6767"), via], [plugin]);
+   expect(ids(split.work)).toEqual(["home", "box"]);
+ });
++
++it("finds the sandbox a project's removal would empty", () => {
++  const routed = { serverId: "box", connections: [{ type: "routed", originServerId: "home" }] };
++  const target = { serverId: "box", projectId: "a" };
++  const find = (over: Partial<Parameters<typeof sandboxOfLastProject>[0]> = {}) =>
++    sandboxOfLastProject({
++      targets: [target],
++      home: "home",
++      hosts: [routed],
++      projectIds: () => ["a", "a"],
++      ...over,
++    });
++  expect(find()).toBe("box");
++  // Another project stays, nothing is known, or the project is on a second host too.
++  expect(find({ projectIds: () => ["a", "b"] })).toBeNull();
++  expect(find({ projectIds: () => ["a", null] })).toBeNull();
++  expect(find({ projectIds: () => [] })).toBeNull();
++  expect(find({ targets: [target, { serverId: "other", projectId: "a" }] })).toBeNull();
++  // Not a sandbox: a machine of the user's own.
++  expect(find({ hosts: [{ serverId: "box", connections: [{ type: "directTcp" }] }] })).toBeNull();
++});
+diff --git a/packages/app/src/plugins/bundled.ts b/packages/app/src/plugins/bundled.ts
+index 5a25c1d..00a1371 100644
+--- a/packages/app/src/plugins/bundled.ts
++++ b/packages/app/src/plugins/bundled.ts
+@@ -34,3 +34,29 @@ export function splitHome<
+   const plugin = plugins.find((p) => p.serverId === home && p.id === BUNDLED_PLUGIN_ID) ?? null;
+   return { home, plugin, work: plugin ? hosts.filter((host) => host.serverId !== home) : hosts };
+ }
++
++/**
++ * The sandbox that removing a project would leave without one: the project's only host is one the
++ * home server routes to, and that host has no other project. Null where Paseo's own removal applies.
++ */
++export function sandboxOfLastProject(input: {
++  targets: readonly { serverId: string; projectId: string }[];
++  home: string | undefined;
++  hosts: readonly {
++    serverId: string;
++    connections: readonly { type: string; originServerId?: string }[];
++  }[];
++  // Null is a workspace without a project, which is not to go with one either.
++  projectIds: (serverId: string) => readonly (string | null)[];
++}): string | null {
++  const [target, ...others] = input.targets;
++  if (!target || others.length > 0) return null;
++  const host = input.hosts.find((h) => h.serverId === target.serverId);
++  const routed = host?.connections.some(
++    (c) => c.type === "routed" && c.originServerId === input.home,
++  );
++  if (!routed) return null;
++  // Nothing known of the host's projects is not "no other one".
++  const ids = input.projectIds(target.serverId);
++  return ids.length > 0 && ids.every((id) => id === target.projectId) ? target.serverId : null;
++}
+diff --git a/packages/app/src/projects/use-remove-project.ts b/packages/app/src/projects/use-remove-project.ts
+index b470324..2e23f48 100644
+--- a/packages/app/src/projects/use-remove-project.ts
++++ b/packages/app/src/projects/use-remove-project.ts
+@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
+ import { useTranslation } from "react-i18next";
+ import type { TFunction } from "i18next";
+ import { useToast } from "@/contexts/toast-context";
++import { useSandboxesEntry } from "@/hosts/work-hosts";
+ import {
+   getCurrentProjectRemoveReadiness,
+   removeProjectFromHosts,
+@@ -384,6 +385,7 @@ export function useRemoveProject(input: {
+   const { displayName, hosts, targetKey, onRemoved } = input;
+   const { t } = useTranslation();
+   const toast = useToast();
++  const { openSandboxes, sandboxOf } = useSandboxesEntry();
+   const [isRemoving, setIsRemoving] = useState(false);
+   const isRemovingRef = useRef(false);
+   const mountedRef = useRef(true);
+@@ -404,6 +406,12 @@ export function useRemoveProject(input: {
+     if (isRemovingRef.current) {
+       return Promise.resolve("busy");
+     }
++    // A sandbox's last project goes with the sandbox, which our plugin asks about.
++    const sandbox = sandboxOf(hosts);
++    if (openSandboxes && sandbox) {
++      openSandboxes({ delete: sandbox });
++      return Promise.resolve("canceled");
++    }
+ 
+     const startedKey = activeTargetKeyRef.current;
+     isRemovingRef.current = true;
+@@ -436,7 +444,7 @@ export function useRemoveProject(input: {
+         setRemoving(false);
+       }
+     })();
+-  }, [displayName, hosts, onRemoved, t, toast]);
++  }, [displayName, hosts, onRemoved, openSandboxes, sandboxOf, t, toast]);
+ 
+   return { isRemoving, removeProject };
+ }

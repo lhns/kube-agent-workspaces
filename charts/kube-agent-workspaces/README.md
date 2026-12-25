@@ -59,7 +59,9 @@ it under Settings → Plugins.
 
 Work happens only in sandboxes: our Paseo build doesn't offer the home server for projects, agents
 or terminals and leads to the Sandboxes screen instead, and the plugin refuses them there
-([ADR 0023](../../docs/adr/0023-the-home-server-holds-no-work.md)).
+([ADR 0023](../../docs/adr/0023-the-home-server-holds-no-work.md)). "New project" in the sidebar
+creates a sandbox and its project; removing a sandbox's last project deletes the sandbox and keeps
+its disk ([ADR 0030](../../docs/adr/0030-a-project-comes-and-goes-with-its-sandbox.md)).
 
 ### What you provide
 
