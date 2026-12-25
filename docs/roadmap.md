@@ -224,7 +224,7 @@ flowchart TB
 | Codex outside, its commands inside | ⏸ parked | Keep Codex and its login on a trusted machine and run only its commands in a pod. |
 | Build and roll out patched gVisor | ✔ done · successful | The cluster's own gVisor release plus this one fix, built as the same kind of archive that the workers already download. |
 | Everyday work without surprises | ▶ in progress | Codex gets internet access, agents continue after a restart, more languages can install packages, and a sandbox says when it ran out of memory. |
-| Own settings in every sandbox | ○ next | A user's own instructions, skills and tool connections (CLAUDE.md, MCP) are missing in every new sandbox and should come along. |
+| Own settings in every sandbox | ○ next | Git config and CLAUDE.md are entered once in the settings, and each sandbox has a switch to use them. Skills and tool connections (MCP) may follow. |
 | Test one Paseo sandbox | ▶ in progress | Paseo is an app that controls several coding agents. Check that it works in a pod and that sessions survive a restart. |
 | Test T3 Code in a pod | ⏸ parked | The alternative frontend. It would need a fork to show several sandboxes in one place. |
 | Test Apache Maka in a pod | ⏸ parked | A young competitor of Paseo with its own agent, a web page and a phone app. Today it turns off the permission prompts of Claude Code and Codex. |

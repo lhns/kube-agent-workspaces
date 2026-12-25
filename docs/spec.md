@@ -30,6 +30,12 @@ Agreed with the owner on 25 December 2026. Every change to the interface names t
 - **A4.** Accounts are managed in Paseo's settings. "Manage accounts" in the model selector leads there.
 - **A5.** Git accounts: sign in once to GitHub, or to a server of one's own such as Forgejo with its address and a token. Several are possible. Each sandbox has the ones chosen for it, since its projects share them, and none by default. Searching and copying private repositories then work everywhere, also into a new sandbox, and the token stays out of the sandboxes.
 
+## Own setup
+
+- **U1.** Enter your own setup once in Paseo's settings: git config and `CLAUDE.md` at first. Empty means nothing happens, and nothing is taken from your computer.
+- **U2.** Each sandbox has a switch "Use my setup", also shown when it is created. It is on for new sandboxes; those from before stay off until you turn it on.
+- **U3.** What is set in a sandbox or a project wins over it, and your files there are never overwritten. The page says that agents can read it, so no secrets.
+
 ## Model selector
 
 - **M1.** The same dropdown as in the original Paseo at the same window width. New in it: the choice of account and "Add account".
@@ -85,5 +91,6 @@ Agreed with the owner on 25 December 2026. Every change to the interface names t
 1. Model selector as in the original, "Done", accounts in the settings, "Sandboxes" at the bottom.
 2. Projects and sandboxes apart: [the plan](projects-and-sandboxes.md).
 3. Git accounts.
-4. ChatGPT accounts, once the trial with a real one has worked.
-5. Voice.
+4. Own setup.
+5. ChatGPT accounts, once the trial with a real one has worked.
+6. Voice.
