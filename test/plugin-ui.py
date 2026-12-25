@@ -1023,6 +1023,8 @@ def first(pg, api):
     api.disks, api.no_disks = {}, True
     api.reply("POST", "workspaces", {"name": "plain"})
     wanted("plain")
+    # It runs on the host of "notes", which stays hidden since its deletion; a real one gets its own.
+    pg.evaluate("localStorage.removeItem('kaw-hidden-hosts')")
     start(pg)
     open_screen(pg)
     expect(tid("kaw-workspace-plain")).to_be_visible()
