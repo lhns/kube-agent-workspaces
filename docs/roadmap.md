@@ -127,6 +127,7 @@ flowchart TB
         accounts_model_selector["accounts · ▶ Sign in<br/>at the model selector"]
         frontend_project_flow["frontend · ▶ New<br/>project really opens a<br/>project"]
         sandbox_basics["sandbox · ▶ Everyday<br/>work without surprises"]
+        frontend_projects_apart["frontend · ▶ Projects<br/>and sandboxes made<br/>independently"]
         accounts_switcher["accounts · ▶ Several<br/>accounts of one<br/>provider"]
     end
     subgraph bd_3["Later (blocked or parked)"]
@@ -158,9 +159,11 @@ flowchart TB
     accounts_per_user_decision ~~~ accounts_model_selector
     frontend_gateway ~~~ frontend_project_flow
     accounts_sign_in_dialog ~~~ sandbox_basics
-    accounts_model_selector ~~~ accounts_switcher
-    frontend_project_flow ~~~ accounts_per_user
-    sandbox_basics ~~~ frontend_web_preview
+    accounts_model_selector ~~~ frontend_projects_apart
+    frontend_project_flow ~~~ accounts_switcher
+    sandbox_basics ~~~ accounts_switcher
+    frontend_projects_apart ~~~ accounts_switcher
+    accounts_switcher ~~~ accounts_per_user
     accounts_switcher ~~~ frontend_web_preview
     ops_survey --> secrets_proxy_choice
     secrets_proxy_choice --> spawn_controller
@@ -184,7 +187,7 @@ flowchart TB
     frontend_sandbox_first --> frontend_project_flow
     accounts_per_user_decision --> accounts_per_user
     accounts_sign_in_dialog --> accounts_per_user
-    linkStyle 31,33,38,41,44 stroke:#e69500,stroke-width:3px,stroke-dasharray:2 3
+    linkStyle 33,35,40,43,46 stroke:#e69500,stroke-width:3px,stroke-dasharray:2 3
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -204,7 +207,7 @@ flowchart TB
     class secrets_proxy_choice,accounts_per_user_decision decided
     class frontend_gateway waiting
     class frontend_defect_second_use finding
-    class accounts_sign_in_dialog,accounts_model_selector,accounts_switcher,frontend_project_flow,sandbox_basics inprog
+    class accounts_sign_in_dialog,accounts_model_selector,accounts_switcher,frontend_project_flow,frontend_projects_apart,sandbox_basics inprog
     class accounts_per_user,frontend_web_preview blocked
 ```
 <!-- END GENERATED: overview -->
@@ -240,11 +243,15 @@ flowchart TB
 | Deleted sandbox leaves endless spinner | ⚠ open | When a sandbox is deleted while one of its pages is open, that page loads forever. Clicking "Sandboxes" gets out of it. |
 | Leave a deleted sandbox's page | ⏸ parked | A first fix for the endless spinner. It also threw users out of sandboxes that still exist, so it was not merged. |
 | New project really opens a project | ▶ in progress | "New project" creates the sandbox, waits for it and opens the project, instead of stopping at a sandbox. |
+| A project always makes a sandbox | ⚠ open | New project always made a new sandbox, and no sandbox could be made without a project. The user wants to make each on its own. |
+| Model selector as in the original | ▶ in progress | The model selector behaves as in the original Paseo again, accounts move into its settings, and Sandboxes moves to the bottom of the sidebar. |
+| Projects and sandboxes made independently | ▶ in progress | A project can be made in any sandbox or a new one, and a sandbox without a project. |
+| Speak to the agents | ○ next | Dictation and voice mode work in every sandbox, through one speech service for all. |
 | See web apps from a sandbox | ⛔ blocked | A web app that an agent starts can be opened in the user's browser. Today Paseo shows a link that points to the user's own computer. |
 | Start a stopped sandbox in place | ⛔ blocked | Opening a project whose sandbox is stopped leads nowhere today. It should offer a start button. |
 | Show a sandbox's real state | ○ next | Say clearly what is wrong or outdated: warnings also while a sandbox runs, the real disk size, an old version, a full cluster. |
 | Tell users when agents need them | ○ next | A message on the phone or in the browser when an agent is done or has a question. |
-| Hide what does not apply | ○ next | Some controls can't work here: microphone and voice, which our image switches off, and several Paseo menus and settings. Costs show even for people who only use subscriptions. |
+| Hide what does not apply | ○ next | Some controls can't work here: several Paseo menus and settings. Costs show even for people who only use subscriptions. |
 | Forgiving repository addresses | ○ next | A wrong address or branch is reported as "sign in to GitHub" and can't be corrected, and short or git@ addresses are refused. |
 | Say when the sign-in expired | ○ next | When the web sign-in runs out, the page looks like a broken connection. It should ask the user to sign in again. |
 | One name for each project | ⛔ blocked | A project, its sandbox and its folder show up under three names today. |
@@ -259,7 +266,6 @@ flowchart TB
 | Sign in once for all sandboxes | ⛔ blocked | The login is made in a temporary sandbox, kept with the user, and used by all their sandboxes. Signing in again is possible at any time. |
 | Several accounts of one provider | ▶ in progress | For example a work and a private Claude account, each its own entry in the model selector. |
 | Share one ChatGPT login | ○ next | Codex allows a login file on one machine only, so handing one login to all sandboxes needs another way. Until then Codex is signed in per sandbox. |
-| Any model in any agent | ▶ in progress | Claude Code and Codex can use the same models as OpenCode, for example DeepSeek. LiteLLM translates between the formats and counts the costs. |
 | Own API keys for models | ▶ in progress | A user adds a provider's address and key once and can use its models in all their sandboxes, without an agent seeing the key. |
 | Compare OpenCode and omp | ▶ in progress | Give both harnesses the same task on the same open model, including the /goal command. |
 | Choose the open-model harness | ⛔ blocked | OpenCode or omp. Pi was left out because it has no permissions or subagents. |
@@ -300,6 +306,7 @@ flowchart TB
 **local**
 
 - `frontend-defect-deleted-page`: Deleted sandbox leaves endless spinner
+- `frontend-voice`: Speak to the agents
 - `frontend-sandbox-status`: Show a sandbox's real state
 - `frontend-notifications`: Tell users when agents need them
 - `frontend-hide-unusable`: Hide what does not apply
@@ -335,9 +342,10 @@ flowchart TB
 - `accounts-sign-in-dialog`: Sign-in dialog instead of a terminal
 - `accounts-model-selector`: Sign in at the model selector
 - `accounts-switcher`: Several accounts of one provider
-- `accounts-any-model`: Any model in any agent
 - `accounts-own-keys`: Own API keys for models
 - `frontend-project-flow`: New project really opens a project
+- `frontend-selector-original`: Model selector as in the original
+- `frontend-projects-apart`: Projects and sandboxes made independently
 - `sandbox-basics`: Everyday work without surprises
 <!-- END GENERATED: running -->
 
@@ -383,7 +391,7 @@ Generated on 2026-12-25.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 36 done, 1 abandoned</summary>
+<details><summary><b>Dec 2026</b>: 37 done, 1 abandoned</summary>
 
 - `accounts-per-sandbox`: One sign-in for each sandbox (✔ done · unrated). Each user signs in to Claude and ChatGPT inside every sandbox, and the login stays there. With one sandbox per project this means signing in again for each project.
 - `frontend-home-server`: A home server for each user (✔ done · successful). Each user gets their own Paseo server that lists only their workspaces, on a private network.
@@ -472,6 +480,7 @@ Generated on 2026-12-25.
   - Merges of the renamed page (2026-12-23)
 - `spawn-user-limits`: Limits for each user (✔ done · unrated). An administrator can limit how many sandboxes and how much disk each user gets, and which groups may use a type or an access right.
   - Withdrawn access rights stay visible (2026-12-24)
+- `accounts-any-model`: Any model in any agent (✔ done · unrated). Claude Code and Codex can use the same models as OpenCode, for example DeepSeek. LiteLLM translates between the formats and counts the costs.
 - `frontend-project-first`: Projects first, sandboxes behind them (✔ done · unrated). A new project is there at once, and its sandbox starts behind it. Deleting the last project of a sandbox deletes the sandbox, which can be restored.
 
 </details>
@@ -489,8 +498,8 @@ Generated on 2026-12-25.
 Each track has its own page with its tree, node table and per-node details.
 
 - [sandbox - sandbox](roadmap/tracks/sandbox.md): 11 nodes (6 done, 2 in progress, 1 next, 2 parked)
-- [frontend - frontend](roadmap/tracks/frontend.md): 33 nodes (9 done, 6 in progress, 9 next, 5 blocked, 3 parked, 1 abandoned)
-- [accounts - accounts](roadmap/tracks/accounts.md): 12 nodes (4 done, 6 in progress, 1 next, 1 blocked)
+- [frontend - frontend](roadmap/tracks/frontend.md): 37 nodes (9 done, 9 in progress, 10 next, 5 blocked, 3 parked, 1 abandoned)
+- [accounts - accounts](roadmap/tracks/accounts.md): 12 nodes (5 done, 5 in progress, 1 next, 1 blocked)
 - [harness - harnesses](roadmap/tracks/harness.md): 3 nodes (1 in progress, 1 blocked, 1 parked)
 - [guard - guard](roadmap/tracks/guard.md): 2 nodes (1 in progress, 1 blocked)
 - [secrets - secrets](roadmap/tracks/secrets.md): 8 nodes (3 done, 1 in progress, 3 next, 1 blocked)

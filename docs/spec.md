@@ -1,0 +1,84 @@
+# Spec: what we want in Paseo
+
+Agreed with the owner on 25 December 2026. Every change to the interface names the line it fulfils, and a change without a line isn't built. A new wish becomes a line first.
+
+## Rules
+
+- **R1.** Paseo stays as it is. Where it has a control or a place for something, we use that.
+- **R2.** We change Paseo for three reasons only: safety, something that can't work in a sandbox, or something Paseo doesn't have (sandboxes, accounts).
+- **R3.** What we add looks and behaves like the Paseo control beside it.
+- **R4.** When one of Paseo's own controls changes, the owner sees pictures of before and after, before the merge.
+- **R5.** A line counts as done when a browser test has clicked through it on a computer and a phone, and it was tried on the cluster.
+
+## Projects
+
+- **P1.** Create a project in a sandbox of your choice, or in a new one. It is in the sidebar at once, with a spinner until it is ready.
+- **P2.** Have several projects in one sandbox.
+- **P3.** Remove a project without losing its sandbox. With the last one, you are asked whether the sandbox goes too.
+
+## Sandboxes
+
+- **S1.** Create a sandbox without a project.
+- **S2.** See, start, stop, enlarge, delete and restore sandboxes on one page, reached from the bottom of the sidebar.
+- **S3.** See there which projects each sandbox holds, and what it costs.
+
+## Accounts
+
+- **A1.** Add a Claude subscription, a ChatGPT subscription, or an API key with its address. Several per vendor.
+- **A2.** Sign in once for all sandboxes, and again at any time.
+- **A3.** Choose the account where the model is chosen, and only there.
+- **A4.** Accounts are managed in Paseo's settings. "Manage accounts" in the model selector leads there.
+
+## Model selector
+
+- **M1.** The same dropdown as in the original Paseo at the same window width. New in it: the choice of account and "Add account".
+- **M2.** Agent, account and model are chosen independently, where the vendor allows it.
+- **M3.** Where the original shows its "Agent settings" sheet, so do we, with Account in it and a "Done" button as wide as the sheet.
+
+## Voice
+
+- **V1.** Dictation works in every sandbox, in the user's language.
+- **V2.** Voice mode works in every sandbox.
+
+## Costs
+
+- **C1.** Costs are counted wherever that is possible, and shown per account and per sandbox.
+
+## Safety
+
+- **X1.** Nothing from a sandbox runs in the user's browser or reads their clipboard.
+- **X2.** Secrets never reach a sandbox.
+
+## Not shown, because it can't work here
+
+- **N1.** The home server as a place for work, and links to `localhost`.
+
+## Our changes, checked against this
+
+| Change | Line | What happens to it |
+| --- | --- | --- |
+| Patch 0001: no plugins from sandboxes | X1 | stays |
+| Patch 0002: our plugin runs without asking | asked for by the owner | stays |
+| Patch 0003: no work on the home server | N1 | stays |
+| Patch 0003: "Add project" makes a sandbox | against R1, P1, P2 | goes |
+| Patch 0004: no clipboard reads, no icons from sandboxes | X1 | stays |
+| Patch 0005: account button in the message bar | twice, with A3 | goes once ChatGPT accounts work |
+| Patch 0006: no `localhost` links | N1 | stays |
+| Patch 0007: no voice buttons where voice is off | against V1, V2 | goes once voice works |
+| Patch 0008: a way out of a deleted sandbox | S2 | stays |
+| Patch 0009: removing the last project deletes the sandbox | P3 | asks instead |
+| Patch 0010: "Done" in Agent settings | M3 | gets the full width |
+| Patch 0011: plugins learn the chosen model | only for 0005 | goes with it |
+| Patch 0012: a deleted sandbox leaves the sidebar at once | S2 | stays |
+| Patch 0013: selector by agent and account | A3, M1, M3 | back to the original's behaviour, plus the account |
+| "New project" opens the Sandboxes page | P1 | its own dialog |
+| "Sandboxes" at the top of the sidebar | S2 | moves to the bottom |
+| A page of our own for accounts | A4 | moves into the settings |
+| Projects being set up, in the sidebar | P1 | stays |
+
+## Order
+
+1. Model selector as in the original, "Done", accounts in the settings, "Sandboxes" at the bottom.
+2. Projects and sandboxes apart: [the plan](projects-and-sandboxes.md).
+3. ChatGPT accounts, once the trial with a real one has worked.
+4. Voice.

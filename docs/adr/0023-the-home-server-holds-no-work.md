@@ -1,6 +1,6 @@
 # 0023 The home server holds no work
 
-Status: Proposed (2026-12-23)
+Status: Proposed (2026-12-23), replaced in part by [0033](0033-a-sandbox-holds-any-number-of-projects.md)
 
 ## Context
 

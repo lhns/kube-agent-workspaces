@@ -1613,7 +1613,7 @@
   title: Any model in any agent
   track: accounts
   kind: feature
-  state: in-progress
+  state: done
   outcome: unrated
   evidence:
   - PR 13
@@ -1625,11 +1625,11 @@
   replaced_by: []
   lane: local
   start: 2026-12-24
-  end: ''
+  end: 2026-12-25
   folded: []
   overview: false
   plain: Claude Code and Codex can use the same models as OpenCode, for example DeepSeek. LiteLLM translates between the formats and counts the costs.
-  notes: 'Merged with PR 13, off for every model until the administrator names it. Each agent did a small task with a simulated model. Open: whether Claude Code''s automatic mode works with another vendor''s model, and a longer real session. Done when: both finish a small task with a shared model and its cost is counted.'
+  notes: 'Merged with PR 13, off for every model until the administrator names it. On the owner''s cluster Claude Code and Codex each did a small task with the real DeepSeek, and the cost was counted (2026-12-25). Open: whether Claude Code''s automatic mode works with another vendor''s model, and a longer real session. Done when: both finish a small task with a shared model and its cost is counted.'
 
 - id: frontend-preview-domain
   title: Preview address is a setting
@@ -1721,7 +1721,92 @@
   - A new sandbox connects as soon as it answers (2026-12-24, PR 13)
   overview: false
   plain: A new project is there at once, and its sandbox starts behind it. Deleting the last project of a sandbox deletes the sandbox, which can be restored.
-  notes: 'Asked for by the owner. Published as chart 0.1.0-main.56, not tried by the owner yet. Later the Sandboxes page moves out of the way, and one project can use several sandboxes. Done when: a user makes, uses and deletes a project without visiting the Sandboxes page.'
+  notes: 'Asked for by the owner. Installed with chart 0.1.0-main.61, tried by the owner on 25 December 2026. A sandbox started again is connected 6 to 14 seconds after it is up: its name is published late by the cluster. Done when: a user makes, uses and deletes a project without visiting the Sandboxes page.'
+  qualified_by:
+  - frontend-defect-tied-projects
+
+- id: frontend-defect-tied-projects
+  title: A project always makes a sandbox
+  track: frontend
+  kind: defect
+  state: in-progress
+  outcome: unrated
+  evidence:
+  - docs/adr/0033-a-sandbox-holds-any-number-of-projects.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-project-first
+  replaced_by: []
+  lane: local
+  start: 2026-12-25
+  end: ''
+  folded: []
+  overview: false
+  plain: 'New project always made a new sandbox, and no sandbox could be made without a project. The user wants to make each on its own.'
+  notes: 'Reported by the owner on 25 December 2026. Fixed by frontend-projects-apart.'
+
+- id: frontend-selector-original
+  title: Model selector as in the original
+  track: frontend
+  kind: feature
+  state: in-progress
+  outcome: unrated
+  evidence:
+  - docs/spec.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-project-first
+  replaced_by: []
+  lane: local
+  start: 2026-12-25
+  end: ''
+  folded: []
+  overview: false
+  plain: 'The model selector behaves as in the original Paseo again, accounts move into its settings, and Sandboxes moves to the bottom of the sidebar.'
+  notes: 'Lines A4, M1, M3 and S2 of docs/spec.md. Done when: at every window width our selector has the same form as the original one.'
+
+- id: frontend-projects-apart
+  title: Projects and sandboxes made independently
+  track: frontend
+  kind: feature
+  state: in-progress
+  outcome: unrated
+  evidence:
+  - docs/adr/0033-a-sandbox-holds-any-number-of-projects.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-project-first
+  replaced_by: []
+  lane: local
+  start: 2026-12-25
+  end: ''
+  folded: []
+  overview: true
+  plain: 'A project can be made in any sandbox or a new one, and a sandbox without a project.'
+  notes: 'Lines P1 to P3 and S1 to S3 of docs/spec.md, planned in docs/projects-and-sandboxes.md. Checks come first, then pictures for the owner, then the build. Done when: all flows of the plan were clicked through on the cluster.'
+
+- id: frontend-voice
+  title: Speak to the agents
+  track: frontend
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-plugin
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'Dictation and voice mode work in every sandbox, through one speech service for all.'
+  notes: 'Lines V1 and V2 of docs/spec.md. Paseo takes any address that speaks the OpenAI interface. To check: a speech service that runs without AVX2 and knows the languages, and that the reverse proxy allows the microphone. Done when: a spoken message arrives as text on the cluster.'
 
 - id: frontend-web-preview
   title: See web apps from a sandbox
@@ -1823,8 +1908,8 @@
   end: ''
   folded: []
   overview: false
-  plain: 'Some controls can''t work here: microphone and voice, which our image switches off, and several Paseo menus and settings. Costs show even for people who only use subscriptions.'
-  notes: 'Voice could be supported instead of hidden. Done when: a walk through all pages finds no control that can''t work, and costs show only where a paid model is used.'
+  plain: 'Some controls can''t work here: several Paseo menus and settings. Costs show even for people who only use subscriptions.'
+  notes: 'Voice gets supported instead (frontend-voice). Done when: a walk through all pages finds no control that can''t work, and costs show only where a paid model is used.'
 
 - id: frontend-repository-input
   title: Forgiving repository addresses
