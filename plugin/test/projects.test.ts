@@ -173,6 +173,58 @@ test("a failure is kept until it is tried again", async () => {
   assert.deepEqual((await projects.state(paseo)).pending, []);
 });
 
+// The sandbox's new proxy may not be there yet when its access was just changed.
+test("after a change of access it tries until the new proxy is there", async () => {
+  const refused = { error: "fatal: unable to access 'x': CONNECT tunnel failed, response 403" };
+  let tries = 0;
+  const a = box({ answer: () => (++tries < 4 ? refused : undefined) });
+  const paseo = fakePaseo({ a });
+  const projects = createProjects({ file: await file(), every: 0, pause: 1 });
+  await projects.add(paseo, clone("https://codeberg.org/you/shop", { accessChanged: true }));
+  await projects.run();
+  assert.equal(tries, 4);
+  assert.equal((await only(projects, paseo)).state, "done");
+});
+
+test("it gives up after two minutes, and does not repeat what stays wrong", async () => {
+  let time = 0;
+  let tries = 0;
+  const refused = () => ((tries += 1), (time += 50_000), { error: "fatal: x: response 403" });
+  const a = box({ answer: refused });
+  const paseo = fakePaseo({ a });
+  const projects = createProjects({ file: await file(), every: 0, pause: 1, now: () => time });
+  const added = await projects.add(paseo, clone("https://codeberg.org/you/shop", { accessChanged: true }));
+  assert.ok(added.ok);
+  await projects.run();
+  assert.equal(tries, 3);
+  assert.equal((await only(projects, paseo)).failure?.code, "blocked");
+  // Without a change of access: once.
+  await projects.retry(paseo, added.id);
+  await projects.run();
+  assert.equal(tries, 4);
+  // With one, the two minutes start anew.
+  await projects.retry(paseo, added.id, undefined, true);
+  await projects.run();
+  assert.equal(tries, 7);
+  // A folder that is there stays there.
+  a.answer = () => ((tries += 1), { error: "Checkout path already exists: /workspace/shop" });
+  await projects.retry(paseo, added.id, undefined, true);
+  await projects.run();
+  assert.equal(tries, 8);
+});
+
+test("a project taken off the list is not tried again", async () => {
+  let tries = 0;
+  const a = box();
+  const paseo = fakePaseo({ a });
+  const projects = createProjects({ file: await file(), every: 0, pause: 20 });
+  const added = await projects.add(paseo, clone("https://codeberg.org/you/shop", { accessChanged: true }));
+  assert.ok(added.ok);
+  a.answer = () => ((tries += 1), void projects.forget(paseo, added.id), { error: "response 403" });
+  await projects.run();
+  assert.equal(tries, 1);
+});
+
 test("takes the folder that is there if asked to", async () => {
   const a = box({ answer: () => ({ error: "Directory already exists", errorCode: "directory_exists" }) });
   const paseo = fakePaseo({ a });
@@ -307,6 +359,10 @@ test("why it failed", () => {
   assert.equal(code("fatal: unable to access 'https://x/': Received HTTP code 403 from proxy after CONNECT: response 403"), "blocked");
   assert.equal(code("fatal: unable to access 'https://x/': The requested URL returned error: 403"), "blocked");
   assert.equal(code("fatal: unable to access 'https://x/': Could not resolve host: x"), "blocked");
+  // As git says it behind our proxy (test/git-servers.sh): a server that isn't open, one that
+  // can't be reached or whose name leads inside, and a push.
+  assert.equal(code("fatal: unable to access 'https://gitlab.com/a/b.git/': CONNECT tunnel failed, response 403"), "blocked");
+  assert.equal(code("remote: bad gateway\nfatal: unable to access 'https://priv.lab/team/repo.git/': The requested URL returned error: 502"), "unreachable");
   assert.equal(code("remote: Repository not found.\nfatal: repository 'https://x/y/' not found"), "notfound");
   assert.equal(code("No response to project.github.clone"), "timeout");
   assert.equal(code("Git command timed out"), "timeout");

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Workspace } from "../client/api.ts";
-import { addDeleting, costText, defaultOptions, diskKey, dollars, guard, hideHost, isDeleting, keptNameText, missingRepository, newWorkspace, onGitHub, placeOf, pollInterval, pruneDeleting, repositoryPath, repositoryText, sandboxName, sharedText, shownMessage, sizeText, sizeValue, startingMessage, toggle, unlisted } from "../client/model.ts";
+import { addDeleting, costText, defaultOptions, diskKey, dollars, guard, hideHost, isDeleting, keptNameText, missingRepository, newWorkspace, onGitHub, placeOf, pollInterval, pruneDeleting, repositoryPath, repositoryText, sandboxName, sharedText, shownMessage, sizeText, sizeValue, startingMessage, toggle, unlisted, isOpen, lookText, serverOf, typedServer } from "../client/model.ts";
 
 const ws = (w: Partial<Workspace>): Workspace => ({
   name: "a",
@@ -178,4 +178,30 @@ test("a sandbox being deleted is hidden until it is restored, or for a while", (
     hideHost(store, "srv_d", true, 1000);
     assert.deepEqual(hidden(), ["srv_d"]);
   }
+});
+
+test("the server of a typed address, and what a sandbox reaches", () => {
+  assert.equal(serverOf(" https://Codeberg.org:443/a/b.git "), "codeberg.org");
+  assert.equal(serverOf("https://git.lan:3443/a/b"), "git.lan:3443");
+  // Written so that it isn't the name shown: what the URL means is what is opened.
+  assert.equal(serverOf("https://codeberg.org@evil.example.org/a"), "evil.example.org");
+  for (const url of ["", "codeberg.org/a", "http://codeberg.org/a", "ssh://codeberg.org/a", "git@codeberg.org:a/b"]) assert.equal(serverOf(url), null, url);
+  for (const input of ["codeberg.org", "Codeberg.org/a/b", "https://codeberg.org/a/b"]) assert.deepEqual(typedServer(input), { server: "codeberg.org" }, input);
+  for (const input of ["", "git@codeberg.org:a", "http://codeberg.org", "ssh://codeberg.org", "https://token@codeberg.org"]) assert.ok("error" in typedServer(input), input);
+  assert.ok(isOpen(ws({}), "github.com"));
+  assert.ok(isOpen(ws({ gitServers: ["codeberg.org"] }), "codeberg.org"));
+  assert.ok(!isOpen(ws({}), "codeberg.org"));
+  assert.deepEqual(newWorkspace("d", defaultOptions, ["codeberg.org"]), { name: "d", gitServers: ["codeberg.org"] });
+});
+
+test("what is said about a typed address", () => {
+  const look = (state: "open" | "login" | "private" | "moved" | "unreachable", host = "git.example.org") => lookText({ host, state, to: "new.example.org" });
+  assert.equal(look("open"), null);
+  assert.equal(look("private")?.refused, true);
+  assert.match(look("private")!.text, /accounts\.gitServers/);
+  assert.deepEqual(look("moved"), { text: "This address leads to new.example.org. Use that one.", refused: true });
+  assert.deepEqual(look("unreachable"), { text: "git.example.org can't be reached.", refused: false });
+  assert.equal(look("login")?.refused, false);
+  // GitHub has the sign-in in the sandbox.
+  assert.equal(look("login", "github.com"), null);
 });
