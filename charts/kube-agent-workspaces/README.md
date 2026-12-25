@@ -238,7 +238,10 @@ Anthropic, OpenAI, DeepSeek and OpenRouter.
 - The workspace image must be of the same release, or a sandbox offers nothing new.
 - A secret is in a Secret of its own. The controller, LiteLLM (encrypted with `saltKey`) and
   whoever reads Secrets in the namespace can use it. From the gateway to the controller it
-  travels unencrypted inside the cluster; network rules let only the gateway connect.
+  travels unencrypted inside the cluster; network rules let only the gateway connect. With
+  `networkPolicy.enabled: false` only the token guards that port.
+- With kube-vnet the controller joins a network for incoming connections, `accounts`. If you
+  scrape its metrics, check that they are still reachable.
 - If LiteLLM's database is lost, the controller registers every account again. Costs are lost.
 - A user's own accounts are counted on a second LiteLLM user, `<user>.own`, without a budget.
 - A provider's error that quotes a prompt is stored in LiteLLM's database and log.

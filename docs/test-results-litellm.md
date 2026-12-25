@@ -292,3 +292,10 @@ At its first task omp also sends about twenty requests that are refused with 400
 | Where the prefixes send the three formats | `anthropic/` all to `/v1/messages`; `openai/` chat to `/chat/completions`, the rest to `/responses`; `deepseek/` messages to `/anthropic/v1/messages`, the rest to chat; `openrouter/` responses to `/responses`, the rest to chat |
 
 Spend under a second user `<user>.own` leaving `<user>`'s untouched is question 10d, above. The made-up secrets are in no line of LiteLLM's log after successful calls; a provider error that quotes the prompt is stored and logged (question 10f).
+
+The controller's Go client against the same LiteLLM (`internal/llm/live_test.go`):
+
+- `/model/delete` answers 400, not 404, for a deployment that is gone already.
+- `/model/info` has no price for a model that LiteLLM doesn't know, and 0 for one registered so.
+- A call to a registered model at the list price, with an account's key under `<user>.own`, was
+  counted on the key and on `<user>.own` ($0.006732 both) and $0 on `<user>`.

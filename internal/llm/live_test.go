@@ -3,6 +3,7 @@
 package llm
 
 import (
+	"net/http"
 	"os"
 	"strings"
 	"testing"
@@ -98,6 +99,44 @@ func TestLive(t *testing.T) {
 		t.Error("the listed key lacks its aliases or metadata")
 	}
 	must(c.DeleteKey(ctx, have.ID))
+
+	// An account's call, at the price of LiteLLM's list: counted on the key and on the second
+	// user, and not on the user whose budget the administrator sets.
+	base := "live-" + run
+	must(c.CreateUser(ctx, base, User{MaxBudget: 5, BudgetDuration: "30d"}))
+	priced := Deployment{ID: "live-cost-" + run, Name: "u/x/live-cost-" + run, Model: "deepseek/deepseek-v4-pro",
+		APIBase: "http://kaw-llm-mock:8000/v1", APIKey: "sk-made-up-live"}
+	must(c.CreateDeployment(ctx, priced))
+	callKey := "sk-live-made-up-cost-" + run
+	must(c.CreateKey(ctx, callKey, Key{Alias: "live-cost-" + run, UserID: user, Models: []string{priced.Name},
+		Aliases: map[string]string{"plain": priced.Name}, Routes: []string{"/v1/chat/completions"}}))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url+"/v1/chat/completions",
+		strings.NewReader(`{"model":"plain","messages":[{"role":"user","content":"hi"}]}`))
+	must(err)
+	req.Header.Set("Authorization", "Bearer "+callKey)
+	req.Header.Set("Content-Type", "application/json")
+	res, err := http.DefaultClient.Do(req)
+	must(err)
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatal("call", res.StatusCode)
+	}
+	var spent float64
+	for deadline := time.Now().Add(90 * time.Second); spent == 0 && time.Now().Before(deadline); time.Sleep(2 * time.Second) {
+		k, err := c.Key(ctx, callKey)
+		must(err)
+		spent = k.Spend
+	}
+	time.Sleep(5 * time.Second)
+	second, err := c.User(ctx, user)
+	must(err)
+	first, err := c.User(ctx, base)
+	must(err)
+	t.Log("spend: key", spent, "second user", second.Spend, "user", first.Spend)
+	if spent <= 0 || second.Spend <= 0 || first.Spend != 0 {
+		t.Error("spend")
+	}
+	must(c.DeleteDeployment(ctx, priced.ID))
 
 	// What the intake's classification reads.
 	for model, key := range map[string]string{"custom_openai/mock": "sk-fine-made-up", "openai/gone": "sk-fine-made-up", "anthropic/claude-opus-5-5": "sk-refused-made-up"} {

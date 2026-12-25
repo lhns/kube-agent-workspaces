@@ -172,12 +172,17 @@ spec:
                 x-kubernetes-list-map-keys:
                 - type
                 x-kubernetes-list-type: map
-              deletedKey:
-                type: string
-              deletedSpend:
+              deletedKeys:
                 description: |-
-                  DeletedSpend is the part of Spend from sandboxes whose key is gone, and DeletedKey the
-                  last key added to it, so that it is not added twice.
+                  DeletedKeys marks the keys added to DeletedSpend that LiteLLM may still list, so that none
+                  is added twice.
+                items:
+                  type: string
+                type: array
+                x-kubernetes-list-type: set
+              deletedSpend:
+                description: DeletedSpend is the part of Spend from sandboxes whose
+                  key is gone.
                 type: string
               message:
                 type: string

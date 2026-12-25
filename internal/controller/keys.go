@@ -522,10 +522,14 @@ func (s *sweeper) sweepAccounts(ctx context.Context, keys []llm.Key, workspaces 
 			continue
 		}
 		// What it spent stays with the account: recorded before the key is gone, and only once.
-		if acc != nil && acc.Status.DeletedKey != k.ID {
+		if acc != nil && !slices.Contains(acc.Status.DeletedKeys, keyMark(k)) {
 			orig := acc.DeepCopy()
 			before, _ := strconv.ParseFloat(cmp.Or(acc.Status.DeletedSpend, "0"), 64)
-			acc.Status.DeletedSpend, acc.Status.DeletedKey = llm.Dollars(before+k.Spend), k.ID
+			acc.Status.DeletedSpend = llm.Dollars(before + k.Spend)
+			// Marks of keys that are gone from the list are done with.
+			acc.Status.DeletedKeys = append(slices.DeleteFunc(acc.Status.DeletedKeys, func(mark string) bool {
+				return !slices.ContainsFunc(keys, func(o llm.Key) bool { return keyMark(o) == mark })
+			}), keyMark(k))
 			if err := s.Status().Patch(ctx, acc, client.MergeFromWithOptions(orig, client.MergeFromWithOptimisticLock{})); err != nil {
 				return err
 			}

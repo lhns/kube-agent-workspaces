@@ -120,7 +120,8 @@ api("POST", "/user/new", {"user_id": "z.own", "user_role": "internal_user", "aut
 key = new_key(user_id="z.own", models=["mock"], allowed_routes=ROUTES)
 show("  user with max_budget 0", ask(key, model="mock")[0], api("GET", "/user/info?user_id=z.own")[1]["user_info"].get("max_budget"))
 ask("sk-standin-account-home")
-show("  spend of the home key", settled_spend("sk-standin-account-home"), "of x.own",
+# LiteLLM writes spend in batches.
+show("  spend of the home key", settled_spend("sk-standin-account-home", quiet=20, limit=90), "of x.own",
      api("GET", "/user/info?user_id=x.own")[1]["user_info"].get("spend"))
 
 show("== errors and cooldown")

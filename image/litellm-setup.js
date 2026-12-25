@@ -27,14 +27,15 @@ const models = on ? JSON.parse(KAW_LLM_MODELS).map((m) => ({ ...m, context: m.co
 const accounts = baseURL && KAW_ACCOUNTS ? JSON.parse(KAW_ACCOUNTS) : [];
 const accountsFor = (harness) => accounts.filter((a) => a.harnesses.includes(harness));
 
-const openCodeProvider = (name, apiKey, offered) => ({
+const openCodeProvider = (name, apiKey, offered, extra) => ({
   name,
+  ...extra,
   package: "@opencode/ai/providers/openai-compatible",
   settings: { baseURL, apiKey },
   models: Object.fromEntries(offered.map((m) => [m.name, { limit: { context: m.context ?? m.contextWindow, output: m.maxOutputTokens } }])),
 });
 const openCode = {
-  ...(on && { litellm: { ...openCodeProvider("LiteLLM", "{env:LITELLM_API_KEY}", models), env: ["LITELLM_API_KEY"] } }),
+  ...(on && { litellm: openCodeProvider("LiteLLM", "{env:LITELLM_API_KEY}", models, { env: ["LITELLM_API_KEY"] }) }),
   // No braces: OpenCode puts variables and files into "{...}".
   ...Object.fromEntries(accountsFor("opencode").map((a) => [`kaw-${a.id}`, openCodeProvider(a.label.replace(/[{}]/g, ""), a.key, a.models)])),
 };
@@ -48,7 +49,7 @@ put(path.join(extensions, "kaw-litellm.js"), on ? fs.readFileSync(path.join(__di
 
 // Codex knows nothing of these models. Its catalog entry is one of the pinned Codex's own,
 // changed: without the hosted tools and whatever else only OpenAI's models can do.
-function codexCatalog(offered) {
+function codexCatalog(offered, own) {
   // A home of its own: the user's may not be there yet.
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "kaw-codex-"));
   const bundled = JSON.parse(
@@ -63,7 +64,7 @@ function codexCatalog(offered) {
   return JSON.stringify({
     models: offered.map((m) => ({
       // A model Codex knows, such as one of an OpenAI account, keeps its own entry.
-      ...(bundled.find((b) => b.slug === m.name) ?? template),
+      ...((own && bundled.find((b) => b.slug === m.name)) || template),
       slug: m.name,
       display_name: m.name,
       description: m.name,
@@ -83,7 +84,7 @@ function codexCatalog(offered) {
 }
 
 // Claude Code on LiteLLM, with a model for each of Claude's own names.
-function claudeEntry(label, token, m, roles) {
+function claudeEntry(label, token, m, roles, own) {
   return {
     label,
     env: {
@@ -99,8 +100,8 @@ function claudeEntry(label, token, m, roles) {
       ANTHROPIC_DEFAULT_SONNET_MODEL: roles.sonnet,
       ANTHROPIC_DEFAULT_OPUS_MODEL: roles.opus,
       CLAUDE_CODE_SUBAGENT_MODEL: m.name,
-      // Claude Code knows its own models' sizes.
-      ...(!m.name.startsWith("claude-") && {
+      // Claude Code knows its own models' sizes, which an account's are by their name.
+      ...(!(own && m.name.startsWith("claude-")) && {
         CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(m.context),
         CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(m.maxOutputTokens),
       }),
@@ -139,14 +140,14 @@ function entries() {
     const offered = a.models.map((m) => ({ ...m, context: m.contextWindow }));
     const role = (kind) => (offered.find((m) => m.name.includes(kind)) ?? offered[0]).name;
     const roles = { haiku: role("haiku"), sonnet: role("sonnet"), opus: role("opus") };
-    add("claude", a.id, offered, claudeEntry(`Claude Code · ${a.label}`, a.key, offered[0], roles));
+    add("claude", a.id, offered, claudeEntry(`Claude Code · ${a.label}`, a.key, offered[0], roles, true));
   }
 
   // One catalog for the administrator's models, one per account: two may name the same model.
   const catalogs = new Set();
-  const catalog = (file, offered) => {
+  const catalog = (file, offered, own) => {
     const at = path.join(HOME, ".kaw", file);
-    put(at, codexCatalog(offered));
+    put(at, codexCatalog(offered, own));
     catalogs.add(file);
     return at;
   };
@@ -157,7 +158,7 @@ function entries() {
   }
   for (const a of accountsFor("codex")) {
     const offered = a.models.map((m) => ({ ...m, context: m.contextWindow }));
-    add("codex", a.id, offered, codexEntry(`Codex · ${a.label}`, a.key, catalog(`codex-models-${a.id}.json`, offered)));
+    add("codex", a.id, offered, codexEntry(`Codex · ${a.label}`, a.key, catalog(`codex-models-${a.id}.json`, offered, true)));
   }
   const kaw = path.join(HOME, ".kaw");
   for (const file of fs.existsSync(kaw) ? fs.readdirSync(kaw) : []) {

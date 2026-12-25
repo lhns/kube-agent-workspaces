@@ -429,3 +429,44 @@ func TestAccountUnpricedModel(t *testing.T) {
 	}
 	check(suite.c.Delete(ctx, acc))
 }
+
+// Deleting a user removes everything. envtest has no garbage collector, so the test does what
+// the owner references ask of one.
+func TestAccountUserDeleted(t *testing.T) {
+	ctx := need(t)
+	user := newUser(t, "ivan")
+	check(suite.c.Create(ctx, newWS("acc-ivan", func(w *v1alpha1.Workspace) { w.Spec.Owner = "ivan" })))
+	waitCost(t, "acc-ivan", "0", "5")
+	acc := addAccount(t, accounts.CreateRequest{User: user.Name, Provider: "deepseek", Label: "i", Key: "sk-made-up-ivan-01"})
+	waitAccount(t, acc.Name, "ready", ready)
+	secret := &corev1.Secret{}
+	get(t, names.AccountSecret(acc.Name), secret)
+	if !metav1.IsControlledBy(acc, user) || !metav1.IsControlledBy(secret, acc) {
+		t.Fatal("not owned: the collector would leave them")
+	}
+	eventually(t, "set up", func() bool { return len(keysOf(acc.Name)) == 1 && sandboxAccounts(t, "acc-ivan") != "" })
+
+	check(suite.c.Delete(ctx, user))
+	// Recreated for the sandbox that remains, with another UID: what was not collected yet is
+	// not the new User's.
+	again := &v1alpha1.User{}
+	eventually(t, "the user again", func() bool { return suite.c.Get(ctx, key(user.Name), again) == nil && again.UID != user.UID })
+	// The sandbox loses the stand-in, and with it the way to use the account's key, which goes
+	// with the account.
+	eventually(t, "not the new user's", func() bool {
+		stored := &corev1.Secret{}
+		return sandboxAccounts(t, "acc-ivan") == "" && suite.c.Get(ctx, key("acc-ivan-accounts"), stored) == nil && len(stored.Data) == 0
+	})
+	if status, _ := intake(t, intakeToken, accounts.PathTest, accounts.TestRequest{User: user.Name, Account: acc.Name}); status != http.StatusNotFound {
+		t.Error("the new user reaches the old account", status)
+	}
+
+	check(suite.c.Delete(ctx, acc))
+	check(suite.c.Delete(ctx, secret))
+	eventually(t, "all gone", func() bool {
+		stored := &corev1.Secret{}
+		return len(deploymentsOf(acc.Name)) == 0 && len(keysOf(acc.Name)) == 0 &&
+			suite.c.Get(ctx, key("acc-ivan-accounts"), stored) == nil && len(stored.Data) == 0
+	})
+	check(suite.c.Delete(ctx, newWS("acc-ivan")))
+}

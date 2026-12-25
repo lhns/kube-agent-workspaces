@@ -408,6 +408,12 @@ func (r *AccountReconciler) register(ctx context.Context, acc *v1alpha1.Account,
 	return nil, errors.New("LiteLLM does not list the models yet")
 }
 
+// keyMark stands for a key in an Account, without being anything LiteLLM knows it by.
+func keyMark(k llm.Key) string {
+	sum := sha256.Sum256([]byte(k.ID))
+	return hex.EncodeToString(sum[:8])
+}
+
 // spend adds up the account's keys, those of sandboxes that are gone included.
 func (r *AccountReconciler) spend(ctx context.Context, acc *v1alpha1.Account) (float64, error) {
 	keys, err := r.LLM.Keys(ctx)
@@ -416,7 +422,7 @@ func (r *AccountReconciler) spend(ctx context.Context, acc *v1alpha1.Account) (f
 	}
 	total, _ := strconv.ParseFloat(cmp.Or(acc.Status.DeletedSpend, "0"), 64)
 	for _, k := range keys {
-		if k.Metadata[metaNamespace] == acc.Namespace && k.Metadata[metaAccount] == acc.Name && k.ID != acc.Status.DeletedKey {
+		if k.Metadata[metaNamespace] == acc.Namespace && k.Metadata[metaAccount] == acc.Name && !slices.Contains(acc.Status.DeletedKeys, keyMark(k)) {
 			total += k.Spend
 		}
 	}

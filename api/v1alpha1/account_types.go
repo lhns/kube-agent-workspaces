@@ -57,12 +57,14 @@ type AccountStatus struct {
 	// list prices, across all sandboxes including deleted ones.
 	// +optional
 	Spend string `json:"spend,omitempty"`
-	// DeletedSpend is the part of Spend from sandboxes whose key is gone, and DeletedKey the
-	// last key added to it, so that it is not added twice.
+	// DeletedSpend is the part of Spend from sandboxes whose key is gone.
 	// +optional
 	DeletedSpend string `json:"deletedSpend,omitempty"`
+	// DeletedKeys marks the keys added to DeletedSpend that LiteLLM may still list, so that none
+	// is added twice.
+	// +listType=set
 	// +optional
-	DeletedKey string `json:"deletedKey,omitempty"`
+	DeletedKeys []string `json:"deletedKeys,omitempty"`
 	// +listType=map
 	// +listMapKey=type
 	// +optional
