@@ -80,7 +80,7 @@ index c2bef7c..39ce29e 100644
  
  afterEach(() => vi.unstubAllGlobals());
  
-@@ -45,3 +45,23 @@ it("keeps a host that didn't serve the page, even with our plugin", () => {
+@@ -45,3 +45,24 @@ it("keeps a host that didn't serve the page, even with our plugin", () => {
    const split = splitHome([direct("home", "elsewhere:6767"), via], [plugin]);
    expect(ids(split.work)).toEqual(["home", "box"]);
  });
@@ -99,6 +99,7 @@ index c2bef7c..39ce29e 100644
 +  expect(find()).toBe("box");
 +  // Another project stays, nothing is known, or the project is on a second host too.
 +  expect(find({ projectIds: () => ["a", "b"] })).toBeNull();
++  expect(find({ projectIds: () => ["a", null] })).toBeNull();
 +  expect(find({ projectIds: () => [] })).toBeNull();
 +  expect(find({ targets: [target, { serverId: "other", projectId: "a" }] })).toBeNull();
 +  // Not a sandbox: a machine of the user's own.
@@ -108,7 +109,7 @@ diff --git a/packages/app/src/plugins/bundled.ts b/packages/app/src/plugins/bund
 index 5a25c1d..00a1371 100644
 --- a/packages/app/src/plugins/bundled.ts
 +++ b/packages/app/src/plugins/bundled.ts
-@@ -34,3 +34,28 @@ export function splitHome<
+@@ -34,3 +34,29 @@ export function splitHome<
    const plugin = plugins.find((p) => p.serverId === home && p.id === BUNDLED_PLUGIN_ID) ?? null;
    return { home, plugin, work: plugin ? hosts.filter((host) => host.serverId !== home) : hosts };
  }
@@ -124,7 +125,8 @@ index 5a25c1d..00a1371 100644
 +    serverId: string;
 +    connections: readonly { type: string; originServerId?: string }[];
 +  }[];
-+  projectIds: (serverId: string) => readonly string[];
++  // Null is a workspace without a project, which is not to go with one either.
++  projectIds: (serverId: string) => readonly (string | null)[];
 +}): string | null {
 +  const [target, ...others] = input.targets;
 +  if (!target || others.length > 0) return null;
