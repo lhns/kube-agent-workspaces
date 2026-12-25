@@ -28,7 +28,7 @@ function leftOpen(): Asked {
   return pending.account ? { what: "sign-in", pending } : { what: "add" };
 }
 
-// Paseo's settings scroll it and give it its margins.
+// Paseo's settings give it its title and margins, and scroll it (patches/paseo/0016).
 export function AccountsSettings({ theme, layout }: PluginSurfaceProps) {
   if (layout.platform !== "web") return <Note theme={theme}>Open Paseo in your web browser to manage your accounts.</Note>;
   return (

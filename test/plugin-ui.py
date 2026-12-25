@@ -326,29 +326,53 @@ def open_screen(pg):
 
 
 def settings_menu(pg):
-    """The accounts from the settings themselves: the home server, its plugins, ours."""
+    """The accounts from Paseo's settings menu, whichever host is chosen there."""
     tid = lambda t: on(pg, t)
+    row = tid("settings-section-accounts")
+
+    def own_page():
+        """A page like Paseo's own: nothing of a plugin around it."""
+        expect(tid("kaw-accounts-screen")).to_be_visible()
+        expect(tid("plugin-page-name")).to_have_count(0)
+        expect(pg.get_by_text("Back to plugins").locator("visible=true")).to_have_count(0)
+
     leave_settings(pg)
     tid("sidebar-settings").click()
-    tid("settings-host-picker").click()
-    tid(f"settings-host-picker-item-{home_id}").click()
+    expect(row).to_have_text("Accounts")
+    tops = [tid(f"settings-section-{s}").bounding_box()["y"] for s in ("general", "accounts", "hosts")]
+    assert tops == sorted(tops), tops
+    for server_id in (notes_id, home_id):
+        tid("settings-host-picker").click()
+        tid(f"settings-host-picker-item-{server_id}").click()
+        host = tid("settings-host-picker").inner_text()
+        row.click()
+        pg.wait_for_url(ACCOUNTS)
+        own_page()
+        look = "e => getComputedStyle(e).backgroundColor"
+        assert row.evaluate(look) != tid("settings-section-general").evaluate(look), "the row doesn't look chosen"
+        expect(tid("settings-detail-header-title")).to_have_text("Accounts")
+        expect(tid("settings-host-picker")).to_have_text(host)
+        shot(pg, "settings-accounts")
+        tid("settings-section-general").click()
+    # The plugin's own page is about the plugin only.
     tid("settings-host-section-plugins").click()
     tid("plugin-row-kube-agent-workspaces").click()
-    pg.wait_for_url(re.compile("/plugins/kube-agent-workspaces"))
-    expect(tid("plugin-page-name")).to_have_text("Sandboxes and accounts")
-    expect(tid("kaw-accounts-screen")).to_be_visible()
-    shot(pg, "settings-accounts")
-    # The same on a phone, where the menu is a page of its own.
+    expect(tid("plugin-page-name")).to_have_text("Sandboxes")
+    pg.wait_for_timeout(2000)
+    expect(tid("kaw-accounts-screen")).to_have_count(0)
+    shot(pg, "settings-plugin")
+
+    # On a phone the menu is a page of its own, and Back returns to it.
     resize(pg, PHONE)
-    shot(pg, "phone-settings-accounts")
     pg.goto(HOME + "/settings")
-    expect(tid("settings-host-section-plugins")).to_be_visible(timeout=60000)
+    expect(row).to_be_visible(timeout=60000)
     shot(pg, "phone-settings-menu")
-    tid("settings-host-picker").click()
-    tid(f"settings-host-picker-item-{home_id}").click()
-    tid("settings-host-section-plugins").click()
-    tid("plugin-row-kube-agent-workspaces").click()
-    expect(tid("kaw-accounts-screen")).to_be_visible()
+    row.click()
+    own_page()
+    shot(pg, "phone-settings-accounts")
+    pg.get_by_role("button", name="Back", exact=True).locator("visible=true").first.click()
+    pg.wait_for_url(re.compile("/settings$"))
+    expect(row).to_be_visible()
 
     # On a phone Paseo puts the bottom of the sidebar behind "More".
     pg.goto(HOME + "/")
@@ -1424,7 +1448,7 @@ def by_account(pg, api):
     shot(pg, "account-agents")
     pg.get_by_test_id("kaw-agent-claude").locator("visible=true").get_by_role("switch").click()
     tid("kaw-confirm").click()
-    expect(tid("kaw-agents-a000000000002")).to_contain_text("Claude Code")
+    expect(tid("kaw-agents-a000000000002")).to_have_text(re.compile(r"\bClaude(,|$)"))
     tid("kaw-key-a000000000001").click()
     shot(pg, "account-key")
     tid("kaw-cancel").click()
@@ -1601,6 +1625,10 @@ def disabled(pg, api):
     add_project(pg)
     expect(pg.get_by_test_id("add-project-flow")).to_be_visible()
     shot(pg, "plugin-disabled")
+    pg.goto(HOME + "/settings/general")
+    expect(on(pg, "settings-section-general")).to_be_visible(timeout=60000)
+    pg.wait_for_timeout(3000)
+    expect(pg.get_by_test_id("settings-section-accounts")).to_have_count(0)
 
 
 def upgrade(pg, api):

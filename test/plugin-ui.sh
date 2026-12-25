@@ -234,7 +234,7 @@ docker build -q -t $prefix:v2 - >/dev/null <<D
 FROM $image
 USER root
 RUN sed -i 's/label="New project"/label="New project v2"/' /opt/kaw/plugin/client/screen.tsx && \\
-    sed -i 's/"name": "Sandboxes and accounts"/"name": "Sandboxes v2"/' /opt/kaw/plugin/paseo-plugin.json && \\
+    sed -i 's/"name": "Sandboxes"/"name": "Sandboxes v2"/' /opt/kaw/plugin/paseo-plugin.json && \\
     grep -q 'Sandboxes v2' /opt/kaw/plugin/paseo-plugin.json
 D
 docker rm -f -v $prefix-home >/dev/null

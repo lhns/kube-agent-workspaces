@@ -73,7 +73,7 @@ Agreed with the owner on 25 December 2026. Every change to the interface names t
 | Patch 0013: selector by agent and account | A3, M1, M3 | opens as in the original at every width, plus the account; not yet tried on the cluster |
 | "New project" opens the Sandboxes page | P1 | its own dialog |
 | "Sandboxes" at the top of the sidebar | S2 | is at the bottom, on a phone under "More"; not yet tried on the cluster |
-| A page of our own for accounts | A4 | is in the settings, on our plugin's page under Plugins; not yet tried on the cluster |
+| A page of our own for accounts | A4 | is "Accounts" in the settings menu (patch 0016); not yet tried on the cluster |
 | Projects being set up, in the sidebar | P1 | stays |
 
 ## Order
