@@ -5,6 +5,7 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Pressable, Text, View, type PressableStateCallbackType } from "react-native";
+import { useAccounts } from "./account/data";
 import type { Theme } from "./controls";
 import { api } from "./data";
 import { folder } from "./model";
@@ -13,6 +14,12 @@ import { accounts, type Account } from "./signin/signin";
 
 // Claude Code's and Codex's providers, by what the user knows the account as.
 const services = { claude: "Claude", codex: "ChatGPT" } as const;
+
+// Whether this Paseo picks models by account, which offers signing in itself.
+let picks = false;
+export function lendModelAccounts(supported: boolean): void {
+  picks = supported;
+}
 
 export function SignInItem({ theme, host, layout }: PluginComposerItemProps) {
   const provider = useComposer().agent.provider;
@@ -27,7 +34,9 @@ export function SignInItem({ theme, host, layout }: PluginComposerItemProps) {
   });
   const [open, setOpen] = useState<Account | null>(null);
   const sandbox = sandboxes.data?.find((w) => w.serverID === host.id);
-  if (!sandbox) return null;
+  // With accounts the model picker has it, as "Sign in here".
+  const kept = useAccounts(picks && Boolean(sandbox));
+  if (!sandbox || (picks && (kept.isPending || kept.data?.enabled))) return null;
   const service = (account: Account) => services[account.id as keyof typeof services];
   const close = () => setOpen(null);
   return (

@@ -2,6 +2,7 @@ import { type PluginScreenProps } from "@getpaseo/plugin/client";
 import { Loading, ScrollView, SettingsCard } from "@getpaseo/plugin/client/ui";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Text, View } from "react-native";
+import { useAccounts } from "./account/data";
 import { ApiError, type Disk, type Options, type Workspace } from "./api";
 import { Button, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useOverview, useRefresh } from "./data";
@@ -58,6 +59,7 @@ function Workspaces({
   const [deleting, setDeleting] = useState<ReadonlySet<string>>(new Set());
   const overview = useOverview(deleting);
   const options = useOptions();
+  const accounts = useAccounts();
   const [asked, setAsked] = useState<Asked>(null);
   const close = () => setAsked(null);
   const [openError, setOpenError] = useState<string | null>(null);
@@ -119,6 +121,9 @@ function Workspaces({
   // A restored disk can stay listed for a moment. A sandbox with a problem hasn't taken it.
   const kept = disks.filter((disk) => !workspaces.some((w) => w.name === disk.name && w.phase !== "Error"));
   const newButton = <Button theme={theme} testID="kaw-new" kind="primary" label="New project" onPress={() => setAsked({ what: "create" })} />;
+  const accountsButton = accounts.data?.enabled ? (
+    <Button theme={theme} testID="kaw-to-accounts" label="Accounts" onPress={() => openScreen({ screenId: "accounts" })} />
+  ) : null;
   return (
     <>
       {problem}
@@ -128,6 +133,7 @@ function Workspaces({
           <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.lg ?? 16, fontWeight: "600" }}>Start your first project</Text>
           <Note theme={theme}>Agents work on it in their own safe machine.</Note>
           {newButton}
+          {accountsButton}
         </View>
       ) : (
         <>
@@ -139,7 +145,10 @@ function Workspaces({
                 </Note>
               ) : null}
             </View>
-            {newButton}
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              {accountsButton}
+              {newButton}
+            </View>
           </View>
           <Note theme={theme} testID="kaw-about">
             A sandbox is an isolated machine for one project. Its sign-ins, files and costs are its own.

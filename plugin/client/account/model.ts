@@ -1,0 +1,131 @@
+// What the picker and the Accounts screen make of the accounts, without React.
+import type { Account, Vendor, Workspace } from "../api";
+
+export const agentNames: Record<string, string> = { claude: "Claude Code", codex: "Codex", opencode: "OpenCode", omp: "omp" };
+
+// OpenCode and omp hold every account's models in one entry, told apart by what their ids start with.
+const prefixed = ["opencode", "omp"];
+
+export interface Place {
+  agent: { id: string; label: string };
+  account: { id: string; label: string; order: number; note?: string };
+  // The model without what tells the accounts apart.
+  model: string;
+}
+
+// The names image/litellm-setup.js gives Paseo's entries and OpenCode's providers of an account.
+export const entryId = (agent: string, accountId: string) => `kaw-${agent}-${accountId.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+
+export const OWN = { id: "own", label: "Signed in here", order: 0 };
+const SHARED = { id: "shared", label: "Shared", order: 1 };
+
+// An account's place among its agent's: in the order they were added, after the two that
+// aren't the user's own.
+function placed(account: Account, index: number): Place["account"] {
+  const note = account.phase === "Failed" ? account.message || "This account can't be used." : undefined;
+  return { id: account.id, label: account.label, order: 2 + index, ...(note ? { note } : {}) };
+}
+
+// Still in a sandbox that hasn't restarted since it was deleted.
+const removed = (id: string): Place["account"] => ({ id, label: "Removed account", order: 100, note: "This account was deleted." });
+
+// Which agent and account an entry's model belongs to; null: the entry is none of ours to group.
+export function placeOfModel(accounts: readonly Account[], providerId: string, modelId: string | null): Place | null {
+  const find = (matches: (account: Account) => boolean) => {
+    const index = accounts.findIndex(matches);
+    return index < 0 ? undefined : placed(accounts[index]!, index);
+  };
+  const at = (agent: string, account: Place["account"], model: string) => ({ agent: { id: agent, label: agentNames[agent]! }, account, model });
+  if (Object.hasOwn(agentNames, providerId)) {
+    const slash = prefixed.includes(providerId) ? (modelId?.indexOf("/") ?? -1) : -1;
+    if (slash < 0) return at(providerId, OWN, modelId ?? "");
+    const prefix = modelId!.slice(0, slash);
+    const model = modelId!.slice(slash + 1);
+    if (prefix === "litellm") return at(providerId, SHARED, model);
+    if (!/^kaw-a[0-9a-f]{12}$/.test(prefix)) return at(providerId, OWN, model);
+    return at(providerId, find((a) => `kaw-${a.id}` === prefix) ?? removed(prefix.slice(4)), model);
+  }
+  const [, agent, rest] = /^kaw-(claude|codex)-(.+)$/.exec(providerId) ?? [];
+  if (!agent || !rest) return null;
+  const account = find((a) => entryId(agent, a.id) === providerId);
+  return at(agent, account ?? (/^a[0-9a-f]{12}$/.test(rest) ? removed(rest) : SHARED), modelId ?? "");
+}
+
+// The agents a new account can be offered in by any vendor.
+export function addableAgents(vendors: readonly Vendor[]): string[] {
+  return [...new Set(vendors.flatMap((v) => v.harnesses))];
+}
+
+// The vendor whose account an agent asks for first.
+export function firstVendor(vendors: readonly Vendor[], agent: string | undefined): Vendor | undefined {
+  return vendors.find((v) => agent && v.defaultHarnesses.includes(agent)) ?? vendors[0];
+}
+
+// "Claude", "Claude 2": the next one free.
+export function defaultName(vendor: Pick<Vendor, "id" | "label">, accounts: readonly Pick<Account, "label">[]): string {
+  const base = vendor.id === "claude" ? "Claude" : vendor.label;
+  const taken = new Set(accounts.map((a) => a.label));
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? base : `${base} ${n}`;
+    if (!taken.has(name)) return name;
+  }
+}
+
+export function spentText(account: Pick<Account, "billing" | "cost">, vendor: string): string {
+  const spend = Number(account.cost?.spend ?? 0);
+  const exact = spend > 0 && spend < 0.005 ? "less than $0.01" : `$${spend.toFixed(2)}`;
+  if (account.billing !== "plan") return `${exact}, billed to you by ${vendor}`;
+  return `about ${spend >= 1 ? `$${Math.round(spend)}` : exact} at list prices, covered by your plan`;
+}
+
+export function agentList(agents: readonly string[]): string {
+  return agents.map((id) => agentNames[id] ?? id).join(", ");
+}
+
+export type Restarting = "stopping" | "starting";
+
+export interface RestartApi {
+  patch(name: string, change: { powerState: "On" | "Off" }): Promise<unknown>;
+  workspaces(): Promise<Pick<Workspace, "name" | "phase">[]>;
+}
+
+// A stop and a start, which the API has no one request for. Kept here, not in a dialog: the
+// sandbox whose chat asked for it goes offline meanwhile.
+export function restarter(api: RestartApi, pause: (ms: number) => Promise<unknown>) {
+  const under = new Map<string, Restarting>();
+  const listeners = new Set<() => void>();
+  const say = (name: string, state: Restarting | undefined) => {
+    if (state) under.set(name, state);
+    else under.delete(name);
+    for (const changed of listeners) changed();
+  };
+  const until = async (name: string, phase: string) => {
+    for (let look = 0; look < 90; look++) {
+      await pause(2000);
+      // A look that fails is one of many.
+      const list = await api.workspaces().catch(() => undefined);
+      if (list?.find((w) => w.name === name)?.phase === phase) return;
+    }
+    throw new Error(`${name} is taking long to restart. Look on the Sandboxes screen.`);
+  };
+  return {
+    state: (name: string) => under.get(name),
+    subscribe(changed: () => void) {
+      listeners.add(changed);
+      return () => void listeners.delete(changed);
+    },
+    async run(name: string): Promise<void> {
+      if (under.has(name)) return;
+      try {
+        say(name, "stopping");
+        await api.patch(name, { powerState: "Off" });
+        await until(name, "Off");
+        say(name, "starting");
+        await api.patch(name, { powerState: "On" });
+        await until(name, "Running");
+      } finally {
+        say(name, undefined);
+      }
+    },
+  };
+}

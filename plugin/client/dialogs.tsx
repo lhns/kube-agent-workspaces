@@ -11,7 +11,7 @@ import { hideSandbox, store } from "./open";
 const Enter = createContext<() => void>(() => {});
 
 // A dialog that does one thing and closes when the server accepted it.
-function Dialog({
+export function Dialog({
   theme,
   title,
   action,
@@ -98,7 +98,7 @@ function Dialog({
 }
 
 // As Paseo's own dialogs have a field: its label above, the whole line wide.
-function Field({ theme, testID, label, hint, ...input }: { theme: Theme; testID: string; label: string; hint?: string } & TextInputProps) {
+export function Field({ theme, testID, label, hint, ...input }: { theme: Theme; testID: string; label: string; hint?: string } & TextInputProps) {
   const enter = useContext(Enter);
   return (
     <View testID={testID} style={{ gap: 8 }}>
