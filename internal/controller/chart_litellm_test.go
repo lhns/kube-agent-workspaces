@@ -163,3 +163,25 @@ func TestChartSignIn(t *testing.T) {
 		t.Error("the intake does not let the service in")
 	}
 }
+
+// The token comes from LiteLLM's Secret, or from one of its own, at all who read it. Needs helm.
+func TestChartAccountsSecret(t *testing.T) {
+	values := append(slices.Clone(gatewayValues), append(slices.Clone(accountsValues), "--set", "accounts.signIn.image=workspace:1")...)
+	for secret, extra := range map[string][]string{
+		"llm-secrets": nil,
+		"own-token":   {"--set", "accounts.existingSecret=own-token"},
+	} {
+		out, err := renderChart(t, append(slices.Clone(values), extra...)...)
+		if err != nil {
+			t.Fatal(err, out)
+		}
+		ref := "secretKeyRef: {name: " + secret + ", key: accountsToken}"
+		if n, all := strings.Count(out, ref), strings.Count(out, "key: accountsToken"); n != 3 || all != 3 {
+			t.Error(secret, "references:", n, "of", all)
+		}
+		// LiteLLM's own keys stay where they were.
+		if !strings.Contains(out, "secretKeyRef: {name: llm-secrets, key: masterKey}") {
+			t.Error(secret, "masterKey moved")
+		}
+	}
+}

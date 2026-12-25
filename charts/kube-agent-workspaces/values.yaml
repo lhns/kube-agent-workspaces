@@ -148,11 +148,15 @@ networkPolicy:
     cidrs: []
 
 # Users store subscriptions and API keys once, and all their sandboxes use them through LiteLLM
-# without seeing the secret (ADR 0031). Needs litellm.enabled, and in litellm.existingSecret
-# also accountsToken: a long random string, with which the gateway hands the controller new
+# without seeing the secret (ADR 0031). Needs litellm.enabled, and a Secret with the key
+# accountsToken: a long random string, with which the gateway hands the controller new
 # secrets. The providers are fixed; a user can't name a server of their own.
 accounts:
   enabled: false
+  # The Secret of this namespace that holds accountsToken; empty means litellm.existingSecret.
+  # One of its own helps with encrypted Secrets in Git, such as SOPS: a key can't be added to an
+  # encrypted file without the private key, but a new Secret can be made.
+  existingSecret: ""
   # Users sign in to a Claude subscription in a dialog instead of pasting a token (ADR 0032):
   # one more pod runs the vendor's own command. Off without an image.
   signIn:

@@ -56,6 +56,11 @@ true
 {{- end -}}
 {{- end }}
 
+{{- /* The Secret that holds accountsToken. */}}
+{{- define "kaw.accounts.secret" -}}
+{{- .Values.accounts.existingSecret | default .Values.litellm.existingSecret -}}
+{{- end }}
+
 {{- define "kaw.signin.name" -}}
 {{- printf "%s-sign-in" (include "kaw.name" . | trunc 55 | trimSuffix "-") -}}
 {{- end }}

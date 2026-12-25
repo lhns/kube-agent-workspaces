@@ -54,7 +54,7 @@ spec:
           command: [/usr/bin/tini, --, /usr/local/bin/node, /etc/kaw/account-sign-in.js]
           env:
             - name: KAW_ACCOUNTS_TOKEN
-              valueFrom: {secretKeyRef: {name: {{ .Values.litellm.existingSecret }}, key: accountsToken}}
+              valueFrom: {secretKeyRef: {name: {{ include "kaw.accounts.secret" . }}, key: accountsToken}}
             - name: KAW_INTAKE
               value: http://{{ include "kaw.intake.name" . }}:8082
           ports:

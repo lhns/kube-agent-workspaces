@@ -233,6 +233,10 @@ Anthropic, OpenAI, DeepSeek and OpenRouter.
      "{\"stringData\":{\"accountsToken\":\"$(openssl rand -hex 24)\"}}"
    ```
 
+   Or put it in a Secret of its own, under the same key `accountsToken`, and name that in
+   `accounts.existingSecret`: with encrypted Secrets in Git, such as SOPS, a new Secret can be
+   made without the private key, which adding a key to an existing file needs.
+
 2. When upgrading, apply the new CRD, which Helm doesn't do:
    `kubectl apply -f crds/workspaces.lhns.github.io_accounts.yaml`.
 3. Set `accounts.enabled: true`. LiteLLM restarts once.
