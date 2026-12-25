@@ -96,6 +96,7 @@ function killTree(pid) {
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const sentence = (s) => s.charAt(0).toUpperCase() + s.slice(1) + (/[.!?]$/.test(s) ? "" : ".");
 const failed = "Signing in didn't work. Try again.";
+const mayBeAdded = "Check your accounts: it may have been added.";
 
 // One sign-in: one run of the command, and storing what it made.
 class SignIn {
@@ -270,21 +271,24 @@ class SignIn {
           signal: AbortSignal.timeout(this.o.intakeTimeout),
         });
         status = res.status;
-        answer = await res.json();
+        answer = await res.json().catch(() => undefined); // the status says enough
       } catch (e) {
         // Only the reason: the request holds the token.
         const code = e.cause?.code ?? e.name;
-        this.o.log({ msg: "intake not reached", id: this.id, error: code, status });
+        this.o.log({ msg: "intake not reached", id: this.id, error: code });
         message = "It couldn't be saved. Try again in a moment.";
         if (again || code === "ECONNREFUSED") continue;
-        return { message: "Check your accounts: it may have been added." };
+        return { message: mayBeAdded };
       }
-      if (status === 200 || status === 201) return { account: again ? account : answer.id };
+      if (status === 200 || status === 201) {
+        const made = again ? account : answer?.id;
+        return made ? { account: made } : { message: mayBeAdded };
+      }
       this.o.log({ msg: "intake refused", id: this.id, status });
       // 401 is a wrong token: the administrator's to fix.
       message = status !== 401 && typeof answer?.message === "string" ? sentence(answer.message) : failed;
       if (status === 503 || (again && status >= 500)) continue;
-      if (status >= 500) return { message: "Check your accounts: it may have been added." };
+      if (status >= 500) return { message: mayBeAdded };
       return { message };
     }
     return { message };

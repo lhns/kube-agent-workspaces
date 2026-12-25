@@ -416,6 +416,7 @@ func TestSignInStoring(t *testing.T) {
 	}{
 		"a new token":              {account: "a00000000000b", answers: []intakeAnswer{replaced}, state: accounts.SignInDone, calls: 1},
 		"a lost answer":            {answers: []intakeAnswer{lost, created}, state: accounts.SignInFailed, message: "Check your accounts: it may have been added.", calls: 1},
+		"a cut-off answer":         {answers: []intakeAnswer{{status: 201, body: `{"id":`}}, state: accounts.SignInFailed, message: "Check your accounts: it may have been added.", calls: 1},
 		"busy, then fine":          {answers: []intakeAnswer{busy, created}, state: accounts.SignInDone, calls: 2},
 		"busy all along":           {answers: []intakeAnswer{busy}, state: accounts.SignInFailed, message: "Try again in a moment.", calls: 4},
 		"a new token, lost answer": {account: "a00000000000b", answers: []intakeAnswer{lost, replaced}, state: accounts.SignInDone, calls: 2},
