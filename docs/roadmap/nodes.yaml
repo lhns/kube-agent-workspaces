@@ -1751,9 +1751,10 @@
   title: A project always makes a sandbox
   track: frontend
   kind: defect
-  state: in-progress
+  state: done
   outcome: unrated
   evidence:
+  - PR 18
   - docs/adr/0033-a-sandbox-holds-any-number-of-projects.md
   verdict_quote: ''
   headline: ''
@@ -1762,7 +1763,7 @@
   replaced_by: []
   lane: local
   start: 2026-12-25
-  end: ''
+  end: 2026-12-25
   folded: []
   overview: false
   plain: 'New project always made a new sandbox, and no sandbox could be made without a project. The user wants to make each on its own.'
@@ -1793,9 +1794,10 @@
   title: Projects and sandboxes made independently
   track: frontend
   kind: feature
-  state: in-progress
+  state: done
   outcome: unrated
   evidence:
+  - PR 18
   - docs/adr/0033-a-sandbox-holds-any-number-of-projects.md
   verdict_quote: ''
   headline: ''
@@ -1804,11 +1806,11 @@
   replaced_by: []
   lane: local
   start: 2026-12-25
-  end: ''
+  end: 2026-12-25
   folded: []
   overview: true
   plain: 'A project can be made in any sandbox or a new one, and a sandbox without a project.'
-  notes: 'Lines P1 to P3 and S1 to S3 of docs/spec.md, planned in docs/projects-and-sandboxes.md. Checks come first, then pictures for the owner, then the build. Done when: all flows of the plan were clicked through on the cluster.'
+  notes: 'Merged, not tried on the cluster yet. Lines P1 to P3 and S1 to S3 of docs/spec.md, planned in docs/projects-and-sandboxes.md. Checks come first, then pictures for the owner, then the build. Done when: all flows of the plan were clicked through on the cluster.'
 
 - id: frontend-voice
   title: Speak to the agents

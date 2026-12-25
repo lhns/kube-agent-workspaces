@@ -25,9 +25,9 @@ flowchart TB
     frontend_preview_domain{{"✔ Preview address is a<br/>setting"}}
     frontend_project_flow["▶ New project really<br/>opens a project"]
     frontend_project_first["✔ Projects first,<br/>sandboxes behind them"]
-    frontend_defect_tied_projects>"⚠ A project always<br/>makes a sandbox"]
+    frontend_defect_tied_projects>"✔ A project always<br/>makes a sandbox"]
     frontend_selector_original["✔ Model selector as in<br/>the original"]
-    frontend_projects_apart["▶ Projects and<br/>sandboxes made<br/>independently"]
+    frontend_projects_apart["✔ Projects and<br/>sandboxes made<br/>independently"]
     frontend_t3_test[/"⏸ Test T3 Code in a<br/>pod"/]
     frontend_maka_test[/"⏸ Test Apache Maka in<br/>a pod"/]
     frontend_api_keys["⛔ API keys for IDEs"]
@@ -130,12 +130,12 @@ flowchart TB
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class frontend_openagents dead
-    class frontend_paseo_test,frontend_home_test,frontend_project_flow,frontend_projects_apart inprog
-    class frontend_home_server,frontend_plugin_patch,frontend_defect_first_use,frontend_defect_browser_leaks succ
+    class frontend_paseo_test,frontend_home_test,frontend_project_flow inprog
+    class frontend_home_server,frontend_plugin_patch,frontend_defect_first_use,frontend_defect_browser_leaks,frontend_defect_tied_projects succ
     class frontend_one_platform,frontend_preview_domain decided
     class frontend_gateway,frontend_content_policy waiting
-    class frontend_plugin,frontend_sandbox_first,frontend_project_first,frontend_selector_original unrated
-    class frontend_defect_second_use,frontend_defect_tied_projects,frontend_defect_deleted_page finding
+    class frontend_plugin,frontend_sandbox_first,frontend_project_first,frontend_selector_original,frontend_projects_apart unrated
+    class frontend_defect_second_use,frontend_defect_deleted_page finding
     class frontend_t3_test,frontend_maka_test,frontend_leave_deleted_page parked
     class frontend_api_keys,frontend_web_preview,frontend_start_stopped,frontend_one_name blocked
     class frontend_voice,frontend_sandbox_status,frontend_notifications,frontend_hide_unusable,frontend_repository_input,frontend_session_expired,frontend_upstream_patches next
@@ -170,9 +170,9 @@ flowchart TB
 | `frontend-preview-domain` | Preview address is a setting | owner-decision | owner | done | n/a | 2026-12-24 | 2026-12-24 | frontend-gateway |  |  |  | session record 2026-12-24 |
 | `frontend-project-flow` | New project really opens a project | feature | local | in-progress | unrated | 2026-12-24 |  | frontend-sandbox-first |  |  |  | PR 12; commit c613488 |
 | `frontend-project-first` | Projects first, sandboxes behind them | feature | local | done | unrated | 2026-12-24 | 2026-12-25 | frontend-project-flow |  | frontend-defect-tied-projects |  | PR 14; commit 4758fa2 |
-| `frontend-defect-tied-projects` | A project always makes a sandbox | defect | local | in-progress | unrated | 2026-12-25 |  | frontend-project-first |  |  |  | docs/adr/0033-a-sandbox-holds-any-number-of-projects.md |
+| `frontend-defect-tied-projects` | A project always makes a sandbox | defect | local | done | unrated | 2026-12-25 | 2026-12-25 | frontend-project-first |  |  |  | PR 18; docs/adr/0033-a-sandbox-holds-any-number-of-projects.md |
 | `frontend-selector-original` | Model selector as in the original | feature | local | done | unrated | 2026-12-25 | 2026-12-25 | frontend-project-first |  |  |  | PR 17 |
-| `frontend-projects-apart` | Projects and sandboxes made independently | feature | local | in-progress | unrated | 2026-12-25 |  | frontend-project-first |  |  |  | docs/adr/0033-a-sandbox-holds-any-number-of-projects.md |
+| `frontend-projects-apart` | Projects and sandboxes made independently | feature | local | done | unrated | 2026-12-25 | 2026-12-25 | frontend-project-first |  |  |  | PR 18; docs/adr/0033-a-sandbox-holds-any-number-of-projects.md |
 | `frontend-voice` | Speak to the agents | feature | local | next | unrated |  |  | frontend-plugin |  |  |  |  |
 | `frontend-web-preview` | See web apps from a sandbox | feature | local | blocked | unrated |  |  | frontend-gateway, frontend-content-policy, frontend-preview-domain |  |  |  | session record 2026-12-24 |
 | `frontend-start-stopped` | Start a stopped sandbox in place | feature | local | blocked | unrated |  |  | frontend-project-flow |  |  |  |  |
@@ -214,7 +214,7 @@ flowchart TB
 | `frontend-project-first` | Projects first, sandboxes behind them |  |  | A new project is there at once, and its sandbox starts behind it. Deleting the last project of a sandbox deletes the sandbox, which can be restored. | Asked for by the owner. Installed with chart 0.1.0-main.61, tried by the owner on 25 December 2026. A sandbox started again is connected 6 to 14 seconds after it is up: its name is published late by the cluster. Done when: a user makes, uses and deletes a project without visiting the Sandboxes page. |  |  |  |  |
 | `frontend-defect-tied-projects` | A project always makes a sandbox |  |  | New project always made a new sandbox, and no sandbox could be made without a project. The user wants to make each on its own. | Reported by the owner on 25 December 2026. Fixed by frontend-projects-apart. |  |  |  |  |
 | `frontend-selector-original` | Model selector as in the original |  |  | The model selector behaves as in the original Paseo again, accounts move into its settings, and Sandboxes moves to the bottom of the sidebar. | Merged, not tried on the cluster yet. Measured: ours has the same form as the original at every width; the popup in narrow windows is the original's own, and the owner wants it kept that way. Lines A4, M1, M3 and S2 of docs/spec.md. Done when: at every window width our selector has the same form as the original one. |  |  |  |  |
-| `frontend-projects-apart` | Projects and sandboxes made independently |  |  | A project can be made in any sandbox or a new one, and a sandbox without a project. | Lines P1 to P3 and S1 to S3 of docs/spec.md, planned in docs/projects-and-sandboxes.md. Checks come first, then pictures for the owner, then the build. Done when: all flows of the plan were clicked through on the cluster. |  |  |  |  |
+| `frontend-projects-apart` | Projects and sandboxes made independently |  |  | A project can be made in any sandbox or a new one, and a sandbox without a project. | Merged, not tried on the cluster yet. Lines P1 to P3 and S1 to S3 of docs/spec.md, planned in docs/projects-and-sandboxes.md. Checks come first, then pictures for the owner, then the build. Done when: all flows of the plan were clicked through on the cluster. |  |  |  |  |
 | `frontend-voice` | Speak to the agents |  |  | Dictation and voice mode work in every sandbox, through one speech service for all. | Lines V1 and V2 of docs/spec.md. Paseo takes any address that speaks the OpenAI interface. To check: a speech service that runs without AVX2 and knows the languages, and that the reverse proxy allows the microphone. Done when: a spoken message arrives as text on the cluster. |  |  |  |  |
 | `frontend-web-preview` | See web apps from a sandbox |  |  | A web app that an agent starts can be opened in the user's browser. Today Paseo shows a link that points to the user's own computer. | Designed: a plugin of its own on the home server uses the tunnel Paseo already has; each sandbox and port gets its own address under a domain that is a setting. On a shared domain the gateway removes the sign-in before the app, and an app could still send requests to neighbouring services. Done when: a dev server in a sandbox opens in the browser, for its owner only. |  |  |  |  |
 | `frontend-start-stopped` | Start a stopped sandbox in place |  |  | Opening a project whose sandbox is stopped leads nowhere today. It should offer a start button. | Done when: a stopped project can be started and opened from its own page. |  |  |  |  |

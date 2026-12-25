@@ -120,6 +120,7 @@ flowchart TB
         accounts_login_buttons["accounts · ✔ Sign-in<br/>buttons in the page"]
         frontend_defect_second_use>"frontend · ⚠ Second<br/>try was still<br/>confusing"]
         accounts_per_user_decision{{"accounts · ✔ Accounts<br/>belong to the user"}}
+        frontend_projects_apart["frontend · ✔ Projects<br/>and sandboxes made<br/>independently"]
     end
     subgraph bd_2["Now (in progress)"]
         frontend_gateway["frontend · ⏳ Sign in<br/>and reach the UI"]
@@ -127,7 +128,6 @@ flowchart TB
         accounts_model_selector["accounts · ▶ Sign in<br/>at the model selector"]
         frontend_project_flow["frontend · ▶ New<br/>project really opens a<br/>project"]
         sandbox_basics["sandbox · ▶ Everyday<br/>work without surprises"]
-        frontend_projects_apart["frontend · ▶ Projects<br/>and sandboxes made<br/>independently"]
         accounts_switcher["accounts · ▶ Several<br/>accounts of one<br/>provider"]
     end
     subgraph bd_3["Later (blocked or parked)"]
@@ -153,17 +153,15 @@ flowchart TB
     frontend_defect_first_use ~~~ accounts_login_buttons
     frontend_sandbox_first ~~~ frontend_defect_second_use
     frontend_defect_browser_leaks ~~~ accounts_per_user_decision
-    accounts_login_buttons ~~~ accounts_per_user_decision
+    accounts_login_buttons ~~~ frontend_projects_apart
     frontend_defect_second_use ~~~ frontend_gateway
     accounts_per_user_decision ~~~ accounts_sign_in_dialog
-    accounts_per_user_decision ~~~ accounts_model_selector
+    frontend_projects_apart ~~~ accounts_model_selector
     frontend_gateway ~~~ frontend_project_flow
     accounts_sign_in_dialog ~~~ sandbox_basics
-    accounts_model_selector ~~~ frontend_projects_apart
-    frontend_project_flow ~~~ accounts_switcher
-    sandbox_basics ~~~ accounts_switcher
-    frontend_projects_apart ~~~ accounts_switcher
-    accounts_switcher ~~~ accounts_per_user
+    accounts_model_selector ~~~ accounts_switcher
+    frontend_project_flow ~~~ accounts_per_user
+    sandbox_basics ~~~ frontend_web_preview
     accounts_switcher ~~~ frontend_web_preview
     ops_survey --> secrets_proxy_choice
     secrets_proxy_choice --> spawn_controller
@@ -187,7 +185,7 @@ flowchart TB
     frontend_sandbox_first --> frontend_project_flow
     accounts_per_user_decision --> accounts_per_user
     accounts_sign_in_dialog --> accounts_per_user
-    linkStyle 33,35,40,43,46 stroke:#e69500,stroke-width:3px,stroke-dasharray:2 3
+    linkStyle 31,33,38,41,44 stroke:#e69500,stroke-width:3px,stroke-dasharray:2 3
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -202,12 +200,12 @@ flowchart TB
     classDef decided fill:#ece0f7,stroke:#7b3fb5,stroke-dasharray:2 2,color:#111
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
-    class ops_survey,frontend_plugin,frontend_sandbox_first,accounts_per_sandbox,accounts_login_buttons unrated
+    class ops_survey,frontend_plugin,frontend_sandbox_first,accounts_per_sandbox,accounts_login_buttons,frontend_projects_apart unrated
     class sandbox_loopback_bug,sandbox_harness_test,frontend_home_server,spawn_controller,sandbox_gvisor_build,spawn_cost,spawn_cluster_test,spawn_defect_leaks,frontend_defect_first_use,frontend_defect_browser_leaks succ
     class secrets_proxy_choice,accounts_per_user_decision decided
     class frontend_gateway waiting
     class frontend_defect_second_use finding
-    class accounts_sign_in_dialog,accounts_model_selector,accounts_switcher,frontend_project_flow,frontend_projects_apart,sandbox_basics inprog
+    class accounts_sign_in_dialog,accounts_model_selector,accounts_switcher,frontend_project_flow,sandbox_basics inprog
     class accounts_per_user,frontend_web_preview blocked
 ```
 <!-- END GENERATED: overview -->
@@ -243,8 +241,7 @@ flowchart TB
 | Deleted sandbox leaves endless spinner | ⚠ open | When a sandbox is deleted while one of its pages is open, that page loads forever. Clicking "Sandboxes" gets out of it. |
 | Leave a deleted sandbox's page | ⏸ parked | A first fix for the endless spinner. It also threw users out of sandboxes that still exist, so it was not merged. |
 | New project really opens a project | ▶ in progress | "New project" creates the sandbox, waits for it and opens the project, instead of stopping at a sandbox. |
-| A project always makes a sandbox | ⚠ open | New project always made a new sandbox, and no sandbox could be made without a project. The user wants to make each on its own. |
-| Projects and sandboxes made independently | ▶ in progress | A project can be made in any sandbox or a new one, and a sandbox without a project. |
+| Projects and sandboxes made independently | ✔ done · unrated | A project can be made in any sandbox or a new one, and a sandbox without a project. |
 | Speak to the agents | ○ next | Dictation and voice mode work in every sandbox, through one speech service for all. |
 | See web apps from a sandbox | ⛔ blocked | A web app that an agent starts can be opened in the user's browser. Today Paseo shows a link that points to the user's own computer. |
 | Start a stopped sandbox in place | ⛔ blocked | Opening a project whose sandbox is stopped leads nowhere today. It should offer a start button. |
@@ -345,7 +342,6 @@ flowchart TB
 - `accounts-github-once`: Git accounts, GitHub and Forgejo
 - `accounts-own-keys`: Own API keys for models
 - `frontend-project-flow`: New project really opens a project
-- `frontend-projects-apart`: Projects and sandboxes made independently
 - `sandbox-basics`: Everyday work without surprises
 <!-- END GENERATED: running -->
 
@@ -391,7 +387,7 @@ Generated on 2026-12-25.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 38 done, 1 abandoned</summary>
+<details><summary><b>Dec 2026</b>: 40 done, 1 abandoned</summary>
 
 - `accounts-per-sandbox`: One sign-in for each sandbox (✔ done · unrated). Each user signs in to Claude and ChatGPT inside every sandbox, and the login stays there. With one sandbox per project this means signing in again for each project.
 - `frontend-home-server`: A home server for each user (✔ done · successful). Each user gets their own Paseo server that lists only their workspaces, on a private network.
@@ -481,7 +477,9 @@ Generated on 2026-12-25.
 - `spawn-user-limits`: Limits for each user (✔ done · unrated). An administrator can limit how many sandboxes and how much disk each user gets, and which groups may use a type or an access right.
   - Withdrawn access rights stay visible (2026-12-24)
 - `accounts-any-model`: Any model in any agent (✔ done · unrated). Claude Code and Codex can use the same models as OpenCode, for example DeepSeek. LiteLLM translates between the formats and counts the costs.
+- `frontend-defect-tied-projects`: A project always makes a sandbox (✔ fixed). New project always made a new sandbox, and no sandbox could be made without a project. The user wants to make each on its own.
 - `frontend-project-first`: Projects first, sandboxes behind them (✔ done · unrated). A new project is there at once, and its sandbox starts behind it. Deleting the last project of a sandbox deletes the sandbox, which can be restored.
+- `frontend-projects-apart`: Projects and sandboxes made independently (✔ done · unrated). A project can be made in any sandbox or a new one, and a sandbox without a project.
 - `frontend-selector-original`: Model selector as in the original (✔ done · unrated). The model selector behaves as in the original Paseo again, accounts move into its settings, and Sandboxes moves to the bottom of the sidebar.
 
 </details>
@@ -499,7 +497,7 @@ Generated on 2026-12-25.
 Each track has its own page with its tree, node table and per-node details.
 
 - [sandbox - sandbox](roadmap/tracks/sandbox.md): 11 nodes (6 done, 2 in progress, 1 next, 2 parked)
-- [frontend - frontend](roadmap/tracks/frontend.md): 37 nodes (10 done, 8 in progress, 10 next, 5 blocked, 3 parked, 1 abandoned)
+- [frontend - frontend](roadmap/tracks/frontend.md): 37 nodes (12 done, 6 in progress, 10 next, 5 blocked, 3 parked, 1 abandoned)
 - [accounts - accounts](roadmap/tracks/accounts.md): 13 nodes (5 done, 6 in progress, 1 next, 1 blocked)
 - [harness - harnesses](roadmap/tracks/harness.md): 3 nodes (1 in progress, 1 blocked, 1 parked)
 - [guard - guard](roadmap/tracks/guard.md): 2 nodes (1 in progress, 1 blocked)

@@ -38,9 +38,9 @@ gantt
     Preview address is a setting :frontend_preview_domain, 2026-12-24, 2026-12-24
     New project really opens a project :active, frontend_project_flow, 2026-12-24, 2026-12-25
     Projects first, sandboxes behind them :frontend_project_first, 2026-12-24, 2026-12-25
-    A project always makes a sandbox :active, frontend_defect_tied_projects, 2026-12-25, 2026-12-25
+    A project always makes a sandbox :frontend_defect_tied_projects, 2026-12-25, 2026-12-25
     Model selector as in the original :frontend_selector_original, 2026-12-25, 2026-12-25
-    Projects and sandboxes made independent… :active, frontend_projects_apart, 2026-12-25, 2026-12-25
+    Projects and sandboxes made independent… :frontend_projects_apart, 2026-12-25, 2026-12-25
     section accounts - accounts
     One sign-in for each sandbox :accounts_per_sandbox, 2026-12-22, 2026-12-22
     Sign-in buttons in the page :accounts_login_buttons, 2026-12-23, 2026-12-24
