@@ -599,7 +599,7 @@ const until = async (s, state) => {
 })();') || fail "the sign-in service: $out"
 [ "$out" = $'link claude.ai\nrefused true\nend failed' ] || fail "the sign-in service: $out"
 sleep 1
-left=$(run sh -c 'ls /tmp; pgrep -af "setup-token" || true')
+left=$(run sh -c 'ls /tmp; pgrep -af "[s]etup-token" || true')
 [ -z "$left" ] || fail "the sign-in left: $left"
 ! docker logs "$name" 2>&1 | grep -q 'oauth/authorize' || fail "the sign-in service logged what the command printed"
 ok "claude setup-token gives the sign-in service a link"
