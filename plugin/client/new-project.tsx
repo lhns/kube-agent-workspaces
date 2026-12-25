@@ -12,7 +12,7 @@ import { ApiError, type Change, type GitAccount, type GitCheck, type Workspace }
 import { message, type Theme } from "./controls";
 import { api, useOptions, useProjectsState, useServer } from "./data";
 import { LastProjectDialog, SandboxFields } from "./dialogs";
-import { accountName, accountsOn, defaultOptions, foundKey, heldAccount, isDeleting, isOpen, lookText, newWorkspace, presetAccount, sandboxChange, sandboxName, searchQuery, serverOf, sharedText, withAccount, type SandboxOptions } from "./model";
+import { accountName, accountsOn, defaultOptions, foundKey, heldAccount, isDeleting, isOpen, lookText, newWorkspace, opensText, presetAccount, sandboxChange, sandboxName, searchQuery, serverOf, sharedText, withAccount, type SandboxOptions } from "./model";
 import { hideSandbox, lendOpen, openProjectPage, store } from "./open";
 
 // The types of our Paseo's plugin SDK, which the published one doesn't have yet.
@@ -205,18 +205,18 @@ function Provide({ theme, provide }: { theme: Theme; provide: NewProjectProps["p
     const says: Source["says"] = (input, project) => {
       const account = chosenFor(input);
       const workspace = input.sandbox === null ? undefined : find(input.sandbox);
-      if (!workspace) {
-        const uses = account ? `, which can use ${accountName(account)}` : "";
-        return { note: `It gets its own sandbox, called ${newName(project)}${uses}.`, action: "Create project" };
-      }
       // Nothing changes for what can't be created.
       const host = input.url && !looked.get(input.url)?.refused ? serverOf(input.url) : null;
+      if (!workspace) {
+        const uses = account ? `, which can use ${accountName(account)}` : "";
+        const opens = host && !account && !isOpen({}, host) ? opensText(host) : "";
+        return { note: [`It gets its own sandbox, called ${newName(project)}${uses}.`, opens].filter(Boolean).join(" "), action: "Create project" };
+      }
       const change = sandboxChange(accounts, workspace, host, account);
       const stopped = workspace.powerState === "Off" ? "It is stopped and will be started." : "";
-      return {
-        note: [`It goes into the sandbox ${workspace.name}.`, change.note, stopped, sharedText(data?.costs ?? false)].filter(Boolean).join(" "),
-        action: change.action,
-      };
+      // Where a server is opened that says it all.
+      const rest = change.opens ? [change.note] : [change.note, stopped, sharedText(data?.costs ?? false)];
+      return { note: [`It goes into the sandbox ${workspace.name}.`, ...rest].filter(Boolean).join(" "), action: change.action };
     };
 
     // Creates the sandbox, or starts it, and hands the project to the server half.

@@ -369,6 +369,7 @@ function GitServers({
             >
               <Text style={{ flexShrink: 1, color: theme.colors.foreground, fontSize: theme.fontSize?.base ?? 14 }}>{server}</Text>
               <Button
+                kind="remove"
                 testID={`kaw-git-close-${server}`}
                 label="×"
                 accessibilityLabel={`Close ${server}`}

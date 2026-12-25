@@ -228,10 +228,10 @@ export function presetAccount(
 // What Create changes for the sandbox, said under it, and what the button is then called.
 export function sandboxChange(
   accounts: readonly GitAccount[],
-  workspace: Pick<Workspace, "name" | "gitServers" | "gitAccounts">,
+  workspace: Pick<Workspace, "name" | "gitServers" | "gitAccounts"> & { powerState?: Workspace["powerState"] },
   host: string | null,
   chosen: GitAccount | undefined,
-): { note: string; action: string } {
+): { note: string; action: string; opens?: boolean } {
   const unchanged = { note: "", action: "Create project" };
   if (!host) return unchanged;
   const held = heldAccount(accounts, workspace, host);
@@ -246,8 +246,12 @@ export function sandboxChange(
     return { note: `${workspace.name} can't use ${accountName(chosen)} yet. All projects in ${workspace.name} will be able to.`, action: "Allow and create" };
   }
   if (held || isOpen(workspace, host)) return unchanged;
-  return { note: `Agents in ${workspace.name} will be able to connect to ${host}.`, action: "Create project" };
+  return { note: opensText(host, workspace.powerState === "Off"), action: "Create project", opens: true };
 }
+
+// What is said where Create opens a typed server for the sandbox.
+export const opensText = (host: string, stopped = false) =>
+  stopped ? `It will be started, and its agents can connect to ${host}.` : `Its agents will be able to connect to ${host}.`;
 
 // What the accounts are searched for: for a typed address, its repository.
 export function searchQuery(typed: string): string {

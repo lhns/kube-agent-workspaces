@@ -239,7 +239,7 @@ test("what Create changes for a sandbox", () => {
   for (const [workspace, host, chosen] of [[box(["a1"]), "github.com", ann], [box(["a3"]), "git.example.org", undefined], [box(), "github.com", undefined], [box([], ["codeberg.org"]), "codeberg.org", undefined], [box(), null, undefined]] as const) {
     assert.deepEqual(sandboxChange(all, workspace, host, chosen), { note: "", action: "Create project" });
   }
-  assert.equal(sandboxChange(all, box(), "codeberg.org", undefined).note, "Agents in dev will be able to connect to codeberg.org.");
+  assert.equal(sandboxChange(all, box(), "codeberg.org", undefined).note, "Its agents will be able to connect to codeberg.org.");
   // One per server: the other of the same server goes, those of other servers stay.
   assert.deepEqual(withAccount(all, ["a1", "a3"], bo), ["a2", "a3"]);
 });

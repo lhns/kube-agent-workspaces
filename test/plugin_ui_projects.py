@@ -145,23 +145,6 @@ def choose_sandbox(pg, label):
     pg.get_by_text(label, exact=True).locator("visible=true").last.click()
 
 
-def choose_listed_sandbox(pg, label):
-    """choose_sandbox for the one that is chosen already: its name is then also on the field
-    itself, which the list covers. The row is the one that can be tapped."""
-    on(pg, "new-project-sandbox").click()
-    rows = pg.get_by_text(label, exact=True).locator("visible=true")
-    expect(pg.get_by_text("New sandbox", exact=True).locator("visible=true")).to_be_visible()
-    for n in range(rows.count()):
-        try:
-            rows.nth(n).click(timeout=2000)
-            break
-        except ui.TimeoutError:
-            continue
-    else:
-        raise AssertionError(f"no row {label} to tap")
-    expect(pg.get_by_text("New sandbox", exact=True).locator("visible=true")).to_have_count(0)
-
-
 def paste(pg, url):
     """The address as Paseo takes it: typed, then chosen among the results."""
     on(pg, "add-project-flow-input").fill(url)
@@ -238,8 +221,8 @@ def second_in_the_same_sandbox(pg, api):
     opened(pg, api.hosts["shop-app"])
     in_sidebar(pg, row(pg, api.hosts["shop-app"], "docs"))
 
-    # A repository and a branch of it, clicked at a phone's size. Nobody is signed in: an address
-    # is pasted.
+    # A repository and a branch of it, clicked at a phone's size. There are no accounts here: an
+    # address is pasted.
     ui.resize(pg, ui.PHONE)
     pg.goto(ui.HOME + "/")
     on(pg, "menu-button").first.click(timeout=60000)
@@ -247,8 +230,8 @@ def second_in_the_same_sandbox(pg, api):
     ui.sheet(pg)
     on(pg, "add-project-flow-tab-git").click()
     on(pg, "add-project-flow-input").fill("shop")
-    expect(pg.get_by_text("Paste an address, or sign in to GitHub in a sandbox to search.")).to_be_visible()
-    shot(pg, "phone-git-signed-out")
+    expect(pg.get_by_text("Paste a Git URL or owner/repo")).to_be_visible()
+    shot(pg, "phone-git-no-search")
     paste(pg, SHOP)
     default_is_new(pg, "online-shop")
     choose_sandbox(pg, "shop-app")
@@ -303,18 +286,25 @@ def typed_servers(pg, api):
         False,
     )
     # Nothing is said to open for it.
-    expect(on(pg, "new-project-note")).not_to_contain_text("will be able to connect")
+    default_is_new(pg, "tools")
     shot(pg, f"{prefix}new-project-private-address")
     address_text(pg, "https://moved.example.org/someone/tools.git", "This address leads to codeberg.org. Use that one.", False)
 
-    # Into a sandbox that runs: the sheet says what changes, and it goes on by itself while the
-    # sandbox's proxy is replaced.
+    # The one line says what is opened, without "More options", also for a new sandbox.
     paste(pg, "https://codeberg.org/someone/tools.git")
-    choose_sandbox(pg, "shop-app")
-    expect(on(pg, "new-project-note")).to_contain_text("Agents in shop-app will be able to connect to codeberg.org.")
+    note = on(pg, "new-project-note")
+    expect(note).to_have_text("It gets its own sandbox, called tools. Its agents will be able to connect to codeberg.org.")
+    expect(on(pg, "new-project-more")).to_have_text("More options")
     expect(on(pg, "new-project-address")).to_have_count(0)
     shot(pg, f"{prefix}new-project-typed-server")
     on_a_phone_too(pg, "new-project-typed-server")
+
+    # Into a sandbox that runs: it goes on by itself while the sandbox's proxy is replaced.
+    choose_sandbox(pg, "shop-app")
+    on(pg, "new-project-more").click()
+    expect(note).to_have_text("It goes into the sandbox shop-app. Its agents will be able to connect to codeberg.org.")
+    shot(pg, f"{prefix}new-project-typed-server-existing")
+    on_a_phone_too(pg, "new-project-typed-server-existing")
     submit(pg)
     sid = api.hosts["shop-app"]
     opened(pg, sid)
@@ -341,7 +331,7 @@ def typed_servers(pg, api):
     open_sheet(pg, "git")
     paste(pg, "https://down.example.org/someone/tools2.git")
     expect(on(pg, "new-project-address")).to_have_text("down.example.org can't be reached.")
-    choose_listed_sandbox(pg, "shop-app")
+    choose_sandbox(pg, "shop-app")
     submit(pg)
     expect(on(pg, "kaw-project-status")).to_have_text("down.example.org can't be reached.", timeout=60000)
     shot(pg, f"{prefix}project-unreachable")
