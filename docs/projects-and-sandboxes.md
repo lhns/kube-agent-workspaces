@@ -18,7 +18,7 @@ The checks are done and the [design](research/projects-and-sandboxes.md) follows
 - Projects in one sandbox share its files, access, disk, GitHub sign-in and cost limit. The dialog says so in one line.
 
 ## Screens
-Sidebar, top: New project. Middle: projects. Bottom, beside Usage: Sandboxes.
+Sidebar, top: New project. Middle: projects. Bottom, beside Usage: Sandboxes (on a phone Paseo puts it under "More").
 
 **New project** (own dialog, opens over whatever is on screen)
 - From: Repository | Empty
@@ -48,7 +48,7 @@ Sidebar, top: New project. Middle: projects. Bottom, beside Usage: Sandboxes.
 
 ## How
 - Which dialog: first try Paseo's own Add project sheet with "New sandbox" in its machine list. Our own dialog only if that doesn't fit: Paseo's needs a machine that is already on, and a new project must show at once while its sandbox starts.
-- Plugin: New project dialog (if ours) and New sandbox dialog; Sandboxes as a footer item; cards list the projects Paseo knows of that host.
+- Plugin: New project dialog (if ours) and New sandbox dialog; cards list the projects Paseo knows of that host.
 - One Paseo patch: lets our plugin use the create-folder and clone calls Paseo already has. 0003 and 0009 get smaller or change.
 - Cloning: into a new sandbox at its start, as today (branch and GitHub sign-in work there and are tested). Into a running one with Paseo's own clone; a branch is offered there only if the checks find a way.
 - What is being set up is keyed by sandbox + project, no longer by sandbox name.
@@ -60,7 +60,6 @@ Sidebar, top: New project. Middle: projects. Bottom, beside Usage: Sandboxes.
 - The same repository in two sandboxes: sidebar, New workspace, Remove project.
 - What Paseo does with the files of a removed project (we must say it in the dialog).
 - Stopped sandboxes: Paseo doesn't list their projects; where the card gets them from.
-- Whether the plugin's footer item looks right on the phone.
 
 ## Order
 A. The checks above, then clickable pictures of the two dialogs, the page and the sidebar. The owner looks at them.

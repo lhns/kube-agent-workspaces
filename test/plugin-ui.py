@@ -313,6 +313,8 @@ def on(pg, testid):
 
 def leave_settings(pg):
     """Paseo's settings have a sidebar of their own."""
+    # After a reload neither is there at first.
+    expect(on(pg, "settings-sidebar").or_(sidebar(pg, "workspaces")).first).to_be_visible(timeout=60000)
     if on(pg, "settings-sidebar").count():
         on(pg, "settings-back-to-workspace").click()
         expect(on(pg, "settings-sidebar")).to_have_count(0)
@@ -599,12 +601,11 @@ PROVIDERS = {"claude": "Claude", "codex": "Codex"}
 # How the selector opens, and which of Paseo's labels are cut or missing.
 FORMS = {"dropdown": "model-picker", "sheet": "agent-controls-model-sheet", "models": "model-selector-sheet"}
 LABELS = """() => {
-  const shown = (id) => [...document.querySelectorAll(`[data-testid="${id}"]`)].find((e) =>
-    e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && e.getBoundingClientRect().width);
-  const bar = shown('agent-controls-toolbar'), selector = shown('combined-model-selector');
-  const name = [...selector.querySelectorAll('*')].find((e) => !e.children.length && getComputedStyle(e).textOverflow === 'ellipsis'
-    && e.dataset.testid !== 'combined-model-selector-account' && e.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
-  return { thinking: bar.innerText.includes('High'), name: !!name && name.scrollWidth <= name.clientWidth };
+  const visible = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && e.getBoundingClientRect().width > 0;
+  const shown = (id) => [...document.querySelectorAll(`[data-testid="${id}"]`)].find(visible);
+  const texts = (id) => [...shown(id).querySelectorAll('*')].filter((e) => !e.children.length && e.textContent.trim() && visible(e));
+  const name = texts('combined-model-selector').find((e) => e.dataset.testid !== 'combined-model-selector-account');
+  return { thinking: texts('agent-controls-toolbar').some((e) => e.textContent === 'High'), name: name.scrollWidth <= name.clientWidth };
 }"""
 
 
@@ -636,7 +637,7 @@ def as_original(pg, choose):
         return form, labels
 
     seen = {}
-    for width in (1300, 980, 900, 860, 840, 820, 810, 800, 700, 600, 560, 490, 390):
+    for width in (1300, 980, 900, 860, 840, 820, 810, 800, 700, 600, 560, 490, 390, 320):
         (theirs, had), (ours, has) = look(original, width), look(pg, width)
         seen[width] = theirs
         assert ours == theirs, f"{width} px: {ours}, the original has {theirs}"
@@ -1198,7 +1199,7 @@ def by_account(pg, api):
     expect(pg.get_by_test_id("model-row-kaw-claude-deepseek-chat-deepseek-chat")).to_be_visible()
     shot(pg, "picker-keyboard")
     pg.get_by_test_id("model-search-input").fill("opus")
-    expect(pg.get_by_text("Claude Code · Work").first).to_be_visible()
+    expect(pg.get_by_text("Claude · Work").first).to_be_visible()
     shot(pg, "picker-search")
     pg.get_by_test_id("model-search-input").fill("")
 
