@@ -75,7 +75,7 @@ export function spentText(account: Pick<Account, "billing" | "cost">, vendor: st
   const spend = Number(account.cost?.spend ?? 0);
   const exact = spend > 0 && spend < 0.005 ? "less than $0.01" : `$${spend.toFixed(2)}`;
   if (account.billing !== "plan") return `${exact}, billed to you by ${vendor}`;
-  return `about ${spend >= 1 ? `$${Math.round(spend)}` : exact} at list prices, covered by your plan`;
+  return `about ${spend >= 1 || spend === 0 ? `$${Math.round(spend)}` : exact} at list prices, covered by your plan`;
 }
 
 export function agentList(agents: readonly string[]): string {

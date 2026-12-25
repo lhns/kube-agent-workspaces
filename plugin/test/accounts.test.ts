@@ -69,6 +69,7 @@ test("costs say who is billed", () => {
   assert.equal(spentText({ billing: "plan", cost: { spend: "9.21" } }, "x"), "about $9 at list prices, covered by your plan");
   assert.equal(spentText({ billing: "plan", cost: { spend: "0.2" } }, "x"), "about $0.20 at list prices, covered by your plan");
   assert.equal(spentText({ billing: "vendor" }, "OpenAI"), "$0.00, billed to you by OpenAI");
+  assert.equal(spentText({ billing: "plan" }, "x"), "about $0 at list prices, covered by your plan");
 });
 
 test("a restart stops, waits for the stop and starts", async () => {
