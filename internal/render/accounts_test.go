@@ -24,7 +24,7 @@ func TestAccounts(t *testing.T) {
 		t.Fatal("an empty list of accounts changes something")
 	}
 
-	model := []accounts.Model{{Name: "claude-opus-5-5", ContextWindow: 1000000, MaxOutputTokens: 128000}}
+	model := []accounts.Model{{Name: "claude-opus-5-6", ContextWindow: 1000000, MaxOutputTokens: 128000}}
 	with.LLM.Accounts = []Account{
 		{ID: "a000000000001", Label: "Work $(HOME)", Harnesses: []string{"claude"}, Models: model, Key: []byte("sk-one")},
 		{ID: "a000000000002", Label: "Home", Harnesses: []string{"codex"}, Models: model, Key: []byte("sk-two")},

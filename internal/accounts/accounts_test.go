@@ -3,6 +3,7 @@
 package accounts
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -54,7 +55,8 @@ func TestChecks(t *testing.T) {
 		}
 	}
 	for _, p := range Providers {
-		if !strings.HasPrefix(p.APIBase, "https://") || CheckModels(p.ModelNames()) != nil || CheckHarnesses(p, p.Defaults) != nil {
+		if !strings.HasPrefix(p.APIBase, "https://") || CheckModels(p.ModelNames()) != nil || CheckHarnesses(p, p.Defaults) != nil ||
+			!slices.Contains(p.ModelNames(), p.Test) {
 			t.Error(p.ID)
 		}
 	}

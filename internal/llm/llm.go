@@ -45,10 +45,18 @@ type Deployment struct {
 	Info map[string]string
 	// Model, APIBase and APIKey are only written.
 	Model, APIBase, APIKey string
+	// Price, only written, is for a model that LiteLLM knows none for.
+	Price *Price
 	// Free sets the price to 0: LiteLLM refuses a model without a known price.
 	Free bool
 	// Priced, only read: LiteLLM knows a price for it.
 	Priced bool
+}
+
+// Price is in dollars per million tokens. CacheWrite keeps for 5 minutes, CacheWriteHour for
+// an hour.
+type Price struct {
+	Input, Output, CacheWrite, CacheWriteHour, CacheRead float64
 }
 
 // API is what the controller needs of LiteLLM. User and Key return nil if there is none.
@@ -56,6 +64,8 @@ type API interface {
 	User(ctx context.Context, id string) (*User, error)
 	CreateUser(ctx context.Context, id string, u User) error
 	UpdateUser(ctx context.Context, id string, u User) error
+	// DeleteUser removes the user and its keys; one that is gone is no error.
+	DeleteUser(ctx context.Context, id string) error
 
 	Key(ctx context.Context, value string) (*Key, error)
 	// CreateKey registers a value, with k.Spend already spent.

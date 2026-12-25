@@ -51,7 +51,7 @@ func TestLive(t *testing.T) {
 		free, priced bool
 	}{
 		{"deepseek/deepseek-v4-pro", false, true},
-		{"anthropic/claude-opus-5-5", false, true},
+		{"anthropic/claude-haiku-5-5", false, true},
 		{"openai/gpt-6.2-sol", false, true},
 		{"openrouter/openai/gpt-6.2-sol", false, true},
 		{"openrouter/never/heard-of-" + run, false, false},
@@ -75,6 +75,15 @@ func TestLive(t *testing.T) {
 			t.Error(test.model, "not deleted")
 		}
 	}
+
+	// A model LiteLLM's list lacks is priced by what is sent with it.
+	id := "live-" + run + "-table"
+	must(c.CreateDeployment(ctx, Deployment{ID: id, Name: "u/x/" + id, Model: "anthropic/never-heard-of-" + run, APIBase: "http://kaw-llm-mock:8000",
+		APIKey: "sk-made-up-live", Price: &Price{Input: 4, Output: 20, CacheWrite: 5, CacheWriteHour: 8, CacheRead: 0.2}}))
+	if d := find(id); d == nil || !d.Priced {
+		t.Errorf("priced by us: %+v", d)
+	}
+	must(c.DeleteDeployment(ctx, id))
 
 	k := Key{Alias: "live-" + run, UserID: user, Models: []string{"u/x/a"}, Aliases: map[string]string{"a": "u/x/a"},
 		Routes: []string{"/v1/messages"}, Metadata: map[string]string{"kaw-account": "a1"}}
@@ -138,8 +147,14 @@ func TestLive(t *testing.T) {
 	}
 	must(c.DeleteDeployment(ctx, priced.ID))
 
+	must(c.DeleteUser(ctx, user))
+	must(c.DeleteUser(ctx, user))
+	if got, err := c.User(ctx, user); err != nil || got != nil {
+		t.Error("user not deleted", got, err)
+	}
+
 	// What the intake's classification reads.
-	for model, key := range map[string]string{"custom_openai/mock": "sk-fine-made-up", "openai/gone": "sk-fine-made-up", "anthropic/claude-opus-5-5": "sk-refused-made-up"} {
+	for model, key := range map[string]string{"custom_openai/mock": "sk-fine-made-up", "openai/gone": "sk-fine-made-up", "anthropic/claude-haiku-5-5": "sk-refused-made-up"} {
 		said, err := c.TestDeployment(ctx, Deployment{Model: model, APIBase: "http://kaw-llm-mock:8000/v1", APIKey: key})
 		must(err)
 		kind, _, _ := strings.Cut(said, ":")

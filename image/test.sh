@@ -535,6 +535,10 @@ start "${llm[@]}" -e 'KAW_LLM_MODELS=[{"name":"vendor/first","maxOutputTokens":1
   'Claude Code · Work,Claude Code · Home,Codex · Work,Codex · Home' ] || fail "entries of accounts: $(entry 'JSON.stringify(p)')"
 [ "$(entry "p['kaw-claude-a000000000002'].env.ANTHROPIC_AUTH_TOKEN")" = placeholder_account_a000000000002 ] ||
   fail "an account's entry has another key"
+providers=$(run paseo provider ls 2>&1) || fail "paseo provider ls: $providers"
+for entry_of in 'a000000000001 *Claude Code · Work' 'a000000000002 *Codex · Home'; do
+  grep -q "$entry_of" <<<"$providers" || fail "Paseo doesn't list an account's entry: $providers"
+done
 catalog=$(run sh -c 'codex -c "model_catalog_json=\"$HOME/.kaw/codex-models-a000000000001.json\"" debug models') ||
   fail "Codex doesn't read an account's catalog"
 grep -q '"slug":"vendor/own"' <<<"$catalog" || fail "the model isn't in the account's catalog"

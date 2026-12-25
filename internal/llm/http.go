@@ -255,6 +255,18 @@ func (c *client) DeleteKey(ctx context.Context, id string) error {
 // A test waits for the vendor, longer than a management call.
 const testTimeout = 30 * time.Second
 
+func (c *client) DeleteUser(ctx context.Context, id string) error {
+	err := c.do(ctx, http.MethodPost, "/user/delete", nil, map[string]any{"user_ids": []string{id}}, nil)
+	if err == nil {
+		return nil
+	}
+	// LiteLLM's codes for one that is gone already are not to be relied on: look.
+	if got, lerr := c.User(ctx, id); lerr != nil || got != nil {
+		return err
+	}
+	return nil
+}
+
 func (c *client) Deployments(ctx context.Context) ([]Deployment, error) {
 	var r struct {
 		Data []struct {
@@ -287,6 +299,12 @@ func (c *client) Deployments(ctx context.Context) ([]Deployment, error) {
 // account has one deployment per model, which a cooldown would only block.
 func params(d Deployment) map[string]any {
 	p := map[string]any{"model": d.Model, "api_base": d.APIBase, "api_key": d.APIKey, "num_retries": 0, "cooldown_time": 0}
+	if c := d.Price; c != nil {
+		const m = 1e6
+		p["input_cost_per_token"], p["output_cost_per_token"] = c.Input/m, c.Output/m
+		p["cache_creation_input_token_cost"], p["cache_read_input_token_cost"] = c.CacheWrite/m, c.CacheRead/m
+		p["cache_creation_input_token_cost_above_1hr"] = c.CacheWriteHour / m
+	}
 	if d.Free {
 		p["input_cost_per_token"], p["output_cost_per_token"] = 0, 0
 	}
