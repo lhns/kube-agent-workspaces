@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Workspace } from "../client/api.ts";
-import { addDeleting, costText, defaultOptions, diskKey, dollars, guard, hideHost, isDeleting, keptNameText, missingRepository, newWorkspace, onGitHub, placeOf, pollInterval, pruneDeleting, repositoryPath, repositoryText, sandboxName, sharedText, shownMessage, sizeText, sizeValue, startingMessage, toggle, unlisted } from "../client/model.ts";
+import { addDeleting, costText, defaultOptions, diskKey, dollars, guard, hideHost, isDeleting, keptNameText, missingRepository, newWorkspace, onGitHub, placeOf, plain, pollInterval, pruneDeleting, repositoryPath, repositoryText, sandboxName, sharedText, shownMessage, sizeText, sizeValue, startingMessage, toggle, unlisted } from "../client/model.ts";
 
 const ws = (w: Partial<Workspace>): Workspace => ({
   name: "a",
@@ -178,4 +178,12 @@ test("a sandbox being deleted is hidden until it is restored, or for a while", (
     hideHost(store, "srv_d", true, 1000);
     assert.deepEqual(hidden(), ["srv_d"]);
   }
+});
+
+test("a call to the server half that fails says so in words", async (t) => {
+  const logged = t.mock.method(console, "error", () => {});
+  assert.equal(await plain(async (n: number) => n + 1)(1), 2);
+  const refused = new Error('Request failed: [ { "origin": "string" } ]');
+  await assert.rejects(plain(async () => Promise.reject(refused))(undefined), { message: "Something went wrong here. Try again." });
+  assert.equal(logged.mock.calls[0]!.arguments[1], refused);
 });
