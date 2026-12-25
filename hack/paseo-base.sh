@@ -29,7 +29,8 @@ case ${1:?tag, find or build} in
     git -C "$src" init -q
     git -C "$src" fetch -q --depth 1 https://github.com/getpaseo/paseo "$COMMIT"
     git -C "$src" checkout -q FETCH_HEAD
-    git -C "$src" apply "$PWD"/patches/paseo/*.patch
+    # One by one: given all at once, some versions of git lose track of a file several of them change.
+    for patch in "$PWD"/patches/paseo/*.patch; do git -C "$src" apply "$patch"; done
     # The type check needs more heap than Node takes on a small runner.
     sed -i '0,/^ENV ONNX/s//ENV NODE_OPTIONS=--max-old-space-size=6144\nENV ONNX/' "$src/docker/base/Dockerfile"
     docker build -t "$IMAGE:$(tag)" -f "$src/docker/base/Dockerfile" --build-arg "PASEO_VERSION=$VERSION" \
