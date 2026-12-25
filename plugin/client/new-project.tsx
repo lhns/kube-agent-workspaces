@@ -284,7 +284,11 @@ function Provide({ theme, provide }: { theme: Theme; provide: NewProjectProps["p
 
     return {
       sandboxes: offered.map((w) => ({ id: w.serverID, label: w.name, stopped: w.powerState !== "On" })),
-      opened: () => void refetch(),
+      opened: () => {
+        void refetch();
+        // An account may have been added elsewhere meanwhile.
+        void refreshAccounts();
+      },
       newName,
       NewOptions,
       search,
