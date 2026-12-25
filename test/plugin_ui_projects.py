@@ -39,7 +39,8 @@ def hosts(api, *names):
 
 
 def open_sheet(pg, tab="empty"):
-    ui.leave_settings(pg)
+    if pg.viewport_size == ui.DESKTOP:  # on a phone the sidebar is already open
+        ui.leave_settings(pg)
     ui.sidebar(pg, "new-project").click()
     ui.sheet(pg)
     on(pg, f"add-project-flow-tab-{tab}").click()
@@ -53,7 +54,7 @@ def choose_sandbox(pg, label):
 def paste(pg, url):
     """The address as Paseo takes it: typed, then chosen among the results."""
     on(pg, "add-project-flow-input").fill(url)
-    result = pg.locator('[data-testid="add-project-flow"] [data-testid^="add-project-flow-"]').filter(has_text=url.split("/")[-1].removesuffix(".git"))
+    result = pg.locator('[data-testid^="add-project-flow-repository-"]').locator("visible=true").filter(has_text=url.split("/")[-1].removesuffix(".git"))
     expect(result.first).to_be_visible()
     result.first.click()
 
@@ -148,8 +149,9 @@ def second_in_the_same_sandbox(pg, api):
 def same_name_twice(pg):
     open_sheet(pg)
     on(pg, "new-project-name").fill("Shop App")
-    expect(pg.get_by_text("shop-app already has a project named Shop App. Choose another name or another sandbox.")).to_be_visible()
-    expect(on(pg, "add-project-flow-submit")).to_be_disabled()
+    submit(pg)
+    expect(on(pg, "add-project-flow-error")).to_have_text(
+        "shop-app already has a project named Shop App. Choose another name or another sandbox.")
     shot(pg, "new-project-name-taken")
     ui.close_sheet(pg)
 
@@ -253,21 +255,38 @@ def one_repository_in_two_sandboxes(pg):
         expect(pg.get_by_test_id(f"new-workspace-host-picker-option-{server_id}")).to_be_visible()
     shot(pg, "new-workspace-two-sandboxes")
     pg.keyboard.press("Escape")
-    ui.remove_dialog(pg, key)
-    expect(pg.get_by_text(re.compile(r"It is in 2 sandboxes: (shop-app, spare|spare, shop-app)\."))).to_be_visible()
-    shot(pg, "remove-project-two-sandboxes")
-    pg.get_by_role("button", name="Cancel").click()
+    asked = ui.remove_confirmation(pg, key)
+    assert re.search(r"It is in 2 sandboxes: (shop-app, spare|spare, shop-app)\.", asked), asked
 
 
 def remove(pg, key):
-    ui.remove_dialog(pg, key)
-    expect(pg.get_by_text("Its chats don't come back if you add it again.")).to_be_visible()
-    pg.get_by_role("button", name="Remove", exact=True).click()
+    asked = ui.remove_confirmation(pg, key, accept=True)
+    assert "Its chats don't come back if you add it again." in asked, asked
     expect(ui.project(pg, key)).to_have_count(0, timeout=30000)
+
+
+def stock_confirmation(pg, name):
+    """What Paseo itself asks, in the sandbox's own web app: the "before" of our two sentences."""
+    original = pg.context.new_page()
+    original.goto("http://notes:6767/")
+    skip = original.get_by_text("Skip setup").first
+    project = original.locator('[data-testid^="sidebar-project-row-"]').filter(has_text=name)
+    expect(skip.or_(project).first).to_be_visible(timeout=60000)
+    original.wait_for_timeout(3000)
+    if skip.is_visible():
+        skip.click()
+
+    def choose():
+        project.click(button="right")
+        original.locator('[data-testid^="sidebar-project-menu-remove-"]').click()
+
+    assert "don't come back" not in ui.confirmation(original, choose)
+    original.close()
 
 
 def remove_one_of_several(pg, api):
     sid = api.hosts["shop-app"]
+    stock_confirmation(pg, "docs")
     remove(pg, f"host:{sid}:/workspace/docs")
     pg.wait_for_timeout(3000)
     expect(on(pg, "kaw-confirm")).to_have_count(0)

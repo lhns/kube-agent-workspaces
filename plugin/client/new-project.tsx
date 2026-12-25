@@ -98,7 +98,8 @@ function Provide({ provide }: { provide: NewProjectProps["provide"] }) {
       const asked = { kind: kind(input), name: input.name, url: input.url, branch: input.branch } as const;
       const refused = checkProject(asked);
       const workspace = input.sandbox === null ? undefined : find(input.sandbox);
-      if (refused || !workspace) return refused || null;
+      // A running sandbox is asked anew by the server; only a stopped one would be started for nothing.
+      if (refused || !workspace || workspace.powerState === "On") return refused || null;
       const place = placeFor(
         { ...asked, sandbox: workspace.name },
         projects?.known[workspace.serverID] ?? [],

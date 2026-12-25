@@ -179,6 +179,8 @@ SH
     mkdir -p /tmp/repos/$name && cd /tmp/repos/$name && git init -q -b main && echo "# $name" >README.md &&
     git add . && git -c user.name=t -c user.email=t@example.com commit -qm start && git branch next || exit 1
   done'
+  docker restart "$prefix-$1" >/dev/null
+  ready "$1"
 }
 # What image/litellm-setup.js adds for a model the administrator offers and for the user's
 # accounts, whose ids it takes. Paseo reads it at its next start.

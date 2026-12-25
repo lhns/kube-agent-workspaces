@@ -549,19 +549,37 @@ def new_project(pg):
     expect(on(pg, "host-picker-trigger")).to_have_count(0)
 
 
-def remove_dialog(pg, key):
-    project(pg, key).click(button="right")
-    pg.get_by_test_id(f"sidebar-project-menu-remove-{key}").click()
+def confirmation(pg, choose, accept=False):
+    """Paseo's own confirmation, which on the web is the browser's. choose() brings it up; what it
+    says is returned, and printed for whoever wants to compare."""
+    asked = []
+
+    def answer(dialog):
+        asked.append(dialog.message)
+        dialog.accept() if accept else dialog.dismiss()
+
+    pg.once("dialog", answer)
+    choose()
+    end = time.time() + 20
+    while not asked and time.time() < end:
+        pg.wait_for_timeout(200)
+    assert asked, "nothing asked"
+    print("confirmation:", json.dumps(asked[0]))
+    return asked[0]
+
+
+def remove_confirmation(pg, key, accept=False):
+    def choose():
+        project(pg, key).click(button="right")
+        pg.get_by_test_id(f"sidebar-project-menu-remove-{key}").click()
+
+    return confirmation(pg, choose, accept)
 
 
 def remove_project(pg):
     """Removal stays Paseo's; in a sandbox it says that the chats don't come back."""
     key = "remote:github.com/someone/online-shop"
-    remove_dialog(pg, key)
-    expect(pg.get_by_text("Its chats don't come back if you add it again.")).to_be_visible()
-    shot(pg, "remove-project")
-    pg.get_by_role("button", name="Cancel").click()
-    expect(pg.get_by_text("Its chats don't come back")).to_have_count(0)
+    assert "Its chats don't come back if you add it again." in remove_confirmation(pg, key)
     expect(project(pg, key)).to_be_visible()
 
 
