@@ -17,8 +17,6 @@ declare const document: {
 export interface SignInProps {
   theme: Theme;
   serverId: string;
-  // The folder the sign-in's terminal belongs to.
-  directory: string;
   // What the user knows the place as.
   name: string;
   account: Account;
@@ -27,8 +25,6 @@ export interface SignInProps {
   // Closed after signing in. `complete`: nothing is left to do, as when the repository was copied in.
   onDone(complete: boolean): void;
   onClose(): void;
-  // A second way out of the first step, with why it is offered.
-  alternative?: { note: string; label: string; onPress(): Promise<unknown> } | undefined;
 }
 
 // What the terminal last said; `lines` is undefined when it is gone.
@@ -80,7 +76,7 @@ function useTerminal(session: Session | null, account: Account): Seen | null {
   return seen;
 }
 
-export function SignInDialog({ theme, serverId, directory, name, account, costs, onDone, onClose, alternative }: SignInProps) {
+export function SignInDialog({ theme, serverId, name, account, costs, onDone, onClose }: SignInProps) {
   const [looking, setLooking] = useState(true);
   const [running, setRunning] = useState<{ session: Session; since: number } | null>(null);
   const [typed, setTyped] = useState("");
@@ -118,7 +114,7 @@ export function SignInDialog({ theme, serverId, directory, name, account, costs,
       setSent(null);
       setRefused(false);
       setTyped("");
-      const started = await startSession(serverId, directory, name, account);
+      const started = await startSession(serverId, account);
       if (cancelled.current) await started.kill();
       else setRunning({ session: started, since: Date.now() });
     });
@@ -203,11 +199,6 @@ export function SignInDialog({ theme, serverId, directory, name, account, costs,
   } else if (!running) {
     body = (
       <>
-        {alternative ? (
-          <Note theme={theme} tone="normal">
-            {alternative.note}
-          </Note>
-        ) : null}
         <Note theme={theme} tone="normal">
           {signInWarning(account, name, costs)}
         </Note>
@@ -216,20 +207,6 @@ export function SignInDialog({ theme, serverId, directory, name, account, costs,
     );
     actions = (
       <>
-        {alternative ? (
-          <Button
-            theme={theme}
-            testID="kaw-other"
-            label={alternative.label}
-            disabled={busy}
-            onPress={() =>
-              run(async () => {
-                await alternative.onPress();
-                onClose();
-              })
-            }
-          />
-        ) : null}
         <Button theme={theme} testID="kaw-confirm" kind="primary" label="Continue" disabled={busy} onPress={start} />
       </>
     );

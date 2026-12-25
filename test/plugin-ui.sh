@@ -1,12 +1,22 @@
 #!/usr/bin/env bash
 # The Sandboxes plugin in a browser: a home server from <image> with a volume that already has
 # settings, two more Paseos as sandboxes, and a fake of the user API (test/plugin-ui.py).
-# Usage: test/plugin-ui.sh <image with the plugin> [directory for screenshots]
+# Usage: test/plugin-ui.sh <image with the plugin> [directory for screenshots] [screens|projects|phone]
+# "screens": what the plugin shows, for sandboxes with projects already. "projects": creating and
+# removing projects (test/plugin_ui_projects.py), for empty ones, and "phone" some of that at a
+# phone's size. Without any, all three; to run them at the same time, give each its own
+# KAW_UI_PREFIX.
 # KAW_UI_CPUS, KAW_UI_MEMORY (per Paseo) and KAW_UI_BROWSER_MEMORY limit the containers.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
 image=${1:?image}
 shots=${2:-plugin-screenshots}
+part=${3:-}
+if [ -z "$part" ]; then
+  bash "$0" "$image" "$shots" screens
+  bash "$0" "$image" "$shots" projects
+  exec bash "$0" "$image" "$shots" phone
+fi
 stock=ghcr.io/getpaseo/paseo:0.22.2
 browser=mcr.microsoft.com/playwright/python:v1.55.0-noble
 # Names of everything it creates start with this.
@@ -70,7 +80,7 @@ ui() { docker exec -e "PATCHED=$patched" $prefix-browser python3 /tmp/plugin-ui.
 docker run -d --name $prefix-browser --network $net --cpus "${KAW_UI_CPUS:-2}" --memory "${KAW_UI_BROWSER_MEMORY:-3g}" $browser sleep 3600 >/dev/null
 docker exec $prefix-browser pip install -q --break-system-packages playwright==1.55.0 2>&1 | grep -v -i warn || true
 docker exec $prefix-browser mkdir /tmp/shots
-docker cp "$here/test/plugin-ui.py" $prefix-browser:/tmp/plugin-ui.py
+for script in plugin-ui.py plugin_ui_projects.py; do docker cp "$here/test/$script" $prefix-browser:/tmp/$script; done
 
 # Stand-ins for the harnesses, which this image doesn't have: each prints what the real command
 # does (plugin/client/signin/fixtures) and waits, Claude for a code with a "#" in it, "good#..."
@@ -112,7 +122,15 @@ esac
 SH
   standin "$1" gh <<'SH'
 #!/bin/sh
-[ "$*" = "auth status --hostname github.com" ] && [ -e /tmp/signed-github ]
+[ "$*" = "auth status --hostname github.com" ] && { [ -e /tmp/signed-github ]; exit; }
+case "$1 $2" in
+  "repo list" | "search repos")
+    [ -e /tmp/signed-github ] || { echo "To get started with GitHub CLI, please run: gh auth login" >&2; exit 4; }
+    echo '[{"id":"1","name":"online-shop","nameWithOwner":"someone/online-shop","fullName":"someone/online-shop",
+      "description":"The shop","isPrivate":false,"updatedAt":"2026-12-20T00:00:00Z",
+      "url":"https://github.com/someone/online-shop","sshUrl":"git@github.com:someone/online-shop.git"}]' ;;
+  *) exit 1 ;;
+esac
 SH
   # The image's own command, which clones the repository after signing in (image/test.sh).
   { cat <<'SH'
@@ -136,7 +154,54 @@ sandbox() { # NAME
   docker cp "$here/image/paseo-config.json" "$prefix-$1:/tmp/paseo-config.json"
   docker exec -u paseo -e KAW_PASEO_SEED=/tmp/paseo-config.json "$prefix-$1" node /tmp/paseo-setup.js
   # Before the restart: Paseo looks for the harnesses when it starts.
-  standins "$1" "$clone"
+  standins "$1" "$([ "$part" = screens ] && echo "$clone" || echo :)"
+  # GitHub: the repositories the test clones are local ones. "private-app" asks for a sign-in,
+  # "slow" waits for /tmp/go.
+  standin "$1" git <<'SH'
+#!/bin/sh
+real=/usr/bin/git
+url=
+for arg; do case "$arg" in https://github.com/someone/*) url=$arg ;; esac; done
+case " $* " in *" clone "*) ;; *) exec $real "$@" ;; esac
+case $url in
+  */online-shop.git) name=online-shop ;;
+  */private-app.git)
+    [ -e /tmp/signed-github ] || { echo "fatal: could not read Username for 'https://github.com': terminal prompts disabled" >&2; exit 128; }
+    name=private-app ;;
+  */slow.git) while [ ! -e /tmp/go ]; do sleep 1; done; name=slow ;;
+  *) exec $real "$@" ;;
+esac
+for dest; do :; done
+n=$#
+for arg; do [ "$arg" = "$url" ] && arg=/tmp/repos/$name; set -- "$@" "$arg"; done
+shift $n
+$real "$@" && $real -C "$dest" remote set-url origin "$url"
+SH
+  docker exec -u paseo "$prefix-$1" sh -c 'for name in online-shop private-app slow; do
+    mkdir -p /tmp/repos/$name && cd /tmp/repos/$name && git init -q -b main && echo "# $name" >README.md &&
+    git add . && git -c user.name=t -c user.email=t@example.com commit -qm start && git branch next || exit 1
+  done'
+  # An agent that answers, for a chat that is to outlive its sandbox.
+  if [ "$part" != screens ]; then
+    docker cp "$here/test/safety/agent.js" "$prefix-$1:/tmp/agent.js"
+    docker exec -u paseo "$prefix-$1" node -e 'const fs=require("fs"),home=process.env.HOME,f=home+"/.paseo/config.json",c=JSON.parse(fs.readFileSync(f));
+      fs.copyFileSync("/tmp/agent.js",home+"/agent.js");
+      c.agents={...c.agents,providers:{...c.agents?.providers,stub:{extends:"acp",label:"Stub",command:["node",home+"/agent.js"]}}};
+      fs.writeFileSync(f,JSON.stringify(c))'
+  fi
+  docker restart "$prefix-$1" >/dev/null
+  ready "$1"
+}
+# A task with that agent in the folder "docs".
+chat() { # SERVER
+  local out workspace
+  out=$(docker exec -u paseo "$prefix-$1" paseo workspace create --isolation local --path /workspace/docs --title "kept chat" --json) || return
+  workspace=$(docker exec -i "$prefix-$1" node -e 'const d=JSON.parse(require("fs").readFileSync(0));console.log((Array.isArray(d)?d[0]:d).workspaceId)' <<<"$out")
+  docker exec -u paseo "$prefix-$1" timeout 90 paseo run --workspace "$workspace" --provider stub "say it" >/dev/null
+}
+# The server ID a sandbox made anew on the same volume would have.
+new_id() { # SERVER ID
+  docker exec -u paseo "$prefix-$1" sh -c "printf %s '$2' > \$HOME/.paseo/server-id"
   docker restart "$prefix-$1" >/dev/null
   ready "$1"
 }
@@ -162,15 +227,19 @@ serverid() { docker exec -u paseo "$prefix-$1" cat /home/paseo/.paseo/server-id;
 pids=()
 for name in notes shop vault; do sandbox $name & pids+=($!); done
 for pid in "${pids[@]}"; do wait "$pid"; done
-# Without a repository: the folder of the sandbox's name, as its init container makes it
-# (internal/render).
-docker exec -u paseo $prefix-notes mkdir /workspace/notes
-# With one: what the clone leaves, as far as Paseo looks.
-docker exec -u paseo $prefix-shop sh -c 'cd /workspace && git init -q -b main online-shop && cd online-shop &&
-  git remote add origin https://github.com/someone/online-shop.git &&
-  echo "# Online shop" > README.md && git add . && git -c user.name=t -c user.email=t@example.com commit -qm start'
-# With one that couldn't be cloned at the start: its folder, empty.
-docker exec -u paseo $prefix-vault mkdir /workspace/private-app
+# The sandboxes of "screens" have a project already; those of "projects" none.
+if [ "$part" = screens ]; then
+  add_project() { docker exec -u paseo "$prefix-$1" paseo workspace create --isolation local --path "/workspace/$2" >/dev/null; }
+  docker exec -u paseo $prefix-notes mkdir /workspace/notes
+  add_project notes notes
+  # What a clone leaves, as far as Paseo looks.
+  docker exec -u paseo $prefix-shop sh -c 'cd /workspace && git init -q -b main online-shop && cd online-shop &&
+    git remote add origin https://github.com/someone/online-shop.git &&
+    echo "# Online shop" > README.md && git add . && git -c user.name=t -c user.email=t@example.com commit -qm start'
+  add_project shop online-shop
+  # With one that couldn't be cloned at the start: its folder, empty.
+  docker exec -u paseo $prefix-vault mkdir /workspace/private-app
+fi
 notes=$(serverid notes)
 shop=$(serverid shop)
 vault=$(serverid vault)
@@ -195,20 +264,32 @@ docker cp "$here/internal/render/hostsync.js" $prefix-home:/tmp/hostsync.js
 docker exec -u paseo $prefix-home sh -c 'echo "{\"workspaces\":[]}" > /tmp/workspaces.json'
 docker exec -d -u paseo $prefix-home node /tmp/hostsync.js /tmp/workspaces.json
 while sleep 1; do
-  # The test leaves "SANDBOX FILE" here to have that file made there.
-  read -r at file <<<"$(docker exec $prefix-browser sh -c 'cat /tmp/touch 2>/dev/null && rm /tmp/touch' 2>/dev/null)" || true
+  # The test leaves "SANDBOX WHAT" here (touch() in plugin-ui.py), and waits until it is gone:
+  # what was asked for is done then.
+  read -r at file <<<"$(docker exec $prefix-browser cat /tmp/touch 2>/dev/null)" || true
   case ${file:-} in
     "") ;;
+    # A stopped sandbox doesn't answer.
+    pause | unpause) docker $file "$prefix-$at" >/dev/null || true ;;
     # The restart the user asked for after adding an account.
     restart) give_accounts "$at" "$(account a000000000001 Work)" "$(account a000000000003 Claude)" ;;
+    chat) chat "$at" || echo "FAIL: no chat in $at" ;;
+    id=*) new_id "$at" "${file#id=}" ;;
     *) docker exec -u paseo "$prefix-$at" touch "/tmp/$file" || true ;;
   esac
+  [ -z "${file:-}" ] || docker exec $prefix-browser rm /tmp/touch
   docker exec $prefix-browser cat /tmp/wanted.json 2>/dev/null |
     docker exec -i -u paseo $prefix-home sh -c 'cat > /tmp/next && [ -s /tmp/next ] && mv /tmp/next /tmp/workspaces.json' 2>/dev/null || true
 done &
 follow=$!
 
 docker exec $prefix-home sh -c 'test -z "$(find /opt/kaw ! -user root -o -perm /022)"' || { echo "FAIL: the plugin can be changed"; exit 1; }
+if [ "$part" != screens ]; then
+  if [ "$patched" != true ]; then echo "SKIP: stock Paseo has no sheet to create projects with"; exit 0; fi
+  ui "$part"
+  echo PASS
+  exit 0
+fi
 ui first
 # Our Paseo's picker (patches/paseo/0013) is what there is to see.
 if [ "$patched" = true ]; then
@@ -233,7 +314,7 @@ fi
 docker build -q -t $prefix:v2 - >/dev/null <<D
 FROM $image
 USER root
-RUN sed -i 's/label="New project"/label="New project v2"/' /opt/kaw/plugin/client/screen.tsx && \\
+RUN sed -i 's/label="New sandbox"/label="New sandbox v2"/' /opt/kaw/plugin/client/screen.tsx && \\
     sed -i 's/"name": "Sandboxes"/"name": "Sandboxes v2"/' /opt/kaw/plugin/paseo-plugin.json && \\
     grep -q 'Sandboxes v2' /opt/kaw/plugin/paseo-plugin.json
 D

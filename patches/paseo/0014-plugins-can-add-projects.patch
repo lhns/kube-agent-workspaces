@@ -1,0 +1,95 @@
+Let plugins add projects.
+
+Base: Paseo v0.22.2, on top of 0013. Reason: a project is added to a running sandbox by our plugin's
+server half (ADR 0034), and the plugin SDK only lists projects. Each method is Paseo's own request.
+Apply with: git apply
+
+diff --git a/packages/client/src/index.test.ts b/packages/client/src/index.test.ts
+index 229ae79..7a676e1 100644
+--- a/packages/client/src/index.test.ts
++++ b/packages/client/src/index.test.ts
+@@ -377,6 +377,48 @@ test("project actions list registered projects through the existing RPC", async
+   await client.close();
+ });
+ 
++test("project actions add projects through the existing RPCs", async () => {
++  const { client, ws } = await connectClient();
++  const calls: [() => Promise<unknown>, object][] = [
++    [
++      () => client.projects.createDirectory({ parentPath: "/workspace", name: "shop" }),
++      { type: "project.create_directory.request", parentPath: "/workspace", name: "shop" },
++    ],
++    [
++      () =>
++        client.projects.clone({
++          repo: "https://example.com/you/shop.git",
++          targetDirectory: "/workspace",
++        }),
++      {
++        type: "project.github.clone.request",
++        repo: "https://example.com/you/shop.git",
++        targetDirectory: "/workspace",
++      },
++    ],
++    [() => client.projects.add("/workspace/shop"), { type: "project.add.request" }],
++    [
++      () => client.projects.switchBranch("/workspace/shop", "next"),
++      { type: "checkout_switch_branch_request", cwd: "/workspace/shop", branch: "next" },
++    ],
++    [
++      () => client.projects.rename("project_shop", "Online Shop"),
++      { type: "project.rename.request", projectId: "project_shop", customName: "Online Shop" },
++    ],
++  ];
++
++  const pending = calls.map(([call, request]) => {
++    const result = call();
++    expect(parseSentSessionMessage(ws.sent.at(-1))).toMatchObject(request);
++    return result;
++  });
++
++  // Nothing answers: closing ends them all.
++  const settled = Promise.allSettled(pending);
++  await client.close();
++  await settled;
++});
++
+ test("project actions subscribe to existing project updates", async () => {
+   const { client, ws } = await connectClient();
+   const updates: string[] = [];
+diff --git a/packages/client/src/index.ts b/packages/client/src/index.ts
+index 77b7af4..e99824e 100644
+--- a/packages/client/src/index.ts
++++ b/packages/client/src/index.ts
+@@ -278,6 +278,19 @@ export interface PaseoWorkspaceHandle {
+ 
+ export interface PaseoProjectActions {
+   list(options?: PaseoProjectListOptions): Promise<PaseoProjectListResult>;
++  // Failures of the first four are reported in the result's `error`; `rename` throws.
++  createDirectory(input: {
++    parentPath: string;
++    name: string;
++  }): ReturnType<DaemonClient["createProjectDirectory"]>;
++  clone(input: {
++    repo: string;
++    targetDirectory: string;
++  }): ReturnType<DaemonClient["cloneGithubProject"]>;
++  add(cwd: string): ReturnType<DaemonClient["addProject"]>;
++  switchBranch(cwd: string, branch: string): ReturnType<DaemonClient["checkoutSwitchBranch"]>;
++  /** The name shown for the project; null goes back to the folder's. */
++  rename(projectId: string, customName: string | null): ReturnType<DaemonClient["renameProject"]>;
+   subscribe(handler: PaseoProjectUpdateHandler): () => void;
+ }
+ 
+@@ -938,6 +951,11 @@ export function createPaseoApi(
+     terminals,
+     projects: {
+       list: (options) => daemonClient.listProjects(options),
++      createDirectory: (input) => daemonClient.createProjectDirectory(input),
++      clone: (input) => daemonClient.cloneGithubProject(input),
++      add: (cwd) => daemonClient.addProject(cwd),
++      switchBranch: (cwd, branch) => daemonClient.checkoutSwitchBranch(cwd, branch),
++      rename: (projectId, customName) => daemonClient.renameProject(projectId, customName),
+       subscribe: (handler) => {
+         return subscribeEvent("project.update", (message) => {
+           if (message.type === "project.update") handler(message.payload);

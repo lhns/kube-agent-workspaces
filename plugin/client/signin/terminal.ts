@@ -28,9 +28,10 @@ function session(serverId: string, account: Account, { workspaceId, id }: Starte
     write: async (text) => void (await handle.write(text)),
     forget,
     // Already gone is as good as ended.
-    kill: () => {
+    kill: async () => {
       forget();
-      return handle.kill().catch(() => {});
+      await handle.kill().catch(() => {});
+      await archive(serverId, workspaceId);
     },
   };
 }
@@ -41,6 +42,13 @@ const terminals = async (serverId: string) => (await getPaseoClient(serverId).te
 const end = (serverId: string, ids: string[]) =>
   Promise.all(ids.map((id) => getPaseoClient(serverId).terminals.ref(id).kill().catch(() => {})));
 
+// Its terminal's place belongs to no project and isn't shown in the sidebar, so it goes with it.
+const archive = (serverId: string, workspaceId: string) =>
+  getPaseoClient(serverId)
+    .workspaces.ref(workspaceId)
+    .archive({ force: true })
+    .then(() => {}, () => {});
+
 // The sign-in this browser started, if its terminal is still there; others of the account are then
 // left over. Looking opens nothing.
 export async function findSession(serverId: string, account: Account): Promise<Session | undefined> {
@@ -48,6 +56,7 @@ export async function findSession(serverId: string, account: Account): Promise<S
   if (!mine) return;
   const { found, leftover } = signInTerminals(await terminals(serverId), account, mine);
   if (!found) {
+    await archive(serverId, mine.workspaceId);
     remember(store(), serverId, account, undefined);
     return;
   }
@@ -55,15 +64,18 @@ export async function findSession(serverId: string, account: Account): Promise<S
   return session(serverId, account, mine);
 }
 
-export async function startSession(serverId: string, directory: string, name: string, account: Account): Promise<Session> {
+export async function startSession(serverId: string, account: Account): Promise<Session> {
   const client = getPaseoClient(serverId);
   await end(serverId, signInTerminals(await terminals(serverId), account, undefined).leftover);
-  // A sandbox from before may not have the folder, only /workspace.
-  const opened = await client.workspaces.open(directory).catch(() => client.workspaces.open("/workspace"));
-  // Paseo names it after the folder; a name the user gave stays.
-  if (opened.name === opened.directory?.split("/").pop()) await opened.setTitle(name).catch(() => {});
-  const terminal = await opened.terminals.create({ name: terminalName(account), command: "sh", args: ["-c", signInScript(account)], size });
-  const mine = { workspaceId: opened.id, id: terminal.id };
+  // The place of an earlier one that was left over.
+  const before = started(store(), serverId, account);
+  if (before) await archive(serverId, before.workspaceId);
+  // Opening a folder instead would make a project of it. (The published types don't have this kind yet.)
+  const workspace = await client.workspaces.create({ source: { kind: "managed_directory" }, background: true, title: "Sign-in" } as unknown as Parameters<
+    typeof client.workspaces.create
+  >[0]);
+  const terminal = await workspace.terminals.create({ name: terminalName(account), command: "sh", args: ["-c", signInScript(account)], size });
+  const mine = { workspaceId: workspace.id, id: terminal.id };
   remember(store(), serverId, account, mine);
   return session(serverId, account, mine);
 }

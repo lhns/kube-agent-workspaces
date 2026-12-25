@@ -1,10 +1,13 @@
+import { useRpc } from "@getpaseo/plugin/client";
 import { Modal, ScrollView, SettingsCard, SettingsSelect, SettingsSwitch, TextInput } from "@getpaseo/plugin/client/ui";
+import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { Text, View, type TextInputProps } from "react-native";
+import { projectsForget, projectsState } from "../shared/projects";
 import type { Disk, Options, Workspace } from "./api";
 import { Button, inputStyle, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useRefresh } from "./data";
-import { addDeleting, derivedName, emptyForm, forgetNewProject, formName, newWorkspace, repositoryText, sizeText, sizeValue, toggle, unlisted, type CreateForm } from "./model";
+import { addDeleting, defaultOptions, keptNameText, newWorkspace, repositoryText, sandboxName, sizeText, sizeValue, toggle, unlisted, type SandboxOptions } from "./model";
 import { hideSandbox, store } from "./open";
 
 // What Enter in one of a dialog's fields does.
@@ -22,6 +25,7 @@ export function Dialog({
   other,
   long = false,
   onCancel,
+  cancelLabel = "Cancel",
   children,
 }: {
   theme: Theme;
@@ -38,6 +42,7 @@ export function Dialog({
   long?: boolean;
   // The Cancel button, as opposed to every other way of closing.
   onCancel?(): void;
+  cancelLabel?: string;
   children: ReactNode;
 }) {
   const refresh = useRefresh();
@@ -64,7 +69,7 @@ export function Dialog({
   };
   const buttons = (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-      <Button theme={theme} wide testID="kaw-cancel" label="Cancel" onPress={cancel} />
+      <Button theme={theme} wide testID="kaw-cancel" label={cancelLabel} onPress={cancel} />
       {other ? <Button theme={theme} wide testID="kaw-other" label={other.label} disabled={busy} onPress={submit(other.onSubmit)} /> : null}
       <Button theme={theme} wide testID="kaw-confirm" kind={kind} label={busy ? "Please wait…" : action} disabled={busy || !ready} onPress={submit(onSubmit)} />
     </View>
@@ -159,113 +164,95 @@ function Type({ profiles, value, onChange }: { profiles: Options["profiles"]; va
   );
 }
 
-// What was typed for a new project is still there after the dialog was closed by a click beside
-// it. Creating it or Cancel forgets it.
-let typed = emptyForm;
-
-export function CreateDialog({
+// What a new sandbox is made with: access, type and disk.
+export function SandboxFields({
   theme,
-  disks,
-  onCreated,
-  onRestore,
-  onClose,
+  options,
+  value,
+  onChange,
 }: {
   theme: Theme;
-  disks: Disk[];
-  onCreated(workspace: Workspace): void;
-  onRestore(disk: Disk): void;
-  onClose(): void;
+  options: Options;
+  value: SandboxOptions;
+  onChange(value: SandboxOptions): void;
 }) {
+  const { profiles, profile } = useProfile(options, value.profile);
+  const set = (change: Partial<SandboxOptions>) => onChange({ ...value, ...change });
+  return (
+    <>
+      <Grants options={options} chosen={value.grants} onChange={(grants) => set({ grants })} />
+      {profiles.length > 1 && profile ? (
+        <SettingsCard>
+          <Type profiles={profiles} value={profile.name} onChange={(name) => set({ profile: name })} />
+        </SettingsCard>
+      ) : null}
+      <Field
+        theme={theme}
+        testID="kaw-storage"
+        label="Disk space in GB"
+        placeholder={profile ? sizeText(profile.storage) : ""}
+        defaultValue={value.storage}
+        keyboardType="numeric"
+        onChangeText={(storage) => set({ storage })}
+      />
+    </>
+  );
+}
+
+// What was typed is still there after the dialog was closed by a click beside it. Creating the
+// sandbox or Cancel forgets it.
+let typed: { name?: string; options: SandboxOptions } = { options: defaultOptions };
+
+export function NewSandboxDialog({ theme, workspaces, disks, onClose }: { theme: Theme; workspaces: Workspace[]; disks: Disk[]; onClose(): void }) {
   const options = useOptions();
-  const [form, setForm] = useState<CreateForm>(typed);
-  const [more, setMore] = useState(false);
-  const set = (change: Partial<CreateForm>) => setForm((f) => (typed = { ...f, ...change }));
-  const forget = () => void (typed = emptyForm);
-  const { profiles, profile } = useProfile(options.data, form.profile);
-  const longest = options.data?.maxNameLength;
-  const name = formName(form, longest);
-  const derived = derivedName(form.url, longest);
+  const [form, setForm] = useState(typed);
+  const set = (change: Partial<typeof typed>) => setForm((f) => (typed = { ...f, ...change }));
+  const forget = () => void (typed = { options: defaultOptions });
+  const [offered] = useState(() => sandboxName("", [...workspaces, ...disks]));
+  const name = (form.name ?? offered).trim();
   const kept = disks.find((disk) => disk.name === name);
+  const taken = workspaces.some((workspace) => workspace.name === name);
   return (
     <Dialog
       theme={theme}
-      title="New project"
+      title="New sandbox"
       action="Create"
-      long
-      ready={name !== "" && !kept}
+      ready={name !== "" && !kept && !taken}
       onSubmit={async () => {
-        const workspace = await api.create(newWorkspace({ ...form, profile: profile?.name ?? "" }, longest));
+        const workspace = await api.create(newWorkspace(name, form.options));
         hideSandbox(workspace.serverID, false);
         forget();
-        onCreated(workspace);
       }}
       onCancel={forget}
       onClose={onClose}
     >
-      <Note theme={theme} testID="kaw-own-sandbox">
-        The project runs in its own sandbox.
-      </Note>
-      <Field
-        theme={theme}
-        testID="kaw-url"
-        label="Repository"
-        hint="Its code is copied in. Leave empty to start without one."
-        placeholder="https://github.com/you/project"
-        defaultValue={form.url}
-        autoFocus
-        onChangeText={(url) => set({ url })}
-      />
-      <Field theme={theme} testID="kaw-ref" label="Branch (optional)" placeholder="main" defaultValue={form.ref} onChangeText={(ref) => set({ ref })} />
       <Field
         theme={theme}
         testID="kaw-name"
         label="Name"
-        hint={derived ? "Leave empty to use the name shown" : "Lower-case letters, numbers and dashes"}
-        placeholder={derived || "my-project"}
-        defaultValue={form.name}
+        hint="Lower-case letters, numbers and dashes"
+        defaultValue={form.name ?? offered}
+        selectTextOnFocus
+        autoFocus
         onChangeText={(name) => set({ name })}
       />
-      {kept ? (
-        <View style={{ gap: 8, alignItems: "flex-start" }}>
-          <Note theme={theme} tone="normal" testID="kaw-kept-name">
-            {`The disk of a deleted sandbox "${kept.name}" is kept. Restore it, or choose another name.`}
-          </Note>
-          <Button theme={theme} testID="kaw-restore-instead" kind="primary" label="Restore it" onPress={() => onRestore(kept)} />
-        </View>
+      {kept || taken ? (
+        <Note theme={theme} tone="danger" testID="kaw-kept-name">
+          {kept ? keptNameText(name) : `You already have a sandbox named ${name}.`}
+        </Note>
       ) : null}
-      {options.data ? <Grants options={options.data} chosen={form.grants} onChange={(grants) => set({ grants })} /> : null}
-      <View style={{ alignItems: "flex-start" }}>
-        <Button theme={theme} testID="kaw-more" label={more ? "Fewer options" : "More options"} onPress={() => setMore(!more)} />
-      </View>
-      {more && options.error ? (
+      {options.error ? (
         <Note theme={theme} tone="danger">
           {message(options.error)}
         </Note>
       ) : null}
-      {more && options.data ? (
-        <>
-          {profiles.length > 1 && profile ? (
-            <SettingsCard>
-              <Type profiles={profiles} value={profile.name} onChange={(name) => set({ profile: name })} />
-            </SettingsCard>
-          ) : null}
-          <Field
-            theme={theme}
-            testID="kaw-storage"
-            label="Disk space in GB"
-            placeholder={profile ? sizeText(profile.storage) : ""}
-            defaultValue={form.storage}
-            keyboardType="numeric"
-            onChangeText={(storage) => set({ storage })}
-          />
-        </>
-      ) : null}
+      {options.data ? <SandboxFields theme={theme} options={options.data} value={form.options} onChange={(options) => set({ options })} /> : null}
     </Dialog>
   );
 }
 
 // Type and access are not remembered with the disk, so they are asked as for a new sandbox.
-export function RestoreDialog({ theme, disk, onCreated, onClose }: { theme: Theme; disk: Disk; onCreated(workspace: Workspace): void; onClose(): void }) {
+export function RestoreDialog({ theme, disk, onClose }: { theme: Theme; disk: Disk; onClose(): void }) {
   const options = useOptions();
   const [chosen, setChosen] = useState("");
   const [grants, setGrants] = useState<string[]>([]);
@@ -278,12 +265,11 @@ export function RestoreDialog({ theme, disk, onCreated, onClose }: { theme: Them
       onSubmit={async () => {
         const workspace = await api.create({ name: disk.name, restore: true, ...(profile ? { profile: profile.name } : {}), ...(grants.length ? { grants } : {}) });
         hideSandbox(workspace.serverID, false);
-        onCreated(workspace);
       }}
       onClose={onClose}
     >
       <Note theme={theme} tone="normal">
-        The sandbox comes back with its files, chats and sign-ins.
+        The sandbox comes back with its files, projects, chats and sign-ins.
       </Note>
       {disk.repository ? <Note theme={theme}>{`Repository: ${repositoryText(disk.repository)}`}</Note> : null}
       {options.error ? (
@@ -330,16 +316,7 @@ export function DiskDialog({ theme, workspace, onClose }: { theme: Theme; worksp
 
 export function StopDialog({ theme, workspace, onClose }: { theme: Theme; workspace: Workspace; onClose(): void }) {
   return (
-    <Dialog
-      theme={theme}
-      title={`Stop ${workspace.name}?`}
-      action="Stop"
-      onSubmit={async () => {
-        await api.patch(workspace.name, { powerState: "Off" });
-        forgetNewProject(store(), workspace.name);
-      }}
-      onClose={onClose}
-    >
+    <Dialog theme={theme} title={`Stop ${workspace.name}?`} action="Stop" onSubmit={() => api.patch(workspace.name, { powerState: "Off" })} onClose={onClose}>
       <Note theme={theme} tone="normal">
         Agents that are running in it end. Your files stay, and you can start it again.
       </Note>
@@ -347,23 +324,72 @@ export function StopDialog({ theme, workspace, onClose }: { theme: Theme; worksp
   );
 }
 
-export function DeleteDialog({ theme, workspace, onClose }: { theme: Theme; workspace: Workspace; onClose(): void }) {
+// Deletes a sandbox, and what was being set up in it.
+function useDeleteSandbox() {
   const refresh = useRefresh();
-  const remove = async () => {
+  const state = useRpc(projectsState);
+  const forget = useRpc(projectsForget);
+  return async (workspace: Workspace) => {
     await api.remove(workspace.name);
     addDeleting(store(), workspace);
     hideSandbox(workspace.serverID, true);
-    forgetNewProject(store(), workspace.name);
+    // Only clears our list; the sandbox is deleted either way.
+    void state({}).then(({ pending }) => Promise.all(pending.filter((p) => p.serverID === workspace.serverID).map((p) => forget({ id: p.id }))), () => {});
     // Its disk is listed a moment after the workspace is gone.
     setTimeout(() => void refresh(), 3000);
   };
+}
+
+export function DeleteDialog({ theme, workspace, onClose }: { theme: Theme; workspace: Workspace; onClose(): void }) {
+  const remove = useDeleteSandbox();
+  const state = useRpc(projectsState);
+  // Asked anew, as they are what goes.
+  const projects = useQuery({ queryKey: ["projects-going", workspace.serverID], queryFn: () => state({ fresh: true }), gcTime: 0, retry: false });
+  const names = [
+    ...new Set([
+      ...(projects.data?.known[workspace.serverID] ?? []).map((p) => p.name),
+      ...(projects.data?.pending ?? []).filter((p) => p.serverID === workspace.serverID).map((p) => p.name),
+    ]),
+  ];
   return (
-    <Dialog theme={theme} title={`Delete ${workspace.name}?`} action="Delete" kind="danger" onSubmit={remove} onClose={onClose}>
+    <Dialog
+      theme={theme}
+      title={`Delete ${workspace.name}?`}
+      action="Delete"
+      kind="danger"
+      ready={!projects.isPending}
+      onSubmit={() => remove(workspace)}
+      onClose={onClose}
+    >
+      {names.length ? (
+        <Note theme={theme} tone="normal" testID="kaw-delete-projects">
+          {`These projects go with it: ${names.join(", ")}.`}
+        </Note>
+      ) : null}
       <Note theme={theme} tone="normal">
-        The project and its sandbox are removed, and its agents end.
+        {`Its files, chats and sign-ins are kept, and you can restore it under "Kept disks". Until you delete them there, no new sandbox can be named "${workspace.name}".`}
+      </Note>
+    </Dialog>
+  );
+}
+
+export function LastProjectDialog({ theme, workspace, project, onClose }: { theme: Theme; workspace: Workspace; project: string; onClose(): void }) {
+  const remove = useDeleteSandbox();
+  return (
+    <Dialog
+      theme={theme}
+      title="Delete the sandbox too?"
+      action="Delete sandbox"
+      kind="danger"
+      cancelLabel="Keep it"
+      onSubmit={() => remove(workspace)}
+      onClose={onClose}
+    >
+      <Note theme={theme} tone="normal">
+        {`${project} was the last project in ${workspace.name}.`}
       </Note>
       <Note theme={theme} tone="normal">
-        {`Its files are kept, and you can restore it under "Kept disks". Until you delete them there, no new sandbox can be named "${workspace.name}".`}
+        If you keep it, you can add other projects to it. If you delete it, its files are kept, and you can restore it under "Kept disks".
       </Note>
     </Dialog>
   );

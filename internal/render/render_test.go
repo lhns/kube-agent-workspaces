@@ -172,52 +172,17 @@ func TestCA(t *testing.T) {
 	}
 }
 
-func TestFolderInit(t *testing.T) {
+// Projects are added later (ADR 0033): a folder made here would take the name of the first one.
+func TestNoFolderWithoutRepository(t *testing.T) {
 	w := testWorkspace()
-	first := func() corev1.Container { return w.PodTemplate("10.0.0.9").Spec.InitContainers[0] }
-	mounts := func(c corev1.Container) bool {
-		return slices.ContainsFunc(c.VolumeMounts, func(m corev1.VolumeMount) bool { return m.MountPath == "/workspace" })
+	w.RepoURL, w.RepoRef, w.RepoDir = "", "", ""
+	init := w.PodTemplate("10.0.0.9").Spec.InitContainers
+	if len(init) != 1 {
+		t.Fatal(init)
 	}
-	// With a repository its clone is the folder.
-	if c := first(); mounts(c) || envOf(c)["FOLDER"] != "" {
-		t.Error("folder although there is a repository", c)
-	}
-	w.RepoURL = ""
-	if c := first(); !mounts(c) || c.WorkingDir != "/workspace" || envOf(c)["FOLDER"] != "demo" ||
-		!strings.Contains(c.Command[2], bundleScript) || !strings.Contains(c.Command[2], folderScript) {
-		t.Error("no folder", c)
-	}
-}
-
-// TestFolderScript needs sh.
-func TestFolderScript(t *testing.T) {
-	sh, err := exec.LookPath("sh")
-	if err != nil {
-		t.Skip("no sh")
-	}
-	run := func(dir string) {
-		t.Helper()
-		c := exec.Command(sh, "-c", folderScript)
-		c.Dir = dir
-		c.Env = append(os.Environ(), "FOLDER=demo")
-		if out, err := c.CombinedOutput(); err != nil {
-			t.Fatal(err, string(out))
-		}
-	}
-	empty := t.TempDir()
-	run(empty)
-	run(empty) // every start
-	if s, err := os.Stat(filepath.Join(empty, "demo")); err != nil || !s.IsDir() {
-		t.Error("no folder", err)
-	}
-	// Files directly in the workspace folder keep it the place to open.
-	used := t.TempDir()
-	if err := os.WriteFile(filepath.Join(used, ".file"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	run(used)
-	if _, err := os.Stat(filepath.Join(used, "demo")); err == nil {
-		t.Error("folder next to existing files")
+	if slices.ContainsFunc(init[0].VolumeMounts, func(m corev1.VolumeMount) bool { return m.MountPath == "/workspace" }) ||
+		len(init[0].Env) != 0 || init[0].Command[2] != bundleScript {
+		t.Error("something besides the CA bundle", init[0])
 	}
 }
 
@@ -354,21 +319,20 @@ func TestCloneScript(t *testing.T) {
 	}
 }
 
-// The folder and the host name a sandbox shows are the name its owner gave it.
+// The host name a sandbox shows is the name its owner gave it.
 func TestPlainName(t *testing.T) {
 	spec := func(plain string) corev1.PodSpec {
 		w := testWorkspace()
 		w.RepoURL, w.RepoRef, w.RepoDir, w.Plain = "", "", "", plain
 		return w.PodTemplate("10.0.0.9").Spec
 	}
-	s := spec("notes")
-	if s.Hostname != "notes" || envOf(s.InitContainers[0])["FOLDER"] != "notes" {
-		t.Error(s.Hostname, envOf(s.InitContainers[0]))
+	if s := spec("notes"); s.Hostname != "notes" {
+		t.Error(s.Hostname)
 	}
 	// An object named as its owner named it renders as before, so that its pod stays.
 	for _, plain := range []string{"", "demo"} {
-		if s := spec(plain); s.Hostname != "" || envOf(s.InitContainers[0])["FOLDER"] != "demo" {
-			t.Error(s.Hostname, envOf(s.InitContainers[0]))
+		if s := spec(plain); s.Hostname != "" {
+			t.Error(s.Hostname)
 		}
 	}
 	if s := spec("localhost"); s.Hostname != "" {

@@ -1,0 +1,265 @@
+Removing a project tells our plugin which sandboxes it leaves without one.
+
+Base: Paseo v0.22.2, on top of 0008. Reason: "Remove project" left a sandbox behind without saying
+so. Where the plugin runs, the confirmation also says that the chats don't come back, and names the
+sandboxes when the project is in several; after the removal the plugin asks about each sandbox that
+is left without a project.
+Apply with: git apply
+
+diff --git a/packages/app/src/hosts/work-hosts.ts b/packages/app/src/hosts/work-hosts.ts
+index 82553cf..9b22007 100644
+--- a/packages/app/src/hosts/work-hosts.ts
++++ b/packages/app/src/hosts/work-hosts.ts
+@@ -1,9 +1,10 @@
+ import { router, type Href } from "expo-router";
+ import { useCallback, useEffect, useMemo, useState } from "react";
+-import { splitHome } from "@/plugins/bundled";
++import { projectRemoval, splitHome } from "@/plugins/bundled";
+ import { openPluginScreen } from "@/plugins/navigation";
+ import { useInstalledPlugins, usePluginCatalogStatus } from "@/plugins/registry";
+ import { useHostRuntimeIsConnected, useHosts } from "@/runtime/host-runtime";
++import { useSessionStore } from "@/stores/session-store";
+ 
+ // The plugin catalog may never settle, so waiting for it has an end.
+ const PLUGIN_WAIT_MS = 10_000;
+@@ -36,7 +37,25 @@ export function useSandboxesEntry() {
+     const timer = setTimeout(() => setWaitedEnough(true), PLUGIN_WAIT_MS);
+     return () => clearTimeout(timer);
+   }, [waiting]);
++  // Null while the plugin isn't running.
++  const removalOf = useCallback(
++    (targets: readonly { serverId: string; projectId: string }[]) =>
++      plugin &&
++      projectRemoval({
++        targets,
++        home,
++        hosts: all,
++        projectIds: (serverId) => {
++          const session = useSessionStore.getState().sessions[serverId];
++          if (!session) return [];
++          const open = Array.from(session.workspaces.values(), (w) => w.projectId);
++          return [...session.projects.keys(), ...open];
++        },
++      }),
++    [all, home, plugin],
++  );
+   return {
++    removalOf,
+     hosts: work,
+     openSandboxes: plugin ? open : null,
+     loading: waiting && !waitedEnough,
+diff --git a/packages/app/src/plugins/bundled.test.ts b/packages/app/src/plugins/bundled.test.ts
+index c2bef7c..e61acf5 100644
+--- a/packages/app/src/plugins/bundled.test.ts
++++ b/packages/app/src/plugins/bundled.test.ts
+@@ -1,5 +1,5 @@
+ import { afterEach, expect, it, vi } from "vitest";
+-import { BUNDLED_PLUGIN_ID, splitHome } from "./bundled";
++import { BUNDLED_PLUGIN_ID, projectRemoval, splitHome } from "./bundled";
+ 
+ afterEach(() => vi.unstubAllGlobals());
+ 
+@@ -45,3 +45,40 @@ it("keeps a host that didn't serve the page, even with our plugin", () => {
+   const split = splitHome([direct("home", "elsewhere:6767"), via], [plugin]);
+   expect(ids(split.work)).toEqual(["home", "box"]);
+ });
++
++it("tells which sandboxes a removal empties, and what to say first", () => {
++  const sandbox = (serverId: string) => ({
++    serverId,
++    label: serverId,
++    connections: [{ type: "routed", originServerId: "home" }],
++  });
++  const target = (serverId: string) => ({ serverId, projectId: "a" });
++  const removal = (over: Partial<Parameters<typeof projectRemoval>[0]> = {}) =>
++    projectRemoval({
++      targets: [target("one")],
++      home: "home",
++      hosts: [sandbox("one"), sandbox("two"), sandbox("three")],
++      projectIds: () => ["a", "a"],
++      ...over,
++    });
++  const chats = "Its chats don't come back if you add it again.";
++  expect(removal()).toEqual({ emptied: ["one"], note: chats });
++  // Another project stays, or nothing is known.
++  expect(removal({ projectIds: () => ["a", "b"] }).emptied).toEqual([]);
++  expect(removal({ projectIds: () => ["a", null] }).emptied).toEqual([]);
++  expect(removal({ projectIds: () => [] }).emptied).toEqual([]);
++  const two = removal({
++    targets: [target("one"), target("two")],
++    projectIds: (serverId) => (serverId === "one" ? ["a"] : ["a", "b"]),
++  });
++  expect(two.emptied).toEqual(["one"]);
++  expect(two.note).toBe(
++    `It is in 2 sandboxes: one, two. It is removed from both, and its files stay in both. ${chats}`,
++  );
++  expect(removal({ targets: ["one", "two", "three"].map(target) }).note).toContain(
++    "It is removed from all of them",
++  );
++  // A machine of the user's own.
++  const own = { serverId: "one", label: "one", connections: [{ type: "directTcp" }] };
++  expect(removal({ hosts: [own] })).toEqual({ emptied: [], note: "" });
++});
+diff --git a/packages/app/src/plugins/bundled.ts b/packages/app/src/plugins/bundled.ts
+index 5a25c1d..5efc927 100644
+--- a/packages/app/src/plugins/bundled.ts
++++ b/packages/app/src/plugins/bundled.ts
+@@ -34,3 +34,42 @@ export function splitHome<
+   const plugin = plugins.find((p) => p.serverId === home && p.id === BUNDLED_PLUGIN_ID) ?? null;
+   return { home, plugin, work: plugin ? hosts.filter((host) => host.serverId !== home) : hosts };
+ }
++
++/**
++ * What removing a project means where each project is in a sandbox: the sandboxes it leaves without
++ * one, which our plugin asks about, and what the confirmation says besides Paseo's own text.
++ */
++export function projectRemoval(input: {
++  targets: readonly { serverId: string; projectId: string }[];
++  home: string | undefined;
++  hosts: readonly {
++    serverId: string;
++    label: string;
++    connections: readonly { type: string; originServerId?: string }[];
++  }[];
++  // Null is a workspace without a project, which is not to go with one either.
++  projectIds: (serverId: string) => readonly (string | null)[];
++}): { emptied: string[]; note: string } {
++  const inSandboxes = input.targets.flatMap((target) => {
++    const host = input.hosts.find((h) => h.serverId === target.serverId);
++    const routed = host?.connections.some(
++      (c) => c.type === "routed" && c.originServerId === input.home,
++    );
++    return host && routed ? [{ ...target, label: host.label }] : [];
++  });
++  const emptied = inSandboxes.filter((target) => {
++    // Nothing known of the host's projects is not "no other one".
++    const ids = input.projectIds(target.serverId);
++    return ids.length > 0 && ids.every((id) => id === target.projectId);
++  });
++  const note: string[] = [];
++  if (inSandboxes.length > 1) {
++    const all = inSandboxes.length === 2 ? "both" : "all of them";
++    const names = inSandboxes.map((target) => target.label).join(", ");
++    note.push(
++      `It is in ${inSandboxes.length} sandboxes: ${names}. It is removed from ${all}, and its files stay in ${all}.`,
++    );
++  }
++  if (inSandboxes.length > 0) note.push("Its chats don't come back if you add it again.");
++  return { emptied: emptied.map((target) => target.serverId), note: note.join(" ") };
++}
+diff --git a/packages/app/src/projects/use-remove-project.ts b/packages/app/src/projects/use-remove-project.ts
+index b470324..7c15309 100644
+--- a/packages/app/src/projects/use-remove-project.ts
++++ b/packages/app/src/projects/use-remove-project.ts
+@@ -1,7 +1,9 @@
+ import { useCallback, useEffect, useRef, useState } from "react";
+ import { useTranslation } from "react-i18next";
+ import type { TFunction } from "i18next";
++import { isWeb } from "@/constants/platform";
+ import { useToast } from "@/contexts/toast-context";
++import { useSandboxesEntry } from "@/hosts/work-hosts";
+ import {
+   getCurrentProjectRemoveReadiness,
+   removeProjectFromHosts,
+@@ -279,16 +281,18 @@ function confirmProjectRemoval(
+     targets: readonly ProjectRemoveTarget[];
+     supportsArchiveWarnings: boolean;
+     warnings: readonly WarnedWorkspace[];
++    note?: string;
+   },
+ ): Promise<boolean> {
++  const message = formatProjectRemoveConfirmationMessage(t, {
++    projectName: input.projectName,
++    impact: getCurrentProjectRemoveImpact(input.targets),
++    supportsArchiveWarnings: input.supportsArchiveWarnings,
++    warnings: input.warnings,
++  });
+   return confirmDialog({
+     title: t("sidebar.project.confirmations.removeTitle"),
+-    message: formatProjectRemoveConfirmationMessage(t, {
+-      projectName: input.projectName,
+-      impact: getCurrentProjectRemoveImpact(input.targets),
+-      supportsArchiveWarnings: input.supportsArchiveWarnings,
+-      warnings: input.warnings,
+-    }),
++    message: input.note ? `${message}\n\n${input.note}` : message,
+     confirmLabel: t("sidebar.project.confirmations.removeConfirm"),
+     cancelLabel: t("sidebar.project.confirmations.cancel"),
+     destructive: true,
+@@ -303,8 +307,9 @@ async function runProjectRemovalFlow(input: {
+   setRemoving: (removing: boolean) => void;
+   showError: (message: string) => void;
+   onRemoved?: () => void;
++  note?: string;
+ }): Promise<RemoveProjectOutcome> {
+-  const { displayName, hosts, t, isActive, setRemoving, showError, onRemoved } = input;
++  const { displayName, hosts, t, isActive, setRemoving, showError, onRemoved, note } = input;
+   if (hosts.some((host) => supportsWorkspaceArchiveWarnings(host.serverId))) {
+     setRemoving(true);
+   }
+@@ -322,6 +327,7 @@ async function runProjectRemovalFlow(input: {
+     targets: hosts,
+     supportsArchiveWarnings: inspected.anySupportsArchiveWarnings,
+     warnings: inspected.warnings,
++    note,
+   });
+   if (!confirmed || !isActive()) return "canceled";
+ 
+@@ -350,6 +356,7 @@ async function runProjectRemovalFlow(input: {
+       targets: retryTargets,
+       supportsArchiveWarnings: true,
+       warnings: mapBlockedHostsToWarnedWorkspaces(outcome.blockedHosts),
++      note,
+     });
+     if (!retryConfirmed || !isActive()) return "canceled";
+ 
+@@ -384,6 +391,7 @@ export function useRemoveProject(input: {
+   const { displayName, hosts, targetKey, onRemoved } = input;
+   const { t } = useTranslation();
+   const toast = useToast();
++  const { removalOf } = useSandboxesEntry();
+   const [isRemoving, setIsRemoving] = useState(false);
+   const isRemovingRef = useRef(false);
+   const mountedRef = useRef(true);
+@@ -404,7 +412,8 @@ export function useRemoveProject(input: {
+     if (isRemovingRef.current) {
+       return Promise.resolve("busy");
+     }
+-
++    // Looked at before the removal, which changes what the sandboxes hold.
++    const removal = removalOf(hosts);
+     const startedKey = activeTargetKeyRef.current;
+     isRemovingRef.current = true;
+     const isActive = () => mountedRef.current && activeTargetKeyRef.current === startedKey;
+@@ -417,7 +426,8 @@ export function useRemoveProject(input: {
+ 
+     return (async (): Promise<RemoveProjectOutcome> => {
+       try {
+-        return await runProjectRemovalFlow({
++        const outcome = await runProjectRemovalFlow({
++          note: removal?.note,
+           displayName,
+           hosts,
+           t,
+@@ -426,6 +436,12 @@ export function useRemoveProject(input: {
+           showError,
+           onRemoved,
+         });
++        // Our plugin asks whether a sandbox left without a project is to go too.
++        if (outcome === "removed" && removal?.emptied.length && isWeb) {
++          const detail = { serverIDs: removal.emptied, project: displayName };
++          window.dispatchEvent(new CustomEvent("kaw-last-project", { detail }));
++        }
++        return outcome;
+       } catch (error) {
+         showError(
+           error instanceof Error ? error.message : t("sidebar.project.toasts.removeFailed"),
+@@ -436,7 +452,7 @@ export function useRemoveProject(input: {
+         setRemoving(false);
+       }
+     })();
+-  }, [displayName, hosts, onRemoved, t, toast]);
++  }, [displayName, hosts, onRemoved, removalOf, t, toast]);
+ 
+   return { isRemoving, removeProject };
+ }

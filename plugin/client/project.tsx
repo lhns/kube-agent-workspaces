@@ -1,101 +1,20 @@
-// A new project's own page while its sandbox is set up, and what the Sandboxes screen shares
-// with it.
-import { useHosts, useWorkspaces, type PluginScreenProps } from "@getpaseo/plugin/client";
+// A new project's own page while it is set up.
+import { useHosts, useRpc, type PluginScreenProps } from "@getpaseo/plugin/client";
 import { Loading, ScrollView } from "@getpaseo/plugin/client/ui";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
-import { type Workspace } from "./api";
+import { projectsForget, projectsRetry, type Pending } from "../shared/projects";
+import type { Workspace } from "./api";
 import { Button, message, Note, useAction, type Theme } from "./controls";
-import { useOverview, useRefresh } from "./data";
-import { folder, isDeleting, newProjects, newProjectsText, onGitHub, onNewProjects, setupText } from "./model";
-import { failures, lendNavigation, open, store } from "./open";
-import { SignInDialog } from "./signin/dialog";
-import { accounts } from "./signin/signin";
-
-type Navigation = NonNullable<PluginScreenProps["navigation"]>;
-
-// Claude and Codex sign in at the composer (composer.tsx); GitHub isn't a model provider.
-export const github = accounts.find((account) => account.id === "github")!;
-
-// What Paseo knows of a sandbox: whether it is connected, and whether the repository is there.
-export function useSandbox(workspace: Workspace) {
-  const host = useHosts().find((h) => h.serverId === workspace.serverID);
-  // The last start says whether it cloned. Cloned since, by signing in, shows in what Paseo knows
-  // about the folder it has open: asking it that changes nothing.
-  const directory = folder(workspace);
-  const repositories = useWorkspaces({
-    hosts: [workspace.serverID],
-    where: (w) => w.directory === directory && w.projectKind === "git",
-  });
-  const running = workspace.phase === "Running";
-  const missing = running && Boolean(workspace.repositoryMissing) && repositories.length === 0;
-  return {
-    running,
-    online: host?.status === "online",
-    missing,
-    // Signing in to GitHub copies it in only from there.
-    wantsGitHub: missing && onGitHub(workspace.repository?.url ?? ""),
-  };
-}
-
-export function missingText(wantsGitHub: boolean): string {
-  return wantsGitHub
-    ? "The repository isn't in this sandbox yet. If it's private, sign in to GitHub to copy it in."
-    : "The repository couldn't be copied into this sandbox at its last start.";
-}
-
-// `instead`: asked for in place of opening, so it opens once the repository is there.
-export function GitHubDialog({
-  theme,
-  workspace,
-  instead,
-  navigation,
-  onError,
-  onClose,
-}: {
-  theme: Theme;
-  workspace: Workspace;
-  instead: boolean;
-  navigation: Navigation | undefined;
-  onError(error: string | null): void;
-  onClose(): void;
-}) {
-  const refresh = useRefresh();
-  return (
-    <SignInDialog
-      theme={theme}
-      serverId={workspace.serverID}
-      directory={folder(workspace)}
-      name={workspace.name}
-      account={github}
-      costs={Boolean(workspace.cost)}
-      alternative={
-        instead && navigation
-          ? {
-              note: "The repository isn't here yet. Signing in copies it into the sandbox.",
-              label: "Open without it",
-              onPress: () => open(workspace, navigation),
-            }
-          : undefined
-      }
-      onDone={(complete) => {
-        onClose();
-        void refresh();
-        if (instead && complete && navigation) {
-          onError(null);
-          void open(workspace, navigation).catch((error) => onError(message(error)));
-        }
-      }}
-      onClose={onClose}
-    />
-  );
-}
+import { api, useOverview, useProjectsState, useRefresh } from "./data";
+import { isDeleting, shownMessage, startingMessage } from "./model";
+import { compose, place, store } from "./open";
+import { GitHubDialog } from "./repository";
 
 const nothingDeleting: ReadonlySet<string> = new Set();
 
-export function ProjectScreen({ theme, layout, navigation, params, openScreen }: PluginScreenProps) {
+export function ProjectScreen({ theme, layout, params, openScreen }: PluginScreenProps) {
   const page = { flex: 1, backgroundColor: theme.colors.surface0 };
-  const name = params.name ?? "";
   if (layout.platform !== "web") {
     return (
       <View style={[page, { padding: 16 }]}>
@@ -103,129 +22,212 @@ export function ProjectScreen({ theme, layout, navigation, params, openScreen }:
       </View>
     );
   }
+  const id = params.id ?? "";
   return (
     <ScrollView style={page} contentContainerStyle={{ padding: layout.compact ? 16 : 24, flexGrow: 1, justifyContent: "center", alignItems: "center" }} testID="kaw-project">
       <View style={{ width: "100%", maxWidth: 480, gap: 12, alignItems: "center" }}>
-        <Project theme={theme} name={name} navigation={navigation} sandboxes={() => openScreen({ screenId: "workspaces" })} />
+        <Project key={id} theme={theme} id={id} sandboxes={() => openScreen({ screenId: "workspaces" })} />
       </View>
     </ScrollView>
   );
 }
 
-function Spinning({ theme, text }: { theme: Theme; text: string }) {
+function Status({ theme, spinning, tone = "normal", children }: { theme: Theme; spinning?: boolean; tone?: "normal" | "danger"; children: string }) {
   return (
     <>
-      <ActivityIndicator size="large" color={theme.colors.foregroundMuted} />
-      <Note theme={theme} center tone="normal" testID="kaw-project-status">
-        {text}
+      {spinning ? <ActivityIndicator size="large" color={theme.colors.foregroundMuted} /> : null}
+      <Note theme={theme} center tone={tone} testID="kaw-project-status">
+        {children}
       </Note>
     </>
   );
 }
 
-function Project({ theme, name, navigation, sandboxes }: { theme: Theme; name: string; navigation: Navigation | undefined; sandboxes(): void }) {
-  lendNavigation(navigation);
-  const overview = useOverview(nothingDeleting);
-  const refresh = useRefresh();
-  // What was listed before may not know this sandbox yet.
-  useEffect(() => void refresh(), [name]);
-  useSyncExternalStore(onNewProjects, () => newProjectsText(store()));
-  const waited = newProjects(store()).some((p) => p.name === name);
-  const workspace = overview.data?.workspaces.find((w) => w.name === name);
-  const leave = <Button theme={theme} testID="kaw-project-sandboxes" label="Go to Sandboxes" onPress={sandboxes} />;
-  const stop = (text: string, tone: "normal" | "danger" = "normal") => (
-    <>
-      <Note theme={theme} center tone={tone} testID="kaw-project-status">
-        {text}
-      </Note>
-      {leave}
-    </>
-  );
+const later = "You can leave this page: the project stays in the sidebar.";
 
-  if (!overview.data && overview.error) return stop(message(overview.error), "danger");
-  if (!workspace) {
-    if (waited) return <Spinning theme={theme} text={setupText(undefined)} />;
-    if (!overview.data || overview.isFetching) return <Loading />;
-    return stop(`There is no project named ${name} any more.`);
-  }
-  if (isDeleting(store(), workspace)) return stop("Deleting…");
-  if (workspace.phase === "Error") {
+function Project({ theme, id, sandboxes }: { theme: Theme; id: string; sandboxes(): void }) {
+  const overview = useOverview(nothingDeleting);
+  const projects = useProjectsState(2000);
+  const refresh = useRefresh();
+  // What was listed before may not know this project yet.
+  useEffect(() => void refresh(), [id]);
+  const retry = useRpc(projectsRetry);
+  const forget = useRpc(projectsForget);
+  const { busy, error, run } = useAction();
+  const [signingIn, setSigningIn] = useState(false);
+  const entry = projects.data?.pending.find((p) => p.id === id);
+  const workspace = overview.data?.workspaces.find((w) => w.serverID === entry?.serverID);
+
+  const button = (testID: string, label: string, onPress: () => void, kind: "primary" | "secondary" = "secondary") => (
+    <Button theme={theme} testID={testID} kind={kind} label={label} disabled={busy} onPress={onPress} />
+  );
+  const leave = button("kaw-project-sandboxes", "Go to Sandboxes", sandboxes);
+  const again = (kind?: Pending["kind"]) =>
+    run(async () => {
+      await retry({ id, ...(kind ? { kind } : {}) });
+      await refresh();
+    });
+
+  const problem = projects.error ?? (overview.data ? null : overview.error);
+  if (problem && !entry) {
     return (
       <>
-        <Note theme={theme} center tone="danger" testID="kaw-project-status">
-          The sandbox has a problem.
-        </Note>
-        {workspace.message ? <Note theme={theme} center>{workspace.message}</Note> : null}
+        <Status theme={theme} tone="danger">
+          {message(problem)}
+        </Status>
         {leave}
       </>
     );
   }
-  if (workspace.powerState === "Off") return stop("The sandbox is stopped. Start it on the Sandboxes screen.");
-  if (workspace.phase !== "Running") {
+  // The list from before this page was opened may not have the project.
+  if (!entry && (!projects.data || projects.isFetching)) return <Loading />;
+  if (!entry) {
     return (
       <>
-        <Spinning theme={theme} text={setupText(workspace)} />
-        {workspace.message ? (
+        <Status theme={theme}>This project is no longer being set up. If it is ready, it is in the sidebar.</Status>
+        {leave}
+      </>
+    );
+  }
+  if (workspace && isDeleting(store(), workspace)) {
+    return (
+      <>
+        <Status theme={theme}>Its sandbox is being deleted.</Status>
+        {leave}
+      </>
+    );
+  }
+  const { sandbox, state } = entry;
+  if (workspace?.phase === "Error") {
+    return (
+      <>
+        <Status theme={theme} tone="danger">{`The sandbox ${sandbox} has a problem.`}</Status>
+        {shownMessage(workspace.message) ? <Note theme={theme} center>{shownMessage(workspace.message)}</Note> : null}
+        {leave}
+      </>
+    );
+  }
+  const failed = error ? (
+    <Note theme={theme} center tone="danger" testID="kaw-project-error">
+      {error}
+    </Note>
+  ) : null;
+  if (state === "waiting" && workspace?.powerState === "Off" && workspace.phase !== "Starting") {
+    return (
+      <>
+        <Status theme={theme}>{`The sandbox ${sandbox} is stopped.`}</Status>
+        {button(
+          "kaw-project-start",
+          "Start",
+          () =>
+            run(async () => {
+              await api.patch(sandbox, { powerState: "On" });
+              await refresh();
+            }),
+          "primary",
+        )}
+        {failed}
+      </>
+    );
+  }
+  if (state === "waiting") {
+    return (
+      <>
+        <Status theme={theme} spinning>{`Starting the sandbox ${sandbox}…`}</Status>
+        {startingMessage(workspace?.message ?? "") ? (
           <Note theme={theme} center testID="kaw-project-message">
-            {workspace.message}
+            {startingMessage(workspace?.message ?? "")}
           </Note>
         ) : null}
-        <Note theme={theme} center>This can take a few minutes. You can leave this page: the project stays in the sidebar.</Note>
+        <Note theme={theme} center>{`This can take a few minutes. ${later}`}</Note>
       </>
     );
   }
-  return <Ready theme={theme} workspace={workspace} waited={waited} navigation={navigation} />;
-}
-
-// The sandbox runs.
-function Ready({ theme, workspace, waited, navigation }: { theme: Theme; workspace: Workspace; waited: boolean; navigation: Navigation | undefined }) {
-  const { online, missing, wantsGitHub } = useSandbox(workspace);
-  const { busy, error, run } = useAction();
-  const [signingIn, setSigningIn] = useState(false);
-  const [openError, setOpenError] = useState<string | null>(null);
-  const failed = error ?? openError ?? failures.get(workspace.name);
-  const openButton = (label: string, kind: "primary" | "secondary") =>
-    navigation ? (
-      <Button theme={theme} testID="kaw-project-open" kind={kind} label={label} disabled={busy || !online} onPress={() => run(() => open(workspace, navigation))} />
-    ) : null;
-
-  let body;
-  if (missing) {
-    body = (
+  if (state === "working") {
+    return entry.kind === "clone" ? (
       <>
-        <Note theme={theme} center tone="normal" testID="kaw-project-status">
-          {missingText(wantsGitHub)}
+        <Status theme={theme} spinning>
+          Copying the code…
+        </Status>
+        <Note theme={theme} center>
+          {later}
         </Note>
-        {wantsGitHub && navigation ? (
-          <Button theme={theme} testID="kaw-project-signin" kind="primary" label="Sign in to GitHub" disabled={busy || !online} onPress={() => setSigningIn(true)} />
-        ) : (
-          openButton("Open without it", "primary")
-        )}
       </>
-    );
-  } else if (waited && !failed) {
-    body = <Spinning theme={theme} text={setupText(workspace)} />;
-  } else {
-    body = (
-      <>
-        <Note theme={theme} center tone="normal" testID="kaw-project-status">
-          {failed ? "The project couldn't be opened." : "Your project is ready."}
-        </Note>
-        {openButton(failed ? "Try again" : "Open project", "primary")}
-      </>
+    ) : (
+      <Status theme={theme} spinning>
+        Creating the project…
+      </Status>
     );
   }
+  if (state === "done") return <Done theme={theme} entry={entry} />;
+
+  const code = entry.failure?.code ?? "other";
+  const host = entry.url ? new URL(entry.url).host : "";
+  const text = {
+    signin: `The code couldn't be copied. If the repository is private, sign in to GitHub in ${sandbox}.`,
+    private: `${host} asks for a sign-in. Only GitHub can be signed in to from here.`,
+    blocked: `The sandbox ${sandbox} can't reach ${host}. Its access decides which addresses it can reach.`,
+    notfound: "There is no repository at this address, or your account may not see it.",
+    exists: `${sandbox} already has a folder named ${entry.folder}, maybe from a project you removed.`,
+    timeout: "Copying took longer than 5 minutes and was stopped.",
+    other: "The project couldn't be created.",
+  }[code];
   return (
     <>
-      {body}
-      {failed ? (
-        <Note theme={theme} center tone="danger" testID="kaw-project-error">
-          {failed}
-        </Note>
+      <Status theme={theme}>{text}</Status>
+      {code === "notfound" && entry.url ? <Note theme={theme} center>{entry.url}</Note> : null}
+      {code === "other" && entry.failure?.text ? <Note theme={theme} center>{entry.failure.text}</Note> : null}
+      {code === "signin" ? button("kaw-project-signin", "Sign in to GitHub", () => setSigningIn(true), "primary") : null}
+      {code === "exists"
+        ? button("kaw-project-use", "Use that folder", () => again("existing"), "primary")
+        : button("kaw-project-retry", "Try again", () => again(), code === "signin" ? "secondary" : "primary")}
+      {code === "blocked" ? leave : null}
+      {button("kaw-project-remove", "Remove from list", () =>
+        run(async () => {
+          await forget({ id });
+          await refresh();
+          sandboxes();
+        }),
+      )}
+      {failed}
+      {signingIn && workspace ? (
+        <GitHubDialog theme={theme} workspace={workspace} onDone={(complete) => (complete ? again() : undefined)} onClose={() => setSigningIn(false)} />
       ) : null}
-      {signingIn ? (
-        <GitHubDialog theme={theme} workspace={workspace} instead navigation={navigation} onError={setOpenError} onClose={() => setSigningIn(false)} />
-      ) : null}
+    </>
+  );
+}
+
+// Opened by itself once in this tab: coming back to the page shows the button instead.
+const opened = new Set<string>();
+
+function Done({ theme, entry }: { theme: Theme; entry: Pending }) {
+  const { id, serverID, projectId, noBranch, branch } = entry;
+  const online = useHosts().find((h) => h.serverId === serverID)?.status === "online";
+  // Only in front of the user, and not where something is to be read first.
+  const opens = !noBranch && !opened.has(id);
+  const [waiting, setWaiting] = useState(opens);
+  useEffect(() => {
+    if (!opens || !projectId) return;
+    let looks = 0;
+    const look = () => {
+      const at = place();
+      if (at?.screenId === "project" && at.id === id && compose(serverID, projectId)) opened.add(id);
+      // Paseo in this browser may not know the project yet.
+      else if (++looks < 10) return;
+      clearInterval(timer);
+      setWaiting(false);
+    };
+    const timer = setInterval(look, 500);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <>
+      <Status theme={theme} spinning={waiting}>
+        {noBranch ? `There is no branch ${branch}. The project is on its default branch.` : "Your project is ready."}
+      </Status>
+      {waiting || !projectId ? null : (
+        <Button theme={theme} testID="kaw-project-open" kind="primary" label="Open project" disabled={!online} onPress={() => compose(serverID, projectId)} />
+      )}
     </>
   );
 }

@@ -1,4 +1,5 @@
 // What the screen shows, without React, so that it can be tested.
+import { freeName, repositoryName, slug } from "../shared/projects.ts";
 import type { Cost, Disk, NewWorkspace, Options, Phase, Workspace } from "./api";
 
 export const stateLabel: Record<Phase, string> = {
@@ -56,16 +57,14 @@ export function repositoryText({ url, ref }: { url: string; ref?: string }): str
   return url.replace(/^https:\/\/|\.git$/g, "") + (ref ? ` (${ref})` : "");
 }
 
-export interface CreateForm {
-  name: string;
-  url: string;
-  ref: string;
+// What a new sandbox is made with, besides its name.
+export interface SandboxOptions {
   profile: string;
   storage: string;
   grants: string[];
 }
 
-export const emptyForm: CreateForm = { name: "", url: "", ref: "", profile: "", storage: "", grants: [] };
+export const defaultOptions: SandboxOptions = { profile: "", storage: "", grants: [] };
 
 // The sandboxes whose projects our Paseo takes out of the sidebar (patches/paseo/0012): those
 // being deleted, until the server they are reached through no longer lists them. The time ends the
@@ -83,10 +82,18 @@ export function hideHost(store: Store | undefined, serverID: string, hide: boole
   store.setItem(HIDDEN, JSON.stringify(Object.fromEntries(hide ? [...others, [serverID, now + 5 * 60_000]] : others)));
 }
 
-// The sandbox's message as its card shows it: that the repository wasn't cloned (internal/render),
-// the card says in its own words.
-export function cardMessage(message: string): string {
-  return message.replace(/(?: Also: )?the repository was not cloned at the last start.*$/, "");
+// The sandbox's message as it is shown, as a sentence. That the repository wasn't cloned
+// (internal/render), the card says in its own words.
+export function shownMessage(message: string): string {
+  const said = message.replace(/(?: Also: )?the repository was not cloned at the last start.*$/, "").trim();
+  if (!said) return "";
+  return said[0]!.toUpperCase() + said.slice(1) + (/[.!?…]$/.test(said) ? "" : ".");
+}
+
+// The same under "Starting the sandbox …", where only waiting for it adds nothing.
+export function startingMessage(message: string): string {
+  const said = shownMessage(message);
+  return /^Waiting for the sandbox( to answer)?\.$/.test(said) ? "" : said;
 }
 
 // Whether the GitHub sign-in can copy in a repository that wasn't cloned.
@@ -94,141 +101,25 @@ export function onGitHub(url: string): boolean {
   return /^https:\/\/github\.com\//i.test(url);
 }
 
-// The folder the repository is cloned into (internal/names).
-function repositoryDir(url: string): string {
-  const path = url.replace(/\/+$/, "");
-  return path.slice(path.lastIndexOf("/") + 1).replace(/\.git$/, "");
-}
-
-// The name a new sandbox gets from its repository: what the server accepts (internal/names), or
-// "" when the URL gives nothing to go by and a name has to be typed.
-export function derivedName(url: string, longest = 25): string {
-  const full = url.trim();
-  if (!/^https:\/\/[^/]+\/+[^/]/i.test(full)) return "";
-  const name = repositoryDir(full)
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^[^a-z]+/, "")
-    .slice(0, longest)
-    .replace(/(-proxy|-)+$/, "");
-  return name.startsWith("home-") ? "" : name;
-}
-
-export function formName(form: CreateForm, longest?: number): string {
-  return form.name.trim() || derivedName(form.url, longest);
-}
-
-// Whether something that asked for the new-sandbox dialog did so just now: the request stays in
-// the page's address, and a reload is not a new one.
-export function isRecent(asked: string | undefined, now: number): boolean {
-  return now - Number(asked) < 10000;
+// The name a new sandbox gets from the project it is made for: one the server accepts
+// (internal/names) that no sandbox or kept disk has.
+export function sandboxName(project: string, taken: readonly { name: string }[], longest = 25): string {
+  // Room for the number.
+  let name = slug(project, longest - 3).replace(/(-proxy|-)+$/, "");
+  if (!name || name.startsWith("home-")) name = "sandbox";
+  return freeName(name, (n) => taken.some((t) => t.name === n));
 }
 
 export type Store = { getItem(key: string): string | null; setItem(key: string, value: string): void };
 
-const NEW_PROJECTS = "kaw-new-projects";
-
-// A sandbox created in this browser whose project wasn't opened yet. `seen` is when the user was
-// last on the screen, having stayed there since; 0 once they left. Kept by the browser, as the
-// page may be loaded anew meanwhile. Without a store nothing opens by itself.
-export interface NewProject {
-  name: string;
-  createdAt: string;
-  seen: number;
-  // Whether the server has listed it yet.
-  listed?: boolean;
-}
-
-export function newProjects(store: Store | undefined): NewProject[] {
-  try {
-    const list: unknown = JSON.parse(store?.getItem(NEW_PROJECTS) ?? "[]");
-    return Array.isArray(list) ? list.filter((p) => typeof p?.name === "string" && typeof p.createdAt === "string" && typeof p.seen === "number") : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveProjects(store: Store | undefined, list: NewProject[]): void {
-  try {
-    store?.setItem(NEW_PROJECTS, JSON.stringify(list));
-  } catch {
-    // A full or closed store only costs the opening.
-  }
-  for (const changed of listeners) changed();
-}
-
-// For the screen to show them: a project can be done with while nothing else changes.
-const listeners = new Set<() => void>();
-export function onNewProjects(changed: () => void): () => void {
-  listeners.add(changed);
-  return () => void listeners.delete(changed);
-}
-// The same value as long as nothing changed.
-export function newProjectsText(store: Store | undefined): string {
-  try {
-    return store?.getItem(NEW_PROJECTS) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-export function addNewProject(store: Store | undefined, { name, createdAt }: Pick<Workspace, "name" | "createdAt">, now: number): void {
-  saveProjects(store, [...newProjects(store).filter((p) => p.name !== name), { name, createdAt, seen: now }]);
-}
-
-// Drops what won't be opened by itself any more: sandboxes that failed, are powered off or are
-// gone, also by another sandbox of the name. A list from before the creation changes nothing.
-export function pruneProjects(store: Store | undefined, workspaces: Workspace[]): void {
-  const list = newProjects(store);
-  if (!list.length) return;
-  saveProjects(
-    store,
-    list.flatMap((project) => {
-      const workspace = workspaces.find((w) => w.name === project.name);
-      if (!workspace) return project.listed ? [] : [project];
-      if (workspace.createdAt !== project.createdAt) return workspace.createdAt > project.createdAt ? [] : [project];
-      return workspace.phase === "Error" || workspace.powerState === "Off" ? [] : [{ ...project, listed: true }];
-    }),
-  );
-}
-
-export function forgetNewProject(store: Store | undefined, name: string): void {
-  saveProjects(store, newProjects(store).filter((p) => p.name !== name));
-}
-
-// Whether the user is still waiting for it. A longer gap means the page was closed; browsers slow
-// the timers of a tab in the background down to one a minute.
-export function stayed(project: NewProject, now: number): boolean {
-  return project.seen > 0 && now - project.seen < 90000;
-}
-
 // Which of the plugin's screens the address shows.
-export type Place = { screenId: "workspaces" } | { screenId: "project"; name: string } | null;
+export type Place = { screenId: "workspaces" } | { screenId: "project"; id: string } | null;
 
 export function placeOf(pathname: string, search: string): Place {
   // Paseo's address of a plugin's screen; it puts `param.` before a screen's params.
   const screen = /\/plugin\/kube-agent-workspaces\/surface\/([a-z-]+)/.exec(pathname)?.[1];
   if (screen === "workspaces") return { screenId: "workspaces" };
-  return screen === "project" ? { screenId: "project", name: new URLSearchParams(search).get("param.name") ?? "" } : null;
-}
-
-// Whether the user is there to see it open: on its own page, or still on the Sandboxes screen.
-export function waitsAt(at: Place, project: NewProject, now: number): boolean {
-  if (at?.screenId === "project") return at.name === project.name;
-  return at !== null && stayed(project, now);
-}
-
-// Called again and again: keeps up who is still waiting.
-export function watchProjects(store: Store | undefined, at: Place, now: number): void {
-  const list = newProjects(store);
-  if (list.length) saveProjects(store, list.map((p) => ({ ...p, seen: waitsAt(at, p, now) ? now : 0 })));
-}
-
-// What is under way for a project that isn't open yet. The server says nothing of the copying
-// itself, which is part of the start.
-export function setupText(workspace: Workspace | undefined): string {
-  if (workspace?.phase === "Running") return "Opening the project…";
-  return workspace?.repository ? "Starting the sandbox and copying your code…" : "Starting the sandbox…";
+  return screen === "project" ? { screenId: "project", id: new URLSearchParams(search).get("param.id") ?? "" } : null;
 }
 
 // Sandboxes this browser asked to delete. The server lists them as before until they are gone.
@@ -268,23 +159,33 @@ export function pruneDeleting(store: Store | undefined, workspaces: Workspace[])
 }
 
 // Empty fields are left out, so that the server's defaults apply.
-export function newWorkspace(form: CreateForm, longest?: number): NewWorkspace {
-  const url = form.url.trim();
-  const ref = form.ref.trim();
+export function newWorkspace(name: string, { profile, storage, grants }: SandboxOptions): NewWorkspace {
   return {
-    name: formName(form, longest),
-    ...(url ? { repository: { url, ...(ref ? { ref } : {}) } } : {}),
-    ...(form.profile ? { profile: form.profile } : {}),
-    ...(form.storage.trim() ? { storage: sizeValue(form.storage) } : {}),
-    ...(form.grants.length ? { grants: form.grants } : {}),
+    name,
+    ...(profile ? { profile } : {}),
+    ...(storage.trim() ? { storage: sizeValue(storage) } : {}),
+    ...(grants.length ? { grants } : {}),
   };
 }
 
-// Where the sandbox cloned the repository (internal/names), else the folder named after the
-// sandbox (internal/render).
-export function folder(workspace: Workspace): string {
-  const dir = workspace.repository && repositoryDir(workspace.repository.url);
-  return `/workspace/${dir || workspace.name}`;
+// The line under a chosen sandbox: what its projects share.
+export function sharedText(costs: boolean): string {
+  return `Projects in one sandbox share its files, access, disk${costs ? ", GitHub sign-in and cost limit" : " and GitHub sign-in"}.`;
+}
+
+export function keptNameText(name: string): string {
+  return `The disk of a deleted sandbox "${name}" is kept. Choose another name, or restore it on the Sandboxes page.`;
+}
+
+// The folder the sandbox's own repository is cloned into (internal/names).
+export function repositoryPath({ repository }: Pick<Workspace, "repository">): string | null {
+  return repository ? `/workspace/${repositoryName(repository.url)}` : null;
+}
+
+// Whether the last start left the sandbox without its repository. `cloned`: Paseo knows a git
+// project in its folder by now.
+export function missingRepository({ repositoryMissing, phase }: Workspace, cloned: boolean): boolean {
+  return Boolean(repositoryMissing) && phase === "Running" && !cloned;
 }
 
 export function toggle(list: string[], name: string, on: boolean): string[] {

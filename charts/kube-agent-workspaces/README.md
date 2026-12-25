@@ -58,10 +58,12 @@ once per browser and home server, not again for new versions. Either way a user 
 it under Settings → Plugins.
 
 Work happens only in sandboxes: our Paseo build doesn't offer the home server for projects, agents
-or terminals and leads to the Sandboxes screen instead, and the plugin refuses them there
-([ADR 0023](../../docs/adr/0023-the-home-server-holds-no-work.md)). "New project" in the sidebar
-creates a sandbox and its project; removing a sandbox's last project deletes the sandbox and keeps
-its disk ([ADR 0030](../../docs/adr/0030-a-project-comes-and-goes-with-its-sandbox.md)).
+or terminals, and the plugin refuses them there
+([ADR 0023](../../docs/adr/0023-the-home-server-holds-no-work.md)). Paseo's "Add project" asks which
+sandbox, a new one included, and a sandbox holds any number of projects; after its last one is
+removed the user is asked whether it goes too
+([ADR 0033](../../docs/adr/0033-a-sandbox-holds-any-number-of-projects.md),
+[ADR 0034](../../docs/adr/0034-the-home-server-adds-projects.md)).
 
 ### What you provide
 

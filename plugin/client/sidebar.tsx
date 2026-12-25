@@ -1,14 +1,12 @@
 // Our rows in Paseo's sidebar: a new project, the sandboxes, and the projects being set up.
 import type { PluginSidebarItemProps } from "@getpaseo/plugin/client";
 import { SidebarRow } from "@getpaseo/plugin/client/ui";
-import { useSyncExternalStore } from "react";
 import { ActivityIndicator } from "react-native";
-import { newProjects, onNewProjects } from "./model";
-import { store } from "./open";
+import { useProjectsState } from "./data";
+import { hasSheet, openNewProject } from "./open";
 
-export function NewProjectItem({ openScreen }: PluginSidebarItemProps) {
-  // The Sandboxes screen opens its dialog for a new value of `new`.
-  return <SidebarRow icon="Plus" onPress={() => openScreen({ screenId: "workspaces", params: { new: String(Date.now()) } })} />;
+export function NewProjectItem() {
+  return hasSheet() ? <SidebarRow icon="Plus" onPress={() => openNewProject()} /> : null;
 }
 
 export function SandboxesItem({ currentScreen, openScreen }: PluginSidebarItemProps) {
@@ -18,28 +16,25 @@ export function SandboxesItem({ currentScreen, openScreen }: PluginSidebarItemPr
 const Spinner = ({ size, color }: { size: number; color: string }) => <ActivityIndicator size={size} color={color} />;
 
 // Nothing while no project is being set up.
-export function SettingUpItem({ currentScreen, openScreen }: PluginSidebarItemProps) {
-  // Names have no spaces. (The list itself changes each second while something waits.)
-  const names = useSyncExternalStore(onNewProjects, () =>
-    newProjects(store())
-      .map((project) => project.name)
-      .join(" "),
-  );
+export function SettingUpItem({ currentScreen, openScreen, layout }: PluginSidebarItemProps) {
+  // The API is on the origin of the web app; the desktop and phone apps have none.
+  return layout.platform === "web" ? <SettingUp currentScreen={currentScreen} openScreen={openScreen} /> : null;
+}
+
+function SettingUp({ currentScreen, openScreen }: Pick<PluginSidebarItemProps, "currentScreen" | "openScreen">) {
+  const pending = useProjectsState().data?.pending.filter((p) => p.state !== "done") ?? [];
   return (
     <>
-      {names
-        .split(" ")
-        .filter(Boolean)
-        .map((name) => (
-          <SidebarRow
-            key={name}
-            id={name}
-            icon={Spinner}
-            label={name}
-            active={currentScreen?.screenId === "project" && currentScreen.params.name === name}
-            onPress={() => openScreen({ screenId: "project", params: { name } })}
-          />
-        ))}
+      {pending.map(({ id, name, state }) => (
+        <SidebarRow
+          key={id}
+          id={id}
+          icon={state === "failed" ? "TriangleAlert" : Spinner}
+          label={name}
+          active={currentScreen?.screenId === "project" && currentScreen.params.id === id}
+          onPress={() => openScreen({ screenId: "project", params: { id, name } })}
+        />
+      ))}
     </>
   );
 }

@@ -1,0 +1,1262 @@
+New project in a sandbox, where a plugin says where new projects go
+
+Base: Paseo v0.22.2, on top of 0014. Reason: a project is created in a sandbox, and the sandbox may
+have to be created or started first, which Paseo's "Add project" sheet knows nothing of. With a
+source from addNewProject the sheet has the tabs Empty and Git and a Sandbox field, and the plugin
+does the creating; without one Paseo's sheet is unchanged.
+Apply with: git apply
+
+diff --git a/packages/app/src/add-project-flow/clone-tab.tsx b/packages/app/src/add-project-flow/clone-tab.tsx
+index 03563df..870618a 100644
+--- a/packages/app/src/add-project-flow/clone-tab.tsx
++++ b/packages/app/src/add-project-flow/clone-tab.tsx
+@@ -28,7 +28,7 @@ const githubIcon = <ThemedGitHubIcon size={ICON_SIZE.md} uniProps={mutedColor} /
+  * The project the query names comes first: the search result that matches it exactly, or else
+  * the pasted URL or owner/repo as typed.
+  */
+-function buildCloneChoices(
++export function buildCloneChoices(
+   query: string,
+   found: GithubRepositoryChoice[],
+ ): GithubRepositoryChoice[] {
+diff --git a/packages/app/src/add-project-flow/index.tsx b/packages/app/src/add-project-flow/index.tsx
+index eb5d415..153b84d 100644
+--- a/packages/app/src/add-project-flow/index.tsx
++++ b/packages/app/src/add-project-flow/index.tsx
+@@ -404,10 +404,8 @@ function HostPill({
+ }
+ 
+ const MOVE_KEYS = ["↑↓"];
+-const TAB_KEYS = ["mod", "1–3"];
+-
+ /** The keys that are not on any control: list movement and tab switching. */
+-function KeyHints({ canMove }: { canMove: boolean }) {
++export function KeyHints({ canMove, tabs = "1–3" }: { canMove: boolean; tabs?: string }) {
+   const keyboardPresent = useHardwareKeyboardPresent();
+   if (!keyboardPresent) return <View />;
+   return (
+@@ -419,7 +417,7 @@ function KeyHints({ canMove }: { canMove: boolean }) {
+         </View>
+       ) : null}
+       <View style={styles.hint}>
+-        <Shortcut keys={TAB_KEYS} />
++        <Shortcut keys={["mod", tabs]} />
+         <Text style={styles.hintText}>Switch</Text>
+       </View>
+     </View>
+@@ -500,3 +498,6 @@ const styles = StyleSheet.create((theme) => ({
+     fontSize: theme.fontSize.base,
+   },
+ }));
++
++// The New project sheet (./new-project-sheet) has the same footer.
++export { styles as addProjectStyles };
+diff --git a/packages/app/src/add-project-flow/new-project-sheet.tsx b/packages/app/src/add-project-flow/new-project-sheet.tsx
+new file mode 100755
+index 0000000..5159c16
+--- /dev/null
++++ b/packages/app/src/add-project-flow/new-project-sheet.tsx
+@@ -0,0 +1,694 @@
++import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
++import { Text, View } from "react-native";
++import { StyleSheet, withUnistyles } from "react-native-unistyles";
++import Box from "lucide-react-native/icons/box";
++import FolderPlus from "lucide-react-native/icons/folder-plus";
++import type { PluginHostProps, PluginNewProjectInput } from "@getpaseo/plugin/client";
++import { AdaptiveModalSheet, type SheetKeyboard } from "@/components/adaptive-modal-sheet";
++import { GitHubIcon } from "@/components/icons/github-icon";
++import { Button } from "@/components/ui/button";
++import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
++import { Field, FormTextInput } from "@/components/ui/form-field";
++import { SegmentedControl, type SegmentedControlOption } from "@/components/ui/segmented-control";
++import { useIsCompactFormFactor } from "@/constants/layout";
++import { isWeb } from "@/constants/platform";
++import { useFetchQuery } from "@/data/query";
++import { useDebouncedValue } from "@/hooks/use-debounced-value";
++import { useHardwareKeyboardPresent, type KeyboardInputEvent } from "@/keyboard";
++import type { useNewProjectStore } from "@/plugins/new-project/store";
++import { PluginRoot } from "@/plugins/plugin-root";
++import { getHostRuntimeStore } from "@/runtime/host-runtime";
++import { FieldTrigger } from "@/screens/new-workspace/form/field-trigger";
++import type { AddProjectFlowRequest } from "@/stores/add-project-flow-store";
++import { usePanelStore } from "@/stores/panel-store";
++import { ICON_SIZE, type Theme } from "@/styles/theme";
++import { formatShortcut } from "@/utils/format-shortcut";
++import { getShortcutOs } from "@/utils/shortcut-platform";
++import { buildCloneChoices } from "./clone-tab";
++import { focusedControlOwnsEnter } from "./focused-control";
++import { addProjectStyles, KeyHints } from "./index";
++import {
++  ADD_PROJECT_KEYS,
++  moveAddProjectActiveIndex,
++  resolveAddProjectKey,
++  type GithubRepositoryChoice,
++} from "./model";
++import { checkoutName, MANUAL_CHOICE_PREFIX } from "./options";
++import { ResultList, type ResultRow } from "./result-list";
++import { RESULTS_TEST_ID } from "./result-list-id";
++import { resolveSearch } from "./search-result";
++import { resolveActiveIndex } from "./tab-view";
++
++const SNAP_POINTS = ["90%"];
++// Four results and the edge of a fifth, so that the fields below stay in view.
++const RESULTS_HEIGHT = 250;
++const SEARCH_DEBOUNCE_MS = 250;
++const NEW_SANDBOX = "New sandbox";
++const PASTE_ONLY = "Paste an address, or sign in to GitHub in a sandbox to search.";
++const NO_REPOSITORIES: GithubRepositoryChoice[] = [];
++
++type Tab = "empty" | "git";
++type Entry = NonNullable<ReturnType<typeof useNewProjectStore.getState>["entry"]>;
++
++const ThemedBox = withUnistyles(Box);
++const ThemedGitHubIcon = withUnistyles(GitHubIcon);
++const mutedColor = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
++const sandboxIcon = <ThemedBox size={ICON_SIZE.md} uniProps={mutedColor} />;
++const githubIcon = <ThemedGitHubIcon size={ICON_SIZE.md} uniProps={mutedColor} />;
++
++function tabOptions(isMac: boolean): SegmentedControlOption<Tab>[] {
++  const os = isMac ? "mac" : "non-mac";
++  return [
++    {
++      value: "empty",
++      label: "Empty",
++      icon: ({ color, size }) => <FolderPlus color={color} size={size} />,
++      tooltip: formatShortcut(["mod", "1"], os),
++      testID: "add-project-flow-tab-empty",
++    },
++    {
++      value: "git",
++      label: "Git",
++      icon: ({ color, size }) => <GitHubIcon color={color} size={size} />,
++      tooltip: formatShortcut(["mod", "2"], os),
++      testID: "add-project-flow-tab-git",
++    },
++  ];
++}
++
++/** An https address for what the search or `owner/repo` names; a pasted URL stays as it is. */
++function cloneChoices(query: string, found: GithubRepositoryChoice[]): GithubRepositoryChoice[] {
++  return buildCloneChoices(query, found)
++    .filter((c) => !(c.id.startsWith(MANUAL_CHOICE_PREFIX) && c.cloneProtocol === "ssh"))
++    .map(overHttps);
++}
++
++function overHttps(choice: GithubRepositoryChoice): GithubRepositoryChoice {
++  if (!choice.cloneProtocol || /^https:/i.test(choice.cloneUrl)) return choice;
++  return { ...choice, cloneUrl: `https://github.com/${choice.nameWithOwner}.git` };
++}
++
++interface Answer {
++  hostId: string;
++  query: string;
++  items: GithubRepositoryChoice[];
++  error: string | null;
++}
++
++/** The repositories the first of these sandboxes that is signed in to GitHub can see. */
++function useSandboxRepositorySearch(sandboxes: string[], query: string, enabled: boolean) {
++  const key = sandboxes.join(" ");
++  const debouncedQuery = useDebouncedValue(query, SEARCH_DEBOUNCE_MS);
++  const active = enabled && sandboxes.length > 0;
++  const search = useFetchQuery({
++    queryKey: ["new-project-github", key, debouncedQuery],
++    queryFn: async (): Promise<Answer> => {
++      for (const serverId of sandboxes) {
++        const client = getHostRuntimeStore().getClient(serverId);
++        if (!client) continue;
++        try {
++          const payload = await client.searchGithubRepositories({
++            query: debouncedQuery,
++            limit: 30,
++          });
++          if (!payload.error && payload.available !== false) {
++            return { hostId: key, query: debouncedQuery, items: payload.repositories, error: null };
++          }
++        } catch {
++          // The next one may answer.
++        }
++      }
++      return { hostId: key, query: debouncedQuery, items: NO_REPOSITORIES, error: PASTE_ONLY };
++    },
++    enabled: active,
++    dataShape: "list",
++    retry: false,
++    staleTimeMs: 15_000,
++  });
++  const result = resolveSearch({
++    enabled: active,
++    hostId: key,
++    query,
++    debouncedQuery,
++    data: search.data,
++    failed: search.isError ? PASTE_ONLY : null,
++    empty: NO_REPOSITORIES,
++  });
++  return { ...result, error: sandboxes.length === 0 ? PASTE_ONLY : result.error };
++}
++
++/** The repository field with its results: what is typed, found and chosen. */
++function useRepositoryPick(
++  sandboxes: Entry["source"]["sandboxes"],
++  sandbox: string | null,
++  enabled: boolean,
++) {
++  const [query, setQuery] = useState("");
++  const [selectedId, setSelectedId] = useState<string | null>(null);
++  // The chosen sandbox first, then the others that are on.
++  const searchIn = useMemo(() => {
++    const on = sandboxes.filter((s) => !s.stopped).map((s) => s.id);
++    return sandbox && on.includes(sandbox) ? [sandbox, ...on.filter((id) => id !== sandbox)] : on;
++  }, [sandbox, sandboxes]);
++  const search = useSandboxRepositorySearch(searchIn, query, enabled);
++
++  const choices = useMemo(() => cloneChoices(query, search.items), [query, search.items]);
++  const rows = useMemo<ResultRow[]>(
++    () =>
++      choices.map((repository) => ({
++        id: repository.id,
++        title: repository.nameWithOwner,
++        subtitle: repository.description,
++        icon: GitHubIcon,
++        testID: `add-project-flow-repository-${repository.id}`,
++      })),
++    [choices],
++  );
++  // As in the Clone tab: rows that still answer the old text aren't picked.
++  const awaiting =
++    search.pending && selectedId === null && !choices[0]?.id.startsWith(MANUAL_CHOICE_PREFIX);
++  const activeIndex = awaiting ? -1 : resolveActiveIndex(rows, selectedId);
++
++  const changeQuery = useCallback((value: string) => {
++    setQuery(value);
++    setSelectedId(null);
++  }, []);
++  const selectRow = useCallback(
++    (index: number) => {
++      const row = rows[index];
++      if (row) setSelectedId(row.id);
++    },
++    [rows],
++  );
++  return {
++    query,
++    rows,
++    activeIndex,
++    repository: choices[activeIndex] ?? null,
++    notice: searchNotice(search, query),
++    changeQuery,
++    selectRow,
++  };
++}
++
++function searchNotice(
++  search: { error: string | null; pending: boolean },
++  query: string,
++): { kind: "empty" | "pending"; text: string } {
++  // Not as an error: a pasted address still works.
++  if (search.error) return { kind: "empty", text: search.error };
++  if (search.pending) return { kind: "pending", text: "Searching..." };
++  return {
++    kind: "empty",
++    text: query.trim() ? "No matching projects" : "Search GitHub or paste a Git URL",
++  };
++}
++
++/** An empty folder of this name, or else the chosen repository. */
++function askedFor(
++  sandbox: string | null,
++  git: { repository: GithubRepositoryChoice | null; name: string; branch: string } | null,
++  name: string,
++): PluginNewProjectInput {
++  if (!git) return { sandbox, name };
++  return {
++    sandbox,
++    name: git.name,
++    url: git.repository?.cloneUrl ?? "",
++    ...(git.branch.trim() ? { branch: git.branch } : {}),
++  };
++}
++
++/** The chosen sandbox, null for a new one: the one asked for, else the plugin's proposal. */
++function useSandboxChoice(source: Entry["source"], preferred: string | undefined) {
++  // Undefined until the user picks: the proposal can still change while the list loads.
++  const [picked, pickSandbox] = useState<string | null | undefined>(undefined);
++  const offered = (id: string | null | undefined): id is string | null =>
++    id === null || source.sandboxes.some((s) => s.id === id);
++  let sandbox = source.proposed;
++  if (offered(picked)) sandbox = picked;
++  else if (offered(preferred)) sandbox = preferred;
++  return { sandbox, pickSandbox };
++}
++
++/** Hands the project to the plugin, one at a time, and closes the sheet once it took it. */
++function useSubmit(
++  source: Entry["source"],
++  input: PluginNewProjectInput,
++  onClose: () => void,
++  pickSandbox: (sandbox: string) => void,
++) {
++  const [error, setError] = useState<string | null>(null);
++  const [submitting, setSubmitting] = useState(false);
++  const busy = useRef(false);
++  const mounted = useRef(true);
++  useEffect(() => {
++    mounted.current = true;
++    return () => {
++      mounted.current = false;
++    };
++  }, []);
++  const inputRef = useRef(input);
++  inputRef.current = input;
++
++  const submit = useCallback(() => {
++    if (busy.current) return;
++    const problem = source.check(inputRef.current);
++    setError(problem);
++    if (problem) return;
++    busy.current = true;
++    setSubmitting(true);
++    void (async () => {
++      const failed = await source.submit(inputRef.current).catch((reason: unknown) => ({
++        error: reason instanceof Error ? reason.message : String(reason),
++        sandbox: undefined,
++      }));
++      busy.current = false;
++      if (!mounted.current) return;
++      setSubmitting(false);
++      if (!failed) {
++        onClose();
++        usePanelStore.getState().showMobileAgent();
++        return;
++      }
++      setError(failed.error);
++      if (failed.sandbox) pickSandbox(failed.sandbox);
++    })();
++  }, [onClose, pickSandbox, source]);
++  const clearError = useCallback(() => setError(null), []);
++  return { error, clearError, submitting, submit };
++}
++
++/**
++ * Add project where a plugin says which sandboxes there are: an empty folder or a repository, in
++ * one of them or a new one. The plugin creates it.
++ */
++export function NewProjectSheet({
++  request,
++  entry,
++  onClose,
++}: {
++  request: AddProjectFlowRequest;
++  entry: Entry;
++  onClose: () => void;
++}) {
++  const { source } = entry;
++  // Only on opening: each new source would ask again.
++  const [opened] = useState(() => source.opened);
++  useEffect(() => opened(), [opened]);
++  const isCompact = useIsCompactFormFactor();
++  const isMac = getShortcutOs() === "mac";
++  const keyboardPresent = useHardwareKeyboardPresent();
++  const [tab, setTab] = useState<Tab>("empty");
++  const [name, setName] = useState("");
++  const [repositoryName, setRepositoryName] = useState("");
++  const [branch, setBranch] = useState("");
++  const [options, setOptions] = useState<unknown>(undefined);
++  const { sandbox, pickSandbox } = useSandboxChoice(source, request.preferredHostId);
++  const chosen = source.sandboxes.find((s) => s.id === sandbox);
++
++  const pick = useRepositoryPick(source.sandboxes, sandbox, tab === "git");
++  const { rows, activeIndex, repository, selectRow } = pick;
++  const checkout = repository ? checkoutName(repository.nameWithOwner) : "";
++
++  const input = askedFor(
++    sandbox,
++    tab === "git" ? { repository, name: repositoryName, branch } : null,
++    name,
++  );
++  if (sandbox === null && options !== undefined) input.options = options;
++  const ready = tab === "git" ? repository !== null : name.trim() !== "";
++  const { error, clearError, submitting, submit } = useSubmit(source, input, onClose, pickSandbox);
++  // What was said about the old entries doesn't hold for new ones.
++  useEffect(clearError, [tab, name, repositoryName, repository?.id, branch, clearError]);
++  // Not on every change of the sandbox: an error can come with a new one.
++  const selectSandbox = useCallback(
++    (id: string | null) => {
++      clearError();
++      pickSandbox(id);
++    },
++    [clearError, pickSandbox],
++  );
++
++  // Read through a ref, so that the sheet keeps one handler while the user types.
++  const onKey = useRef((_: KeyboardInputEvent): boolean => false);
++  onKey.current = (event: KeyboardInputEvent) => {
++    const command = resolveAddProjectKey(event, isMac);
++    if (!command) return false;
++    if (command.kind === "tab") {
++      if (command.tab === "new-folder" || submitting) return false;
++      setTab(command.tab === "existing" ? "empty" : "git");
++      return true;
++    }
++    if (command.kind === "move") {
++      if (tab !== "git" || rows.length === 0) return false;
++      selectRow(moveAddProjectActiveIndex(activeIndex, rows.length, command.direction));
++      return true;
++    }
++    if (!ready || focusedControlOwnsEnter()) return false;
++    submit();
++    return true;
++  };
++  const keyboard = useMemo<SheetKeyboard>(
++    () => ({ keys: ADD_PROJECT_KEYS, onKeyDown: (event) => onKey.current(event) }),
++    [],
++  );
++
++  const autoFocus = keyboardPresent;
++  const onEnter = isWeb ? undefined : submit;
++  const header = useMemo(
++    () => ({ title: "New project", titleTestID: "add-project-flow-title" }),
++    [],
++  );
++  const canMove = tab === "git" && rows.length > 0;
++  const footer = useMemo(
++    () => (
++      <Footer
++        error={error}
++        canMove={canMove}
++        compact={isCompact}
++        disabled={!ready || submitting}
++        submitting={submitting}
++        onSubmit={submit}
++      />
++    ),
++    [canMove, error, isCompact, ready, submit, submitting],
++  );
++  const project = tab === "git" ? repositoryName.trim() || checkout : name.trim();
++
++  return (
++    <AdaptiveModalSheet
++      visible
++      onClose={onClose}
++      header={header}
++      footer={footer}
++      footerContainerStyle={isCompact ? addProjectStyles.footerContainerCompact : undefined}
++      snapPoints={SNAP_POINTS}
++      keyboard={keyboard}
++      testID="add-project-flow"
++    >
++      <SegmentedControl
++        options={tabOptions(isMac)}
++        value={tab}
++        onValueChange={setTab}
++        fill
++        testID="add-project-flow-tabs"
++      />
++      {tab === "empty" ? (
++        <Field label="Name">
++          {/* Keyed so each tab's input mounts with its own draft and takes focus. */}
++          <FormTextInput
++            key="empty"
++            initialValue={name}
++            onChangeText={setName}
++            onSubmitEditing={onEnter}
++            accessibilityLabel="Name"
++            autoFocus={autoFocus}
++            editable={!submitting}
++            testID="new-project-name"
++          />
++        </Field>
++      ) : (
++        <GitFields
++          pick={pick}
++          name={repositoryName}
++          placeholder={checkout}
++          onNameChange={setRepositoryName}
++          onSubmit={onEnter}
++          autoFocus={autoFocus}
++          disabled={submitting}
++        />
++      )}
++      <View style={styles.sandbox}>
++        <SandboxField
++          sandboxes={source.sandboxes}
++          value={sandbox}
++          label={chosen?.label ?? NEW_SANDBOX}
++          onSelect={selectSandbox}
++          disabled={submitting}
++        />
++        <Text style={styles.note} testID="new-project-note">
++          {sandbox === null
++            ? `It will be called ${source.newName(project)}.`
++            : source.note(sandbox)}
++        </Text>
++      </View>
++      {tab === "git" || sandbox === null ? (
++        <MoreOptions
++          branch={tab === "git" ? branch : null}
++          onBranchChange={setBranch}
++          entry={sandbox === null ? entry : null}
++          options={options}
++          onOptionsChange={setOptions}
++          onSubmit={onEnter}
++          disabled={submitting}
++        />
++      ) : null}
++    </AdaptiveModalSheet>
++  );
++}
++
++function GitFields({
++  pick,
++  name,
++  placeholder,
++  onNameChange,
++  onSubmit,
++  autoFocus,
++  disabled,
++}: {
++  pick: ReturnType<typeof useRepositoryPick>;
++  name: string;
++  placeholder: string;
++  onNameChange: (name: string) => void;
++  onSubmit: (() => void) | undefined;
++  autoFocus: boolean;
++  disabled: boolean;
++}) {
++  return (
++    <>
++      <Field label="Repository">
++        <FormTextInput
++          key="repository"
++          initialValue={pick.query}
++          onChangeText={pick.changeQuery}
++          onSubmitEditing={onSubmit}
++          leading={githubIcon}
++          placeholder="Search GitHub or paste a Git URL"
++          accessibilityLabel="Repository"
++          autoFocus={autoFocus}
++          autoCapitalize="none"
++          autoCorrect={false}
++          returnKeyType="go"
++          editable={!disabled}
++          testID="add-project-flow-input"
++        />
++      </Field>
++      <ResultList
++        rows={pick.rows}
++        activeIndex={pick.activeIndex}
++        notice={pick.notice}
++        onSelect={pick.selectRow}
++        disabled={disabled}
++        maxHeight={RESULTS_HEIGHT}
++        testID={RESULTS_TEST_ID}
++      />
++      <Field label="Name (optional)">
++        <FormTextInput
++          key="git-name"
++          initialValue={name}
++          onChangeText={onNameChange}
++          onSubmitEditing={onSubmit}
++          placeholder={placeholder}
++          accessibilityLabel="Name"
++          editable={!disabled}
++          testID="new-project-name"
++        />
++      </Field>
++    </>
++  );
++}
++
++/** The branch of a repository, and what a new sandbox is made with. */
++function MoreOptions({
++  branch,
++  onBranchChange,
++  entry,
++  options,
++  onOptionsChange,
++  onSubmit,
++  disabled,
++}: {
++  /** Null without a repository. */
++  branch: string | null;
++  onBranchChange: (branch: string) => void;
++  /** Null for a sandbox that is there. */
++  entry: Entry | null;
++  options: unknown;
++  onOptionsChange: (options: unknown) => void;
++  onSubmit: (() => void) | undefined;
++  disabled: boolean;
++}) {
++  const [open, setOpen] = useState(false);
++  const toggle = useCallback(() => setOpen((shown) => !shown), []);
++  return (
++    <>
++      <Button
++        variant="secondary"
++        size="sm"
++        onPress={toggle}
++        style={styles.more}
++        testID="new-project-more"
++      >
++        {open ? "Fewer options" : "More options"}
++      </Button>
++      {open && branch !== null ? (
++        <Field label="Branch">
++          <FormTextInput
++            initialValue={branch}
++            onChangeText={onBranchChange}
++            onSubmitEditing={onSubmit}
++            placeholder="The default branch"
++            accessibilityLabel="Branch"
++            autoCapitalize="none"
++            autoCorrect={false}
++            editable={!disabled}
++            testID="new-project-branch"
++          />
++        </Field>
++      ) : null}
++      {open && entry ? <Options entry={entry} value={options} onChange={onOptionsChange} /> : null}
++    </>
++  );
++}
++
++function Footer({
++  error,
++  canMove,
++  compact,
++  disabled,
++  submitting,
++  onSubmit,
++}: {
++  error: string | null;
++  canMove: boolean;
++  compact: boolean;
++  disabled: boolean;
++  submitting: boolean;
++  onSubmit: () => void;
++}) {
++  let aside: ReactNode = null;
++  if (error) {
++    aside = (
++      <Text style={addProjectStyles.failure} numberOfLines={3} testID="add-project-flow-error">
++        {error}
++      </Text>
++    );
++  } else if (!compact) {
++    aside = <KeyHints canMove={canMove} tabs="1–2" />;
++  }
++  return (
++    <>
++      {aside}
++      <Button
++        variant="default"
++        onPress={onSubmit}
++        disabled={disabled}
++        loading={submitting}
++        style={compact ? addProjectStyles.primaryCompact : addProjectStyles.primary}
++        testID="add-project-flow-submit"
++      >
++        Create project
++      </Button>
++    </>
++  );
++}
++
++/** What a new sandbox is made with, drawn by the plugin. */
++function Options({
++  entry: { source, plugin },
++  value,
++  onChange,
++}: {
++  entry: Entry;
++  value: unknown;
++  onChange: (value: unknown) => void;
++}) {
++  const { NewOptions } = source;
++  const render = useCallback(
++    (props: PluginHostProps) => <NewOptions {...props} value={value} onChange={onChange} />,
++    [NewOptions, onChange, value],
++  );
++  return (
++    <PluginRoot plugin={plugin} serverId={plugin.serverId} Surface={NewOptions} render={render} />
++  );
++}
++
++function SandboxField({
++  sandboxes,
++  value,
++  label,
++  onSelect,
++  disabled,
++}: {
++  sandboxes: Entry["source"]["sandboxes"];
++  value: string | null;
++  label: string;
++  onSelect: (sandbox: string | null) => void;
++  disabled: boolean;
++}) {
++  const anchorRef = useRef<View>(null);
++  const [open, setOpen] = useState(false);
++  const openList = useCallback(() => setOpen(true), []);
++  const options = useMemo<ComboboxOption[]>(
++    () => [
++      ...sandboxes.map((s) => ({
++        id: s.id,
++        label: s.label,
++        ...(s.stopped ? { description: "Stopped" } : {}),
++      })),
++      { id: "", label: NEW_SANDBOX },
++    ],
++    [sandboxes],
++  );
++  const select = useCallback((id: string) => onSelect(id || null), [onSelect]);
++  return (
++    <>
++      <FieldTrigger
++        ref={anchorRef}
++        variant="field"
++        label="Sandbox"
++        accessibilityLabel="Sandbox"
++        icon={sandboxIcon}
++        value={label}
++        onPress={openList}
++        disabled={disabled}
++        testID="new-project-sandbox"
++      />
++      <Combobox
++        options={options}
++        value={value ?? ""}
++        onSelect={select}
++        searchable={false}
++        title="Sandbox"
++        open={open}
++        onOpenChange={setOpen}
++        anchorRef={anchorRef}
++        desktopPlacement="bottom-start"
++      />
++    </>
++  );
++}
++
++const styles = StyleSheet.create((theme) => ({
++  sandbox: {
++    gap: theme.spacing[2],
++  },
++  note: {
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.sm,
++  },
++  more: {
++    alignSelf: "flex-start",
++  },
++}));
+diff --git a/packages/app/src/add-project-flow/result-list.tsx b/packages/app/src/add-project-flow/result-list.tsx
+index 59599eb..ff17e29 100644
+--- a/packages/app/src/add-project-flow/result-list.tsx
++++ b/packages/app/src/add-project-flow/result-list.tsx
+@@ -34,6 +34,8 @@ interface ResultListProps {
+   notice: ResultListNotice | null;
+   onSelect: (index: number) => void;
+   disabled?: boolean;
++  /** Makes the list as tall as its rows, up to this, instead of filling its parent. */
++  maxHeight?: number;
+   testID: string;
+ }
+ 
+@@ -125,6 +127,7 @@ export function ResultList({
+   notice,
+   onSelect,
+   disabled = false,
++  maxHeight,
+   testID,
+ }: ResultListProps) {
+   const scrollRef = useRef<NativeScrollView>(null);
+@@ -134,7 +137,7 @@ export function ResultList({
+   const showNotice = notice && (rows.length === 0 || notice.kind === "error");
+ 
+   return (
+-    <View style={styles.frame}>
++    <View style={maxHeight === undefined ? styles.frame : [styles.fit, { maxHeight }]}>
+       {showNotice ? (
+         <View style={[settingsStyles.card, styles.noticeCard]} testID={`${testID}-notice`}>
+           {notice.kind === "pending" ? <ThemedSpinner size={14} /> : null}
+@@ -184,6 +187,10 @@ const styles = StyleSheet.create((theme) => ({
+     minHeight: 0,
+     gap: theme.spacing[3],
+   },
++  // In a body that scrolls there is no height to fill: as tall as its rows, up to `maxHeight`.
++  fit: {
++    gap: theme.spacing[3],
++  },
+   listCard: {
+     flexShrink: 1,
+     minHeight: 0,
+diff --git a/packages/app/src/app/_layout.tsx b/packages/app/src/app/_layout.tsx
+index 179052a..64d8ef6 100644
+--- a/packages/app/src/app/_layout.tsx
++++ b/packages/app/src/app/_layout.tsx
+@@ -73,6 +73,7 @@ import { WorkspaceExplorerOpenGesture } from "@/mobile-panels/explorer-open-gest
+ import { WorkspaceSwitchDeck } from "@/mobile-panels/switch-cover";
+ import { ProviderSettingsHost } from "@/components/provider-settings-host";
+ import { PluginModelAccountsHosts } from "@/plugins/model-accounts/host";
++import { PluginNewProjectHost } from "@/plugins/new-project/host";
+ import { WorkspaceSetupDialog } from "@/components/workspace-setup-dialog";
+ import { WorkspaceShortcutTargetsSubscriber } from "@/components/workspace-shortcut-targets-subscriber";
+ import { FloatingPanelPortalHost } from "@/components/ui/floating-panel-portal";
+@@ -582,6 +583,7 @@ function AppContainer({ children, chromeEnabled: chromeEnabledOverride }: AppCon
+         <McpServerApprovalPrompts />
+         <ProviderSettingsHost />
+         <PluginModelAccountsHosts />
++        <PluginNewProjectHost />
+         <WorkspaceSetupDialog />
+         <KeyboardShortcutsDialog />
+         <AppDiagnosticHost />
+diff --git a/packages/app/src/components/add-project-flow-host.test.tsx b/packages/app/src/components/add-project-flow-host.test.tsx
+new file mode 100755
+index 0000000..6affcd8
+--- /dev/null
++++ b/packages/app/src/components/add-project-flow-host.test.tsx
+@@ -0,0 +1,27 @@
++/**
++ * @vitest-environment jsdom
++ */
++import { act, cleanup, render, screen } from "@testing-library/react";
++import { afterEach, expect, it, vi } from "vitest";
++import { useNewProjectStore } from "@/plugins/new-project/store";
++import { useAddProjectFlowStore } from "@/stores/add-project-flow-store";
++import { AddProjectFlowHost } from "./add-project-flow-host";
++
++vi.mock("@/add-project-flow", () => ({ AddProjectFlow: () => <div>the stock sheet</div> }));
++vi.mock("@/add-project-flow/new-project-sheet", () => ({
++  NewProjectSheet: () => <div>New project</div>,
++}));
++
++afterEach(cleanup);
++
++it("shows Paseo's own sheet unless a plugin says where new projects go", () => {
++  render(<AddProjectFlowHost />);
++  act(() => useAddProjectFlowStore.getState().open());
++  expect(screen.queryByText("the stock sheet")).not.toBeNull();
++  const entry = { source: {}, plugin: {} } as never;
++  act(() => useNewProjectStore.getState().set(entry));
++  expect(screen.queryByText("New project")).not.toBeNull();
++  expect(screen.queryByText("the stock sheet")).toBeNull();
++  act(() => useNewProjectStore.getState().set(null));
++  expect(screen.queryByText("the stock sheet")).not.toBeNull();
++});
+diff --git a/packages/app/src/components/add-project-flow-host.tsx b/packages/app/src/components/add-project-flow-host.tsx
+old mode 100644
+new mode 100755
+index 1d41eb3..00fcc25
+--- a/packages/app/src/components/add-project-flow-host.tsx
++++ b/packages/app/src/components/add-project-flow-host.tsx
+@@ -1,11 +1,19 @@
+ import { AddProjectFlow } from "@/add-project-flow";
++import { NewProjectSheet } from "@/add-project-flow/new-project-sheet";
++import { useNewProjectStore } from "@/plugins/new-project/store";
+ import { useAddProjectFlowStore } from "@/stores/add-project-flow-store";
+ 
+ export function AddProjectFlowHost() {
+   const request = useAddProjectFlowStore((state) => state.request);
+   const close = useAddProjectFlowStore((state) => state.close);
++  const newProject = useNewProjectStore((state) => state.entry);
+ 
+   if (!request) return null;
+ 
+-  return <AddProjectFlow key={request.id} request={request} onClose={close} />;
++  // Where our plugin says where projects go, they are created through it.
++  return newProject ? (
++    <NewProjectSheet key={request.id} request={request} entry={newProject} onClose={close} />
++  ) : (
++    <AddProjectFlow key={request.id} request={request} onClose={close} />
++  );
+ }
+diff --git a/packages/app/src/plugins/evaluate.ts b/packages/app/src/plugins/evaluate.ts
+index a6c0ffc..4ddca77 100644
+--- a/packages/app/src/plugins/evaluate.ts
++++ b/packages/app/src/plugins/evaluate.ts
+@@ -461,15 +461,28 @@ export function runPluginClientBundle(
+       );
+     },
+     addModelAccounts(contribution) {
+-      const id = requireId(contribution.id, "model accounts id");
++      const contributionId = requireId(contribution.id, "model accounts id");
+       const registered = (collector.modelAccounts ??= []);
+       if (registered.length > 0) throw new Error("Duplicate model accounts");
+       if (!isComponentType(contribution.Component)) {
+-        throw new Error(`Model accounts ${id} is not a component`);
++        throw new Error(`Model accounts ${contributionId} is not a component`);
+       }
+       return register(
+         registered,
+-        { id, Component: contribution.Component },
++        { id: contributionId, Component: contribution.Component },
++        () => undefined,
++      );
++    },
++    addNewProject(contribution) {
++      const contributionId = requireId(contribution.id, "new project id");
++      const registered = (collector.newProject ??= []);
++      if (registered.length > 0) throw new Error("Duplicate new project");
++      if (!isComponentType(contribution.Component)) {
++        throw new Error(`New project ${contributionId} is not a component`);
++      }
++      return register(
++        registered,
++        { id: contributionId, Component: contribution.Component },
+         () => undefined,
+       );
+     },
+@@ -1067,6 +1080,7 @@ export function runPluginClientBundle(
+     filePanels: collector.filePanels,
+     composerItems: collector.composerItems,
+     modelAccounts: collector.modelAccounts,
++    newProject: collector.newProject,
+     composerPillItems: collector.composerPillItems,
+     newWorkspaceItems: collector.newWorkspaceItems,
+     workspacePanels: collector.workspacePanels as EvaluatedPlugin["workspacePanels"],
+diff --git a/packages/app/src/plugins/model-accounts/host.tsx b/packages/app/src/plugins/model-accounts/host.tsx
+old mode 100644
+new mode 100755
+index 4139912..4ae4a5f
+--- a/packages/app/src/plugins/model-accounts/host.tsx
++++ b/packages/app/src/plugins/model-accounts/host.tsx
+@@ -1,12 +1,13 @@
+ import { useCallback, useEffect, useMemo } from "react";
+-import type { PluginHostProps, PluginModelAccounts } from "@getpaseo/plugin/client";
+-import { withUnistyles } from "react-native-unistyles";
++import type {
++  PluginHostProps,
++  PluginModelAccounts,
++  PluginModelAccountsContribution,
++} from "@getpaseo/plugin/client";
+ import { useHosts } from "@/runtime/host-runtime";
+ import { splitHome } from "../bundled";
+-import { pluginThemeMapping, renderNothing, usePluginItemHost } from "../item-host";
+-import { PluginEnvironmentProvider } from "../popover";
++import { PluginRoot } from "../plugin-root";
+ import { useInstalledPlugins } from "../registry";
+-import { SurfaceErrorBoundary } from "../surface-error-boundary";
+ import type { InstalledPlugin } from "../types";
+ import { useModelAccountsStore } from "./store";
+ 
+@@ -24,45 +25,42 @@ export function PluginModelAccountsHosts() {
+       host.connections.some((c) => c.type === "routed" && c.originServerId === home),
+     )
+     .map((host) => (
+-      <ThemedModelAccounts
+-        key={host.serverId}
+-        plugin={plugin}
+-        serverId={host.serverId}
+-        uniProps={pluginThemeMapping}
+-      />
++      <ModelAccountsHost key={host.serverId} plugin={plugin} serverId={host.serverId} />
+     ));
+ }
+ 
+-function ModelAccountsHost({
+-  plugin,
+-  serverId,
+-  theme,
+-}: {
+-  plugin: InstalledPlugin;
+-  serverId: string;
+-  theme: PluginHostProps["theme"];
+-}) {
+-  const { environment, props } = usePluginItemHost(plugin, theme, serverId);
++function ModelAccountsHost({ plugin, serverId }: { plugin: InstalledPlugin; serverId: string }) {
+   const onAccounts = useCallback(
+     (accounts: PluginModelAccounts | null) =>
+       useModelAccountsStore.getState().set(serverId, accounts),
+     [serverId],
+   );
+   useEffect(() => () => onAccounts(null), [onAccounts]);
+-  return (
+-    <PluginEnvironmentProvider environment={environment}>
+-      {plugin.modelAccounts?.map(({ id, Component }) => (
+-        <SurfaceErrorBoundary
+-          key={id}
+-          installation={plugin}
+-          Surface={Component}
+-          renderError={renderNothing}
+-        >
+-          <Component {...props} onAccounts={onAccounts} />
+-        </SurfaceErrorBoundary>
+-      ))}
+-    </PluginEnvironmentProvider>
+-  );
++  return plugin.modelAccounts?.map(({ id, Component }) => (
++    <ModelAccountsRoot
++      key={id}
++      plugin={plugin}
++      serverId={serverId}
++      Component={Component}
++      onAccounts={onAccounts}
++    />
++  ));
+ }
+ 
+-const ThemedModelAccounts = withUnistyles(ModelAccountsHost);
++function ModelAccountsRoot({
++  plugin,
++  serverId,
++  Component,
++  onAccounts,
++}: {
++  plugin: InstalledPlugin;
++  serverId: string;
++  Component: PluginModelAccountsContribution["Component"];
++  onAccounts: (accounts: PluginModelAccounts | null) => void;
++}) {
++  const render = useCallback(
++    (props: PluginHostProps) => <Component {...props} onAccounts={onAccounts} />,
++    [Component, onAccounts],
++  );
++  return <PluginRoot plugin={plugin} serverId={serverId} Surface={Component} render={render} />;
++}
+diff --git a/packages/app/src/plugins/new-project/host.tsx b/packages/app/src/plugins/new-project/host.tsx
+new file mode 100755
+index 0000000..fe57ad6
+--- /dev/null
++++ b/packages/app/src/plugins/new-project/host.tsx
+@@ -0,0 +1,46 @@
++import { useCallback, useEffect, useMemo } from "react";
++import type {
++  PluginHostProps,
++  PluginNewProjectContribution,
++  PluginNewProjectSource,
++} from "@getpaseo/plugin/client";
++import { useHosts } from "@/runtime/host-runtime";
++import { useAddProjectFlowStore } from "@/stores/add-project-flow-store";
++import { splitHome } from "../bundled";
++import { PluginRoot } from "../plugin-root";
++import { useInstalledPlugins } from "../registry";
++import type { InstalledPlugin } from "../types";
++import { useNewProjectStore } from "./store";
++
++/** Mounts the bundled plugin's say over new projects, apart from any screen. */
++export function PluginNewProjectHost() {
++  const installed = useInstalledPlugins();
++  const hosts = useHosts();
++  const { plugin } = useMemo(() => splitHome(hosts, installed), [hosts, installed]);
++  const contribution = plugin?.newProject?.[0];
++  if (!plugin || !contribution) return null;
++  return <NewProjectRoot plugin={plugin} contribution={contribution} />;
++}
++
++function NewProjectRoot({
++  plugin,
++  contribution: { Component },
++}: {
++  plugin: InstalledPlugin;
++  contribution: PluginNewProjectContribution;
++}) {
++  const open = useAddProjectFlowStore((state) => state.open);
++  const provide = useCallback(
++    (source: PluginNewProjectSource | null) =>
++      useNewProjectStore.getState().set(source ? { source, plugin } : null),
++    [plugin],
++  );
++  useEffect(() => () => provide(null), [provide]);
++  const render = useCallback(
++    (props: PluginHostProps) => <Component {...props} open={open} provide={provide} />,
++    [Component, open, provide],
++  );
++  return (
++    <PluginRoot plugin={plugin} serverId={plugin.serverId} Surface={Component} render={render} />
++  );
++}
+diff --git a/packages/app/src/plugins/new-project/store.ts b/packages/app/src/plugins/new-project/store.ts
+new file mode 100755
+index 0000000..9928a33
+--- /dev/null
++++ b/packages/app/src/plugins/new-project/store.ts
+@@ -0,0 +1,14 @@
++import type { PluginNewProjectSource } from "@getpaseo/plugin/client";
++import { create } from "zustand";
++import type { InstalledPlugin } from "../types";
++
++/** Set while our plugin says where new projects go. */
++interface NewProjectState {
++  entry: { source: PluginNewProjectSource; plugin: InstalledPlugin } | null;
++  set(entry: NewProjectState["entry"]): void;
++}
++
++export const useNewProjectStore = create<NewProjectState>((set) => ({
++  entry: null,
++  set: (entry) => set({ entry }),
++}));
+diff --git a/packages/app/src/plugins/plugin-root.tsx b/packages/app/src/plugins/plugin-root.tsx
+new file mode 100755
+index 0000000..5aaa646
+--- /dev/null
++++ b/packages/app/src/plugins/plugin-root.tsx
+@@ -0,0 +1,39 @@
++import type { ComponentProps, ReactNode } from "react";
++import type { PluginHostProps } from "@getpaseo/plugin/client";
++import { withUnistyles } from "react-native-unistyles";
++import { pluginThemeMapping, renderNothing, usePluginItemHost } from "./item-host";
++import { PluginEnvironmentProvider } from "./popover";
++import { SurfaceErrorBoundary } from "./surface-error-boundary";
++import type { InstalledPlugin } from "./types";
++
++interface PluginRootProps {
++  plugin: InstalledPlugin;
++  serverId: string;
++  // Stands for what `render` draws: a new one resets the boundary.
++  Surface: ComponentProps<typeof SurfaceErrorBoundary>["Surface"];
++  render: (props: PluginHostProps) => ReactNode;
++}
++
++function Root({
++  plugin,
++  serverId,
++  Surface,
++  render,
++  theme,
++}: PluginRootProps & { theme: PluginHostProps["theme"] }) {
++  const { environment, props } = usePluginItemHost(plugin, theme, serverId);
++  return (
++    <PluginEnvironmentProvider environment={environment}>
++      <SurfaceErrorBoundary installation={plugin} Surface={Surface} renderError={renderNothing}>
++        {render(props)}
++      </SurfaceErrorBoundary>
++    </PluginEnvironmentProvider>
++  );
++}
++
++const ThemedRoot = withUnistyles(Root);
++
++/** A plugin's component outside any of Paseo's screens, with what a plugin surface has. */
++export function PluginRoot(props: PluginRootProps) {
++  return <ThemedRoot {...props} uniProps={pluginThemeMapping} />;
++}
+diff --git a/packages/app/src/plugins/types.ts b/packages/app/src/plugins/types.ts
+index 16ea8a3..b68c628 100644
+--- a/packages/app/src/plugins/types.ts
++++ b/packages/app/src/plugins/types.ts
+@@ -16,6 +16,7 @@ import type {
+   PluginClientSlashCommandContribution as SDKPluginClientSlashCommandContribution,
+   PluginComposerItemContribution,
+   PluginModelAccountsContribution,
++  PluginNewProjectContribution,
+   PluginNewWorkspaceItemContribution,
+   PluginComposerPillContribution as SDKPluginComposerPillContribution,
+   PluginComposerPillItemContribution as SDKPluginComposerPillItemContribution,
+@@ -111,6 +112,7 @@ export interface EvaluatedPlugin {
+   filePanels: PluginFilePanelContribution[];
+   composerItems: PluginComposerItemContribution[];
+   modelAccounts?: PluginModelAccountsContribution[];
++  newProject?: PluginNewProjectContribution[];
+   composerPillItems: PluginComposerPillItemContribution[];
+   newWorkspaceItems: PluginNewWorkspaceItemContribution[];
+   workspacePanels: EvaluatedPluginWorkspacePanelContribution[];
+@@ -150,6 +152,7 @@ export type {
+   PluginClientSlashCommandContribution,
+   PluginComposerItemContribution,
+   PluginModelAccountsContribution,
++  PluginNewProjectContribution,
+   PluginNewWorkspaceItemContribution,
+   PluginComposerPillContribution,
+   PluginComposerPillItemContribution,
+diff --git a/packages/plugin/src/client/contracts.ts b/packages/plugin/src/client/contracts.ts
+index fe2f56d..4a3ce63 100644
+--- a/packages/plugin/src/client/contracts.ts
++++ b/packages/plugin/src/client/contracts.ts
+@@ -13,6 +13,7 @@ import type {
+   PluginComposerSelector,
+ } from "./composer.js";
+ import type { PluginModelAccountsContribution } from "./model-accounts.js";
++import type { PluginNewProjectContribution } from "./new-project.js";
+ import type { PluginNewWorkspaceItemContribution } from "./new-workspace.js";
+ import type {
+   PluginRpcContract,
+@@ -400,6 +401,8 @@ export interface PluginClientContext extends PluginCommandCapabilities, PluginCl
+   addNewWorkspaceItem(contribution: PluginNewWorkspaceItemContribution): PluginCleanup;
+   /** See `PluginModelAccountsContribution`. */
+   addModelAccounts(contribution: PluginModelAccountsContribution): PluginCleanup;
++  /** See `PluginNewProjectContribution`. */
++  addNewProject(contribution: PluginNewProjectContribution): PluginCleanup;
+   addTheme(contribution: PluginThemeContribution<PluginText>): PluginCleanup;
+   addFilePanel(contribution: PluginFilePanelContribution<PluginText>): PluginCleanup;
+   addChatFooterItem(contribution: PluginChatFooterItemContribution): PluginCleanup;
+diff --git a/packages/plugin/src/client/index.ts b/packages/plugin/src/client/index.ts
+index 14218e8..aa937b8 100644
+--- a/packages/plugin/src/client/index.ts
++++ b/packages/plugin/src/client/index.ts
+@@ -214,3 +214,10 @@ export type {
+   PluginModelAccountsContribution,
+   PluginModelAccountsProps,
+ } from "./model-accounts.js";
++export type {
++  PluginNewProjectContribution,
++  PluginNewProjectInput,
++  PluginNewProjectOptionsProps,
++  PluginNewProjectProps,
++  PluginNewProjectSource,
++} from "./new-project.js";
+diff --git a/packages/plugin/src/client/new-project.ts b/packages/plugin/src/client/new-project.ts
+new file mode 100755
+index 0000000..c814422
+--- /dev/null
++++ b/packages/plugin/src/client/new-project.ts
+@@ -0,0 +1,58 @@
++import type { ComponentType } from "react";
++import type { PluginHostProps } from "./contracts.js";
++
++/** What the New project sheet was asked for. */
++export interface PluginNewProjectInput {
++  /** One of the source's sandboxes; null for a new one. */
++  sandbox: string | null;
++  name: string;
++  /** Set for a project from a repository. */
++  url?: string;
++  branch?: string;
++  /** What `NewOptions` reported, if the user opened it. */
++  options?: unknown;
++}
++
++export interface PluginNewProjectOptionsProps extends PluginHostProps {
++  value: unknown;
++  onChange(value: unknown): void;
++}
++
++/** Where a new project can go, and what creating it does. */
++export interface PluginNewProjectSource {
++  /** `id` is Paseo's server ID of the sandbox. */
++  sandboxes: readonly { id: string; label: string; stopped: boolean }[];
++  /** Called as the sheet opens, for what it shows to be current. */
++  opened(): void;
++  /** Null: a new sandbox. */
++  proposed: string | null;
++  /** What a new sandbox for a project of this name would be called. */
++  newName(project: string): string;
++  /** What a new sandbox is made with, shown under "More options". */
++  NewOptions: ComponentType<PluginNewProjectOptionsProps>;
++  /** The line below the chosen sandbox. */
++  note(sandbox: string): string;
++  /** Why this can't be asked for, or null. */
++  check(input: PluginNewProjectInput): string | null;
++  /**
++   * Null closes the sheet. An error stays in it; `sandbox` then becomes the chosen one, as when
++   * it was created before the project failed.
++   */
++  submit(input: PluginNewProjectInput): Promise<{ error: string; sandbox?: string } | null>;
++}
++
++export interface PluginNewProjectProps extends PluginHostProps {
++  /** Opens the sheet, with this sandbox chosen. */
++  open(sandbox?: string): void;
++  /** While a source is provided, Paseo's "Add project" sheet creates projects through it. */
++  provide(source: PluginNewProjectSource | null): void;
++}
++
++/**
++ * Takes over where new projects go. The component is mounted once, for as long as the app runs,
++ * and may draw dialogs of its own.
++ */
++export interface PluginNewProjectContribution {
++  id: string;
++  Component: ComponentType<PluginNewProjectProps>;
++}
