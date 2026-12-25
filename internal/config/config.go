@@ -42,6 +42,9 @@ type Config struct {
 	Accounts *Accounts `json:"accounts,omitempty"`
 	// UserLimits bound what one user may have. The gateway enforces them.
 	UserLimits UserLimits `json:"userLimits,omitzero"`
+	// GitServers are those on private networks or with a CA of their own that users may open
+	// (ADR 0035). Public ones need no entry, and an entry opens nothing by itself.
+	GitServers []GitServer `json:"gitServers,omitempty"`
 }
 
 // Accounts says where the gateway hands the controller what it may not store itself.
@@ -315,6 +318,7 @@ func (c *Config) validate() error {
 	if l := c.LiteLLM; l != nil {
 		errs = append(errs, l.validate(c.Grants)...)
 	}
+	errs = append(errs, validateGitServers(c.GitServers)...)
 	if a := c.Accounts; a != nil {
 		if c.LiteLLM == nil {
 			fail("accounts need litellm")
