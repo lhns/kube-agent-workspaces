@@ -19,6 +19,7 @@ flowchart TB
     accounts_any_model["✔ Any model in any<br/>agent"]
     accounts_chatgpt_shared["○ Share one ChatGPT<br/>login"]
     accounts_own_keys["▶ Own API keys for<br/>models"]
+    accounts_github_once["▶ Sign in to GitHub<br/>once"]
     accounts_per_user["⛔ Sign in once for all<br/>sandboxes"]
     accounts_switcher["▶ Several accounts of<br/>one provider"]
     accounts_per_sandbox ~~~ accounts_login_buttons
@@ -31,7 +32,8 @@ flowchart TB
     accounts_sign_in_dialog ~~~ accounts_chatgpt_shared
     accounts_model_selector ~~~ accounts_own_keys
     accounts_any_model ~~~ accounts_own_keys
-    accounts_chatgpt_shared ~~~ accounts_per_user
+    accounts_chatgpt_shared ~~~ accounts_github_once
+    accounts_own_keys ~~~ accounts_per_user
     accounts_own_keys ~~~ accounts_switcher
     accounts_per_sandbox -.-> accounts_per_user
     accounts_per_sandbox --> accounts_login_buttons
@@ -42,6 +44,8 @@ flowchart TB
     accounts_login_buttons --> accounts_model_selector
     accounts_per_user_decision --> accounts_chatgpt_shared
     accounts_any_model --> accounts_own_keys
+    accounts_own_keys --> accounts_github_once
+    accounts_login_buttons --> accounts_github_once
     accounts_per_user_decision --> accounts_per_user
     accounts_sign_in_dialog --> accounts_per_user
     accounts_own_keys --> accounts_per_user
@@ -63,7 +67,7 @@ flowchart TB
     class accounts_per_sandbox,accounts_login_buttons,accounts_any_model unrated
     class accounts_github waiting
     class accounts_dialog_decision,accounts_per_user_decision decided
-    class accounts_sign_in_dialog,accounts_model_selector,accounts_own_keys,accounts_switcher inprog
+    class accounts_sign_in_dialog,accounts_model_selector,accounts_own_keys,accounts_github_once,accounts_switcher inprog
     class accounts_chatgpt_shared next
     class accounts_per_user blocked
 ```
@@ -83,6 +87,7 @@ flowchart TB
 | `accounts-model-selector` | Sign in at the model selector | feature | local | in-progress | unrated | 2026-12-24 |  | accounts-login-buttons |  |  |  | PR 12; commit c613488 |
 | `accounts-per-user` | Sign in once for all sandboxes | feature | local | blocked | unrated |  |  | accounts-per-user-decision, accounts-sign-in-dialog, secrets-proxy, accounts-own-keys |  |  |  |  |
 | `accounts-switcher` | Several accounts of one provider | feature | local | in-progress | unrated |  |  | accounts-own-keys |  |  |  | PR 15 |
+| `accounts-github-once` | Sign in to GitHub once | feature | local | in-progress | unrated | 2026-12-25 |  | accounts-own-keys, accounts-login-buttons |  |  |  | docs/spec.md |
 | `accounts-chatgpt-shared` | Share one ChatGPT login | research | none | next | unrated |  |  | accounts-per-user-decision |  |  |  |  |
 | `accounts-any-model` | Any model in any agent | feature | local | done | unrated | 2026-12-24 | 2026-12-25 | spawn-cost |  |  |  | PR 13; commit d97b17b |
 | `accounts-own-keys` | Own API keys for models | feature | local | in-progress | unrated |  |  | spawn-cost, secrets-proxy, accounts-any-model |  |  |  | session record 2026-12-24; PR 15 |
@@ -100,6 +105,7 @@ flowchart TB
 | `accounts-model-selector` | Sign in at the model selector |  |  | The sign-in button sits where a user picks a model and notices that none is available. The sign-ins become a plugin of their own. | Merged with PR 12, with changes to Paseo itself. Done when: a user without a login gets from the model selector to a signed-in agent. |  |  |  |  |
 | `accounts-per-user` | Sign in once for all sandboxes |  |  | The login is made in a temporary sandbox, kept with the user, and used by all their sandboxes. Signing in again is possible at any time. | Plan: LiteLLM holds the login and counts the usage, a sandbox holds a stand-in; without LiteLLM the proxy adds the login. Not tried with a real subscription yet. Done when: a second sandbox uses Claude without a new sign-in, and a renewed login reaches running sandboxes. Needs an ADR that replaces 0009. |  |  |  |  |
 | `accounts-switcher` | Several accounts of one provider |  |  | For example a work and a private Claude account, each its own entry in the model selector. | Built and merged in PR 15 together with one selector for agent, account and model, not tried with a real subscription yet. The first version takes a one-year Claude token that the user makes with claude setup-token and pastes once, so it needs no sign-in sandbox. Done when: two Claude accounts can be used side by side and swapped at the model selector. |  |  |  |  |
+| `accounts-github-once` | Sign in to GitHub once |  |  | One GitHub sign-in for all sandboxes, so searching and copying private repositories work everywhere, and the token stays outside. | Line A5 of docs/spec.md, asked for by the owner. First to check: whether the proxy can add the token to what git sends, and which kind of sign-in GitHub offers for this. Done when: a private repository is copied into a new sandbox without signing in there. |  |  |  |  |
 | `accounts-chatgpt-shared` | Share one ChatGPT login |  |  | Codex allows a login file on one machine only, so handing one login to all sandboxes needs another way. Until then Codex is signed in per sandbox. | Way to try: the controller alone renews the login and gives LiteLLM only the short-lived access token. Found by reading the source, not tried. Done when: that works with a real account, or the limit is accepted. |  |  |  |  |
 | `accounts-any-model` | Any model in any agent |  |  | Claude Code and Codex can use the same models as OpenCode, for example DeepSeek. LiteLLM translates between the formats and counts the costs. | Merged with PR 13, off for every model until the administrator names it. On the owner's cluster Claude Code and Codex each did a small task with the real DeepSeek, and the cost was counted (2026-12-25). Open: whether Claude Code's automatic mode works with another vendor's model, and a longer real session. Done when: both finish a small task with a shared model and its cost is counted. |  |  |  |  |
 | `accounts-own-keys` | Own API keys for models |  |  | A user adds a provider's address and key once and can use its models in all their sandboxes, without an agent seeing the key. | Built and merged in PR 15, not tried with a real vendor yet. Designed: through LiteLLM by default, so that costs are counted, under names only this user's sandboxes may call; without LiteLLM the proxy adds the key. The user's own spending does not count against the administrator's budget. Done when: a model behind a user's own key answers in that user's sandboxes only. |  |  |  |  |
