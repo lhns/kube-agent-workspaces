@@ -166,8 +166,14 @@ def stopped_sandbox(pg, api):
     expect(card_rows(pg, "shop-app")).to_have_count(3)
     shot(pg, "sandboxes-stopped")
     open_sheet(pg)
-    on(pg, "new-project-name").fill("later")
+    # A name it has already is refused before it is started for nothing.
+    patches = len(api.sent("PATCH"))
+    on(pg, "new-project-name").fill("Shop App")
     choose_sandbox(pg, "shop-app")
+    submit(pg)
+    expect(on(pg, "add-project-flow-error")).to_contain_text("shop-app already has a project named Shop App.")
+    assert len(api.sent("PATCH")) == patches, api.sent("PATCH")
+    on(pg, "new-project-name").fill("later")
     shot(pg, "new-project-stopped-sandbox")
     submit(pg)
     ui.project_page(pg, re.compile("Starting the sandbox shop-app"))
@@ -212,6 +218,10 @@ def sandbox_without_project(pg, api):
     expect(on(pg, "add-project-flow-submit")).to_be_in_viewport(ratio=1)
     shot(pg, "new-project-git-new-sandbox")
     ui.resize(pg, ui.PHONE)
+    # The sheet is built anew, with the options closed.
+    if not on(pg, "kaw-storage").count():
+        on(pg, "new-project-more").click()
+    expect(on(pg, "kaw-storage")).to_be_visible()
     expect(on(pg, "add-project-flow-submit")).to_be_in_viewport(ratio=1)
     shot(pg, "phone-new-project-git-new-sandbox")
     ui.resize(pg, ui.DESKTOP)
@@ -360,6 +370,13 @@ def reload_and_other_tabs(pg, api):
     submit(pg)
     expect(on(pg, "kaw-project-status")).to_have_text("Copying the code…", timeout=60000)
     at = pg.url
+    # What is still being set up holds its name too.
+    open_sheet(pg)
+    on(pg, "new-project-name").fill("slow")
+    choose_sandbox(pg, "spare")
+    submit(pg)
+    expect(on(pg, "add-project-flow-error")).to_contain_text("spare already has a project named slow.")
+    ui.close_sheet(pg)
     pg.reload()
     expect(on(pg, "kaw-project-status")).to_have_text("Copying the code…", timeout=60000)
     expect(ui.setting_up(pg)).to_have_count(1)

@@ -1059,6 +1059,7 @@ def first(pg, api):
     resize(pg, PHONE)
     shot(pg, "phone-list")
     tid("kaw-new").click()
+    shot(pg, "phone-new-sandbox-opened")
     field("kaw-name").fill("second")
     # The button shows without scrolling, and the rest of the sheet can be reached.
     expect(tid("kaw-confirm")).to_be_in_viewport(ratio=1)

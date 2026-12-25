@@ -12,8 +12,8 @@ image=${1:?image}
 shots=${2:-plugin-screenshots}
 part=${3:-}
 if [ -z "$part" ]; then
-  "$0" "$image" "$shots" screens && exec "$0" "$image" "$shots" projects
-  exit 1
+  bash "$0" "$image" "$shots" screens
+  exec bash "$0" "$image" "$shots" projects
 fi
 stock=ghcr.io/getpaseo/paseo:0.22.2
 browser=mcr.microsoft.com/playwright/python:v1.55.0-noble
