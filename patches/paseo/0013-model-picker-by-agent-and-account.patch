@@ -1,4 +1,5 @@
 The model picker by agent and account, where a plugin says which account a model belongs to
+
 Base: Paseo v0.22.2, on top of 0012. Reason: sandboxes give every account (and every model the
 administrator shares) its own provider entry, which the picker listed as agents of their own.
 The rail lists agents, the accounts are a row above the models, and the phone's "Agent settings"
@@ -300,10 +301,10 @@ index 0000000..f47f418
 +}));
 diff --git a/packages/app/src/components/model-accounts.test.ts b/packages/app/src/components/model-accounts.test.ts
 new file mode 100644
-index 0000000..571485e
+index 0000000..1cff9e8
 --- /dev/null
 +++ b/packages/app/src/components/model-accounts.test.ts
-@@ -0,0 +1,184 @@
+@@ -0,0 +1,198 @@
 +import { describe, expect, it } from "vitest";
 +import type { PluginModelAccounts } from "@getpaseo/plugin/client";
 +import type { ProviderSelectorProvider } from "@/provider-selection/provider-selection";
@@ -420,6 +421,20 @@ index 0000000..571485e
 +    });
 +  });
 +
++  it("switches to no account that can't be used", () => {
++    const ended = groupModelAccounts(providers, {
++      ...accounts,
++      of(providerId, modelId) {
++        const place = accounts.of(providerId, modelId);
++        return providerId === "work" && place
++          ? { ...place, account: { ...work, note: "The key was refused." } }
++          : place;
++      },
++    });
++    const current = { provider: "claude", model: "opus" };
++    expect(pickAccountModel(ended, { agentId: "claude", accountId: "work" }, current)).toBeNull();
++  });
++
 +  it("names the account only where there is more than one", () => {
 +    expect(accountName(grouped, "work", "sonnet")).toBe("Work");
 +    expect(accountName(grouped, "opencode", "litellm/a")).toBe("Shared");
@@ -490,10 +505,10 @@ index 0000000..571485e
 +});
 diff --git a/packages/app/src/components/model-accounts.ts b/packages/app/src/components/model-accounts.ts
 new file mode 100644
-index 0000000..67e4d45
+index 0000000..f7980b2
 --- /dev/null
 +++ b/packages/app/src/components/model-accounts.ts
-@@ -0,0 +1,206 @@
+@@ -0,0 +1,207 @@
 +import type { PluginModelAccount, PluginModelAccounts } from "@getpaseo/plugin/client";
 +import type {
 +  ProviderSelectionModelRow,
@@ -679,7 +694,8 @@ index 0000000..67e4d45
 +  const account = grouped.agents
 +    .get(target.agentId)
 +    ?.accounts.find((a) => a.id === target.accountId);
-+  if (!account) return null;
++  // One with a note can't be used: it is shown, and nothing is switched to it.
++  if (!account || account.note) return null;
 +  const selected = selectedAccount(grouped, current.provider, current.model);
 +  const name = selected?.account.models.find(
 +    (m) => m.row.provider === current.provider && m.row.modelId === current.model,

@@ -8,7 +8,7 @@ import { Button, message, Note, useAction, type Theme } from "../controls";
 import { api } from "../data";
 import { Dialog, Field } from "../dialogs";
 import { toggle } from "../model";
-import { AddAccountDialog } from "./add";
+import { AddAccountDialog, PasteHint } from "./add";
 import { useAccounts, useRefreshAccounts, useRestarting } from "./data";
 import { agentList, agentNames, spentText } from "./model";
 import { RestartNotice } from "./restart";
@@ -252,9 +252,7 @@ function Change({ theme, data, asked, onClose }: { theme: Theme; data: Accounts;
   if (what === "key") {
     return (
       <Dialog theme={theme} title={`Replace the key of ${account.label}`} action="Replace" ready={key.trim() !== ""} onSubmit={submit(() => api.replaceKey(account.id, key.trim()))} onClose={onClose}>
-        <Note theme={theme} tone="normal">
-          {account.provider === "claude" ? "Run `claude setup-token` on your computer and paste the result." : "Paste an API key."}
-        </Note>
+        <PasteHint theme={theme} subscription={account.provider === "claude"} />
         <Field theme={theme} testID="kaw-key" label={account.provider === "claude" ? "Token" : "API key"} secureTextEntry autoFocus value={key} onChangeText={setKey} />
         <Note theme={theme}>Running sandboxes use it at once.</Note>
       </Dialog>

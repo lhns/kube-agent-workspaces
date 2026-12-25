@@ -72,9 +72,7 @@ export function AddAccountDialog({
           />
         </SettingsCard>
         <View testID="kaw-key" style={{ gap: 8 }}>
-          <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.base ?? 14, lineHeight: 20 }}>
-            {subscription ? "Run `claude setup-token` on your computer and paste the result." : "Paste an API key."}
-          </Text>
+          <PasteHint theme={theme} subscription={subscription} />
           <TextInput
             accessibilityLabel={subscription ? "Token" : "API key"}
             secureTextEntry
@@ -109,6 +107,21 @@ export function AddAccountDialog({
         </View>
       </Modal.Content>
     </Modal>
+  );
+}
+
+// What to paste into the field below.
+export function PasteHint({ theme, subscription }: { theme: Theme; subscription: boolean }) {
+  return (
+    <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.base ?? 14, lineHeight: 20 }}>
+      {subscription ? (
+        <>
+          Run <Text style={{ fontFamily: "monospace" }}>claude setup-token</Text> on your computer and paste the result.
+        </>
+      ) : (
+        "Paste an API key."
+      )}
+    </Text>
   );
 }
 
