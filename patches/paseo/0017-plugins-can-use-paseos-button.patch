@@ -1,33 +1,61 @@
 Plugins can use Paseo's own button
 
 Base: Paseo v0.22.2, on top of 0016. Reason: our plugin's buttons are to look and behave like
-Paseo's beside them, and a plugin's theme lacks the colours to draw them.
+Paseo's beside them, and a plugin's theme lacks the colours to draw them. It has one more variant, "remove": red text on
+a ghost button, as Paseo's settings ask before they remove.
 Apply with: git apply
 
+diff --git a/packages/app/src/plugins/react-native/button.tsx b/packages/app/src/plugins/react-native/button.tsx
+new file mode 100644
+index 0000000..c12e38a
+--- /dev/null
++++ b/packages/app/src/plugins/react-native/button.tsx
+@@ -0,0 +1,21 @@
++import type { ButtonProps } from "@getpaseo/plugin/client/ui";
++import { StyleSheet } from "react-native-unistyles";
++import { Button as PaseoButton } from "@/components/ui/button";
++
++/**
++ * Paseo's button as a plugin gets it. "remove" is how its settings draw what asks before it
++ * removes: a ghost button with destructive text. "destructive" is the confirming one.
++ */
++export function Button({ variant, ...props }: ButtonProps) {
++  return variant === "remove" ? (
++    <PaseoButton {...props} variant="ghost" textStyle={styles.remove} />
++  ) : (
++    <PaseoButton {...props} variant={variant} />
++  );
++}
++
++const styles = StyleSheet.create((theme) => ({
++  remove: {
++    color: theme.colors.destructive,
++  },
++}));
 diff --git a/packages/app/src/plugins/react-native/ui.ts b/packages/app/src/plugins/react-native/ui.ts
-index 2e4c7b0..7fdfa02 100644
+index 2e4c7b0..1d57715 100644
 --- a/packages/app/src/plugins/react-native/ui.ts
 +++ b/packages/app/src/plugins/react-native/ui.ts
 @@ -8,6 +8,7 @@ export {
    SettingsAction,
  } from "@/components/settings";
  
-+export { Button } from "@/components/ui/button";
++export { Button } from "./button";
  export { ExternalLink } from "@/components/ui/external-link";
  
  export { SidebarFooterIcon } from "@/plugins/sidebar-items/footer-icon";
 diff --git a/packages/plugin/src/client/ui.ts b/packages/plugin/src/client/ui.ts
-index bf88c53..e0e7a53 100644
+index bf88c53..017ddb2 100644
 --- a/packages/plugin/src/client/ui.ts
 +++ b/packages/plugin/src/client/ui.ts
 @@ -76,6 +76,20 @@ export interface ProjectIconProps {
  /** Renders Paseo's icon for a project, falling back to a colored initial square. */
  export declare const ProjectIcon: ComponentType<ProjectIconProps>;
  export declare const Modal: ModalComponent;
-+/** Paseo's own button. */
++/** Paseo's own button. "remove": for what asks before it removes; "destructive" confirms it. */
 +export interface ButtonProps {
 +  /** "secondary" if left out. */
-+  variant?: "default" | "secondary" | "outline" | "ghost" | "destructive";
++  variant?: "default" | "secondary" | "outline" | "ghost" | "destructive" | "remove";
 +  /** "md" if left out. */
 +  size?: "sm" | "md";
 +  disabled?: boolean;

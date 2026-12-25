@@ -31,7 +31,7 @@ Four places differ from the plan, each marked **[differs]**: one way for every p
   ```
 
   `submit` starts or creates the sandbox, calls `projects.add` and goes to the project's page. Without a source the sheet is Paseo's own, unchanged. With one, only `open(sandbox)` chooses a sandbox: `useOpenAddProject` drops the host Paseo passes. The sheet opens from everywhere Paseo opens it, so the part of 0003 that sends `useOpenAddProject` to the Sandboxes page goes without a replacement; the sidebar's `New project` row and `Add project` on a card open it through a function the component gets (`open(sandbox?)`).
-- **Buttons are Paseo's own** (R3): patch 0017 lends `Button` to plugins. `Delete` is its `destructive` variant, as in Paseo's confirmations.
+- **Buttons are Paseo's own** (R3): patch 0017 lends `Button` to plugins. As in Paseo's settings, a `Delete` that only asks is a ghost button with red text, and the confirming one is filled red.
 - **Errors:** a technical failure of a call to our server half shows `Something went wrong here. Try again.`; the detail is in the browser's console.
 - **One repository in two sandboxes:** Paseo shows the first name it finds. Accepted; a name typed for the second one may not show.
 

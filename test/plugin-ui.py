@@ -245,6 +245,8 @@ def act(pg, what, name):
     button = on(pg, f"kaw-{what}-{name}")
     if not button.is_visible():
         on(pg, f"kaw-more-{name}").click()
+    if what == "delete":  # it only asks: red text, and the fill is on the dialog's button
+        expect(button).to_have_css("background-color", "rgba(0, 0, 0, 0)")
     button.click()
 
 

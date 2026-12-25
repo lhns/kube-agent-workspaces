@@ -25,6 +25,7 @@ def run(pg, api, on_a_phone):
     expect(on(pg, "kaw-new")).to_be_visible()
     first_project(pg, api)
     technical_error(pg, api)
+    refused_after_creating(pg, api)
     second_in_the_same_sandbox(pg, api)
     if not phone:
         same_name_twice(pg)
@@ -280,6 +281,24 @@ def technical_error(pg, api):
     ui.close_sheet(pg)
     del api.workspaces["broken"]
     del api.hosts["broken"]
+
+
+def refused_after_creating(pg, api):
+    """A sandbox is created and the project refused: the sheet chooses that sandbox, and shows it.
+    The new one gets shop-app's stand-in, which has a project of this name already."""
+    api.hosts["shop-app-2"] = api.hosts["shop-app"]
+    open_sheet(pg)
+    on(pg, "new-project-name").fill("Shop App")
+    submit(pg)
+    expect(on(pg, "add-project-flow-error")).to_contain_text(
+        "The sandbox shop-app-2 is there, but the project couldn't be added: ")
+    expect(on(pg, "new-project-more")).to_have_text("Fewer options")
+    expect(on(pg, "new-project-sandbox")).to_contain_text("shop-app")
+    expect(on(pg, "new-project-note")).to_contain_text("It goes into the sandbox shop-app")
+    look(pg, "new-project-refused-after-creating")
+    ui.close_sheet(pg)
+    del api.workspaces["shop-app-2"]
+    del api.hosts["shop-app-2"]
 
 
 def stopped_sandbox(pg, api):

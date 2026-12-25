@@ -10,7 +10,7 @@ export type Theme = PluginScreenProps["theme"];
 // Paseo's own button, which our Paseo lends to plugins (patches/paseo/0017) and the published
 // SDK's types don't have. Stock Paseo gets React Native's.
 interface PaseoButtonProps {
-  variant: "default" | "secondary" | "destructive";
+  variant: "default" | "secondary" | "destructive" | "remove";
   testID: string;
   disabled: boolean;
   accessibilityLabel: string | undefined;
@@ -19,7 +19,7 @@ interface PaseoButtonProps {
   children: string;
 }
 const PaseoButton = (ui as { Button?: ComponentType<PaseoButtonProps> }).Button;
-const variants = { primary: "default", secondary: "secondary", danger: "destructive" } as const;
+const variants = { primary: "default", secondary: "secondary", danger: "destructive", remove: "remove" } as const;
 // Sharing the line, as at the foot of Paseo's own dialogs.
 const sharing: ViewStyle = { flexGrow: 1, flexBasis: 0 };
 
@@ -36,7 +36,8 @@ export function Button({
   onPress(): void;
   testID: string;
   disabled?: boolean;
-  kind?: "primary" | "secondary" | "danger";
+  // "remove" asks before it removes; "danger" is the button that then does it.
+  kind?: "primary" | "secondary" | "danger" | "remove";
   wide?: boolean;
   // What screen readers say, where the label alone says too little.
   accessibilityLabel?: string;

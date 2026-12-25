@@ -197,7 +197,7 @@ function Card({ theme, account, vendor, ask, signIn }: { theme: Theme; account: 
                 })
               }
             />
-            <Button testID={id("delete")} kind="danger" label="Delete" onPress={() => ask("delete")} />
+            <Button testID={id("delete")} kind="remove" label="Delete" onPress={() => ask("delete")} />
           </View>
         ) : null}
       </View>

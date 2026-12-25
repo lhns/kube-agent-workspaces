@@ -252,7 +252,7 @@ function Card({
               <Button testID={id("access")} label="Access" disabled={busy} onPress={() => ask("access")} />
             ) : null}
             <Button testID={id("disk")} label="Add disk space" disabled={busy} onPress={() => ask("disk")} />
-            <Button testID={id("delete")} kind="danger" label="Delete" disabled={busy} onPress={() => ask("delete")} />
+            <Button testID={id("delete")} kind="remove" label="Delete" disabled={busy} onPress={() => ask("delete")} />
           </View>
         ) : null}
       </View>
@@ -297,7 +297,7 @@ function KeptDisks({
             ) : (
               <View style={{ flexDirection: "row", gap: 8 }}>
                 <Button testID={`kaw-kept-restore-${disk.name}`} label="Restore" onPress={() => restore(disk)} />
-                <Button testID={`kaw-kept-delete-${disk.name}`} kind="danger" label="Delete" onPress={() => remove(disk)} />
+                <Button testID={`kaw-kept-delete-${disk.name}`} kind="remove" label="Delete" onPress={() => remove(disk)} />
               </View>
             )}
           </View>
