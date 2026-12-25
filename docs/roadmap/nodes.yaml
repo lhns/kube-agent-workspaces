@@ -1613,7 +1613,7 @@
   title: Any model in any agent
   track: accounts
   kind: feature
-  state: in-progress
+  state: done
   outcome: unrated
   evidence:
   - PR 13
@@ -1625,11 +1625,11 @@
   replaced_by: []
   lane: local
   start: 2026-12-24
-  end: ''
+  end: 2026-12-25
   folded: []
   overview: false
   plain: Claude Code and Codex can use the same models as OpenCode, for example DeepSeek. LiteLLM translates between the formats and counts the costs.
-  notes: 'Merged with PR 13, off for every model until the administrator names it. Each agent did a small task with a simulated model. Open: whether Claude Code''s automatic mode works with another vendor''s model, and a longer real session. Done when: both finish a small task with a shared model and its cost is counted.'
+  notes: 'Merged with PR 13, off for every model until the administrator names it. On the owner''s cluster Claude Code and Codex each did a small task with the real DeepSeek, and the cost was counted (2026-12-25). Open: whether Claude Code''s automatic mode works with another vendor''s model, and a longer real session. Done when: both finish a small task with a shared model and its cost is counted.'
 
 - id: frontend-preview-domain
   title: Preview address is a setting
@@ -1721,7 +1721,7 @@
   - A new sandbox connects as soon as it answers (2026-12-24, PR 13)
   overview: false
   plain: A new project is there at once, and its sandbox starts behind it. Deleting the last project of a sandbox deletes the sandbox, which can be restored.
-  notes: 'Asked for by the owner. Published as chart 0.1.0-main.56, not tried by the owner yet. Later the Sandboxes page moves out of the way, and one project can use several sandboxes. Done when: a user makes, uses and deletes a project without visiting the Sandboxes page.'
+  notes: 'Asked for by the owner. Installed with chart 0.1.0-main.61, not tried by the owner yet. A sandbox started again is connected 6 to 14 seconds after it is up: its name is published late by the cluster. Later the Sandboxes page moves out of the way, and one project can use several sandboxes. Done when: a user makes, uses and deletes a project without visiting the Sandboxes page.'
 
 - id: frontend-web-preview
   title: See web apps from a sandbox

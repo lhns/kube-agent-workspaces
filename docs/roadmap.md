@@ -259,7 +259,6 @@ flowchart TB
 | Sign in once for all sandboxes | ⛔ blocked | The login is made in a temporary sandbox, kept with the user, and used by all their sandboxes. Signing in again is possible at any time. |
 | Several accounts of one provider | ▶ in progress | For example a work and a private Claude account, each its own entry in the model selector. |
 | Share one ChatGPT login | ○ next | Codex allows a login file on one machine only, so handing one login to all sandboxes needs another way. Until then Codex is signed in per sandbox. |
-| Any model in any agent | ▶ in progress | Claude Code and Codex can use the same models as OpenCode, for example DeepSeek. LiteLLM translates between the formats and counts the costs. |
 | Own API keys for models | ▶ in progress | A user adds a provider's address and key once and can use its models in all their sandboxes, without an agent seeing the key. |
 | Compare OpenCode and omp | ▶ in progress | Give both harnesses the same task on the same open model, including the /goal command. |
 | Choose the open-model harness | ⛔ blocked | OpenCode or omp. Pi was left out because it has no permissions or subagents. |
@@ -335,7 +334,6 @@ flowchart TB
 - `accounts-sign-in-dialog`: Sign-in dialog instead of a terminal
 - `accounts-model-selector`: Sign in at the model selector
 - `accounts-switcher`: Several accounts of one provider
-- `accounts-any-model`: Any model in any agent
 - `accounts-own-keys`: Own API keys for models
 - `frontend-project-flow`: New project really opens a project
 - `sandbox-basics`: Everyday work without surprises
@@ -383,7 +381,7 @@ Generated on 2026-12-25.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 36 done, 1 abandoned</summary>
+<details><summary><b>Dec 2026</b>: 37 done, 1 abandoned</summary>
 
 - `accounts-per-sandbox`: One sign-in for each sandbox (✔ done · unrated). Each user signs in to Claude and ChatGPT inside every sandbox, and the login stays there. With one sandbox per project this means signing in again for each project.
 - `frontend-home-server`: A home server for each user (✔ done · successful). Each user gets their own Paseo server that lists only their workspaces, on a private network.
@@ -472,6 +470,7 @@ Generated on 2026-12-25.
   - Merges of the renamed page (2026-12-23)
 - `spawn-user-limits`: Limits for each user (✔ done · unrated). An administrator can limit how many sandboxes and how much disk each user gets, and which groups may use a type or an access right.
   - Withdrawn access rights stay visible (2026-12-24)
+- `accounts-any-model`: Any model in any agent (✔ done · unrated). Claude Code and Codex can use the same models as OpenCode, for example DeepSeek. LiteLLM translates between the formats and counts the costs.
 - `frontend-project-first`: Projects first, sandboxes behind them (✔ done · unrated). A new project is there at once, and its sandbox starts behind it. Deleting the last project of a sandbox deletes the sandbox, which can be restored.
 
 </details>
@@ -490,7 +489,7 @@ Each track has its own page with its tree, node table and per-node details.
 
 - [sandbox - sandbox](roadmap/tracks/sandbox.md): 11 nodes (6 done, 2 in progress, 1 next, 2 parked)
 - [frontend - frontend](roadmap/tracks/frontend.md): 33 nodes (9 done, 6 in progress, 9 next, 5 blocked, 3 parked, 1 abandoned)
-- [accounts - accounts](roadmap/tracks/accounts.md): 12 nodes (4 done, 6 in progress, 1 next, 1 blocked)
+- [accounts - accounts](roadmap/tracks/accounts.md): 12 nodes (5 done, 5 in progress, 1 next, 1 blocked)
 - [harness - harnesses](roadmap/tracks/harness.md): 3 nodes (1 in progress, 1 blocked, 1 parked)
 - [guard - guard](roadmap/tracks/guard.md): 2 nodes (1 in progress, 1 blocked)
 - [secrets - secrets](roadmap/tracks/secrets.md): 8 nodes (3 done, 1 in progress, 3 next, 1 blocked)

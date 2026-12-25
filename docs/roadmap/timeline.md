@@ -46,7 +46,7 @@ gantt
     Accounts belong to the user :accounts_per_user_decision, 2026-12-24, 2026-12-24
     Sign-in dialog instead of a terminal :active, accounts_sign_in_dialog, 2026-12-24, 2026-12-25
     Sign in at the model selector :active, accounts_model_selector, 2026-12-24, 2026-12-25
-    Any model in any agent :active, accounts_any_model, 2026-12-24, 2026-12-25
+    Any model in any agent :accounts_any_model, 2026-12-24, 2026-12-25
     section harness - harnesses
     Compare OpenCode and omp :active, harness_open_model_test, 2026-12-22, 2026-12-25
     section guard - guard
