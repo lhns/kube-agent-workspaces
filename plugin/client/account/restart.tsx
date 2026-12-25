@@ -35,11 +35,11 @@ export function RestartNotice({ theme, name, onClose }: { theme: Theme; name: st
       ) : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {done || state ? (
-          <Button theme={theme} wide testID="kaw-added-done" kind="primary" label={done ? "Done" : "Close"} onPress={onClose} />
+          <Button wide testID="kaw-added-done" kind="primary" label={done ? "Done" : "Close"} onPress={onClose} />
         ) : (
           <>
-            <Button theme={theme} wide testID="kaw-added-done" label="Later" onPress={onClose} />
-            <Button theme={theme} wide testID="kaw-restart" kind="primary" label="Restart now" onPress={start} />
+            <Button wide testID="kaw-added-done" label="Later" onPress={onClose} />
+            <Button wide testID="kaw-restart" kind="primary" label="Restart now" onPress={start} />
           </>
         )}
       </View>

@@ -1,6 +1,6 @@
-// Our rows in Paseo's sidebar: a new project, the sandboxes, and the projects being set up.
+// Ours in Paseo's sidebar: a new project, the projects being set up, and the sandboxes' icon.
 import type { PluginSidebarItemProps } from "@getpaseo/plugin/client";
-import { SidebarRow } from "@getpaseo/plugin/client/ui";
+import { SidebarFooterIcon, SidebarRow } from "@getpaseo/plugin/client/ui";
 import { ActivityIndicator } from "react-native";
 import { useProjectsState } from "./data";
 import { hasSheet, openNewProject } from "./open";
@@ -10,7 +10,7 @@ export function NewProjectItem() {
 }
 
 export function SandboxesItem({ currentScreen, openScreen }: PluginSidebarItemProps) {
-  return <SidebarRow icon="Boxes" active={currentScreen?.screenId === "workspaces"} onPress={() => openScreen({ screenId: "workspaces" })} />;
+  return <SidebarFooterIcon icon="Boxes" active={currentScreen?.screenId === "workspaces"} onPress={() => openScreen({ screenId: "workspaces" })} />;
 }
 
 const Spinner = ({ size, color }: { size: number; color: string }) => <ActivityIndicator size={size} color={color} />;

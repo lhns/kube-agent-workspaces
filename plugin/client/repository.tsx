@@ -1,10 +1,10 @@
 // A sandbox from before has its own repository, which its last start may not have cloned.
 // Signing in to GitHub copies it in; then it is added as a project.
-import { useProjects, useRpc } from "@getpaseo/plugin/client";
+import { useProjects } from "@getpaseo/plugin/client";
 import { projectsAdd, repositoryName } from "../shared/projects";
 import type { Workspace } from "./api";
 import type { Theme } from "./controls";
-import { useRefresh } from "./data";
+import { useRefresh, useServer } from "./data";
 import { missingRepository, onGitHub, repositoryPath } from "./model";
 import { SignInDialog } from "./signin/dialog";
 import { accounts } from "./signin/signin";
@@ -29,7 +29,7 @@ export function missingText(wantsGitHub: boolean): string {
 
 export function GitHubDialog({ theme, workspace, onDone, onClose }: { theme: Theme; workspace: Workspace; onDone?(complete: boolean): void; onClose(): void }) {
   const refresh = useRefresh();
-  const add = useRpc(projectsAdd);
+  const add = useServer(projectsAdd);
   const path = repositoryPath(workspace);
   const added = useProjects({ hosts: [workspace.serverID], where: (p) => p.rootPath === path }).length > 0;
   const { missing } = useRepository(workspace);

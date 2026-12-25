@@ -242,6 +242,20 @@ export function unlisted(offered: Options["grants"], held: string[]): string[] {
 }
 
 // One action at a time: a second press before the screen has caught up does nothing.
+// Our server half's technical errors, such as a refused input, are not for the user: the detail
+// goes to the console. What it refuses on purpose it answers in words.
+export const SERVER_FAILED = "Something went wrong here. Try again.";
+export function plain<Input, Output>(call: (input: Input) => Promise<Output>): (input: Input) => Promise<Output> {
+  return async (input) => {
+    try {
+      return await call(input);
+    } catch (error) {
+      console.error("kaw: a call to the server half failed", error);
+      throw new Error(SERVER_FAILED);
+    }
+  };
+}
+
 export function guard() {
   let busy = false;
   return async (action: () => Promise<void>): Promise<void> => {

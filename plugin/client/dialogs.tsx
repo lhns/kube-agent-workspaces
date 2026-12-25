@@ -1,4 +1,3 @@
-import { useRpc } from "@getpaseo/plugin/client";
 import { Modal, ScrollView, SettingsCard, SettingsSelect, SettingsSwitch, TextInput } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useState, type ReactNode } from "react";
@@ -6,7 +5,7 @@ import { Text, View, type TextInputProps } from "react-native";
 import { projectsForget, projectsState } from "../shared/projects";
 import type { Disk, Options, Workspace } from "./api";
 import { Button, inputStyle, message, Note, useAction, type Theme } from "./controls";
-import { api, useOptions, useRefresh } from "./data";
+import { api, useOptions, useRefresh, useServer } from "./data";
 import { addDeleting, defaultOptions, keptNameText, newWorkspace, repositoryText, sandboxName, sizeText, sizeValue, toggle, typedServer, unlisted, type SandboxOptions } from "./model";
 import { hideSandbox, store } from "./open";
 
@@ -69,9 +68,9 @@ export function Dialog({
   };
   const buttons = (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-      <Button theme={theme} wide testID="kaw-cancel" label={cancelLabel} onPress={cancel} />
-      {other ? <Button theme={theme} wide testID="kaw-other" label={other.label} disabled={busy} onPress={submit(other.onSubmit)} /> : null}
-      <Button theme={theme} wide testID="kaw-confirm" kind={kind} label={busy ? "Please wait…" : action} disabled={busy || !ready} onPress={submit(onSubmit)} />
+      <Button wide testID="kaw-cancel" label={cancelLabel} onPress={cancel} />
+      {other ? <Button wide testID="kaw-other" label={other.label} disabled={busy} onPress={submit(other.onSubmit)} /> : null}
+      <Button wide testID="kaw-confirm" kind={kind} label={busy ? "Please wait…" : action} disabled={busy || !ready} onPress={submit(onSubmit)} />
     </View>
   );
   const enter = () => {
@@ -426,8 +425,8 @@ export function StopDialog({ theme, workspace, onClose }: { theme: Theme; worksp
 // Deletes a sandbox, and what was being set up in it.
 function useDeleteSandbox() {
   const refresh = useRefresh();
-  const state = useRpc(projectsState);
-  const forget = useRpc(projectsForget);
+  const state = useServer(projectsState);
+  const forget = useServer(projectsForget);
   return async (workspace: Workspace) => {
     await api.remove(workspace.name);
     addDeleting(store(), workspace);
@@ -441,7 +440,7 @@ function useDeleteSandbox() {
 
 export function DeleteDialog({ theme, workspace, onClose }: { theme: Theme; workspace: Workspace; onClose(): void }) {
   const remove = useDeleteSandbox();
-  const state = useRpc(projectsState);
+  const state = useServer(projectsState);
   // Asked anew, as they are what goes.
   const projects = useQuery({ queryKey: ["projects-going", workspace.serverID], queryFn: () => state({ fresh: true }), gcTime: 0, retry: false });
   const names = [

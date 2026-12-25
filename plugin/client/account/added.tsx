@@ -35,7 +35,7 @@ export function Added({ theme, label, sandbox, onClose }: { theme: Theme; label:
               {sandbox && !waited ? "Checking whether this sandbox needs a restart…" : "Sandboxes that are running get it after a restart."}
             </Note>
             <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
-              <Button theme={theme} testID="kaw-added-done" kind="primary" label="Done" onPress={onClose} />
+              <Button testID="kaw-added-done" kind="primary" label="Done" onPress={onClose} />
             </View>
           </>
         )}

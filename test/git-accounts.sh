@@ -28,7 +28,7 @@ clean() {
   docker volume rm $p-certs $p-tokens $p-gitcfg >/dev/null 2>&1 || true
   rm -rf "$dir"
 }
-trap clean EXIT
+[ -n "${KAW_KEEP:-}" ] || trap clean EXIT # KAW_KEEP=1 leaves it up, to look around
 clean
 mkdir -p "$dir/names"
 

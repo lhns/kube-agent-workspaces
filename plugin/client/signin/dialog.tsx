@@ -166,13 +166,13 @@ export function SignInDialog({ theme, serverId, name, account, costs, onDone, on
       {text}
     </Note>
   );
-  const retry = (label: string) => <Button theme={theme} testID="kaw-signin-retry" label={label} disabled={busy} onPress={start} />;
+  const retry = (label: string) => <Button testID="kaw-signin-retry" label={label} disabled={busy} onPress={start} />;
   const terminal = session ? (
-    <Button theme={theme} testID="kaw-signin-terminal" label="Show the terminal instead" onPress={() => showTerminal(serverId, session)} />
+    <Button testID="kaw-signin-terminal" label="Show the terminal instead" onPress={() => showTerminal(serverId, session)} />
   ) : null;
   const open = signIn?.link ? (
     <View style={{ alignItems: "flex-start" }}>
-      <Button theme={theme} testID="kaw-signin-open" kind="primary" label={`Open ${host}`} onPress={() => void openExternalUrl(signIn.link!)} />
+      <Button testID="kaw-signin-open" kind="primary" label={`Open ${host}`} onPress={() => void openExternalUrl(signIn.link!)} />
     </View>
   ) : null;
 
@@ -207,7 +207,7 @@ export function SignInDialog({ theme, serverId, name, account, costs, onDone, on
     );
     actions = (
       <>
-        <Button theme={theme} testID="kaw-confirm" kind="primary" label="Continue" disabled={busy} onPress={start} />
+        <Button testID="kaw-confirm" kind="primary" label="Continue" disabled={busy} onPress={start} />
       </>
     );
   } else if (signedIn) {
@@ -215,7 +215,7 @@ export function SignInDialog({ theme, serverId, name, account, costs, onDone, on
     actions = (
       <>
         {end!.exit === 0 ? null : terminal}
-        <Button theme={theme} testID="kaw-signin-done" kind="primary" label="Done" onPress={done} />
+        <Button testID="kaw-signin-done" kind="primary" label="Done" onPress={done} />
       </>
     );
   } else if (end) {
@@ -282,7 +282,7 @@ export function SignInDialog({ theme, serverId, name, account, costs, onDone, on
           </>
         ) : null}
         {checking ? null : (
-          <Button theme={theme} testID="kaw-signin-send" kind="primary" label="Sign in" disabled={busy || typed.trim() === ""} onPress={send} />
+          <Button testID="kaw-signin-send" kind="primary" label="Sign in" disabled={busy || typed.trim() === ""} onPress={send} />
         )}
       </>
     );
@@ -299,7 +299,7 @@ export function SignInDialog({ theme, serverId, name, account, costs, onDone, on
               <Text testID="kaw-device-code" selectable style={{ color: theme.colors.foreground, fontSize: 28, fontWeight: "600", letterSpacing: 2 }}>
                 {signIn.code}
               </Text>
-              <Button theme={theme} testID="kaw-signin-copy" label="Copy code" onPress={() => void copyText(signIn.code!)} />
+              <Button testID="kaw-signin-copy" label="Copy code" onPress={() => void copyText(signIn.code!)} />
             </View>
           </>
         ) : (
@@ -330,7 +330,7 @@ export function SignInDialog({ theme, serverId, name, account, costs, onDone, on
           {signedIn ? null : stored}
         </View>
         <View style={{ flexDirection: "row", justifyContent: "flex-end", flexWrap: "wrap", gap: 8 }}>
-          {signedIn ? null : <Button theme={theme} testID="kaw-cancel" label="Cancel" onPress={cancel} />}
+          {signedIn ? null : <Button testID="kaw-cancel" label="Cancel" onPress={cancel} />}
           {actions}
         </View>
       </Modal.Content>
