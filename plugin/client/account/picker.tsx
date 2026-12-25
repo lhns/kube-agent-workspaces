@@ -1,12 +1,12 @@
 // The model picker of a sandbox by account. Our Paseo mounts this once for each sandbox reached
 // through this server (patches/paseo/0013), apart from any chat; it draws the dialogs the picker
 // asks for.
-import type { PluginHostProps, PluginOpenScreenInput } from "@getpaseo/plugin/client";
+import type { PluginHostProps } from "@getpaseo/plugin/client";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "../data";
 import { folder } from "../model";
-import { store } from "../open";
+import { openAccounts, store } from "../open";
 import { SignInDialog } from "../signin/dialog";
 import { accounts as signIns } from "../signin/signin";
 import { AddAccountDialog } from "./add";
@@ -23,10 +23,9 @@ export interface PickerAccounts {
 
 export type PickerProps = PluginHostProps & {
   onAccounts(accounts: PickerAccounts | null): void;
-  openScreen(input: PluginOpenScreenInput): void;
 };
 
-export function ModelAccounts({ theme, host, layout, onAccounts, openScreen }: PickerProps) {
+export function ModelAccounts({ theme, host, layout, onAccounts }: PickerProps) {
   const web = layout.platform === "web";
   const sandboxes = useQuery({ queryKey: ["sandboxes"], queryFn: api.workspaces, enabled: web, retry: false });
   // Only the user's sandboxes, which the user API lists.
@@ -52,10 +51,10 @@ export function ModelAccounts({ theme, host, layout, onAccounts, openScreen }: P
         return place && signIn ? { ...place, account: { ...place.account, action: { label: "Sign in here", run: () => setSigningIn(signIn) } } } : place;
       },
       add: { label: "+ Add account", agentIds: addableAgents(data.providers), run: setAdding },
-      manage: { label: "Manage accounts", run: () => openScreen({ screenId: "accounts" }) },
+      manage: { label: "Manage accounts", run: openAccounts },
       text: { agent: "Agent", account: "Account", switching: "It gets only part of this chat's history." },
     });
-  }, [data, onAccounts, openScreen]);
+  }, [data, onAccounts]);
 
   if (!sandbox) return null;
   return (

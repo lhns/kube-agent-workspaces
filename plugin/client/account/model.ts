@@ -1,4 +1,4 @@
-// What the picker and the Accounts screen make of the accounts, without React.
+// What the picker and the Accounts settings make of the accounts, without React.
 import type { Account, SignInFor, Vendor, Workspace } from "../api";
 import type { Store } from "../signin/signin";
 
