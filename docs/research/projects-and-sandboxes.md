@@ -206,7 +206,7 @@ A refusal is shown above the buttons as today, and the dialog stays. If step 1 w
 
 Opened by `New sandbox` on the Sandboxes page.
 
-- Title `New sandbox`. First line: `An isolated machine for your projects. You can add projects any time.`
+- Title `New sandbox`, without an intro line: the Sandboxes page says what one is.
 - `Name` (hint as above, placeholder and default `sandbox`, `sandbox-2`…), access switches, `Type`, `Disk space in GB`. All visible, no "More options".
 - `Cancel`, `Create`. Afterwards the dialog closes and the card is on the page. Nothing in the sidebar.
 

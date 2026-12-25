@@ -82,10 +82,18 @@ export function hideHost(store: Store | undefined, serverID: string, hide: boole
   store.setItem(HIDDEN, JSON.stringify(Object.fromEntries(hide ? [...others, [serverID, now + 5 * 60_000]] : others)));
 }
 
-// The sandbox's message as its card shows it: that the repository wasn't cloned (internal/render),
-// the card says in its own words.
-export function cardMessage(message: string): string {
-  return message.replace(/(?: Also: )?the repository was not cloned at the last start.*$/, "");
+// The sandbox's message as it is shown, as a sentence. That the repository wasn't cloned
+// (internal/render), the card says in its own words.
+export function shownMessage(message: string): string {
+  const said = message.replace(/(?: Also: )?the repository was not cloned at the last start.*$/, "").trim();
+  if (!said) return "";
+  return said[0]!.toUpperCase() + said.slice(1) + (/[.!?…]$/.test(said) ? "" : ".");
+}
+
+// The same under "Starting the sandbox …", where only waiting for it adds nothing.
+export function startingMessage(message: string): string {
+  const said = shownMessage(message);
+  return /^Waiting for the sandbox( to answer)?\.$/.test(said) ? "" : said;
 }
 
 // Whether the GitHub sign-in can copy in a repository that wasn't cloned.

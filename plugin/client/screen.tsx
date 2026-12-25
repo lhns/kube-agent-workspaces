@@ -8,7 +8,7 @@ import { ApiError, type Disk, type Options, type Workspace } from "./api";
 import { Button, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useOverview, useProjectsState, useRefresh } from "./data";
 import { AccessDialog, DeleteDialog, DeleteKeptDialog, DiskDialog, NewSandboxDialog, RestoreDialog, StopDialog } from "./dialogs";
-import { cardMessage, costText, diskKey, isDeleting, pruneDeleting, repositoryText, sizeText, stateLabel } from "./model";
+import { shownMessage, costText, diskKey, isDeleting, pruneDeleting, repositoryText, sizeText, stateLabel } from "./model";
 import { hasSheet, openAccounts, openNewProject, store } from "./open";
 import { ProjectRows } from "./project-rows";
 import { GitHubDialog, github, missingText, useRepository } from "./repository";
@@ -212,9 +212,9 @@ function Card({
           pending={projects?.pending.filter((p) => p.serverID === serverID && p.state !== "done") ?? []}
           navigation={navigation}
         />
-        {cardMessage(workspace.message ?? "") ? (
+        {shownMessage(workspace.message ?? "") ? (
           <Note theme={theme} tone={phase === "Error" ? "danger" : "muted"} testID={id("message")}>
-            {cardMessage(workspace.message ?? "")}
+            {shownMessage(workspace.message ?? "")}
           </Note>
         ) : null}
         <Note theme={theme} testID={id("details")}>

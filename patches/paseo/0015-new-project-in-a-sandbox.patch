@@ -599,7 +599,7 @@ index 0000000..5159c16
 +        style={styles.more}
 +        testID="new-project-more"
 +      >
-+        More options
++        {open ? "Fewer options" : "More options"}
 +      </Button>
 +      {open && branch !== null ? (
 +        <Field label="Branch">

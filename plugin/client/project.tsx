@@ -7,7 +7,7 @@ import { projectsForget, projectsRetry, type Pending } from "../shared/projects"
 import type { Workspace } from "./api";
 import { Button, message, Note, useAction, type Theme } from "./controls";
 import { api, useOverview, useProjectsState, useRefresh } from "./data";
-import { isDeleting } from "./model";
+import { isDeleting, shownMessage, startingMessage } from "./model";
 import { compose, place, store } from "./open";
 import { GitHubDialog } from "./repository";
 
@@ -102,7 +102,7 @@ function Project({ theme, id, sandboxes }: { theme: Theme; id: string; sandboxes
     return (
       <>
         <Status theme={theme} tone="danger">{`The sandbox ${sandbox} has a problem.`}</Status>
-        {workspace.message ? <Note theme={theme} center>{workspace.message}</Note> : null}
+        {shownMessage(workspace.message) ? <Note theme={theme} center>{shownMessage(workspace.message)}</Note> : null}
         {leave}
       </>
     );
@@ -134,9 +134,9 @@ function Project({ theme, id, sandboxes }: { theme: Theme; id: string; sandboxes
     return (
       <>
         <Status theme={theme} spinning>{`Starting the sandbox ${sandbox}…`}</Status>
-        {workspace?.message ? (
+        {startingMessage(workspace?.message ?? "") ? (
           <Note theme={theme} center testID="kaw-project-message">
-            {workspace.message}
+            {startingMessage(workspace?.message ?? "")}
           </Note>
         ) : null}
         <Note theme={theme} center>{`This can take a few minutes. ${later}`}</Note>

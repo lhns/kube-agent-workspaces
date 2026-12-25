@@ -226,9 +226,6 @@ export function NewSandboxDialog({ theme, workspaces, disks, onClose }: { theme:
       onCancel={forget}
       onClose={onClose}
     >
-      <Note theme={theme} tone="normal">
-        An isolated machine for your projects. You can add projects any time.
-      </Note>
       <Field
         theme={theme}
         testID="kaw-name"

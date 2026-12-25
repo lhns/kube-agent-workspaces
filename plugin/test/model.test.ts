@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Workspace } from "../client/api.ts";
-import { addDeleting, cardMessage, costText, defaultOptions, diskKey, dollars, guard, hideHost, isDeleting, keptNameText, missingRepository, newWorkspace, onGitHub, placeOf, pollInterval, pruneDeleting, repositoryPath, repositoryText, sandboxName, sharedText, sizeText, sizeValue, toggle, unlisted } from "../client/model.ts";
+import { addDeleting, costText, defaultOptions, diskKey, dollars, guard, hideHost, isDeleting, keptNameText, missingRepository, newWorkspace, onGitHub, placeOf, pollInterval, pruneDeleting, repositoryPath, repositoryText, sandboxName, sharedText, shownMessage, sizeText, sizeValue, startingMessage, toggle, unlisted } from "../client/model.ts";
 
 const ws = (w: Partial<Workspace>): Workspace => ({
   name: "a",
@@ -128,9 +128,16 @@ test("grants a sandbox holds that are no longer offered", () => {
 test("the card leaves out only what it words itself", () => {
   const oom = "The sandbox ran out of memory and restarted on 24 Dec at 21:14 UTC.";
   const notCloned = "the repository was not cloned at the last start: for a private one, run kaw-github-login";
-  assert.equal(cardMessage(oom), oom);
-  assert.equal(cardMessage(notCloned), "");
-  assert.equal(cardMessage(`${oom} Also: ${notCloned}`), oom);
+  assert.equal(shownMessage(oom), oom);
+  assert.equal(shownMessage(notCloned), "");
+  assert.equal(shownMessage(`${oom} Also: ${notCloned}`), oom);
+});
+
+test("a message is shown as a sentence, unless it repeats that the sandbox starts", () => {
+  assert.equal(shownMessage("proxy: ImagePullBackOff"), "Proxy: ImagePullBackOff.");
+  assert.equal(shownMessage(""), "");
+  assert.equal(startingMessage("waiting for the sandbox to answer"), "");
+  assert.equal(startingMessage("sandbox: no node has room"), "Sandbox: no node has room.");
 });
 
 test("which of the plugin's screens the address is", () => {
