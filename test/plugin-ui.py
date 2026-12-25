@@ -2,6 +2,7 @@
 # home server's origin; test/plugin-ui.sh sets up the rest.
 # Usage: plugin-ui.py first|accounts|disabled|upgrade|projects|phone <server IDs of the sandboxes "notes", "shop" and "vault" and of the home server>
 import json, os, re, sys, time, traceback
+from urllib.parse import unquote
 from playwright.sync_api import Error, TimeoutError, expect, sync_playwright
 
 HOME = "http://home:6767"
@@ -10,7 +11,7 @@ DESKTOP, PHONE = {"width": 1300, "height": 850}, {"width": 390, "height": 844}
 phase, notes_id, shop_id, vault_id, home_id = sys.argv[1:6]
 PATCHED = os.environ.get("PATCHED") == "true"  # our Paseo build, see plugin-ui.sh
 REPOSITORY = "https://github.com/someone/online-shop.git"
-ABOUT = "A sandbox is an isolated machine. Its projects share its files, access, disk, GitHub sign-in and cost limit."
+ABOUT = "A sandbox is an isolated machine. Its projects share its files, access, disk, Git accounts and cost limit."
 SIGN_IN_LINK = "https://claude.ai/oauth/authorize?test=1"
 ACCOUNTS = re.compile("/settings/hosts/[^/]+/plugins/kube-agent-workspaces/accounts$")
 expect.set_options(timeout=20000)
@@ -34,6 +35,8 @@ class Api:
         self.starts = 0
         self.revoked = None  # the account whose token the vendor refuses
         self.closes = None  # a Git server somebody else closes again the next time it is opened
+        self.git = None  # the accounts on Git servers; None: a gateway without them
+        self.approved = False  # the code was typed on GitHub's page
 
     def server_id(self, name):
         """The stand-in sandbox a new one runs on: its own by name, else the next free one."""
@@ -53,6 +56,7 @@ class Api:
         if self.cost:
             v["cost"] = {"spend": "0.42", "budget": "5"}
         v["gitServers"] = w.get("gitServers", [])
+        v["gitAccounts"] = w.get("gitAccounts", [])
         if w.get("repositoryMissing"):
             v["repositoryMissing"] = True
         return v
@@ -75,7 +79,18 @@ class Api:
                     vendor("deepseek", "DeepSeek", "vendor", ["claude", "codex", "opencode"], ["opencode"], ["deepseek-chat", "deepseek-reasoner"])],
                 "accounts": self.accounts or [],
                 "restartNeeded": self.restart_needed,
-                **({"signIn": ["claude"]} if self.sign_in else {})}
+                **({"signIn": ["claude"]} if self.sign_in else {}),
+                **({} if self.git is None else {"git": {"signIn": self.sign_in, "accounts": self.git}})}
+        if path.startswith("accounts/git/repositories"):
+            return self.search_reply(path)
+        if path == "accounts" and body["provider"] in ("github", "git"):
+            return self.git_added(body)
+        if self.git is not None and method != "GET" and (of := [a for a in self.git if path.split("/")[1:2] == [a["id"]]]):
+            if method == "DELETE":
+                self.git.remove(of[0])
+                return 202, {}
+            of[0]["signInNeeded"] = False
+            return 200, of[0]
         if path == "accounts/sign-in" or path.startswith("accounts/sign-in/"):
             return self.sign_in_reply(path[len("accounts/sign-in/"):], body)
         if path == "accounts/test":
@@ -94,6 +109,50 @@ class Api:
             account.update(body)
         return 200, account
 
+    def git_account(self, kind, server, login, **more):
+        account = {"id": f"a{len(self.git) + 101:012d}", "kind": kind, "server": server, "login": login, "pasted": True,
+                   "signInNeeded": False, "createdAt": "2026-12-25T00:00:00Z", **more}
+        self.git.append(account)
+        return account
+
+    def git_added(self, body):
+        if body["key"].startswith("bad"):
+            return 400, {"error": {"code": "invalid", "message": "git.example.org refused this token", "field": "key"}}
+        if body["provider"] == "github":
+            return 201, self.git_account("github", "https://github.com", "octo")
+        server = "https://" + body["server"].removeprefix("https://").rstrip("/")
+        if "plain" not in server:
+            return 201, self.git_account("forgejo", server, "ann")
+        if not body.get("username"):
+            return 400, {"error": {"code": "invalid", "message": "this server also needs your user name", "field": "username"}}
+        return 201, self.git_account("git", server, body["username"])
+
+    def search_reply(self, path):
+        """What the user's accounts find: each its own, and one that no longer works says so."""
+        query = unquote(path.split("?query=", 1)[1]).lower()
+        found, problems = [], []
+        for account in self.git or []:
+            host = account["server"].removeprefix("https://")
+            if account["signInNeeded"]:
+                problems.append({"account": account["id"], "code": "conflict", "text": f"{host} no longer accepts the token of {account['login']}"})
+                continue
+            if account["kind"] == "git":
+                continue
+            names = {"github": [("someone/private-app", "private", True), ("elsewhere/tools", "public", False)],
+                     "forgejo": [("ann/notes", "private", True)]}[account["kind"]]
+            found += [{"id": f"{account['id']}-{name}", "account": account["id"], "nameWithOwner": name, "description": "",
+                       "visibility": visibility, "updatedAt": "2026-12-20T00:00:00Z", "cloneUrl": f"https://{host}/{name}.git",
+                       "canPush": push} for name, visibility, push in names if query in name]
+        return 200, {"repositories": found, "problems": problems}
+
+    def use_accounts(self, w, ids):
+        """A sandbox that gets the GitHub account can clone the private repository: test/plugin-ui.sh's
+        stand-in for git looks for that."""
+        new = [a for a in self.git or [] if a["id"] in ids and a["id"] not in w.get("gitAccounts", []) and a["kind"] == "github"]
+        if new:
+            touch({notes_id: "notes", shop_id: "shop", vault_id: "vault"}.get(w["serverID"], "notes"), "signed-github")
+        w["gitAccounts"] = sorted(ids)
+
     def sign_in_reply(self, what, body):
         """The sign-in service's states. A code that starts with "good" is the right one."""
         s = self.signing
@@ -106,6 +165,13 @@ class Api:
             s.update(state="checking", code=body["code"], until=time.time() + 2, codeRefused=False)
         if what == "cancel":
             s.update(state="failed", message="Signing in was cancelled.", until=0)
+        github = s["of"].get("provider") == "github"
+        if github and s["state"] == "waiting" and self.approved:
+            s["state"], self.approved = "done", False
+            if "account" not in s["of"]:
+                s["account"] = self.git_account("github", "https://github.com", "octo", pasted=False)["id"]
+            else:
+                s["account"] = s["of"]["account"]
         if s["until"] and time.time() > s["until"]:
             s["until"] = 0
             if s["state"] == "starting":
@@ -122,7 +188,9 @@ class Api:
                     self.accounts.append(new_account(s["account"], "claude", of["label"], "claude-opus-5-6"))
         view = {k: s[k] for k in ("id", "state", "codeRefused", "account", "message") if s.get(k)}
         if s["state"] in ("waiting", "checking"):
-            view["link"] = SIGN_IN_LINK
+            view["link"] = "https://github.com/login/device" if github else SIGN_IN_LINK
+        if github and s["state"] == "waiting":
+            view["userCode"] = "ABCD-1234"
         return 200, view
 
     def open_servers(self, w, servers):
@@ -139,6 +207,8 @@ class Api:
     def check_reply(self, url):
         host = url.split("/")[2]
         state = {"private.example.org": "private", "moved.example.org": "moved", "down.example.org": "unreachable"}.get(host, "open")
+        if "private-app" in url:
+            state = "login"
         return 200, {"host": host, "state": state, **({"to": "codeberg.org"} if state == "moved" else {})}
 
     def reply(self, method, path, body):
@@ -181,6 +251,7 @@ class Api:
                  "createdAt": "2026-12-23T00:00:00Z", "powerState": "On", "phase": "Starting", "message": "", "until": 0,
                  "repositoryMissing": body["name"] == self.missing}
             self.open_servers(w, body.get("gitServers", []))
+            self.use_accounts(w, body.get("gitAccounts", []))
             if body.get("restore"):
                 disk = self.disks.pop(w["name"])
                 w.update(storage=disk["storage"], createdAt=disk["createdAt"], repository=disk.get("repository"))
@@ -205,6 +276,8 @@ class Api:
         w.update({k: body[k] for k in ("storage", "grants") if k in body})
         if "gitServers" in body:
             self.open_servers(w, body["gitServers"])
+        if "gitAccounts" in body:
+            self.use_accounts(w, body["gitAccounts"])
         return 200, self.view(w)
 
     def handle(self, route, request):
@@ -520,15 +593,12 @@ def on_screen(pg, *texts):
         pg.wait_for_timeout(300)
 
 
-def sign_in(pg, button, asks=False):
-    """Up to the link: the dialog, and nothing else. GitHub asks before it starts."""
+def sign_in(pg, button):
+    """Up to the link: the dialog, and nothing else."""
     tid = lambda t: on(pg, t)
     at = pg.url
     button.click()
-    if asks:
-        tid("kaw-confirm").dblclick()
-    else:
-        expect(tid("kaw-confirm")).to_have_count(0)
+    expect(tid("kaw-confirm")).to_have_count(0)
     expect(tid("kaw-signin-open")).to_be_visible(timeout=30000)
     assert pg.url == at, f"went to {pg.url}"
 
@@ -664,7 +734,7 @@ def remove_project(pg):
 
 
 def accounts(pg, api):
-    """The card has GitHub only: Claude and Codex sign in at the model selector."""
+    """The card signs in to nothing: Claude and Codex do at the model selector, Git accounts in the settings."""
     tid = lambda t: on(pg, t)
     open_screen(pg)
     expect(pg.locator('[data-testid^="kaw-signin-claude"], [data-testid^="kaw-signin-codex"]')).to_have_count(0)
@@ -675,7 +745,7 @@ def accounts(pg, api):
     shot(pg, "phone-cards")
     tid("kaw-more-notes").click()
     expect(tid("kaw-delete-notes")).to_be_visible()
-    expect(tid("kaw-signin-github-notes")).to_have_text("GitHub")
+    expect(tid("kaw-signin-github-notes")).to_have_count(0)
     shot(pg, "phone-cards-more")
     tid("kaw-more-notes").click()
     resize(pg, DESKTOP)
@@ -888,50 +958,33 @@ def composer(pg, api):
 
 
 def github(pg, api):
-    """A sandbox from before with a private repository: not cloned at its start, copied in by
-    signing in to GitHub, and then added as a project."""
+    """A sandbox from before with a private repository: not cloned at its start. The page says
+    what to do, and Access has the account for it."""
     tid = lambda t: on(pg, t)
     repository = "https://github.com/someone/private-app.git"
-    added = project(pg, "remote:github.com/someone/private-app")
     api.missing = "vault"
     api.reply("POST", "workspaces", {"name": "vault", "repository": {"url": repository}})
     wanted("notes", "shop", "vault")
+    api.accounts, api.git = [], []
+    octo = api.git_account("github", "https://github.com", "octo")
     open_screen(pg)
-    expect(tid("kaw-missing-vault")).to_contain_text("If it's private, sign in to GitHub", timeout=60000)
-    expect(tid("kaw-copy-vault")).to_be_enabled(timeout=60000)
-    # Looking adds nothing to the sidebar.
-    stays(pg)
-    expect(added).to_have_count(0)
+    expect(tid("kaw-missing-vault")).to_contain_text("choose an account under Access and restart the sandbox", timeout=60000)
     shot(pg, "not-cloned")
     resize(pg, PHONE)
     shot(pg, "phone-not-cloned")
     resize(pg, DESKTOP)
 
-    tid("kaw-copy-vault").click()
-    expect(pg.get_by_text("An agent in vault can then read and change every repository")).to_be_visible()
-    shot(pg, "github-intro")
-    tid("kaw-cancel").click()
-    sign_in(pg, tid("kaw-copy-vault"), asks=True)
-    expect(tid("kaw-device-code")).to_have_text("ABCD-1234")
-    shot(pg, "signin-github")
-    touch("vault", "approve")
-    expect(tid("kaw-signin-status")).to_have_text("You are signed in to GitHub in vault.", timeout=30000)
-    tid("kaw-signin-done").click()
-
-    expect(tid("kaw-missing-vault")).to_have_count(0, timeout=60000)
-    expect(added).to_have_count(1, timeout=60000)
-    # The sign-in's place is no project.
-    expect(project(pg, f"host:{vault_id}:/workspace")).to_have_count(0)
-    expect(sign_in_tabs(pg)).to_have_count(0)
-    shot(pg, "cloned")
-    # No task in it yet: its row leads to the page for the first one.
-    open_screen(pg)
-    on(pg, "kaw-projects-vault").locator('[data-testid^="kaw-row-"]').first.click()
-    opened_project(pg, vault_id)
+    act(pg, "access", "vault")
+    tid("kaw-git-account-on-github.com").get_by_text("None").click()
+    pg.get_by_text("octo", exact=True).click()
+    shot(pg, "access-git-account")
+    tid("kaw-confirm").click()
+    expect(tid("kaw-confirm")).to_have_count(0)
+    assert api.sent("PATCH")[-1] == ("workspaces/vault", {"gitAccounts": [octo["id"]]}), api.sent("PATCH")
 
     del api.workspaces["vault"]
     wanted("notes", "shop")
-    api.missing = None
+    api.missing, api.accounts, api.git = None, None, None
     # What the rest of the test deletes and restores had a repository.
     api.workspaces["notes"]["repository"] = {"url": repository}
 

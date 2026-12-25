@@ -10,8 +10,10 @@ texts = [data]
 for run in re.findall(rb"[A-Za-z0-9+/_-]{12,}", data):
     for skip in range(4):
         part = run[skip:].replace(b"-", b"+").replace(b"_", b"/")
+        # One character over a group of four says nothing; the rest is padded, as it came.
+        part = part[: len(part) - (len(part) % 4 == 1)]
         try:
-            texts.append(base64.b64decode(part[: len(part) // 4 * 4]))
+            texts.append(base64.b64decode(part + b"=" * (-len(part) % 4)))
         except binascii.Error:
             pass
 if any(token.encode() in text for token in sys.argv[1:] for text in texts):

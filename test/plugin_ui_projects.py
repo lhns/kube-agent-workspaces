@@ -31,7 +31,7 @@ def run(pg, api, on_a_phone):
         same_name_twice(pg)
         stopped_sandbox(pg, api)
         sandbox_without_project(pg, api)
-        private_repository(pg)
+        private_repository(pg, api)
         one_repository_in_two_sandboxes(pg)
         remove_one_of_several(pg, api)
     remove_the_last(pg, api)
@@ -39,6 +39,7 @@ def run(pg, api, on_a_phone):
         delete_and_restore(pg, api)
         reload_and_other_tabs(pg, api)
     typed_servers(pg, api)
+    git_accounts(pg, api)
 
 
 def size(pg):
@@ -442,58 +443,59 @@ def sandbox_without_project(pg, api):
     hosts(api, "shop-app", "spare")
     expect(on(pg, "kaw-state-spare")).to_have_text("Running", timeout=40000)
     expect(on(pg, "kaw-projects-spare")).to_contain_text("No projects yet")
-    rows = ui.rows(pg).count()
-    ui.act(pg, "signin-github", "spare")
-    on(pg, "kaw-confirm").dblclick()
-    expect(on(pg, "kaw-device-code")).to_have_text("ABCD-1234", timeout=30000)
-    ui.touch(ui_host(api.hosts["spare"]), "approve")
-    expect(on(pg, "kaw-signin-status")).to_have_text("You are signed in to GitHub in spare.", timeout=30000)
-    on(pg, "kaw-signin-done").click()
     ui.stays(pg)
-    expect(ui.rows(pg)).to_have_count(rows)
     expect(ui.setting_up(pg)).to_have_count(0)
     shot(pg, "sandboxes-without-project")
 
-    # Now there is a sandbox to search GitHub in.
-    open_sheet(pg, "git")
-    on(pg, "add-project-flow-input").fill("shop")
-    expect(pg.get_by_text("someone/online-shop").locator("visible=true").first).to_be_visible(timeout=30000)
-    shot(pg, "new-project-git-results")
-    choose_sandbox(pg, "New sandbox")
-    expect(on(pg, "add-project-flow-submit")).to_be_in_viewport(ratio=1)
-    shot(pg, "new-project-git-new-sandbox")
-    ui.resize(pg, ui.PHONE)
-    # The sheet is built anew, with the options closed.
-    more_options(pg)
-    expect(on(pg, "kaw-storage")).to_be_visible()
-    expect(on(pg, "add-project-flow-submit")).to_be_in_viewport(ratio=1)
-    shot(pg, "phone-new-project-git-new-sandbox")
-    ui.resize(pg, ui.DESKTOP)
-    ui.close_sheet(pg)
+
+def account_field(pg, chosen):
+    expect(on(pg, "new-project-account")).to_contain_text(chosen)
 
 
-def private_repository(pg):
+def choose_account(pg, label):
+    on(pg, "new-project-account").click()
+    pg.get_by_text(label, exact=True).locator("visible=true").last.click()
+
+
+def private_repository(pg, api):
+    """A private repository and no account: the address says so, and the failed copy offers one,
+    which is added by signing in, given to the sandbox, and the copy goes on by itself."""
+    url = "https://github.com/someone/private-app.git"
+    api.accounts, api.git, api.sign_in = [], [], True
     open_sheet(pg, "git")
-    paste(pg, "https://github.com/someone/private-app.git")
+    expect(on(pg, "add-project-flow")).to_contain_text("Add a Git account to search your repositories, or paste an address.")
+    expect(on(pg, "new-project-search-help")).to_have_text("Add Git account")
+    shot(pg, "new-project-no-account")
+    paste(pg, url)
+    expect(on(pg, "new-project-address")).to_have_text("This repository is private or doesn't exist. Choose an account on github.com.")
+    expect(on(pg, "new-project-address-help")).to_be_visible()
+    shot(pg, "new-project-private-no-account")
     choose_sandbox(pg, "shop-app")
     submit(pg)
-    text = "The code couldn't be copied. If the repository is private, sign in to GitHub in shop-app."
+    text = "The code couldn't be copied. If the repository is private, shop-app needs an account on github.com."
     expect(on(pg, "kaw-project-status")).to_have_text(text, timeout=60000)
     shot(pg, "project-private")
     ui.resize(pg, ui.PHONE)
     shot(pg, "phone-project-private")
     ui.resize(pg, ui.DESKTOP)
-    on(pg, "kaw-project-retry").click()
-    expect(on(pg, "kaw-project-status")).to_have_text(text, timeout=60000)
-    on(pg, "kaw-project-signin").click()
-    on(pg, "kaw-confirm").dblclick()
+    on(pg, "kaw-project-add-account").click()
+    on(pg, "kaw-sign-in").click()
+    expect(pg.get_by_text("Agents in the sandboxes you choose can then read and change every repository")).to_be_visible()
+    shot(pg, "github-intro")
+    on(pg, "kaw-confirm").click()
     expect(on(pg, "kaw-device-code")).to_have_text("ABCD-1234", timeout=30000)
-    ui.touch("notes", "approve")
-    expect(on(pg, "kaw-signin-status")).to_have_text("You are signed in to GitHub in shop-app.", timeout=30000)
-    on(pg, "kaw-signin-done").click()
-    # It goes on by itself.
+    shot(pg, "signin-github")
+    api.approved = True
+    expect(on(pg, "kaw-signin-status")).to_contain_text("Added octo on github.com.", timeout=30000)
+    on(pg, "kaw-added-done").click()
+    expect(on(pg, "kaw-added-done")).to_have_count(0)
+    octo = api.git[0]["id"]
+    on(pg, "kaw-project-use-account").click()
     opened(pg, ui.notes_id)
+    assert api.sent("PATCH")[-1] == ("workspaces/shop-app", {"gitAccounts": [octo]}), api.sent("PATCH")
     expect(ui.project(pg, "remote:github.com/someone/private-app")).to_be_visible()
+    api.sign_in = False
+    api.accounts, api.git = None, None
 
 
 def one_repository_in_two_sandboxes(pg):
@@ -675,3 +677,114 @@ def reload_and_other_tabs(pg, api):
     expect(ui.project(pg, "remote:github.com/someone/slow")).to_be_visible(timeout=60000)
     expect(ui.setting_up(pg)).to_have_count(0)
     shot(pg, "finished-while-away")
+
+
+def git_accounts(pg, api):
+    """Accounts on Git servers: added in the settings, chosen for a sandbox under Access and in
+    New project, where a search finds private repositories without any sandbox."""
+    prefix = "clicked-phone-" if phone else ""
+    api.accounts, api.git, api.sign_in = [], [], True
+    api.git_account("github", "https://github.com", "octo", pasted=False)
+    ui.open_accounts(pg)
+    expect(on(pg, "kaw-git-accounts")).to_contain_text("Your sandboxes use only the accounts you choose for them, and never see the token.")
+    on(pg, "kaw-add-git-account").click()
+    on(pg, "kaw-git-other").click()
+    on(pg, "kaw-git-server").locator("input").fill("https://plain.example.org")
+    on(pg, "kaw-git-token").locator("input").fill("made-up-token")
+    on(pg, "kaw-confirm").click()
+    expect(on(pg, "kaw-git-needs-name")).to_be_visible()
+    shot(pg, f"{prefix}git-add-other")
+    on_a_phone_too(pg, "git-add-other")
+    on(pg, "kaw-git-username").locator("input").fill("carl")
+    on(pg, "kaw-confirm").click()
+    expect(on(pg, "kaw-added")).to_have_text("Added carl on plain.example.org. Choose it for a sandbox under Access, or in New project.")
+    on(pg, "kaw-added-done").click()
+    on(pg, "kaw-add-git-account").click()
+    on(pg, "kaw-git-other").click()
+    on(pg, "kaw-git-server").locator("input").fill("git.example.org")
+    on(pg, "kaw-git-token").locator("input").fill("bad-token")
+    on(pg, "kaw-confirm").click()
+    expect(on(pg, "kaw-dialog-error")).to_have_text("Git.example.org refused this token.")
+    on(pg, "kaw-git-token").locator("input").fill("made-up-token")
+    on(pg, "kaw-confirm").click()
+    on(pg, "kaw-added-done").click()
+    octo, carl, ann = api.git
+    expect(on(pg, f"kaw-git-account-{ann['id']}")).to_contain_text("ann on git.example.org")
+    expect(on(pg, f"kaw-git-account-{ann['id']}")).to_contain_text("Not used by any sandbox")
+    ann["signInNeeded"] = True
+    ui.leave_settings(pg)
+    ui.open_accounts(pg)
+    expect(on(pg, f"kaw-git-ended-{ann['id']}")).to_have_text("git.example.org ended this sign-in.")
+    shot(pg, f"{prefix}git-accounts")
+    on_a_phone_too(pg, "git-accounts")
+    on(pg, f"kaw-git-key-{ann['id']}").click()
+    on(pg, "kaw-git-token").locator("input").fill("made-up-token")
+    on(pg, "kaw-confirm").click()
+    expect(on(pg, "kaw-confirm")).to_have_count(0)
+    expect(on(pg, f"kaw-git-ended-{ann['id']}")).to_have_count(0)
+    on(pg, f"kaw-git-remove-{carl['id']}").click()
+    expect(pg.get_by_text("The token stays valid until you delete it on plain.example.org.")).to_be_visible()
+    shot(pg, f"{prefix}git-remove")
+    on(pg, "kaw-confirm").click()
+    expect(on(pg, f"kaw-git-account-{carl['id']}")).to_have_count(0)
+
+    # Access: a select per server.
+    to_sandboxes(pg)
+    ui.act(pg, "access", "shop-app")
+    on(pg, "kaw-git-account-on-git.example.org").get_by_text("None").click()
+    pg.get_by_text("ann", exact=True).locator("visible=true").last.click()
+    shot(pg, f"{prefix}access-git-accounts")
+    on_a_phone_too(pg, "access-git-accounts")
+    on(pg, "kaw-confirm").click()
+    expect(on(pg, "kaw-confirm")).to_have_count(0)
+    assert ann["id"] in api.sent("PATCH")[-1][1]["gitAccounts"], api.sent("PATCH")
+
+    # New project: what the accounts find, the one that found it chosen in the open.
+    open_sheet(pg, "git")
+    expect(on(pg, "add-project-flow-input")).to_have_attribute("placeholder", "Search your repositories or paste a Git URL")
+    on(pg, "add-project-flow-input").fill("private")
+    result = pg.get_by_text("someone/private-app").locator("visible=true").first
+    expect(result).to_be_visible(timeout=30000)
+    result.click()
+    account_field(pg, "octo")
+    expect(on(pg, "new-project-note")).to_have_text("It gets its own sandbox, called private-app, which can use octo on github.com.")
+    expect(on(pg, "new-project-sandbox")).to_have_count(0)
+    shot(pg, f"{prefix}new-project-git-account")
+    on_a_phone_too(pg, "new-project-git-account")
+    choose_sandbox(pg, "shop-app")
+    expect(on(pg, "new-project-note")).to_contain_text("shop-app can't use octo on github.com yet. All projects in shop-app will be able to.")
+    expect(on(pg, "add-project-flow-submit")).to_have_text("Allow and create")
+    shot(pg, f"{prefix}new-project-allow")
+    on_a_phone_too(pg, "new-project-allow")
+    ui.close_sheet(pg)
+
+    # Another account on the same server: the sandbox switches.
+    api.workspaces["shop-app"]["gitAccounts"] = sorted([ann["id"], octo["id"]])
+    second = api.git_account("github", "https://github.com", "second")
+    open_sheet(pg, "git")
+    on(pg, "add-project-flow-input").fill("private")
+    expect(result).to_be_visible(timeout=30000)
+    result.click()
+    choose_sandbox(pg, "shop-app")
+    account_field(pg, "octo")
+    choose_account(pg, "second")
+    expect(on(pg, "new-project-note")).to_contain_text(
+        "shop-app uses octo on github.com. A sandbox has one account per server, so all projects in shop-app switch to second. To keep both, choose New sandbox.")
+    expect(on(pg, "add-project-flow-submit")).to_have_text("Switch and create")
+    shot(pg, f"{prefix}new-project-switch")
+    ui.close_sheet(pg)
+
+    # A new sandbox gets the account with its creation.
+    api.git.remove(second)
+    api.workspaces["shop-app"]["gitAccounts"] = []
+    open_sheet(pg, "git")
+    on(pg, "add-project-flow-input").fill("notes")
+    found = pg.get_by_text("ann/notes").locator("visible=true").first
+    expect(found).to_be_visible(timeout=30000)
+    found.click()
+    account_field(pg, "ann")
+    on(pg, "add-project-flow-submit").click()
+    expect(on(pg, "add-project-flow-title")).to_have_count(0, timeout=30000)
+    posted = api.sent("POST")[-1][1]
+    assert posted["gitAccounts"] == [ann["id"]] and "gitServers" not in posted, posted
+    api.accounts, api.git, api.sign_in = None, None, False
