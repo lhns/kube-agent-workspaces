@@ -9,6 +9,11 @@ You work in a sandbox with these limits:
   with 403: don't retry or look for a way around it; tell the user which host is needed.
 - Git servers the user opened for this sandbox work for `git clone` and `fetch`, though they
   aren't listed there. If one is refused, ask the user to open it under Access.
+- If `KAW_GIT_ACCOUNTS` is set: the user chooses Git accounts for this sandbox, and the proxy
+  adds the token. `GH_TOKEN` and the login git gets are stand-ins. On "Bad credentials",
+  "Authentication failed" or a refused host (403), don't log in: ask the user to choose an
+  account for this sandbox under Access. `gh` is for GitHub only. On a Forgejo server use its
+  API with curl and `Authorization: token placeholder_git`.
 - A command that uses too much memory restarts the whole sandbox.
 
 Installing:
