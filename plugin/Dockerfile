@@ -4,3 +4,5 @@ ARG BASE
 FROM ${BASE}
 COPY paseo-plugin.json index.client.tsx index.server.ts /opt/kaw/plugin/
 COPY client /opt/kaw/plugin/client
+COPY server /opt/kaw/plugin/server
+COPY shared /opt/kaw/plugin/shared

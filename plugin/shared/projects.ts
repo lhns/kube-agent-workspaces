@@ -1,0 +1,116 @@
+// The projects being set up and those each sandbox held when last looked at (ADR 0034): what the
+// plugin's server half keeps, and the calls the app makes to it.
+import { defineRpc } from "@getpaseo/plugin";
+import { z } from "zod";
+
+export const failureCode = z.enum(["signin", "private", "blocked", "notfound", "exists", "timeout", "other"]);
+export type FailureCode = z.infer<typeof failureCode>;
+
+const kind = z.enum(["folder", "clone", "existing"]);
+
+export const pendingProject = z.object({
+  id: z.string(),
+  serverID: z.string(),
+  // The sandbox's name, for texts.
+  sandbox: z.string(),
+  kind,
+  // What the project is called, and its folder below /workspace.
+  name: z.string(),
+  folder: z.string(),
+  url: z.string().optional(),
+  branch: z.string().optional(),
+  createdAt: z.number(),
+  // Whether the home server has listed the sandbox since.
+  listed: z.boolean(),
+  state: z.enum(["waiting", "working", "failed", "done"]),
+  // Whether it was asked for in the sandbox: what is there then is this one.
+  started: z.boolean().optional(),
+  failure: z.object({ code: failureCode, text: z.string() }).optional(),
+  projectId: z.string().optional(),
+  // Done, but the branch wasn't there.
+  noBranch: z.boolean().optional(),
+  doneAt: z.number().optional(),
+});
+export type Pending = z.infer<typeof pendingProject>;
+
+export const knownProject = z.object({
+  id: z.string(),
+  name: z.string(),
+  path: z.string(),
+  kind: z.enum(["git", "non_git", "directory"]),
+});
+export type Known = z.infer<typeof knownProject>;
+
+export const stored = z.object({
+  version: z.literal(1),
+  pending: z.array(pendingProject),
+  // By server ID.
+  known: z.record(z.string(), z.array(knownProject)),
+});
+export type Stored = z.infer<typeof stored>;
+
+const added = z.object({
+  serverID: z.string().min(1),
+  sandbox: z.string(),
+  kind,
+  // Left empty with a repository: the repository's name.
+  name: z.string(),
+  url: z.string().optional(),
+  branch: z.string().optional(),
+});
+export type Added = z.infer<typeof added>;
+
+export const projectsState = defineRpc({
+  name: "projects.state",
+  input: z.object({ fresh: z.boolean().optional() }),
+  output: stored.pick({ pending: true, known: true }),
+});
+export const projectsAdd = defineRpc({
+  name: "projects.add",
+  input: added,
+  output: z.union([z.object({ ok: z.literal(true), id: z.string() }), z.object({ ok: z.literal(false), error: z.string() })]),
+});
+export const projectsRetry = defineRpc({
+  name: "projects.retry",
+  // "existing" takes the folder that is there.
+  input: z.object({ id: z.string(), kind: kind.optional() }),
+  output: z.object({}),
+});
+export const projectsForget = defineRpc({ name: "projects.forget", input: z.object({ id: z.string() }), output: z.object({}) });
+
+// The folder a repository is cloned into, as Paseo names it.
+export function repositoryName(url: string): string {
+  const path = url.trim().replace(/\/+$/, "");
+  return path.slice(path.lastIndexOf("/") + 1).replace(/\.git$/, "");
+}
+
+// A name as a folder or a sandbox can have it; "" if nothing is left of it.
+export function slug(name: string, longest = 25): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^[^a-z]+/, "")
+    .slice(0, longest)
+    .replace(/-+$/, "");
+}
+
+export function freeName(wanted: string, taken: (name: string) => boolean): string {
+  let name = wanted;
+  for (let n = 2; taken(name); n++) name = `${wanted}-${n}`;
+  return name;
+}
+
+// Why these can't be added, as the dialog says it, or "".
+export function checkProject({ kind, name, url = "", branch = "" }: Pick<Added, "kind" | "name" | "url" | "branch">): string {
+  // No "@" before the path: a token in an address would be kept and logged.
+  if (kind === "clone" && !/^https:\/\/[^\s/?#@]+\/[^\s?#]*[^\s?#/][^\s?#]*$/i.test(url.trim())) {
+    return "Use the address you clone from, starting with https://";
+  }
+  if (/^-|\s/.test(branch.trim())) return "This isn't a branch name.";
+  const given = name.trim();
+  if (!given && kind !== "clone") return "Give the project a name.";
+  if (given.length > 100) return "Use a name of at most 100 characters.";
+  // Without a repository the folder is named after it.
+  if (kind === "existing" && !url && /[/\\]|^\./.test(given)) return "Use a name without / or \\ that doesn't start with a dot.";
+  return "";
+}
