@@ -69,6 +69,8 @@ type accountsView struct {
 	Accounts  []Account      `json:"accounts"`
 	// RestartNeeded names the running sandboxes that get the accounts at their next start.
 	RestartNeeded []string `json:"restartNeeded"`
+	// SignIn names the providers one can sign in to instead of pasting a key.
+	SignIn []string `json:"signIn,omitempty"`
 }
 
 type newAccountRequest struct {
@@ -110,7 +112,7 @@ func accountMethods(rest string) []string {
 	switch {
 	case rest == "":
 		return []string{http.MethodGet, http.MethodPost}
-	case rest == "test":
+	case rest == "test", rest == "sign-in", rest == "sign-in/state", rest == "sign-in/code", rest == "sign-in/cancel":
 		return []string{http.MethodPost}
 	case !hasSub && id != "":
 		return []string{http.MethodPatch, http.MethodDelete}
@@ -135,6 +137,10 @@ func (h *Handler) accounts(r *http.Request, u *v1alpha1.User, rest string) (int,
 		return h.addAccount(r, u)
 	case rest == "test":
 		return h.testAccount(r, u)
+	case rest == "sign-in":
+		return h.startSignIn(r, u)
+	case strings.HasPrefix(rest, "sign-in/"):
+		return h.signInStep(r, u, strings.TrimPrefix(rest, "sign-in/"))
 	}
 	id, sub, _ := strings.Cut(rest, "/")
 	// Ownership before the body: another user's account is a missing one, whatever is asked.
@@ -196,6 +202,9 @@ func (h *Handler) listAccounts(r *http.Request, u *v1alpha1.User) (int, any, err
 		return 0, nil, err
 	}
 	out := accountsView{Enabled: true, Providers: []providerView{}, Accounts: []Account{}, RestartNeeded: []string{}}
+	if h.o.Config.Accounts.SignIn != "" {
+		out.SignIn = accounts.SignInProviders
+	}
 	for _, p := range accounts.Providers {
 		out.Providers = append(out.Providers, providerView{p.ID, p.Label, p.Billing, p.ModelNames(), p.Harnesses, p.Defaults})
 	}
@@ -396,14 +405,20 @@ var intakeClient = &http.Client{
 	Timeout:       45 * time.Second,
 }
 
-// intake sends a request to the controller. Its errors never hold the body.
+// intake sends a request to the controller.
 func (h *Handler) intake(ctx context.Context, path string, in, out any) error {
+	return h.send(ctx, "the controller's intake", h.o.Config.Accounts.Intake+path, in, out)
+}
+
+// send posts to a service of the chart's that takes the accounts' token. Its errors never hold
+// the body.
+func (h *Handler) send(ctx context.Context, to, url string, in, out any) error {
 	unavailable := apiError{http.StatusServiceUnavailable, codeUnavailable, "try again in a moment"}
 	body, err := json.Marshal(in)
 	if err != nil {
 		return unavailable
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, h.o.Config.Accounts.Intake+path, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
 		return unavailable
 	}
@@ -411,7 +426,7 @@ func (h *Handler) intake(ctx context.Context, path string, in, out any) error {
 	req.Header.Set("Content-Type", "application/json")
 	res, err := intakeClient.Do(req)
 	if err != nil {
-		slog.Error("the controller's intake is not reachable", "path", path)
+		slog.Error(to+" is not reachable", "path", req.URL.Path)
 		return unavailable
 	}
 	defer res.Body.Close()
@@ -420,7 +435,7 @@ func (h *Handler) intake(ctx context.Context, path string, in, out any) error {
 		var e accounts.Error
 		// 401 is a wrong token: the administrator's to fix.
 		if res.StatusCode == http.StatusUnauthorized || d.Decode(&e) != nil || e.Message == "" {
-			slog.Error("the controller's intake refused", "path", path, "status", res.StatusCode)
+			slog.Error(to+" refused", "path", req.URL.Path, "status", res.StatusCode)
 			return unavailable
 		}
 		return apiError{res.StatusCode, e.Code, e.Message}

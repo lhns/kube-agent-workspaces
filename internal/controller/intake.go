@@ -223,15 +223,7 @@ func (in *Intake) create(r *http.Request) (int, any, error) {
 	if err := in.Create(ctx, acc); err != nil {
 		return 0, nil, err
 	}
-	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: names.AccountSecret(acc.Name), Namespace: in.Namespace},
-		Type:       corev1.SecretTypeOpaque,
-		Data:       map[string][]byte{accountSecretKey: []byte(req.Key)},
-	}
-	err = in.own(acc, secret)
-	if err == nil {
-		err = in.Create(ctx, secret)
-	}
+	secret, err := in.createSecret(ctx, acc, req.Key)
 	if err == nil {
 		err = in.stamp(ctx, acc, secret.ResourceVersion)
 	}
@@ -273,14 +265,30 @@ func (in *Intake) replaceKey(r *http.Request) (int, any, error) {
 		return 0, nil, err
 	}
 	if secret == nil {
-		return 0, nil, refusal{http.StatusConflict, "conflict", "this account lost its key: delete it and add it again"}
+		// The account lost its key: a new one is what its status asks for.
+		secret, err = in.createSecret(ctx, acc, req.Key)
+	} else {
+		orig := secret.DeepCopy()
+		secret.Data = map[string][]byte{accountSecretKey: []byte(req.Key)}
+		err = in.Patch(ctx, secret, client.MergeFrom(orig))
 	}
-	orig := secret.DeepCopy()
-	secret.Data = map[string][]byte{accountSecretKey: []byte(req.Key)}
-	if err := in.Patch(ctx, secret, client.MergeFrom(orig)); err != nil {
+	if err != nil {
 		return 0, nil, err
 	}
 	return http.StatusOK, struct{}{}, in.stamp(ctx, acc, secret.ResourceVersion)
+}
+
+// createSecret makes the Secret of an account's key, which goes when the account does.
+func (in *Intake) createSecret(ctx context.Context, acc *v1alpha1.Account, key string) (*corev1.Secret, error) {
+	secret := &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: names.AccountSecret(acc.Name), Namespace: in.Namespace},
+		Type:       corev1.SecretTypeOpaque,
+		Data:       map[string][]byte{accountSecretKey: []byte(key)},
+	}
+	if err := in.own(acc, secret); err != nil {
+		return nil, err
+	}
+	return secret, in.Create(ctx, secret)
 }
 
 // test sends one tiny call through LiteLLM, with the key given or the account's own.

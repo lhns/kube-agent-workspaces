@@ -48,6 +48,8 @@ type Config struct {
 type Accounts struct {
 	// Intake is the URL of the controller's intake, such as http://kaw-intake:8082.
 	Intake string `json:"intake"`
+	// SignIn is the URL of the sign-in service (ADR 0032); without one only pasting is offered.
+	SignIn string `json:"signIn,omitempty"`
 }
 
 // UserAccountPrefix starts the names of the models of users' accounts in LiteLLM, so that no
@@ -319,6 +321,11 @@ func (c *Config) validate() error {
 		}
 		if u, err := url.Parse(a.Intake); err != nil || u.Scheme != "http" || u.Host == "" {
 			fail("accounts: intake %q is not an http URL", a.Intake)
+		}
+		if a.SignIn != "" {
+			if u, err := url.Parse(a.SignIn); err != nil || u.Scheme != "http" || u.Host == "" {
+				fail("accounts: signIn %q is not an http URL", a.SignIn)
+			}
 		}
 		// The proxy replaces substrings: an account's stand-in starts with "placeholder_".
 		for _, g := range c.Grants {

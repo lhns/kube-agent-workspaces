@@ -320,6 +320,18 @@ func TestAccount(t *testing.T) {
 		t.Error("the proxy rolled")
 	}
 
+	// A lost Secret is made anew by a new key, as the account's message asks.
+	check(suite.c.Delete(ctx, &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: names.AccountSecret(acc.Name), Namespace: testNS}}))
+	if status, answer := intake(t, intakeToken, accounts.PathKey, accounts.KeyRequest{User: user.Name, Account: acc.Name, Key: second}); status != http.StatusOK {
+		t.Fatal(status, answer)
+	}
+	made := &corev1.Secret{}
+	get(t, names.AccountSecret(acc.Name), made)
+	get(t, acc.Name, acc)
+	if !metav1.IsControlledBy(made, acc) || string(made.Data["key"]) != second {
+		t.Error("the new Secret is not the account's")
+	}
+
 	// An emptied database is filled again.
 	suite.llm.change(func() {
 		clear(suite.llm.deployments)

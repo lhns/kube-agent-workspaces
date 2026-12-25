@@ -173,7 +173,8 @@ func CheckKey(p Provider, key string) error {
 		return errors.New("that is not a key: paste it without spaces or line breaks")
 	case p.ID == "claude" && !strings.HasPrefix(key, setupTokenStart):
 		return errors.New(`that is not a setup token: run "claude setup-token" and paste what starts with ` + setupTokenStart)
-	case p.ID == "anthropic" && strings.HasPrefix(key, setupTokenStart):
+	// No subscription's token goes to another vendor.
+	case p.ID != "claude" && strings.HasPrefix(key, setupTokenStart):
 		return errors.New("that is a subscription's setup token: add it as a Claude subscription")
 	}
 	return nil
