@@ -7,7 +7,7 @@ For lines A5 and A6 of `docs/spec.md`, with X2. Base: main at 9c36fbb plus the b
 ## 0. After the trial with a real GitHub account (25 Dec; counts over everything below)
 
 - `gh auth login --web --no-expiring` (gh of the workspace image) gave a `gho_` token without an expiry: GitHub sends no expiry header, and gh stored no refresh token. Scopes: gist, read:org, repo. Listing and searching repositories answered 200.
-- **So renewing isn't built.** If a sign-in ever yields an expiring token, it is refused with a plain message that points to pasting a token, and a token GitHub no longer accepts shows `Sign in again`. Everything below about renewal, refresh tokens and their storage goes, also from the ADR; one line there says why and what would bring it back.
+- **So renewing isn't built**, and it is no longer described below. If a sign-in ever yields an expiring token, it is refused with a plain message that points to pasting a token, and a token GitHub no longer accepts shows `Sign in again`. Should GitHub stop giving lasting tokens, renewing has to be built (ADR 0035).
 
 ## 1. In short
 
@@ -16,7 +16,7 @@ For lines A5 and A6 of `docs/spec.md`, with X2. Base: main at 9c36fbb plus the b
 3. **A sandbox has the accounts chosen for it, at most one per server, none by default.** Its proxy adds the token. The sandbox holds only stand-ins. With an account, pushing works too.
 4. In New project, the address decides which server is opened, and a search result which account is given. For an existing sandbox the dialog says what changes. Later both are changed under `Access`.
 5. Changing either replaces the sandbox's proxy, not the sandbox.
-6. **GitHub: a button and a code, from the first release.** The sign-in service runs the unchanged `gh`, which also renews the sign-in if GitHub makes it expire (tried with a stand-in for GitHub). No app of our own, nothing to set up at GitHub. A pasted token is the second way, and the way for other servers.
+6. **GitHub: a button and a code, from the first release.** The sign-in service runs the unchanged `gh`. No app of our own, nothing to set up at GitHub. A pasted token is the second way, and the way for other servers.
 7. Only servers on private networks, or with a CA of their own, need the administrator: `accounts.gitServers` (section 6).
 8. Search goes through the gateway and the controller, over all accounts of the user. No sandbox is needed.
 9. The sign-in inside a sandbox goes, and logins left there are removed.
@@ -71,15 +71,6 @@ The proxy could limit an account to some repositories by path (tried: `/ann/pub/
 | User name and token both replaced | Works with two rules on one header. Needed for servers that check the user name. |
 | Forgejo sign-in with a code | Not there: 404, and its description lists only `authorization_code` and `refresh_token`. |
 
-### GitHub's sign-in with expiring tokens (unchanged gh, stand-in)
-
-| Question | Result |
-| --- | --- |
-| Sign in without `--no-expiring` | gh keeps token, refresh token and both dates in `hosts.yml`. |
-| That file in a new, empty home; `gh auth token` | Prints the token. If it ends within 10 minutes, or ended days ago, gh renews it first and rewrites the file. |
-| The same old file twice | The second time GitHub refuses the refresh token; gh removes it from the file and exits with 1. |
-| GitHub not reachable | gh prints the **old** token and exits with **0**; the file is unchanged. So the file tells whether it worked, not the exit code. |
-
 ### GitHub (stand-in)
 
 | Question | Result |
@@ -92,46 +83,26 @@ The proxy could limit an account to some repositories by path (tried: `/ann/pub/
 | Line break at the end of the token | Every request fails. The intake refuses it already. |
 | `inject` instead of `replace` | Works, but overwrites every Authorization header to the host. Not used. |
 
-## 4. Signing in to GitHub, and staying signed in
+## 4. Signing in to GitHub
 
-**The unchanged `gh` in the sign-in service, for signing in and for renewing.**
+**The unchanged `gh` in the sign-in service.**
 
 | Question | Answer |
 | --- | --- |
-| Can a token made by `gh` be renewed? | Yes, by gh itself. `gh auth token` does it (tried with the stand-in, and written for GitHub: read). **Whether real GitHub gives and renews such tokens as documented is step 0 of section 13.** |
-| Does it need a client secret? | GitHub says not for tokens from the code sign-in ([docs](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens)). gh sends its own all the same, which is in its public source (read). |
 | Does our code use gh's client ID or secret? | No. We keep gh's file and run gh. That is the user's gh on our server, as `claude setup-token` in ADR 0032. |
-| Does that force an app of our own? | No, if step 0 holds. If not: the administrator's GitHub App, below |
+| Does that force an app of our own? | No |
 | What must the administrator do? | Set `accounts.signIn.image`, as for Claude. Nothing at GitHub. Without it, pasting a token works. |
 | Whose app does the user see? | "GitHub CLI". Our dialog says so. I found no rule of GitHub for or against this use. |
 
 It isn't held up by organisations' app restrictions, as GitHub CLI is a [privileged app](https://docs.github.com/en/apps/oauth-apps/using-oauth-apps/privileged-oauth-apps); SAML may ask for its own approval. It reaches everything the user can: `repo`, `read:org`, `gist`. GitHub keeps at most ten tokens per user, app and scopes: a new one then ends one not used for long, also one of the user's own computers.
 
-**We ask for a token that doesn't expire, and handle both.** gh 2.108 asks for expiring ones by default; with `--no-expiring` it asks for the other. GitHub decides. A lasting token never has the gap below, so it is worth asking for. If GitHub gives an expiring one, the same code path renews it, and nobody notices a difference in the dialog.
-
-### Renewing
-
-A GitHub token then lives 8 hours, its refresh token 6 months, and **using the refresh token ends both old ones at once** (docs).
-
-| Step | Who |
-| --- | --- |
-| 1. 8 minutes before the end, whether a sandbox runs or not. gh renews only in the last 10 minutes | the controller, in the account's reconciler, one at a time per account |
-| 2. `POST /v1/refresh` with gh's file | controller to sign-in service |
-| 3. New home in memory, file in, `gh auth token`, file out, home deleted | the service |
-| 4. It keeps the answer for 15 minutes under the hash of the old file, in memory. If the answer got lost, the controller asks again and gets the same one instead of spending the token twice | the service |
-| 5. New token and new file in one write to the Secret, **before anything uses them** | the controller |
-| 6. An annotation on the user's proxy pods that mount this Secret, so that Kubernetes hands the new file on at once instead of within a minute. Needs the right to patch pods | the controller |
-
-- File unchanged: GitHub wasn't reachable. Again after a minute, without end; it also works after the token's end.
-- File without a refresh token: the sign-in is over. The account gets `Ready: False`, reason `SignInNeeded`, and the page says `Sign in again`. The sandboxes keep their choice, and work again once that is done.
-- **What can still end it:** the service dies between GitHub's answer and step 5; the platform is off for 6 months; the user or GitHub ends it. Each time the answer is `Sign in again`.
-- **The gap:** from GitHub's answer until the proxies have the new file, requests get 401. By the parts it should be a few seconds every 8 hours: the write, Kubernetes, and the proxy's `ttl`, set to `1s`. **Not measured.** What runs already isn't cut. If it hurts, iron-proxy has a hook that asks a service after a 401 and repeats the request (read). It would need a way from every proxy to a service with tokens, so it isn't built now.
+**We ask for a token that doesn't expire** (`--no-expiring`; gh 2.108 asks for expiring ones by default). GitHub decides. An expiring one is refused (section 0).
 
 ### The other ways
 
 | | Why not now |
 | --- | --- |
-| GitHub App of the administrator's own | They register an app, switch on the code sign-in and put its client ID in the chart, and each organisation installs it. It gives chosen repositories and our own name on GitHub's page. It is also the way out if GitHub ever stops gh's use here. Tokens always expire, so the renewing above is needed either way |
+| GitHub App of the administrator's own | They register an app, switch on the code sign-in and put its client ID in the chart, and each organisation installs it. It gives chosen repositories and our own name on GitHub's page. It is also the way out if GitHub ever stops gh's use here. Its tokens always expire, so it would need renewing |
 | OAuth app of our own | each organisation approves it; no gain over gh |
 | Pasted token | is there, as the second way: fine-grained tokens limit it to chosen repositories. It ends on the date the user chose |
 | A button for Forgejo | It has no sign-in with a code (tried). Its built-in apps only send the browser back to `127.0.0.1` on the user's computer (docs), so the user would have to copy an address from an error page. An own app must be registered on the server first. Both are more work than a token |
@@ -159,8 +130,8 @@ Both are lists like `grants`: written whole, and not remembered for a kept disk;
 - `label`: the login name, set by the intake; for `git` the user name typed.
 - New `commit: {name, email}`, set by the intake, empty for `git`.
 - `models` optional and `harnesses` empty for Git accounts, by a rule on the spec.
-- `status`: `Ready` at once, no cost. New `status.renewAt` for expiring sign-ins.
-- Secret `account-<id>`: `key` is the token; new `session`, gh's file; new `username` for `git`. Only `key` and `username` are ever mounted in a proxy.
+- `status`: `Ready` at once, no cost.
+- Secret `account-<id>`: `key` is the token; new `username` for `git`. Both are mounted in a proxy.
 
 The same login on the same server twice is refused: `conflict`, `you have this account already`. Git accounts count towards `MaxPerUser`.
 
@@ -175,7 +146,7 @@ Places that take every account for one of a model:
 | --- | --- |
 | `checkAccount` | Git: label, server and commit; no models, no harnesses |
 | `offered`, `syncAccountKeys`, `sweepAccounts` | nothing: they skip accounts without harnesses. Add a test |
-| `AccountReconciler.Reconcile` | Git: before and without LiteLLM: renew if due, set `Ready`, come back at `renewAt` |
+| `AccountReconciler.Reconcile` | Git: before and without LiteLLM: set `Ready` |
 | intake `create`, `replaceKey` | branch for Git; `test` refuses it |
 | gateway `listAccounts` | Git accounts in a field of their own, so the model picker needs no change |
 | gateway `patchAccount` | refuses Git accounts: `invalid` |
@@ -300,7 +271,7 @@ secrets:
 - Without an account only `GET` and `POST` are open.
 - **The paths are what keeps X2.** LFS answers repeat the token (section 3), so nothing under `info/lfs` may get it. For GitHub: the three git paths on github.com, everything on api.github.com. **LFS on private repositories therefore doesn't work.** Nothing is lost today: the image has no git-lfs, and clones have the small pointer files. Later it needs a proxy that also cleans answers. A **grant** that replaces a token for a Forgejo or Gitea host has the same hole today, if it sends Basic logins; the README should say so.
 - Kind `git`: a second entry replaces `placeholder_user` with `/git/<id>/username` (tried).
-- The `tls` container mounts each chosen Secret as a folder with `key`, for `git` also `username`, never `session`. Not `subPath`, which Kubernetes doesn't update. `sni` gets nothing.
+- The `tls` container mounts each chosen Secret as a folder with `key`, for `git` also `username`. Not `subPath`, which Kubernetes doesn't update. `sni` gets nothing.
 - `ConfigHash` gets the accounts' IDs and the CA, not the tokens.
 - GitHub's hosts are in `allowedHosts` already. `codeload`, `raw` and `release-assets` don't get the token: GitHub redirects to signed addresses there (from its known behaviour, not tried).
 - `placeholder_git` and `placeholder_user` can't meet another stand-in: grants have `placeholder-<name>`, accounts `placeholder_account_<id>`.
@@ -310,7 +281,7 @@ secrets:
 | Change | Effect |
 | --- | --- |
 | Server opened or closed; account chosen, changed or taken away | the sandbox's proxy is replaced; the sandbox keeps running. Connections through the old proxy end, so a running agent may have to repeat a request, as with a changed grant today |
-| New token for the same account, or renewed by us | nothing is replaced; used within seconds to two minutes (section 4; not measured) |
+| New token for the same account | nothing is replaced; used within seconds to two minutes (not measured) |
 | Account removed | the proxies of the sandboxes that had it are replaced: a proxy keeps a removed token until it restarts (tried) |
 | Sandbox running since before this release | must be restarted once to use an account, as the parts below are missing. Reading from an opened server works without |
 
@@ -359,13 +330,12 @@ Where accounts are off, `gh auth login` in a terminal still works.
 | Environment | as built | also `GH_TELEMETRY=false`, `GH_NO_UPDATE_NOTIFIER=1`, `GH_PROMPT_DISABLED=1` |
 | Shown | link | the fixed link `https://github.com/login/device` and `userCode`, from the line `one-time code: XXXX-XXXX` on stderr, `^[A-Z0-9]{4}-[A-Z0-9]{4}$` |
 | From the user | a code | nothing: `code` is refused |
-| Result | the token, found in the output | after exit code 0: `gh auth token --hostname github.com` with the same HOME, and the file `hosts.yml` |
+| Result | the token, found in the output | after exit code 0: `gh auth token --hostname github.com` with the same HOME; refused if gh's `hosts.yml` says it expires |
 
 - As built, the service ignores stderr and deletes HOME when the command closes. gh prints the code on stderr, and the second command needs that HOME.
 - New field of the state: `userCode`, only while `waiting`. `SignInState` in Go gets it too.
-- `SignInProviders` gets `github`. For it `label` may be missing in `SignInRequest`. The intake gets the file as `session`.
+- `SignInProviders` gets `github`. For it `label` may be missing in `SignInRequest`.
 - Exit code other than 0: `Signing in didn't work. Try again.`
-- New `POST /v1/refresh` `{provider: "github", session}` → `{key, session}`, `{ended: true}` or 503. As section 4: the answer is by the file, not the exit code. Same shared token as the rest; the NetworkPolicy lets the controller in. The file stays opaque to the service; the controller reads the two dates in it.
 
 Several GitHub accounts: GitHub signs in whoever the browser is signed in as. For a new account whose login is there already, the intake's `conflict` is shown with `Switch to the other account on GitHub first.` "Sign in again" and "New token" with another login are refused by `replaceKey`: `this is LOGIN, not OLD`. The account in the sandboxes must not change unseen.
 
@@ -561,42 +531,34 @@ Changes in `failure.ts` and in section 4.3 of the projects design:
 ## 12. Tests
 
 - **Proxy, with real iron-proxy and real Forgejo** (`test/git-accounts.sh`, Docker, from `gh/lab`: `fj.sh`, `fjapi.sh`, `mkconf.py`, `mkopen.py`, `dns.py`; for GitHub `img/standin.py`, `run.sh`): private clone, push, API; **no answer to an LFS request holds the token, also not in Base64**; two servers with one stand-in; user name and token; a server without an account: clone works, push, API and pages don't; every name of `dns.py`, the changing one too, never reaches inside; other port refused; listed private address and own CA; new token without a restart. The proxy's file comes from `ProxyConfigs`. Forgejo needs to finish setting up its database before the first command, or SQLite says `database is locked`.
-- **Render:** none, one and two accounts; servers alone; accounts off; a grant with `GH_TOKEN`; the Secret only in `tls`, never `session`; a new token doesn't change the hash, another account does; the git file with a name full of quotes and backslashes, read by real git.
+- **Render:** none, one and two accounts; servers alone; accounts off; a grant with `GH_TOKEN`; the Secret only in `tls`; a new token doesn't change the hash, another account does; the git file with a name full of quotes and backslashes, read by real git.
 - **Controller (envtest):** another user's account, a removed one and a second on one server are never mounted and don't stop the sandbox; Git accounts never reach LiteLLM, also in the sweep; `Ready` while LiteLLM is down.
-- **Renewing:** due and not due; service away; GitHub away (old token, exit 0); lost answer asked again; ended; a crash before the write; both values in one write, before the annotation; not twice at once.
 - **The controller's client:** the tests of `lab/guard`, and that no other client takes a typed address.
 - **Intake, with a stand-in:** for each kind wrong token, missing permission, errors of the search, order and doubles; Forgejo recognised, others not; Forgejo's hidden address never ends up in `commit`; every `state` of `git/check`; no token in log or answer.
 - **Gateway:** foreign ID, two on one server, with such a grant; every refused address of section 6, `publicHost` among them; a request without the header or from another origin opens nothing; limits.
 - **Chart:** each refused value; the policy with and without `addresses`.
-- **Sign-in service, with a stand-in `gh`:** both kinds of token, refused, cancel, timeout, refresh. Once with the real `gh` against `lab/ghs.py`.
+- **Sign-in service, with a stand-in `gh`:** both kinds of token, refused, cancel, timeout. Once with the real `gh` against `lab/ghs.py`.
 - **Image:** old login and its commit name removed with and without a reachable GitHub, other hosts and a name of the user's own kept; start not held up. A command run by Claude Code and by Codex, and Paseo's own clone, have the stand-in.
 - **Browser, computer and phone:** sign in, add, choose, change, remove; a typed public address without any account into a new and a running sandbox; every row of the tables in New project; two accounts on GitHub; `signin` and `blocked`, allow, goes on by itself, also with the browser closed.
 
 **On the cluster, with real accounts**
 
-1. One renewal with an expiring token: how long the gap is, and whether the old token really ends at once.
-2. The owner's Forgejo: what its name leads to inside the cluster, then account, search, private clone, push.
-3. How long after `Allow and create` the clone works. How long a new token takes.
-4. Whether a sandbox in gVisor sees the changed commit name without a restart.
-5. From a terminal in a sandbox: gateway, home server and controller can't be reached, directly or through the proxy.
-6. A fine-grained GitHub token: check, search, clone. Whether GitHub's search says `permissions`; if not, a row counts as `canPush` when its owner is the login.
-7. Whether GitHub's LFS answer repeats the token.
-8. How Paseo's own GitHub features behave in a sandbox without an account: they now get a 401 instead of "not signed in".
-9. A private repository of an organisation with app restrictions, and one with SAML.
+1. The owner's Forgejo: what its name leads to inside the cluster, then account, search, private clone, push.
+2. How long after `Allow and create` the clone works. How long a new token takes.
+3. Whether a sandbox in gVisor sees the changed commit name without a restart.
+4. From a terminal in a sandbox: gateway, home server and controller can't be reached, directly or through the proxy.
+5. A fine-grained GitHub token: check, search, clone. Whether GitHub's search says `permissions`; if not, a row counts as `canPush` when its owner is the login.
+6. Whether GitHub's LFS answer repeats the token.
+7. How Paseo's own GitHub features behave in a sandbox without an account: they now get a 401 instead of "not signed in".
+8. A private repository of an organisation with app restrictions, and one with SAML.
 
 ## 13. Order of work
 
 One release, in this order; the first can go out earlier by itself.
 
-0. **A trial with a real GitHub account, by the owner, before the sign-in is built.** In a container, so that their computer's own login isn't touched, with gh 2.108:
-   - `gh auth login --web --no-expiring`, then `gh auth status`: does it give a token that doesn't expire?
-   - `gh auth logout`, then `gh auth login --web`: does `~/.config/gh/hosts.yml` hold a `refresh_token`?
-   - If so, set `expires_at` in that file to a time in the past and run `gh auth token`: a new token, and `gh api user` works with it?
-   - `gh auth logout`.
-
-   Both kinds failing would leave the administrator's GitHub App as the button. Typed servers and pasted tokens don't depend on this.
+0. A trial with a real GitHub account, by the owner: done (section 0).
 1. **Servers by typing:** `gitServers` in the spec, API and proxy, `denyCIDRs`, `git/check` with the guarded client, `Access`, New project with typed addresses, `blocked` and `unreachable`. The chart's `accounts.gitServers`.
-2. **Accounts:** data, intake, proxy, sandbox, settings, choice in `Access` and New project. GitHub with the button and with a token, the others with a token. Renewing. With it the old sign-in goes and old logins are removed, since `gh auth login` refuses to run beside `GH_TOKEN` (tried).
+2. **Accounts:** data, intake, proxy, sandbox, settings, choice in `Access` and New project. GitHub with the button and with a token, the others with a token. With it the old sign-in goes and old logins are removed, since `gh auth login` refuses to run beside `GH_TOKEN` (tried).
 3. **Search** over the accounts in New project.
 
 `accounts.gitServers` works without `accounts.enabled`, as step 1 does.

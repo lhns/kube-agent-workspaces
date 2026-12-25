@@ -86,6 +86,7 @@ Agreed with the owner on 25 December 2026. Every change to the interface names t
 | Projects being set up, in the sidebar | P1 | stays |
 | Patch 0014: plugins can add projects | P1 | stays |
 | Patch 0015: Paseo's "Add project" sheet creates in a sandbox | P1, P2, S1 | new; not yet tried on the cluster |
+| A typed public Git address works, also in a running sandbox; "Access" lists and closes the opened servers | A5 | new; not yet tried on the cluster |
 
 ## Order
 

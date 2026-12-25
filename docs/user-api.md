@@ -7,12 +7,13 @@ Served by the gateway under `/.kaw/api/v1/`, JSON only. The caller is the signed
 | `GET me` | `{"name", "csrf", "cost"?: {"spend", "budget"}}`; also sets the CSRF cookie |
 | `GET options` | `{"profiles": [{"name", "storage"}], "grants": [{"name", "hosts"}], "maxNameLength"}`, only what the caller may use; never secret names |
 | `GET workspaces` | `{"workspaces": [Workspace]}`, only the caller's |
-| `POST workspaces` | creates one: `{"name", "repository"?: {"url", "ref"?}, "profile"?, "storage"?, "grants"?, "restore"?}`, answers 201 with the Workspace |
+| `POST workspaces` | creates one: `{"name", "repository"?: {"url", "ref"?}, "profile"?, "storage"?, "grants"?, "gitServers"?, "restore"?}`, answers 201 with the Workspace |
 | `GET workspaces/{name}` | one Workspace |
-| `PATCH workspaces/{name}` | `{"powerState"?, "storage"?, "grants"?}` |
+| `PATCH workspaces/{name}` | `{"powerState"?, "storage"?, "grants"?, "gitServers"?}` |
 | `DELETE workspaces/{name}` | 202 with `{"volume"}`, the volume that stays |
 | `GET disks` | `{"disks": [{"name", "storage", "createdAt", "repository"?: {"url", "ref"?}}]}`, the caller's kept disks |
 | `DELETE disks/{name}` | 202; the disk is deleted shortly after, for good |
+| `POST git/check` | `{"url"}`, answers `{"host", "state", "to"?}`; see [Git servers](#git-servers) |
 | `GET accounts` | `{"enabled", "providers", "accounts": [Account], "restartNeeded": [name], "signIn"?: [provider]}`, only the caller's; never a secret |
 | `POST accounts/test` | `{"provider", "key", "model"?}` or `{"id", "model"?}`; answers `{"result", "message"}` |
 | `POST accounts` | `{"provider", "key", "label"?, "models"?, "harnesses"?}`, answers 201 with the Account |
@@ -24,7 +25,39 @@ Served by the gateway under `/.kaw/api/v1/`, JSON only. The caller is the signed
 | `POST accounts/sign-in/code` | `{"id", "code"}`, answers a SignIn |
 | `POST accounts/sign-in/cancel` | `{"id"}`, answers a SignIn |
 
-`Workspace`: `{"name", "repository", "profile", "storage", "grants", "powerState", "phase", "message", "serverID", "createdAt", "repositoryMissing"?, "restartNeeded"?, "cost"?: {"spend", "budget"}}`.
+`Workspace`: `{"name", "repository", "profile", "storage", "grants", "gitServers", "powerState", "phase", "message", "serverID", "createdAt", "repositoryMissing"?, "restartNeeded"?, "cost"?: {"spend", "budget"}}`.
+
+## Git servers
+
+A user opens a public Git server for one sandbox by naming it, and needs no account
+([ADR 0035](adr/0035-git-servers-and-accounts-per-sandbox.md)). There is no other way: no
+request from a sandbox or a home server writes this.
+
+- `gitServers` is a list of names such as `codeberg.org`, written whole like `grants`, at most 20.
+  Its projects may clone and fetch from them, on port 443, and nothing else: no push, no API, no
+  web pages, no git LFS. A change replaces the sandbox's proxy, not the sandbox: running
+  connections end.
+- `invalid`: an IP address, a name without a dot or ending in `.local`, `.internal` or `.svc`, the
+  platform's own name, a user name or `ssh://` or `git@`, and another port than 443. A server the
+  administrator lists (`accounts.gitServers` in the chart) is accepted, with its port if it isn't
+  443. A host the profile or a grant reaches anyway is left out of the list.
+- Names that lead to private addresses stay closed, whatever is listed here: the proxy checks the
+  address of each connection.
+- `POST workspaces` with a `repository` adds its host, unless profile or grants reach it: whoever
+  creates a sandbox with a repository has typed its address.
+- The list is not remembered with a kept disk: restoring asks again.
+
+`POST git/check` with `{"url": "https://HOST/PATH"}` looks at a repository without a login, for
+what a page says about it. It opens nothing. It needs `accounts.enabled`; without, it is
+`not_found`. More than 30 a minute is 429 with the code `forbidden`.
+
+| `state` | When |
+| --- | --- |
+| `open` | it can be read without a login |
+| `login` | private, or not there: servers don't say which |
+| `private` | the name leads to a private address and isn't listed |
+| `moved` | the server redirects to another one, `to` |
+| `unreachable` | no answer, or anything else |
 
 ## Accounts
 
@@ -97,7 +130,7 @@ Instead of pasting a token, where `GET accounts` names the provider in `signIn`
 - A sandbox without a `repository` starts with an empty `/workspace`: projects are added in Paseo.
 - `repositoryMissing: true` in a `Workspace`: its last start could not clone the repository, and its folder is empty. It stays until the next start, also if `kaw-github-login` has cloned it since.
 - `POST workspaces` without `restore` for the name of one's own kept disk is `conflict`.
-- `"restore": true` makes a sandbox from the caller's kept disk of that name, with its files. `repository` and `storage` come from the disk and may be left out; another repository or a smaller size is `invalid`. Profile and grants are not remembered: send them again, among them the grant the repository's host needs. Without such a disk it is `not_found`, and `conflict` while the caller has a sandbox of that name.
+- `"restore": true` makes a sandbox from the caller's kept disk of that name, with its files. `repository` and `storage` come from the disk and may be left out; another repository or a smaller size is `invalid`. Profile, grants and `gitServers` are not remembered: send them again. Without such a disk it is `not_found`, and `conflict` while the caller has a sandbox of that name.
 - A repository that can't be cloned at the start, such as a private one, doesn't keep the sandbox from starting; `message` says so. The image's `kaw-github-login` signs in to GitHub and clones it, and each start tries again while the folder has no `.git`, without the login.
 - A profile or grant can be limited to groups; using one without being in them is `forbidden`. Existing sandboxes keep what they have.
 - An installation can limit each user's number of sandboxes and total storage, kept disks included. What would exceed a limit is `forbidden`, with the reason in `message`: creating, restoring and growing a volume. A restore doesn't count its disk twice. Storage of a sandbox deleted a moment ago can be missing from the count until its disk is listed.
