@@ -130,7 +130,7 @@ export function AccountSignIn({
     body = say(`${pending.label} is signed in. Running sandboxes use it at once.`);
   } else if (problem?.over || state?.state === "failed" || (state?.state === "waiting" && !link)) {
     body = say(problem?.text || state?.message || "Signing in didn't work. Try again.", "danger");
-    action = <Button theme={theme} wide testID="kaw-signin-retry" kind="primary" label="Try again" onPress={again} />;
+    action = <Button wide testID="kaw-signin-retry" kind="primary" label="Try again" onPress={again} />;
   } else if (state?.state === "waiting" && link) {
     body = (
       <>
@@ -138,8 +138,8 @@ export function AccountSignIn({
           Sign in on Claude's page. It then shows a code to copy.
         </Note>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          <Button theme={theme} testID="kaw-signin-open" kind="primary" label={`Open ${new URL(link).hostname}`} onPress={() => void openExternalUrl(link)} />
-          <Button theme={theme} testID="kaw-signin-copy" label="Copy link" onPress={() => void copyText(link)} />
+          <Button testID="kaw-signin-open" kind="primary" label={`Open ${new URL(link).hostname}`} onPress={() => void openExternalUrl(link)} />
+          <Button testID="kaw-signin-copy" label="Copy link" onPress={() => void copyText(link)} />
         </View>
         {state.codeRefused || odd ? say("That code didn't work. Open the page again and copy the new code.", "danger") : null}
         <Note theme={theme} tone="normal">
@@ -157,7 +157,7 @@ export function AccountSignIn({
         />
       </>
     );
-    action = <Button theme={theme} wide testID="kaw-signin-send" kind="primary" label="Continue" disabled={busy || typed.trim() === ""} onPress={send} />;
+    action = <Button wide testID="kaw-signin-send" kind="primary" label="Continue" disabled={busy || typed.trim() === ""} onPress={send} />;
   } else {
     body = wait(state?.state === "checking" ? "Checking the code…" : "Getting the sign-in link…");
   }
@@ -177,10 +177,10 @@ export function AccountSignIn({
         </View>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {state?.state === "done" ? (
-            <Button theme={theme} wide testID="kaw-added-done" kind="primary" label="Done" onPress={close} />
+            <Button wide testID="kaw-added-done" kind="primary" label="Done" onPress={close} />
           ) : (
             <>
-              <Button theme={theme} wide testID="kaw-cancel" label="Cancel" onPress={close} />
+              <Button wide testID="kaw-cancel" label="Cancel" onPress={close} />
               {action}
             </>
           )}

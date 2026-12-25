@@ -66,7 +66,7 @@ function Workspaces({ theme, navigation }: { theme: Theme; navigation: Navigatio
     return (
       <View style={{ gap: 12, alignItems: "flex-start" }}>
         {problem}
-        {signedOut ? null : <Button theme={theme} testID="kaw-retry" label="Try again" onPress={() => void overview.refetch()} />}
+        {signedOut ? null : <Button testID="kaw-retry" label="Try again" onPress={() => void overview.refetch()} />}
       </View>
     );
   }
@@ -75,10 +75,10 @@ function Workspaces({ theme, navigation }: { theme: Theme; navigation: Navigatio
   // A restored disk can stay listed for a moment. A sandbox with a problem hasn't taken it.
   const kept = disks.filter((disk) => !workspaces.some((w) => w.name === disk.name && w.phase !== "Error"));
   const newButton = (kind: "primary" | "secondary") => (
-    <Button theme={theme} testID="kaw-new" kind={kind} label="New sandbox" onPress={() => setAsked({ what: "new" })} />
+    <Button testID="kaw-new" kind={kind} label="New sandbox" onPress={() => setAsked({ what: "new" })} />
   );
   const accountsButton = accounts.data?.enabled ? (
-    <Button theme={theme} testID="kaw-to-accounts" label="Accounts" onPress={openAccounts} />
+    <Button testID="kaw-to-accounts" label="Accounts" onPress={openAccounts} />
   ) : null;
   return (
     <>
@@ -88,7 +88,7 @@ function Workspaces({ theme, navigation }: { theme: Theme; navigation: Navigatio
         <View testID="kaw-empty" style={{ alignItems: "center", gap: 12, paddingVertical: 48 }}>
           <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.lg ?? 16, fontWeight: "600" }}>Start your first project</Text>
           <Note theme={theme}>Agents work on it in their own safe machine.</Note>
-          {hasSheet() ? <Button theme={theme} testID="kaw-new-project" kind="primary" label="New project" onPress={() => openNewProject()} /> : null}
+          {hasSheet() ? <Button testID="kaw-new-project" kind="primary" label="New project" onPress={() => openNewProject()} /> : null}
           {newButton(hasSheet() ? "secondary" : "primary")}
           {accountsButton}
         </View>
@@ -226,7 +226,7 @@ function Card({
               {missingText(wantsGitHub)}
             </Note>
             {wantsGitHub ? (
-              <Button theme={theme} testID={id("copy")} label={`Sign in to ${github.label}`} disabled={busy || !online} onPress={() => ask("signin")} />
+              <Button testID={id("copy")} label={`Sign in to ${github.label}`} disabled={busy || !online} onPress={() => ask("signin")} />
             ) : null}
           </View>
         ) : null}
@@ -236,23 +236,23 @@ function Card({
           </Note>
         ) : null}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
-          {workspace.powerState !== "On" ? <Button theme={theme} testID={id("start")} kind="primary" label="Start" disabled={busy} onPress={start} /> : null}
+          {workspace.powerState !== "On" ? <Button testID={id("start")} kind="primary" label="Start" disabled={busy} onPress={start} /> : null}
           {hasSheet() && phase !== "Error" ? (
-            <Button theme={theme} testID={id("add")} label="Add project" disabled={busy} onPress={() => openNewProject(serverID)} />
+            <Button testID={id("add")} label="Add project" disabled={busy} onPress={() => openNewProject(serverID)} />
           ) : null}
-          {workspace.powerState === "On" ? <Button theme={theme} testID={id("stop")} label="Stop" disabled={busy} onPress={() => ask("stop")} /> : null}
-          <Button theme={theme} testID={id("more")} label={more ? "Less" : "More"} onPress={() => setMore(!more)} />
+          {workspace.powerState === "On" ? <Button testID={id("stop")} label="Stop" disabled={busy} onPress={() => ask("stop")} /> : null}
+          <Button testID={id("more")} label={more ? "Less" : "More"} onPress={() => setMore(!more)} />
         </View>
         {more ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             {running ? (
-              <Button theme={theme} testID={id("signin-github")} label={github.label} accessibilityLabel={`Sign in to ${github.label}`} disabled={busy || !online} onPress={() => ask("signin")} />
+              <Button testID={id("signin-github")} label={github.label} accessibilityLabel={`Sign in to ${github.label}`} disabled={busy || !online} onPress={() => ask("signin")} />
             ) : null}
             {options && (options.grants.length || workspace.grants.length) ? (
-              <Button theme={theme} testID={id("access")} label="Access" disabled={busy} onPress={() => ask("access")} />
+              <Button testID={id("access")} label="Access" disabled={busy} onPress={() => ask("access")} />
             ) : null}
-            <Button theme={theme} testID={id("disk")} label="Add disk space" disabled={busy} onPress={() => ask("disk")} />
-            <Button theme={theme} testID={id("delete")} kind="danger" label="Delete" disabled={busy} onPress={() => ask("delete")} />
+            <Button testID={id("disk")} label="Add disk space" disabled={busy} onPress={() => ask("disk")} />
+            <Button testID={id("delete")} kind="danger" label="Delete" disabled={busy} onPress={() => ask("delete")} />
           </View>
         ) : null}
       </View>
@@ -296,8 +296,8 @@ function KeptDisks({
               </Note>
             ) : (
               <View style={{ flexDirection: "row", gap: 8 }}>
-                <Button theme={theme} testID={`kaw-kept-restore-${disk.name}`} label="Restore" onPress={() => restore(disk)} />
-                <Button theme={theme} testID={`kaw-kept-delete-${disk.name}`} kind="danger" label="Delete" onPress={() => remove(disk)} />
+                <Button testID={`kaw-kept-restore-${disk.name}`} label="Restore" onPress={() => restore(disk)} />
+                <Button testID={`kaw-kept-delete-${disk.name}`} kind="danger" label="Delete" onPress={() => remove(disk)} />
               </View>
             )}
           </View>

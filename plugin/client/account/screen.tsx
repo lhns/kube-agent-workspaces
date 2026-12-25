@@ -49,13 +49,13 @@ function List({ theme }: { theme: Theme }) {
         <Note theme={theme} tone="danger" testID="kaw-error">
           {message(found.error)}
         </Note>
-        <Button theme={theme} testID="kaw-retry" label="Try again" onPress={() => void found.refetch()} />
+        <Button testID="kaw-retry" label="Try again" onPress={() => void found.refetch()} />
       </View>
     );
   }
   const data = found.data;
   if (!data.enabled) return <Note theme={theme}>Accounts aren't switched on here.</Note>;
-  const add = <Button theme={theme} testID="kaw-add-account" kind="primary" label="Add account" onPress={() => setAsked({ what: "add" })} />;
+  const add = <Button testID="kaw-add-account" kind="primary" label="Add account" onPress={() => setAsked({ what: "add" })} />;
   return (
     <>
       {data.accounts.length === 0 ? (
@@ -118,7 +118,7 @@ function RestartRow({ theme, name, onRestart }: { theme: Theme; name: string; on
           {`${name} gets your latest account changes after a restart.`}
         </Note>
       </View>
-      <Button theme={theme} testID={`kaw-restart-${name}`} label={state ? "Restarting…" : "Restart"} disabled={Boolean(state)} onPress={onRestart} />
+      <Button testID={`kaw-restart-${name}`} label={state ? "Restarting…" : "Restart"} disabled={Boolean(state)} onPress={onRestart} />
     </View>
   );
 }
@@ -168,7 +168,7 @@ function Card({ theme, account, vendor, ask, signIn }: { theme: Theme; account: 
         ) : null}
         {refused ? (
           <View style={{ alignItems: "flex-start" }}>
-            <Button theme={theme} testID={id("sign-in-refused")} kind="primary" label="Sign in again" onPress={signInAgain} />
+            <Button testID={id("sign-in-refused")} kind="primary" label="Sign in again" onPress={signInAgain} />
           </View>
         ) : null}
         {error ? (
@@ -177,17 +177,16 @@ function Card({ theme, account, vendor, ask, signIn }: { theme: Theme; account: 
           </Note>
         ) : null}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
-          <Button theme={theme} testID={id("rename")} label="Rename" onPress={() => ask("rename")} />
-          <Button theme={theme} testID={id("edit-models")} label="Models" onPress={() => ask("models")} />
-          <Button theme={theme} testID={id("edit-agents")} label="Agents" onPress={() => ask("agents")} />
-          {signIn && !refused ? <Button theme={theme} testID={id("sign-in")} label="Sign in again" onPress={signInAgain} /> : null}
-          <Button theme={theme} testID={id("more")} label={more ? "Less" : "More"} onPress={() => setMore(!more)} />
+          <Button testID={id("rename")} label="Rename" onPress={() => ask("rename")} />
+          <Button testID={id("edit-models")} label="Models" onPress={() => ask("models")} />
+          <Button testID={id("edit-agents")} label="Agents" onPress={() => ask("agents")} />
+          {signIn && !refused ? <Button testID={id("sign-in")} label="Sign in again" onPress={signInAgain} /> : null}
+          <Button testID={id("more")} label={more ? "Less" : "More"} onPress={() => setMore(!more)} />
         </View>
         {more ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            <Button theme={theme} testID={id("key")} label="Replace key" onPress={() => ask("key")} />
+            <Button testID={id("key")} label="Replace key" onPress={() => ask("key")} />
             <Button
-              theme={theme}
               testID={id("test")}
               label={busy ? "Testing…" : "Test"}
               disabled={busy}
@@ -198,7 +197,7 @@ function Card({ theme, account, vendor, ask, signIn }: { theme: Theme; account: 
                 })
               }
             />
-            <Button theme={theme} testID={id("delete")} kind="danger" label="Delete" onPress={() => ask("delete")} />
+            <Button testID={id("delete")} kind="danger" label="Delete" onPress={() => ask("delete")} />
           </View>
         ) : null}
       </View>
@@ -241,7 +240,6 @@ function Change({ theme, data, asked, onClose }: { theme: Theme; data: Accounts;
         <Field theme={theme} testID="kaw-another-model" label="Another model" hint={`The name ${vendor?.label ?? "the vendor"} gives it`} value={another} onChangeText={setAnother} />
         <View style={{ alignItems: "flex-start" }}>
           <Button
-            theme={theme}
             testID="kaw-add-model"
             label="Add to the list"
             disabled={!typed}

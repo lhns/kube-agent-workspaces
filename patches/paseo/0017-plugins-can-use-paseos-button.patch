@@ -1,0 +1,43 @@
+Plugins can use Paseo's own button
+
+Base: Paseo v0.22.2, on top of 0016. Reason: our plugin's buttons are to look and behave like
+Paseo's beside them, and a plugin's theme lacks the colours to draw them.
+Apply with: git apply
+
+diff --git a/packages/app/src/plugins/react-native/ui.ts b/packages/app/src/plugins/react-native/ui.ts
+index 2e4c7b0..7fdfa02 100644
+--- a/packages/app/src/plugins/react-native/ui.ts
++++ b/packages/app/src/plugins/react-native/ui.ts
+@@ -8,6 +8,7 @@ export {
+   SettingsAction,
+ } from "@/components/settings";
+ 
++export { Button } from "@/components/ui/button";
+ export { ExternalLink } from "@/components/ui/external-link";
+ 
+ export { SidebarFooterIcon } from "@/plugins/sidebar-items/footer-icon";
+diff --git a/packages/plugin/src/client/ui.ts b/packages/plugin/src/client/ui.ts
+index bf88c53..e0e7a53 100644
+--- a/packages/plugin/src/client/ui.ts
++++ b/packages/plugin/src/client/ui.ts
+@@ -76,6 +76,20 @@ export interface ProjectIconProps {
+ /** Renders Paseo's icon for a project, falling back to a colored initial square. */
+ export declare const ProjectIcon: ComponentType<ProjectIconProps>;
+ export declare const Modal: ModalComponent;
++/** Paseo's own button. */
++export interface ButtonProps {
++  /** "secondary" if left out. */
++  variant?: "default" | "secondary" | "outline" | "ghost" | "destructive";
++  /** "md" if left out. */
++  size?: "sm" | "md";
++  disabled?: boolean;
++  testID?: string;
++  accessibilityLabel?: string;
++  style?: StyleProp<ViewStyle>;
++  onPress?: () => void;
++  children?: ReactNode;
++}
++export declare const Button: ComponentType<ButtonProps>;
+ export declare function useToast(): ToastApi;
+ export interface StreamedTextProps extends Omit<TextProps, "children"> {
+   text: string;

@@ -1,68 +1,58 @@
 // The few pieces Paseo's UI kit doesn't have, in its theme, and how an action runs.
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
-import { useCallback, useRef, useState } from "react";
-import { Pressable, Text, useWindowDimensions } from "react-native";
+import * as ui from "@getpaseo/plugin/client/ui";
+import { useCallback, useRef, useState, type ComponentType } from "react";
+import { Button as PlainButton, Text, type ViewStyle } from "react-native";
 import { guard } from "./model";
 
 export type Theme = PluginScreenProps["theme"];
 
+// Paseo's own button, which our Paseo lends to plugins (patches/paseo/0017) and the published
+// SDK's types don't have. Stock Paseo gets React Native's.
+interface PaseoButtonProps {
+  variant: "default" | "secondary" | "destructive";
+  testID: string;
+  disabled: boolean;
+  accessibilityLabel: string | undefined;
+  style: ViewStyle | undefined;
+  onPress(): void;
+  children: string;
+}
+const PaseoButton = (ui as { Button?: ComponentType<PaseoButtonProps> }).Button;
+const variants = { primary: "default", secondary: "secondary", danger: "destructive" } as const;
+// Sharing the line, as at the foot of Paseo's own dialogs.
+const sharing: ViewStyle = { flexGrow: 1, flexBasis: 0 };
+
 export function Button({
-  theme,
   label,
   onPress,
   testID,
   disabled = false,
   kind = "secondary",
-  small = false,
   wide = false,
   accessibilityLabel,
 }: {
-  theme: Theme;
   label: string;
   onPress(): void;
   testID: string;
   disabled?: boolean;
   kind?: "primary" | "secondary" | "danger";
-  small?: boolean;
-  // Round and sharing the line, as at the foot of Paseo's own dialogs.
   wide?: boolean;
   // What screen readers say, where the label alone says too little.
   accessibilityLabel?: string;
 }) {
-  const primary = kind === "primary";
-  // Big enough to tap on a phone.
-  const phone = useWindowDimensions().width < 600;
+  if (!PaseoButton) return <PlainButton title={label} onPress={onPress} testID={testID} disabled={disabled} accessibilityLabel={accessibilityLabel} />;
   return (
-    <Pressable
+    <PaseoButton
+      variant={variants[kind]}
       testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled }}
       disabled={disabled}
+      accessibilityLabel={accessibilityLabel}
+      style={wide ? sharing : undefined}
       onPress={onPress}
-      style={{
-        minHeight: phone ? 40 : small ? 28 : 36,
-        justifyContent: "center",
-        alignItems: "center",
-        paddingHorizontal: small ? 10 : 14,
-        borderRadius: wide ? 999 : 8,
-        ...(wide ? { flexGrow: 1, flexBasis: 0 } : null),
-        borderWidth: 1,
-        borderColor: primary ? theme.colors.accent : theme.colors.border,
-        backgroundColor: primary ? theme.colors.accent : theme.colors.surface2,
-        opacity: disabled ? 0.5 : 1,
-      }}
     >
-      <Text
-        style={{
-          color: primary ? theme.colors.accentForeground : kind === "danger" ? theme.colors.statusDanger : theme.colors.foreground,
-          fontSize: small ? (theme.fontSize?.sm ?? 13) : (theme.fontSize?.base ?? 14),
-          fontWeight: "500",
-        }}
-      >
-        {label}
-      </Text>
-    </Pressable>
+      {label}
+    </PaseoButton>
   );
 }
 
