@@ -39,7 +39,7 @@ gantt
     New project really opens a project :active, frontend_project_flow, 2026-12-24, 2026-12-25
     Projects first, sandboxes behind them :frontend_project_first, 2026-12-24, 2026-12-25
     A project always makes a sandbox :active, frontend_defect_tied_projects, 2026-12-25, 2026-12-25
-    Model selector as in the original :active, frontend_selector_original, 2026-12-25, 2026-12-25
+    Model selector as in the original :frontend_selector_original, 2026-12-25, 2026-12-25
     Projects and sandboxes made independent… :active, frontend_projects_apart, 2026-12-25, 2026-12-25
     section accounts - accounts
     One sign-in for each sandbox :accounts_per_sandbox, 2026-12-22, 2026-12-22
@@ -49,7 +49,7 @@ gantt
     Accounts belong to the user :accounts_per_user_decision, 2026-12-24, 2026-12-24
     Sign-in dialog instead of a terminal :active, accounts_sign_in_dialog, 2026-12-24, 2026-12-25
     Sign in at the model selector :active, accounts_model_selector, 2026-12-24, 2026-12-25
-    Sign in to GitHub once :active, accounts_github_once, 2026-12-25, 2026-12-25
+    Git accounts, GitHub and Forgejo :active, accounts_github_once, 2026-12-25, 2026-12-25
     Any model in any agent :accounts_any_model, 2026-12-24, 2026-12-25
     section harness - harnesses
     Compare OpenCode and omp :active, harness_open_model_test, 2026-12-22, 2026-12-25
