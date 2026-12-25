@@ -301,15 +301,16 @@ index 0000000..f47f418
 +}));
 diff --git a/packages/app/src/components/model-accounts.test.ts b/packages/app/src/components/model-accounts.test.ts
 new file mode 100644
-index 0000000..1cff9e8
+index 0000000..092d91e
 --- /dev/null
 +++ b/packages/app/src/components/model-accounts.test.ts
-@@ -0,0 +1,198 @@
+@@ -0,0 +1,211 @@
 +import { describe, expect, it } from "vitest";
 +import type { PluginModelAccounts } from "@getpaseo/plugin/client";
 +import type { ProviderSelectorProvider } from "@/provider-selection/provider-selection";
 +import {
 +  accountName,
++  firstUsableAccount,
 +  groupModelAccounts,
 +  pickAccountModel,
 +  selectedAccount,
@@ -435,6 +436,18 @@ index 0000000..1cff9e8
 +    expect(pickAccountModel(ended, { agentId: "claude", accountId: "work" }, current)).toBeNull();
 +  });
 +
++  it("starts an agent with the first account that has a model", () => {
++    const signedOut: ProviderSelectorProvider = {
++      ...providers[0]!,
++      modelSelection: { kind: "error", message: "Not signed in" },
++    };
++    const agentOf = (list: ProviderSelectorProvider[]) =>
++      groupModelAccounts(list, accounts).agents.get("claude")!;
++    expect(firstUsableAccount(agentOf(providers))?.id).toBe("own");
++    expect(firstUsableAccount(agentOf([signedOut, providers[1]!]))?.id).toBe("work");
++    expect(firstUsableAccount(agentOf([signedOut]))).toBeUndefined();
++  });
++
 +  it("names the account only where there is more than one", () => {
 +    expect(accountName(grouped, "work", "sonnet")).toBe("Work");
 +    expect(accountName(grouped, "opencode", "litellm/a")).toBe("Shared");
@@ -505,10 +518,10 @@ index 0000000..1cff9e8
 +});
 diff --git a/packages/app/src/components/model-accounts.ts b/packages/app/src/components/model-accounts.ts
 new file mode 100644
-index 0000000..f7980b2
+index 0000000..300ca4d
 --- /dev/null
 +++ b/packages/app/src/components/model-accounts.ts
-@@ -0,0 +1,207 @@
+@@ -0,0 +1,212 @@
 +import type { PluginModelAccount, PluginModelAccounts } from "@getpaseo/plugin/client";
 +import type {
 +  ProviderSelectionModelRow,
@@ -683,6 +696,11 @@ index 0000000..f7980b2
 +    ) ??
 +    agent.accounts[0];
 +  return account ? { agent, account } : null;
++}
++
++/** The account to use when an agent is chosen: the first that has a model to offer. */
++export function firstUsableAccount(agent: ModelAgent): ModelAccountView | undefined {
++  return agent.accounts.find((account) => !account.note && account.models.length > 0);
 +}
 +
 +/** What choosing an account selects: the same model if it has it, else its default. */
@@ -1510,14 +1528,19 @@ index c2ec97b..77ad1ca 100644
          iconOnly={!showLabels && hasSelectedProvider}
 diff --git a/packages/app/src/composer/agent-controls/sheet-accounts.ts b/packages/app/src/composer/agent-controls/sheet-accounts.ts
 new file mode 100644
-index 0000000..657b005
+index 0000000..2324d48
 --- /dev/null
 +++ b/packages/app/src/composer/agent-controls/sheet-accounts.ts
-@@ -0,0 +1,122 @@
+@@ -0,0 +1,128 @@
 +import { useMemo } from "react";
 +import type { PluginModelAccounts } from "@getpaseo/plugin/client";
 +import { getAgentFeatureIcon } from "@/agent-controls/icons";
-+import { pickAccountModel, selectedAccount, toAccountProvider } from "@/components/model-accounts";
++import {
++  firstUsableAccount,
++  pickAccountModel,
++  selectedAccount,
++  toAccountProvider,
++} from "@/components/model-accounts";
 +import { useGroupedModels } from "@/components/use-model-accounts";
 +import type { ProviderSelectorProvider } from "@/provider-selection/provider-selection";
 +import type { ComposerControlChoice, ComposerControlItem } from "./composer-control";
@@ -1582,7 +1605,8 @@ index 0000000..657b005
 +      })),
 +      onChange: (agentId) => {
 +        if (agentId !== (agent?.id ?? selectedProvider)) {
-+          choose(agentId, grouped.agents.get(agentId)?.accounts[0]?.id);
++          const next = grouped.agents.get(agentId);
++          choose(agentId, next && firstUsableAccount(next)?.id);
 +        }
 +      },
 +    };
