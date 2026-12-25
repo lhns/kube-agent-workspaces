@@ -45,6 +45,45 @@ export interface Options {
   maxNameLength?: number;
 }
 
+// A subscription or API key of the user's, for all their sandboxes. Its key is never sent back.
+export interface Account {
+  id: string;
+  provider: string;
+  label: string;
+  models: string[];
+  // The agents it is offered in.
+  harnesses: string[];
+  // "vendor": billed to the user by the vendor; "plan": covered by the subscription.
+  billing: string;
+  phase: "Pending" | "Ready" | "Failed";
+  message: string;
+  createdAt: string;
+  cost?: { spend: string };
+}
+
+// What an account can be of.
+export interface Vendor {
+  id: string;
+  label: string;
+  billing: string;
+  models: string[];
+  harnesses: string[];
+  defaultHarnesses: string[];
+}
+
+export interface Accounts {
+  enabled: boolean;
+  providers: Vendor[];
+  accounts: Account[];
+  // Running sandboxes that get the accounts at their next start.
+  restartNeeded: string[];
+}
+
+export interface TestResult {
+  result: string;
+  message: string;
+}
+
 export interface NewWorkspace {
   name: string;
   repository?: { url: string; ref?: string };
@@ -126,6 +165,7 @@ export function createApi(fetch: Fetch) {
   // The token is asked for each time: a page may be open for days.
   const change = async <T>(method: string, path: string, body?: unknown) => request<T>(method, path, body, (await me()).csrf);
   const one = (name: string) => `workspaces/${encodeURIComponent(name)}`;
+  const account = (id: string) => `accounts/${encodeURIComponent(id)}`;
 
   return {
     me,
@@ -136,6 +176,12 @@ export function createApi(fetch: Fetch) {
     remove: (name: string) => change<{ volume: string }>("DELETE", one(name)),
     disks: async () => (await request<{ disks: Disk[] }>("GET", "disks")).disks,
     deleteDisk: (name: string) => change<unknown>("DELETE", `disks/${encodeURIComponent(name)}`),
+    accounts: () => request<Accounts>("GET", "accounts"),
+    testAccount: (of: { provider: string; key: string } | { id: string }) => change<TestResult>("POST", "accounts/test", of),
+    addAccount: (account: { provider: string; key: string; label: string }) => change<Account>("POST", "accounts", account),
+    changeAccount: (id: string, c: { label?: string; models?: string[]; harnesses?: string[] }) => change<Account>("PATCH", account(id), c),
+    replaceKey: (id: string, key: string) => change<Account>("PUT", `${account(id)}/key`, { key }),
+    deleteAccount: (id: string) => change<unknown>("DELETE", account(id)),
   };
 }
 

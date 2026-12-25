@@ -189,6 +189,8 @@ def guarded(p):
 
     def terminal():
         show(pg, GATEWAY, file("code.js"))
+        # Its tab moves the button.
+        pg.get_by_text("code.js", exact=True).locator("visible=true").first.wait_for()
         pg.get_by_test_id("workspace-new-tab-button").locator("visible=true").first.click()
         pg.get_by_test_id("workspace-new-tab-menu-terminal").click()
         pg.wait_for_function("() => window.kawShown()")

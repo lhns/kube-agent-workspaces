@@ -71,3 +71,43 @@ func TestChartLiteLLM(t *testing.T) {
 		}
 	}
 }
+
+var accountsValues = append(slices.Clone(litellmValues), "--set", "accounts.enabled=true")
+
+// Accounts are off by default, need LiteLLM, and without them the chart renders as before.
+// Needs helm.
+func TestChartAccounts(t *testing.T) {
+	without, err := renderChart(t, append(slices.Clone(gatewayValues), litellmValues...)...)
+	for _, not := range []string{"store_model_in_db", "KAW_ACCOUNTS_TOKEN", "-intake", "kube-vnet/net.accounts", "resources: [accounts]", "patch]}\n  - {apiGroups: [agents"} {
+		if err != nil || strings.Contains(without, not) {
+			t.Error(err, "shows while off:", not)
+		}
+	}
+	out, err := renderChart(t, append(slices.Clone(gatewayValues), accountsValues...)...)
+	if err != nil {
+		t.Fatal(err, out)
+	}
+	for _, want := range []string{
+		"store_model_in_db: true", "supported_db_objects: [models]", "store_prompts_in_spend_logs: false",
+		"key: accountsToken", "intake: http://r-kube-agent-workspaces-intake:8082", "name: r-kube-agent-workspaces-intake",
+		"kube-vnet/net.accounts: ingress", "kube-vnet/net.accounts: egress", "name: r-kube-agent-workspaces-controller-ingress",
+	} {
+		if !strings.Contains(out, want) {
+			t.Error("misses", want)
+		}
+	}
+	section := out[strings.Index(out, "    accounts:\n      intake:"):]
+	section = section[:strings.Index(section, "    gatewayNetwork:")]
+	if !strings.HasPrefix(section, "    accounts:") {
+		t.Error(section)
+	}
+	for want, change := range map[string]string{
+		"needs litellm.enabled": "litellm.enabled=false",
+		"starting with u/":      "litellm.models[0].name=u/x",
+		"holding *":             "litellm.models[0].name=*",
+	} {
+		if out, err := renderChart(t, append(slices.Clone(accountsValues), "--set", change)...); err == nil || !strings.Contains(out, want) {
+			t.Errorf("%s: %v %.300s", change, err, out)
+		}
+	}
+}

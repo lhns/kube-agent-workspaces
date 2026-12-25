@@ -139,6 +139,22 @@ sandbox() { # NAME
   docker restart "$prefix-$1" >/dev/null
   ready "$1"
 }
+# What image/litellm-setup.js adds for a model the administrator offers and for the user's
+# accounts, whose ids it takes. Paseo reads it at its next start.
+account() { # ID LABEL
+  echo "{\"id\":\"$1\",\"label\":\"$2\",\"key\":\"made-up\",\"harnesses\":[\"claude\"],\"models\":[{\"name\":\"claude-opus-5-6\",\"contextWindow\":200000,\"maxOutputTokens\":8192},{\"name\":\"claude-haiku-5-5\",\"contextWindow\":200000,\"maxOutputTokens\":8192}]}"
+}
+give_accounts() { # SERVER ACCOUNT...
+  local at=$1 list
+  shift
+  list=$(IFS=,; echo "[$*]")
+  docker cp "$here/image/." "$prefix-$at:/tmp/image"
+  docker exec -u paseo -e LITELLM_BASE_URL=http://litellm.invalid/v1 -e LITELLM_API_KEY=made-up \
+    -e 'KAW_LLM_MODELS=[{"name":"deepseek-chat","harnesses":["claude"],"maxOutputTokens":8192,"contextWindow":128000}]' \
+    -e "KAW_ACCOUNTS=$list" "$prefix-$at" node /tmp/image/litellm-setup.js
+  docker restart "$prefix-$at" >/dev/null
+  ready "$at"
+}
 serverid() { docker exec -u paseo "$prefix-$1" cat /home/paseo/.paseo/server-id; }
 
 # Started together: each takes a while.
@@ -180,7 +196,12 @@ docker exec -d -u paseo $prefix-home node /tmp/hostsync.js /tmp/workspaces.json
 while sleep 1; do
   # The test leaves "SANDBOX FILE" here to have that file made there.
   read -r at file <<<"$(docker exec $prefix-browser sh -c 'cat /tmp/touch 2>/dev/null && rm /tmp/touch' 2>/dev/null)" || true
-  [ -z "${file:-}" ] || docker exec -u paseo "$prefix-$at" touch "/tmp/$file" || true
+  case ${file:-} in
+    "") ;;
+    # The restart the user asked for after adding an account.
+    restart) give_accounts "$at" "$(account a000000000001 Work)" "$(account a000000000003 Claude)" ;;
+    *) docker exec -u paseo "$prefix-$at" touch "/tmp/$file" || true ;;
+  esac
   docker exec $prefix-browser cat /tmp/wanted.json 2>/dev/null |
     docker exec -i -u paseo $prefix-home sh -c 'cat > /tmp/next && [ -s /tmp/next ] && mv /tmp/next /tmp/workspaces.json' 2>/dev/null || true
 done &
@@ -188,6 +209,11 @@ follow=$!
 
 docker exec $prefix-home sh -c 'test -z "$(find /opt/kaw ! -user root -o -perm /022)"' || { echo "FAIL: the plugin can be changed"; exit 1; }
 ui first
+# Our Paseo's picker (patches/paseo/0013) is what there is to see.
+if [ "$patched" = true ]; then
+  give_accounts notes "$(account a000000000001 Work)"
+  ui accounts
+fi
 kill "$follow"
 follow=
 

@@ -7,7 +7,7 @@ import (
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 )
 
-// Scheme holds the built-in types, Workspace, User and DiskDeletion.
+// Scheme holds the built-in types, Workspace, User, DiskDeletion and Account.
 func Scheme() (*runtime.Scheme, error) {
 	s := runtime.NewScheme()
 	if err := clientgoscheme.AddToScheme(s); err != nil {

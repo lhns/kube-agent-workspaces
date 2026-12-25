@@ -7,6 +7,15 @@ rules:
 - apiGroups:
   - workspaces.lhns.github.io
   resources:
+  - accounts
+  verbs:
+  - delete
+  - get
+  - list
+  - patch
+- apiGroups:
+  - workspaces.lhns.github.io
+  resources:
   - diskdeletions
   verbs:
   - create

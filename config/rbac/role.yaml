@@ -48,6 +48,7 @@ rules:
   verbs:
   - create
   - get
+  - patch
 - apiGroups:
   - agents.x-k8s.io
   resources:
@@ -90,6 +91,26 @@ rules:
 - apiGroups:
   - workspaces.lhns.github.io
   resources:
+  - accounts
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - watch
+- apiGroups:
+  - workspaces.lhns.github.io
+  resources:
+  - accounts/status
+  - users/status
+  - workspaces/status
+  verbs:
+  - get
+  - patch
+- apiGroups:
+  - workspaces.lhns.github.io
+  resources:
   - diskdeletions
   verbs:
   - delete
@@ -105,14 +126,6 @@ rules:
   - get
   - list
   - watch
-- apiGroups:
-  - workspaces.lhns.github.io
-  resources:
-  - users/status
-  - workspaces/status
-  verbs:
-  - get
-  - patch
 - apiGroups:
   - workspaces.lhns.github.io
   resources:

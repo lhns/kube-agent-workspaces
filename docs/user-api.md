@@ -13,8 +13,55 @@ Served by the gateway under `/.kaw/api/v1/`, JSON only. The caller is the signed
 | `DELETE workspaces/{name}` | 202 with `{"volume"}`, the volume that stays |
 | `GET disks` | `{"disks": [{"name", "storage", "createdAt", "repository"?: {"url", "ref"?}}]}`, the caller's kept disks |
 | `DELETE disks/{name}` | 202; the disk is deleted shortly after, for good |
+| `GET accounts` | `{"enabled", "providers", "accounts": [Account], "restartNeeded": [name]}`, only the caller's; never a secret |
+| `POST accounts/test` | `{"provider", "key", "model"?}` or `{"id", "model"?}`; answers `{"result", "message"}` |
+| `POST accounts` | `{"provider", "key", "label"?, "models"?, "harnesses"?}`, answers 201 with the Account |
+| `PATCH accounts/{id}` | `{"label"?, "models"?, "harnesses"?}`, answers 200 with the Account |
+| `PUT accounts/{id}/key` | `{"key"}`, answers 200 with the Account |
+| `DELETE accounts/{id}` | 202 with `{}` |
 
-`Workspace`: `{"name", "repository", "profile", "storage", "grants", "powerState", "phase", "message", "serverID", "createdAt", "repositoryMissing"?, "cost"?: {"spend", "budget"}}`.
+`Workspace`: `{"name", "repository", "profile", "storage", "grants", "powerState", "phase", "message", "serverID", "createdAt", "repositoryMissing"?, "restartNeeded"?, "cost"?: {"spend", "budget"}}`.
+
+## Accounts
+
+A subscription or API key that all the caller's sandboxes use through LiteLLM, without seeing it
+([ADR 0031](adr/0031-accounts-belong-to-users-litellm-uses-them.md)).
+
+`Account`: `{"id", "provider", "label", "models": [name], "harnesses": [harness], "billing", "phase", "message", "createdAt", "cost"?: {"spend"}}`.
+
+- `enabled` is false, and the lists are empty, where the installation has no accounts; the other
+  requests are then `not_found`.
+- `providers`: `[{"id", "label", "billing", "models", "harnesses", "defaultHarnesses"}]`.
+  `models` are the suggested ones and `harnesses` the allowed ones.
+
+  | `id` | What `key` is | Allowed harnesses (default) |
+  |---|---|---|
+  | `claude` | what `claude setup-token` prints, `sk-ant-oat…` | `claude` |
+  | `anthropic` | an API key; a setup token is refused | `claude`, `codex`, `opencode` (`claude`, `opencode`) |
+  | `openai` | an API key | `claude`, `codex`, `opencode` (`codex`, `opencode`) |
+  | `deepseek`, `openrouter` | an API key | `claude`, `codex`, `opencode` (`opencode`) |
+
+- `label` is 1 to 64 characters, the provider's label if left out. `models` are 1 to 10 of the
+  vendor's names, the suggested ones if left out. `harnesses: []` stores an account without
+  offering it.
+- A value starting with `os.environ/` or `oidc/`, or holding control characters, is `invalid`:
+  LiteLLM would resolve it itself. A key is 8 to 512 printable ASCII characters without spaces.
+- A user has at most 10 accounts; more is `forbidden`.
+- `billing` is `vendor` (an API key: the vendor bills the user) or `plan` (covered by the
+  subscription). `cost.spend` is in dollars at list prices, since the account was added, across
+  all sandboxes including deleted ones, about a minute late. With `plan` it is what the use would
+  have cost. It never counts against a budget. It is lost with LiteLLM's database.
+- `phase` is `Pending` until LiteLLM has the models, `Ready`, or `Failed`, with `message`. A
+  `Ready` account's `message` may say that no price is known for a model, whose use counts as $0.
+- `result` of a test is `ok`, `refused`, `unreachable`, `unknown_model` or `failed`, with a
+  `message` to show. A test is one tiny request that the vendor bills. More than 5 a minute is
+  429 with the code `forbidden`. Adding an account does not test it. Without `model`, the
+  provider's cheapest one is called.
+- `restartNeeded` names running sandboxes that get the accounts, or their changes, at their next
+  stop and start; a `Workspace` says it with `restartNeeded: true`. Adding or removing an
+  account restarts the proxies of the caller's sandboxes once, which can break off an answer. A
+  replaced key applies at once.
+- Errors about a body never repeat it: they say `bad request body` or what a field must be.
 
 - Changes need the header `X-Kaw-CSRF` with the value from `me`, the matching cookie, and a same-origin request.
 - Errors are `{"error": {"code", "message"}}` with codes `invalid`, `not_found`, `conflict`, `forbidden`, `unavailable`. Another user's sandbox is `not_found`.
@@ -29,4 +76,3 @@ Served by the gateway under `/.kaw/api/v1/`, JSON only. The caller is the signed
 - A profile or grant can be limited to groups; using one without being in them is `forbidden`. Existing sandboxes keep what they have.
 - An installation can limit each user's number of sandboxes and total storage, kept disks included. What would exceed a limit is `forbidden`, with the reason in `message`: creating, restoring and growing a volume. A restore doesn't count its disk twice. Storage of a sandbox deleted a moment ago can be missing from the count until its disk is listed.
 - `cost` is there with [LiteLLM](../charts/kube-agent-workspaces/README.md#model-costs), in dollars as strings. A sandbox's is its spend and limit over its life; the one in `me` is the user's spend and limit this month, across all sandboxes including deleted ones. Both are updated about once a minute. They can't be set here: a request with a `budget` is `invalid`.
-- Later: API keys.

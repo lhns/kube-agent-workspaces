@@ -72,6 +72,31 @@ spec:
               {{- include "kaw.selector" (list . "-gateway") | nindent 14 }}
       ports:
         - {protocol: TCP, port: 6767}
+{{- if include "kaw.accounts" . }}
+---
+# The controller's intake takes secrets from the gateway only; metrics and health stay open.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "kaw.name" . }}-controller-ingress
+  labels:
+    {{- include "kaw.labels" (list . "") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "kaw.selector" (list . "") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - {protocol: TCP, port: 8080}
+        - {protocol: TCP, port: 8081}
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "kaw.selector" (list . "-gateway") | nindent 14 }}
+      ports:
+        - {protocol: TCP, port: 8082}
+{{- end }}
 {{- if .Values.litellm.enabled }}
 ---
 # Proxies may reach LiteLLM, by its pods: its address is private like the rest.

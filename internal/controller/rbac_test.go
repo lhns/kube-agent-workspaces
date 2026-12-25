@@ -31,10 +31,11 @@ var gatewayValues = []string{
 	"--set", "gateway.trustedProxyCIDRs={10.0.0.1/32}", "--set", "config.home.image=patched:1",
 }
 
-// The chart's Roles must be the generated ones. The controller may delete only volumes and the
-// requests to, and the gateway has no rights on volumes (ADR 0020). Needs helm.
+// The chart's Roles must be the generated ones. The controller may delete only volumes, the
+// requests to and accounts, and the gateway has no rights on volumes (ADR 0020). Needs helm.
 func TestChartRBAC(t *testing.T) {
-	out, err := renderChart(t, gatewayValues...)
+	// With everything on, which is what the generated Roles allow.
+	out, err := renderChart(t, append(slices.Clone(gatewayValues), accountsValues...)...)
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -65,14 +66,15 @@ func TestChartRBAC(t *testing.T) {
 		}
 	}
 	for _, r := range rendered["r-kube-agent-workspaces"].Rules {
-		asked := slices.Equal(r.Resources, []string{"persistentvolumeclaims"}) || slices.Equal(r.Resources, []string{"diskdeletions"})
+		asked := slices.Equal(r.Resources, []string{"persistentvolumeclaims"}) || slices.Equal(r.Resources, []string{"diskdeletions"}) ||
+			slices.Equal(r.Resources, []string{"accounts"})
 		if slices.ContainsFunc(r.Verbs, func(v string) bool { return v == "delete" && !asked || v == "deletecollection" || v == "*" }) {
 			t.Errorf("may delete %v", r.Resources)
 		}
 	}
 	for _, r := range rendered["r-kube-agent-workspaces-gateway"].Rules {
-		if slices.Contains(r.Resources, "persistentvolumeclaims") || slices.Contains(r.Resources, "*") {
-			t.Errorf("the gateway may touch volumes: %v", r)
+		if slices.Contains(r.Resources, "persistentvolumeclaims") || slices.Contains(r.Resources, "secrets") || slices.Contains(r.Resources, "*") {
+			t.Errorf("the gateway may touch volumes or secrets: %v", r)
 		}
 		if slices.Contains(r.Resources, "diskdeletions") && !slices.Equal(r.Verbs, []string{"create"}) {
 			t.Errorf("the gateway may do more than ask: %v", r.Verbs)
@@ -103,7 +105,7 @@ func TestChartGateway(t *testing.T) {
 
 // The chart ships a copy of the generated CRDs.
 func TestChartCRD(t *testing.T) {
-	for _, name := range []string{"workspaces.lhns.github.io_workspaces.yaml", "workspaces.lhns.github.io_users.yaml", "workspaces.lhns.github.io_diskdeletions.yaml"} {
+	for _, name := range []string{"workspaces.lhns.github.io_workspaces.yaml", "workspaces.lhns.github.io_users.yaml", "workspaces.lhns.github.io_diskdeletions.yaml", "workspaces.lhns.github.io_accounts.yaml"} {
 		a, err := os.ReadFile("../../config/crd/" + name)
 		if err != nil {
 			t.Fatal(err)

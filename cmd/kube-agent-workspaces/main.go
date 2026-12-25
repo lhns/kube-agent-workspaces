@@ -61,6 +61,7 @@ func main() {
 				}
 				o.LLM = llm.New(fmt.Sprintf("http://%s.%s.svc:%d", l.Service, namespace, config.LiteLLMPort), master)
 			}
+			o.IntakeToken = os.Getenv(tokenEnv)
 			return controller.Run(ctrl.SetupSignalHandler(), restCfg, cfg, o)
 		},
 	}
@@ -74,6 +75,7 @@ func main() {
 	f.BoolVar(&o.LeaderElect, "leader-elect", true, "elect a leader")
 	f.StringVar(&o.MetricsAddr, "metrics-addr", ":8080", "metrics listen address, 0 to disable")
 	f.StringVar(&o.HealthAddr, "health-addr", ":8081", "health listen address")
+	f.StringVar(&o.IntakeAddr, "intake-addr", ":8082", "listen address of the accounts' intake")
 
 	var g gateway.Options
 	var addr, healthAddr string
@@ -86,7 +88,7 @@ func main() {
 			if err != nil {
 				return err
 			}
-			g.Config, g.Namespace = cfg, namespace
+			g.Config, g.Namespace, g.AccountsToken = cfg, namespace, os.Getenv(tokenEnv)
 			return gateway.Run(ctrl.SetupSignalHandler(), restCfg, g, addr, healthAddr)
 		},
 	}
@@ -103,6 +105,9 @@ func main() {
 		os.Exit(1)
 	}
 }
+
+// tokenEnv holds the token of the accounts' intake, which both processes get.
+const tokenEnv = "KAW_ACCOUNTS_TOKEN"
 
 func setupLogging(level, format string) error {
 	var lv slog.Level

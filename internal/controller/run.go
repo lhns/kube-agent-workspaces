@@ -25,6 +25,8 @@ type Options struct {
 	HealthAddr  string
 	// LLM is required with a litellm section in the config.
 	LLM llm.API
+	// IntakeAddr and IntakeToken are of the accounts' intake, with an accounts section.
+	IntakeAddr, IntakeToken string
 }
 
 // NewManager builds the manager with the reconcilers. It sees one namespace only.
@@ -60,11 +62,22 @@ func NewManager(restCfg *rest.Config, cfg *config.Config, o Options) (ctrl.Manag
 		if o.LLM == nil {
 			return nil, errors.New("litellm is configured without a client for it")
 		}
-		keys := &KeyReconciler{applier: a, Namespace: o.Namespace, Config: cfg.LiteLLM, LLM: o.LLM}
+		keys := &KeyReconciler{applier: a, Namespace: o.Namespace, Config: cfg.LiteLLM, LLM: o.LLM, Accounts: cfg.Accounts != nil}
 		if err := keys.SetupWithManager(mgr); err != nil {
 			return nil, err
 		}
 		if err := (&UserCostReconciler{Client: mgr.GetClient(), LLM: o.LLM}).SetupWithManager(mgr); err != nil {
+			return nil, err
+		}
+	}
+	if cfg.Accounts != nil {
+		if o.IntakeToken == "" {
+			return nil, errors.New("accounts are configured without a token for the intake")
+		}
+		if err := (&AccountReconciler{applier: a, Namespace: o.Namespace, LLM: o.LLM}).SetupWithManager(mgr); err != nil {
+			return nil, err
+		}
+		if err := mgr.Add(&Intake{applier: a, Namespace: o.Namespace, LLM: o.LLM, Token: o.IntakeToken, Addr: o.IntakeAddr}); err != nil {
 			return nil, err
 		}
 	}

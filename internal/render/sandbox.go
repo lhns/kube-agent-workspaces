@@ -17,6 +17,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/intstr"
 
+	"github.com/lhns/kube-agent-workspaces/internal/accounts"
 	"github.com/lhns/kube-agent-workspaces/internal/config"
 	"github.com/lhns/kube-agent-workspaces/internal/names"
 )
@@ -257,6 +258,10 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 			corev1.EnvVar{Name: config.EnvLLMKey, Value: llmPlaceholder},
 			corev1.EnvVar{Name: config.EnvLLMModels, Value: string(models)},
 		)
+		if v := w.LLM.accounts(); v != "" {
+			// The labels are the user's: Kubernetes must not expand them.
+			env = append(env, escaped([]corev1.EnvVar{{Name: EnvAccounts, Value: v}})...)
+		}
 	}
 
 	caMount := corev1.VolumeMount{Name: "ca", MountPath: "/ca", ReadOnly: true}
@@ -343,4 +348,30 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 		spec.RuntimeClassName = &c
 	}
 	return corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: labels}, Spec: spec}
+}
+
+// EnvAccounts lists the owner's accounts for the image (litellm-setup.js). Absent without any.
+const EnvAccounts = "KAW_ACCOUNTS"
+
+// accounts is the value of EnvAccounts, or "".
+func (l *LLM) accounts() string {
+	if len(l.Accounts) == 0 {
+		return ""
+	}
+	type account struct {
+		ID        string           `json:"id"`
+		Label     string           `json:"label"`
+		Harnesses []string         `json:"harnesses"`
+		Models    []accounts.Model `json:"models"`
+		Key       string           `json:"key"`
+	}
+	out := make([]account, len(l.Accounts))
+	for i, a := range l.Accounts {
+		out[i] = account{a.ID, a.Label, a.Harnesses, a.Models, AccountPlaceholder(a.ID)}
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		panic(err) // names and numbers always marshal
+	}
+	return string(b)
 }

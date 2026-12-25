@@ -157,7 +157,7 @@ func TestHostSyncWake(t *testing.T) {
 const { wake } = require("./hostsync.js"), p = "workspaces.lhns.github.io/";
 const host = (id, status, address, managed = "true") => ({ registrationId: id, status, metadata: { [p + "managed"]: managed, [p + "address"]: address } });
 const wanted = ["a", "b", "c", "d"].map((address) => ({ address }));
-let up = new Set(["a", "b", "d"]), calls = [], fail = false;
+let up = new Set(["a", "b", "d"]), calls = [], fail = false, loading = false;
 const probe = async (address) => up.has(address);
 const ask = async (...args) => {
   calls.push(args.join(" "));
@@ -166,16 +166,35 @@ const ask = async (...args) => {
 };
 (async () => {
   const known = new Set(), said = [];
-  const round = async () => { calls = []; await wake(wanted, known, ask, probe).catch(() => calls.push("failed")); said.push(calls.join(",")); };
+  const round = async () => { calls = []; await wake(wanted, known, ask, probe, async () => !loading).catch(() => calls.push("failed")); said.push(calls.join(",")); };
   fail = true; await round();   // the session server isn't up: tried again
   fail = false; await round();
   await round();                // nothing new
   up.delete("a"); await round(); // stopped
-  up.add("a"); await round();    // started again
+  up.add("a"); loading = true; await round(); // started again, but refuses connections yet
+  loading = false; await round();
   console.log(said.join("|"));
 })();`)
 	out, err := cmd.CombinedOutput()
-	if want := "ls,failed|ls,enable 1|||ls,enable 1\n"; err != nil || string(out) != want {
+	if want := "ls,failed|ls,enable 1||||ls,enable 1\n"; err != nil || string(out) != want {
 		t.Errorf("%v: got %q, want %q", err, out, want)
+	}
+
+	cmd = exec.Command(node, "-e", `
+const { accepts } = require("./hostsync.js");
+let loading = true;
+const server = require("node:http").createServer();
+server.on("upgrade", (_request, socket) => socket.end(loading ? "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n" : "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n"));
+server.listen(0, "127.0.0.1", async () => {
+  const address = "127.0.0.1:" + server.address().port, said = [await accepts(address)];
+  loading = false;
+  said.push(await accepts(address));
+  server.close();
+  said.push(await accepts(address));
+  console.log(said.join());
+});`)
+	out, err = cmd.CombinedOutput()
+	if want := "false,true,false\n"; err != nil || string(out) != want {
+		t.Errorf("accepts: %v: got %q, want %q", err, out, want)
 	}
 }

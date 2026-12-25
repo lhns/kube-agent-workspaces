@@ -4,12 +4,14 @@
 // LiteLLM the provider's files are removed.
 // A model the administrator offers in Claude Code or Codex also gets an entry of its own in
 // Paseo's config.json, "kaw-...". The harness's own entry, with the user's sign-in, stays.
+// So does each of the owner's accounts (KAW_ACCOUNTS): an entry per account for Claude Code and
+// Codex, and a provider for OpenCode, named so that two accounts can be told apart.
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { execFileSync } = require("child_process");
 
-const { HOME, PASEO_HOME, LITELLM_BASE_URL: baseURL, LITELLM_API_KEY: key, KAW_LLM_MODELS, PI_CODING_AGENT_DIR } = process.env;
+const { HOME, PASEO_HOME, LITELLM_BASE_URL: baseURL, LITELLM_API_KEY: key, KAW_LLM_MODELS, KAW_ACCOUNTS, PI_CODING_AGENT_DIR } = process.env;
 
 function put(file, content) {
   if (content === undefined) return fs.rmSync(file, { force: true });
@@ -21,23 +23,24 @@ function put(file, content) {
 
 const on = Boolean(baseURL && KAW_LLM_MODELS);
 const models = on ? JSON.parse(KAW_LLM_MODELS).map((m) => ({ ...m, context: m.contextWindow || 128000 })) : [];
+// Each with the stand-in that the proxy swaps for the sandbox's key of the account.
+const accounts = baseURL && KAW_ACCOUNTS ? JSON.parse(KAW_ACCOUNTS) : [];
+const accountsFor = (harness) => accounts.filter((a) => a.harnesses.includes(harness));
+
+const openCodeProvider = (name, apiKey, offered, extra) => ({
+  name,
+  ...extra,
+  package: "@opencode/ai/providers/openai-compatible",
+  settings: { baseURL, apiKey },
+  models: Object.fromEntries(offered.map((m) => [m.name, { ...(m.label && { name: m.label }), limit: { context: m.context ?? m.contextWindow, output: m.maxOutputTokens } }])),
+});
+const openCode = {
+  ...(on && { litellm: openCodeProvider("LiteLLM", "{env:LITELLM_API_KEY}", models, { env: ["LITELLM_API_KEY"] }) }),
+  // No braces: OpenCode puts variables and files into "{...}".
+  ...Object.fromEntries(accountsFor("opencode").map((a) => [`kaw-${a.id}`, openCodeProvider(a.label.replace(/[{}]/g, ""), a.key, a.models)])),
+};
 // The image's OPENCODE_CONFIG names this file; OpenCode adds it to the user's own.
-put(
-  path.join(HOME, ".kaw/opencode.json"),
-  on
-    ? JSON.stringify({
-        providers: {
-          litellm: {
-            name: "LiteLLM",
-            env: ["LITELLM_API_KEY"],
-            package: "@opencode/ai/providers/openai-compatible",
-            settings: { baseURL, apiKey: "{env:LITELLM_API_KEY}" },
-            models: Object.fromEntries(models.map((m) => [m.name, { limit: { context: m.context, output: m.maxOutputTokens } }])),
-          },
-        },
-      })
-    : undefined,
-);
+put(path.join(HOME, ".kaw/opencode.json"), Object.keys(openCode).length ? JSON.stringify({ providers: openCode }) : undefined);
 // omp finds extensions in its directory, next to the user's. A settings overlay naming them
 // would replace their list.
 const extensions = path.join(PI_CODING_AGENT_DIR || path.join(HOME, ".omp/agent"), "extensions");
@@ -46,7 +49,7 @@ put(path.join(extensions, "kaw-litellm.js"), on ? fs.readFileSync(path.join(__di
 
 // Codex knows nothing of these models. Its catalog entry is one of the pinned Codex's own,
 // changed: without the hosted tools and whatever else only OpenAI's models can do.
-function codexCatalog(offered) {
+function codexCatalog(offered, own) {
   // A home of its own: the user's may not be there yet.
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "kaw-codex-"));
   const bundled = JSON.parse(
@@ -60,7 +63,8 @@ function codexCatalog(offered) {
   const template = bundled.find((m) => m.use_responses_lite === false) ?? bundled[0];
   return JSON.stringify({
     models: offered.map((m) => ({
-      ...template,
+      // A model Codex knows, such as one of an OpenAI account, keeps its own entry.
+      ...((own && bundled.find((b) => b.slug === m.name)) || template),
       slug: m.name,
       display_name: m.name,
       description: m.name,
@@ -79,52 +83,86 @@ function codexCatalog(offered) {
   });
 }
 
+// Claude Code on LiteLLM, with a model for each of Claude's own names.
+function claudeEntry(label, token, m, roles, own) {
+  return {
+    label,
+    env: {
+      ANTHROPIC_BASE_URL: baseURL.replace(/\/v1$/, ""),
+      ANTHROPIC_AUTH_TOKEN: token,
+      // Not beside the token: a grant's key, or the user's.
+      ANTHROPIC_API_KEY: "",
+      CLAUDE_CODE_OAUTH_TOKEN: "",
+      // Side tasks and subagents would ask for Claude's models, which the key may not use.
+      ANTHROPIC_MODEL: m.name,
+      ANTHROPIC_SMALL_FAST_MODEL: roles.haiku,
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: roles.haiku,
+      ANTHROPIC_DEFAULT_SONNET_MODEL: roles.sonnet,
+      ANTHROPIC_DEFAULT_OPUS_MODEL: roles.opus,
+      CLAUDE_CODE_SUBAGENT_MODEL: m.name,
+      // Claude Code knows its own models' sizes, which an account's are by their name.
+      ...(!(own && m.name.startsWith("claude-")) && {
+        CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(m.context),
+        CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(m.maxOutputTokens),
+      }),
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+    },
+    // Web search is a tool of Anthropic's servers.
+    disallowedTools: ["WebSearch"],
+  };
+}
+
+function codexEntry(label, token, catalog) {
+  return {
+    label,
+    // Paseo makes a model provider of these, which needs no sign-in to OpenAI.
+    env: { OPENAI_BASE_URL: baseURL, OPENAI_API_KEY: token },
+    command: ["/usr/local/bin/codex", "-c", `model_catalog_json=${JSON.stringify(catalog)}`],
+    options: { web_search: "disabled" },
+  };
+}
+
 function entries() {
   const found = {};
   const offers = (harness) => models.filter((m) => m.harnesses?.includes(harness));
-  const add = (harness, m, entry) => {
-    const base = `kaw-${harness}-${m.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+  const listed = (offered) => offered.map((m, i) => ({ id: m.name, label: m.label ?? m.name, ...(i === 0 && { isDefault: true }) }));
+  const add = (harness, name, offered, entry) => {
+    const base = `kaw-${harness}-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
     let id = base;
     for (let i = 2; found[id]; i++) id = `${base}-${i}`;
-    found[id] = { extends: harness, ...entry, models: [{ id: m.name, label: m.name, isDefault: true }] };
+    found[id] = { extends: harness, ...entry, models: listed(offered) };
   };
 
   for (const m of offers("claude")) {
-    add("claude", m, {
-      label: `Claude Code · ${m.name}`,
-      env: {
-        ANTHROPIC_BASE_URL: baseURL.replace(/\/v1$/, ""),
-        ANTHROPIC_AUTH_TOKEN: key,
-        // Not beside the token: a grant's key, or the user's.
-        ANTHROPIC_API_KEY: "",
-        CLAUDE_CODE_OAUTH_TOKEN: "",
-        // Side tasks and subagents would ask for Claude's models, which the key may not use.
-        ANTHROPIC_MODEL: m.name,
-        ANTHROPIC_SMALL_FAST_MODEL: m.name,
-        ANTHROPIC_DEFAULT_HAIKU_MODEL: m.name,
-        ANTHROPIC_DEFAULT_SONNET_MODEL: m.name,
-        ANTHROPIC_DEFAULT_OPUS_MODEL: m.name,
-        CLAUDE_CODE_SUBAGENT_MODEL: m.name,
-        CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(m.context),
-        CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(m.maxOutputTokens),
-        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
-      },
-      // Web search is a tool of Anthropic's servers.
-      disallowedTools: ["WebSearch"],
-    });
+    add("claude", m.name, [m], claudeEntry(`Claude Code · ${m.name}`, key, m, { haiku: m.name, sonnet: m.name, opus: m.name }));
+  }
+  for (const a of accountsFor("claude")) {
+    const offered = a.models.map((m) => ({ ...m, context: m.contextWindow }));
+    const role = (kind) => (offered.find((m) => m.name.includes(kind)) ?? offered[0]).name;
+    const roles = { haiku: role("haiku"), sonnet: role("sonnet"), opus: role("opus") };
+    add("claude", a.id, offered, claudeEntry(`Claude Code · ${a.label}`, a.key, offered[0], roles, true));
   }
 
+  // One catalog for the administrator's models, one per account: two may name the same model.
+  const catalogs = new Set();
+  const catalog = (file, offered, own) => {
+    const at = path.join(HOME, ".kaw", file);
+    put(at, codexCatalog(offered, own));
+    catalogs.add(file);
+    return at;
+  };
   const codex = offers("codex");
-  const catalog = path.join(HOME, ".kaw/codex-models.json");
-  put(catalog, codex.length ? codexCatalog(codex) : undefined);
-  for (const m of codex) {
-    add("codex", m, {
-      label: `Codex · ${m.name}`,
-      // Paseo makes a model provider of these, which needs no sign-in to OpenAI.
-      env: { OPENAI_BASE_URL: baseURL, OPENAI_API_KEY: key },
-      command: ["/usr/local/bin/codex", "-c", `model_catalog_json=${JSON.stringify(catalog)}`],
-      options: { web_search: "disabled" },
-    });
+  if (codex.length) {
+    const at = catalog("codex-models.json", codex);
+    for (const m of codex) add("codex", m.name, [m], codexEntry(`Codex · ${m.name}`, key, at));
+  }
+  for (const a of accountsFor("codex")) {
+    const offered = a.models.map((m) => ({ ...m, context: m.contextWindow }));
+    add("codex", a.id, offered, codexEntry(`Codex · ${a.label}`, a.key, catalog(`codex-models-${a.id}.json`, offered, true)));
+  }
+  const kaw = path.join(HOME, ".kaw");
+  for (const file of fs.existsSync(kaw) ? fs.readdirSync(kaw) : []) {
+    if (/^codex-models.*\.json$/.test(file) && !catalogs.has(file)) put(path.join(kaw, file));
   }
   return found;
 }

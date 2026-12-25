@@ -275,3 +275,31 @@ At its first task omp also sends about twenty requests that are refused with 400
 | e | A setup-token as an `anthropic/` key | Sent as bearer token, no `x-api-key`. Body unchanged (system, tools, thinking, effort, context management, cache marks with `ttl`). The client's `anthropic-beta` passes and `oauth-2025-04-20` is added. Chat completions and Responses reach `/v1/messages` too. A 429 is tried 3 times and arrives without `retry-after`; a good call right after works. After one 401 the model cools down: the next calls get 429 "no deployments available" |
 | f | A word of a prompt in the database and the log | Stored by a successful call: nowhere. **A provider error that quotes the prompt stores it**, in `metadata` of `LiteLLM_SpendLogs`, and writes it to the log with its trace |
 | g | Claude Code and Codex do a tool task | both do (above) |
+
+## Accounts: what question 10 left open
+
+`test/litellm/accounts.sh` (2026-12-25): the same LiteLLM with the chart's filter and the settings of `accounts.enabled`, a mock as the only provider.
+
+| Question | Result |
+|---|---|
+| Two accounts of one vendor, the same model name, one sandbox | Each account's key reaches its own secret on all three routes; answers name the plain model. The other account's full name gets 403 |
+| A new deployment, a restart, an emptied database | Usable at once and after a restart. An emptied database forgets keys and deployments; registering both again brings them back |
+| `/model/new` with an id that exists | 500, no second deployment. After delete and new, or a patch of the key, the old secret never reaches the provider again |
+| `max_budget: 0` | means nothing may be spent (422). A user or key without a budget must leave the field out |
+| A model without a known price | refused (403); with a price of 0 it passes |
+| A wrong key | By default the deployment cools down and answers 429 "no deployments available"; with `cooldown_time: 0` and `num_retries: 0` the vendor's 401 arrives, from one call |
+| `/health/test_connection` | 200 with `status` `success` or `error`; the error text begins with LiteLLM's exception: `AuthenticationError`, `NotFoundError`, or "Connection error" |
+| Where the prefixes send the three formats | `anthropic/` all to `/v1/messages`; `openai/` chat to `/chat/completions`, the rest to `/responses`; `deepseek/` messages to `/anthropic/v1/messages`, the rest to chat; `openrouter/` responses to `/responses`, the rest to chat |
+
+Spend under a second user `<user>.own` leaving `<user>`'s untouched is question 10d, above. The made-up secrets are in no line of LiteLLM's log after successful calls; a provider error that quotes the prompt is stored and logged (question 10f).
+
+The controller's Go client against the same LiteLLM (`internal/llm/live_test.go`):
+
+- `/model/delete` answers 400, not 404, for a deployment that is gone already.
+- `/model/info` has no price for a model that LiteLLM doesn't know, and 0 for one registered so.
+- A call to a registered model at the list price, with an account's key under `<user>.own`, was
+  counted on the key and on `<user>.own` ($0.006732 both) and $0 on `<user>`.
+
+The price list that comes with the pinned LiteLLM (read without network) has every suggested
+model except `anthropic/claude-opus-5-6` and `anthropic/claude-sonnet-5-6`, which the list it
+downloads does have. The controller sends their prices from the vendor's page.

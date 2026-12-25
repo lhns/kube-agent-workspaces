@@ -524,6 +524,37 @@ start "${llm[@]}" -e 'KAW_LLM_MODELS=[{"name":"vendor/first","maxOutputTokens":1
   fail "entries of a model no longer offered: $(entry 'JSON.stringify(p)')"
 ok "Claude Code and Codex have entries only for models that are offered there"
 
+# Each of the owner's accounts gets entries of its own, told apart by the user's name for it,
+# also when two offer the same model.
+account() {
+  echo "{\"id\":\"$1\",\"label\":\"$2\",\"harnesses\":[\"claude\",\"codex\",\"opencode\"],\"models\":[{\"name\":\"vendor/own\",\"label\":\"Own 1\",\"contextWindow\":64000,\"maxOutputTokens\":1000}],\"key\":\"placeholder_account_$1\"}"
+}
+owned="KAW_ACCOUNTS=[$(account a000000000001 Work),$(account a000000000002 Home)]"
+start "${llm[@]}" -e 'KAW_LLM_MODELS=[{"name":"vendor/first","maxOutputTokens":1000}]' -e "$owned"
+[ "$(entry "Object.values(p).map(v=>v.label).filter(l=>/Work|Home/.test(l)).join()")" = \
+  'Claude Code · Work,Claude Code · Home,Codex · Work,Codex · Home' ] || fail "entries of accounts: $(entry 'JSON.stringify(p)')"
+[ "$(entry "p['kaw-claude-a000000000002'].env.ANTHROPIC_AUTH_TOKEN")" = placeholder_account_a000000000002 ] ||
+  fail "an account's entry has another key"
+[ "$(entry "p['kaw-claude-a000000000001'].models[0].label")" = 'Own 1' ] || fail "an account's model lacks its readable name"
+# Paseo is healthy before it takes connections.
+for _ in $(seq 30); do
+  providers=$(run paseo provider ls 2>&1) && break
+  sleep 1
+done
+run paseo provider ls >/dev/null 2>&1 || fail "paseo provider ls: $providers"
+for entry_of in 'a000000000001 *Claude Code · Work' 'a000000000002 *Codex · Home'; do
+  grep -q "$entry_of" <<<"$providers" || fail "Paseo doesn't list an account's entry: $providers"
+done
+catalog=$(run sh -c 'codex -c "model_catalog_json=\"$HOME/.kaw/codex-models-a000000000001.json\"" debug models') ||
+  fail "Codex doesn't read an account's catalog"
+grep -q '"slug":"vendor/own"' <<<"$catalog" || fail "the model isn't in the account's catalog"
+opencode_lists kaw-a000000000001/vendor/own
+opencode_lists kaw-a000000000002/vendor/own
+start "${llm[@]}" -e 'KAW_LLM_MODELS=[{"name":"vendor/first","maxOutputTokens":1000}]'
+[ "$(entry "Object.keys(p).filter(k=>k.startsWith('kaw-')).length")" = 0 ] || fail "entries of removed accounts stayed"
+! has '/home/paseo/.kaw/codex-models-a000000000001.json' || fail "a removed account's catalog stayed"
+ok "accounts have entries of their own, removed with them"
+
 start
 for file in $ours; do ! has "$file" || fail "$file stayed"; done
 ok "removed without LiteLLM"

@@ -3,12 +3,15 @@
 package controller
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
 	"log/slog"
+	"maps"
 	"math"
 	"slices"
+	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -66,6 +69,8 @@ type KeyReconciler struct {
 	Namespace string
 	Config    *config.LiteLLM
 	LLM       llm.API
+	// Accounts gives every account of the owner a key too (accounts.go).
+	Accounts bool
 	// filtered is set once LiteLLM was seen to check the calls of Claude Code and Codex.
 	filtered atomic.Bool
 }
@@ -112,12 +117,14 @@ func (r *KeyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	}
 	// Only spec changes matter; the rest comes with the requeue.
 	changed := builder.WithPredicates(predicate.GenerationChangedPredicate{})
-	return ctrl.NewControllerManagedBy(mgr).
+	b := ctrl.NewControllerManagedBy(mgr).
 		Named("key").
 		For(&v1alpha1.Workspace{}, changed).
-		Watches(&v1alpha1.User{}, byOwner, changed).
-		WithOptions(controller.Options{MaxConcurrentReconciles: 4}).
-		Complete(r)
+		Watches(&v1alpha1.User{}, byOwner, changed)
+	if r.Accounts {
+		b.Watches(&v1alpha1.Account{}, accountWorkspaces(r.Client), accountChanged)
+	}
+	return b.WithOptions(controller.Options{MaxConcurrentReconciles: 4}).Complete(r)
 }
 
 // ensureKeySecret makes the value of a workspace's key and stores it before anyone registers
@@ -262,8 +269,100 @@ func (r *KeyReconciler) sync(ctx context.Context, ws *v1alpha1.Workspace) (*v1al
 	if err != nil {
 		return nil, err
 	}
-	return &v1alpha1.Cost{Spend: llm.Dollars(spend), Budget: llm.Dollars(budget)}, nil
+	cost := &v1alpha1.Cost{Spend: llm.Dollars(spend), Budget: llm.Dollars(budget)}
+	// The shared key's cost stands also if an account's key fails.
+	return cost, r.syncAccountKeys(ctx, ws, routes)
 }
+
+// syncAccountKeys registers the workspace's key of each account: its models, under their plain
+// names, counted on the owner's second user and without a budget (ADR 0031).
+func (r *KeyReconciler) syncAccountKeys(ctx context.Context, ws *v1alpha1.Workspace, routes []string) error {
+	if !r.Accounts {
+		return nil
+	}
+	accs, err := r.offered(ctx, ws)
+	if err != nil || len(accs) == 0 {
+		return err
+	}
+	secret := &corev1.Secret{}
+	err = r.APIReader.Get(ctx, client.ObjectKey{Namespace: ws.Namespace, Name: names.LLMAccountsSecret(ws.Name)}, secret)
+	if apierrors.IsNotFound(err) {
+		return errors.New("the keys of your accounts have not been made yet")
+	}
+	if err != nil {
+		return err
+	}
+	if !metav1.IsControlledBy(secret, ws) {
+		return blockedf("Secret %s is not this sandbox's", secret.Name)
+	}
+	own := names.User(ws.Spec.Owner) + ownSuffix
+	if got, err := r.LLM.User(ctx, own); err != nil {
+		return err
+	} else if got == nil {
+		if err := r.LLM.CreateUser(ctx, own, llm.User{}); err != nil {
+			return err
+		}
+	}
+	var errs []error
+	for _, acc := range accs {
+		value := string(secret.Data[acc.Name])
+		if value == "" {
+			errs = append(errs, errors.New("the keys of your accounts have not been made yet"))
+			continue
+		}
+		key := llm.Key{
+			Alias: ws.Name + "-" + string(ws.UID) + "-" + acc.Name, UserID: own, Routes: routes,
+			Aliases:  map[string]string{},
+			Metadata: map[string]string{metaNamespace: ws.Namespace, metaWorkspace: ws.Name, metaUID: string(ws.UID), metaAccount: acc.Name},
+		}
+		for _, m := range acc.Spec.Models {
+			full := accountModel(acc.Spec.User, acc.Name, m)
+			key.Models = append(key.Models, full)
+			key.Aliases[m] = full
+		}
+		errs = append(errs, r.ensureKey(ctx, value, key))
+	}
+	return errors.Join(errs...)
+}
+
+// ensureKey registers an account's key or brings it up to date.
+func (r *KeyReconciler) ensureKey(ctx context.Context, value string, key llm.Key) error {
+	cur, err := r.LLM.Key(ctx, value)
+	if err != nil {
+		return err
+	}
+	if cur == nil {
+		if key.Spend, err = r.replaced(ctx, key.Alias); err != nil {
+			return err
+		}
+		return r.LLM.CreateKey(ctx, value, key)
+	}
+	if cur.UserID != key.UserID || !sameSet(cur.Models, key.Models) || !sameSet(cur.Routes, key.Routes) || !maps.Equal(cur.Aliases, key.Aliases) {
+		return r.LLM.UpdateKey(ctx, value, key)
+	}
+	return nil
+}
+
+// accountWorkspaces are those of an account's user.
+func accountWorkspaces(c client.Client) handler.EventHandler {
+	return handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, o client.Object) []reconcile.Request {
+		acc, ok := o.(*v1alpha1.Account)
+		var list v1alpha1.WorkspaceList
+		if !ok || c.List(ctx, &list, client.InNamespace(o.GetNamespace())) != nil {
+			return nil
+		}
+		var out []reconcile.Request
+		for _, ws := range list.Items {
+			if names.User(ws.Spec.Owner) == acc.Spec.User {
+				out = append(out, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(&ws)})
+			}
+		}
+		return out
+	})
+}
+
+// accountChanged leaves out the status, which changes with every cost.
+var accountChanged = builder.WithPredicates(predicate.Or(predicate.GenerationChangedPredicate{}, predicate.AnnotationChangedPredicate{}))
 
 // replaced removes the key of an earlier value, whose Secret was deleted: its alias is taken.
 // What it spent still counts against the workspace.
@@ -374,6 +473,11 @@ func (s *sweeper) sweep(ctx context.Context) error {
 	for _, ws := range list.Items {
 		live[ws.UID] = true
 	}
+	if s.Accounts {
+		if err := s.sweepAccounts(ctx, keys, list.Items); err != nil {
+			return err
+		}
+	}
 	for _, k := range keys {
 		ns, name, uid := k.Metadata[metaNamespace], k.Metadata[metaWorkspace], k.Metadata[metaUID]
 		// Only keys the controller made.
@@ -384,6 +488,65 @@ func (s *sweeper) sweep(ctx context.Context) error {
 			return err
 		}
 		slog.Info("deleted the model key of a deleted workspace", "workspace", name)
+	}
+	return nil
+}
+
+// sweepAccounts deletes what LiteLLM has of accounts that are gone or no longer offered, and of
+// gone workspaces' keys of them. Deployments are listed before the accounts, as keys are above,
+// so that nothing newer than the list is taken for a leftover.
+func (s *sweeper) sweepAccounts(ctx context.Context, keys []llm.Key, workspaces []v1alpha1.Workspace) error {
+	deployments, err := s.LLM.Deployments(ctx)
+	if err != nil {
+		return err
+	}
+	var list v1alpha1.AccountList
+	if err := s.APIReader.List(ctx, &list, client.InNamespace(s.Namespace)); err != nil {
+		return err
+	}
+	accs := map[string]*v1alpha1.Account{}
+	for i := range list.Items {
+		accs[list.Items[i].Name] = &list.Items[i]
+	}
+	live := map[types.UID]bool{}
+	for _, ws := range workspaces {
+		live[ws.UID] = true
+	}
+	for _, k := range keys {
+		ns, name, uid, id := k.Metadata[metaNamespace], k.Metadata[metaWorkspace], k.Metadata[metaUID], k.Metadata[metaAccount]
+		if ns != s.Namespace || id == "" || k.Alias != name+"-"+uid+"-"+id {
+			continue
+		}
+		acc := accs[id]
+		if acc != nil && live[types.UID(uid)] && len(acc.Spec.Harnesses) > 0 {
+			continue
+		}
+		// What it spent stays with the account: recorded before the key is gone, and only once.
+		if acc != nil && !slices.Contains(acc.Status.DeletedKeys, keyMark(k)) {
+			orig := acc.DeepCopy()
+			before, _ := strconv.ParseFloat(cmp.Or(acc.Status.DeletedSpend, "0"), 64)
+			acc.Status.DeletedSpend = llm.Dollars(before + k.Spend)
+			// Marks of keys that are gone from the list are done with.
+			acc.Status.DeletedKeys = append(slices.DeleteFunc(acc.Status.DeletedKeys, func(mark string) bool {
+				return !slices.ContainsFunc(keys, func(o llm.Key) bool { return keyMark(o) == mark })
+			}), keyMark(k))
+			if err := s.Status().Patch(ctx, acc, client.MergeFromWithOptions(orig, client.MergeFromWithOptimisticLock{})); err != nil {
+				return err
+			}
+		}
+		if err := s.LLM.DeleteKey(ctx, k.ID); err != nil {
+			return err
+		}
+		slog.Info("deleted a model key of an account", "account", id, "workspace", name)
+	}
+	for _, d := range deployments {
+		if d.Info[infoNS] != s.Namespace || d.Info[infoAccount] == "" || accs[d.Info[infoAccount]] != nil {
+			continue
+		}
+		if err := s.LLM.DeleteDeployment(ctx, d.ID); err != nil {
+			return err
+		}
+		slog.Info("deleted a model of a deleted account", "account", d.Info[infoAccount])
 	}
 	return nil
 }

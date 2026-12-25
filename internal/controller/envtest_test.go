@@ -7,6 +7,7 @@ package controller
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"os"
 	"strings"
@@ -33,7 +34,10 @@ import (
 	"github.com/lhns/kube-agent-workspaces/internal/names"
 )
 
-const testNS = "workspaces"
+const (
+	testNS      = "workspaces"
+	intakeToken = "test-token-of-the-intake"
+)
 
 const testConfig = `
 profiles:
@@ -55,6 +59,8 @@ litellm:
   models: [{name: deepseek/deepseek-v4-pro}]
   workspaceBudget: "5"
   userBudget: "20"
+accounts:
+  intake: http://127.0.0.1:18082
 `
 
 var suite struct {
@@ -68,10 +74,14 @@ func TestMain(m *testing.M) {
 	if os.Getenv("KUBEBUILDER_ASSETS") == "" {
 		os.Exit(m.Run()) // envtest cases skip themselves
 	}
-	ctrl.SetLogger(logr.Discard())
+	// All that is logged, to see that no secret is in it (accounts_envtest_test.go).
+	var w io.Writer = &logged
 	if os.Getenv("TEST_LOG") != "" {
-		ctrl.SetLogger(logr.FromSlogHandler(slog.NewTextHandler(os.Stderr, nil)))
+		w = io.MultiWriter(&logged, os.Stderr)
 	}
+	handler := slog.NewTextHandler(w, &slog.HandlerOptions{Level: slog.LevelDebug})
+	slog.SetDefault(slog.New(handler))
+	ctrl.SetLogger(logr.FromSlogHandler(handler))
 	env := &envtest.Environment{
 		CRDDirectoryPaths:     []string{"../../config/crd", "testdata"},
 		ErrorIfCRDPathMissing: true,
@@ -93,7 +103,8 @@ func TestMain(m *testing.M) {
 	suite.llm = newFakeLLM()
 	costInterval, keyRetry, sweepInterval = 200*time.Millisecond, 100*time.Millisecond, 200*time.Millisecond
 	resync = time.Second
-	mgr, err := NewManager(as, cfg, Options{Namespace: testNS, MetricsAddr: "0", HealthAddr: "0", LLM: suite.llm})
+	mgr, err := NewManager(as, cfg, Options{Namespace: testNS, MetricsAddr: "0", HealthAddr: "0", LLM: suite.llm,
+		IntakeAddr: "127.0.0.1:18082", IntakeToken: intakeToken})
 	check(err)
 	done := make(chan struct{})
 	go func() {

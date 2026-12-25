@@ -168,8 +168,9 @@ func missingVariables(desired *unstructured.Unstructured, pod *corev1.Pod) []str
 	var missing []string
 	for _, e := range env {
 		name, _ := e.(map[string]any)["name"].(string)
-		// The list of hosts is only for the agents to read: not worth asking for a restart.
-		if name != render.EnvAllowedHosts && !slices.ContainsFunc(pod.Spec.Containers[0].Env, func(v corev1.EnvVar) bool { return v.Name == name }) {
+		// The list of hosts is only for the agents to read: not worth asking for a restart. New
+		// accounts have a condition of their own (accounts.go).
+		if name != render.EnvAllowedHosts && name != render.EnvAccounts && !slices.ContainsFunc(pod.Spec.Containers[0].Env, func(v corev1.EnvVar) bool { return v.Name == name }) {
 			missing = append(missing, name)
 		}
 	}
@@ -229,6 +230,11 @@ func (r *Reconciler) updateStatus(ctx context.Context, ws *v1alpha1.Workspace, o
 	}
 	if in.sandbox != nil {
 		cloneCondition(&st.Conditions, *in.sandbox, ws.Generation)
+	}
+	if r.Config.Accounts == nil {
+		meta.RemoveStatusCondition(&st.Conditions, v1alpha1.ConditionAccountsApplied)
+	} else if obs.sandbox != nil {
+		accountsApplied(ws, obs.sandbox, in.sandbox)
 	}
 	st.ServerID = names.ServerID(string(ws.UID))
 	st.URL = fmt.Sprintf("http://%s.%s.svc:%d", ws.Name, ws.Namespace, render.SessionPort)
