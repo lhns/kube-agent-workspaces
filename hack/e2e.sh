@@ -459,8 +459,8 @@ for user in alice bob; do
   wait_for 180 "e2e-alice online at $user's" host_is "$user" e2e-alice online
 done
 ! grep -qF "$(server_id_of bob e2e-alice)" <<<"$(hosts alice)" || fail "alice's home server knows bob's"
-# The folder and the host name are the user's name for it.
-k exec "$(obj bob e2e-alice)" -c session-server -- sh -c 'test -d /workspace/e2e-alice && [ "$(hostname)" = e2e-alice ]' || fail "folder or host name"
+# Without a repository it starts empty; the host name is the user's name for it.
+k exec "$(obj bob e2e-alice)" -c session-server -- sh -c 'test -z "$(ls -A /workspace)" && [ "$(hostname)" = e2e-alice ]' || fail "a folder nobody asked for, or the host name"
 grep -qx 202 <<<"$(change bob DELETE workspaces/e2e-alice)" || fail "delete bob's e2e-alice"
 
 step "gateway: stop, start and delete"
@@ -492,9 +492,9 @@ grep -qx 404 <<<"$(change alice DELETE disks/e2e-bob)" || fail "another's disk"
 kaw create demo2 --owner alice --size 1Gi >/dev/null
 wait_for 120 "demo2's volume" k get pvc demo2-home
 grep -qx 409 <<<"$(change alice DELETE disks/demo2)" || fail "disk in use"
-# Without a repository there is a folder of the sandbox's name, on a new volume.
+# Without a repository it starts with an empty folder, on a new volume.
 wait_for 300 "demo2 Running" ws_is alice demo2 Running
-k exec demo2 -c session-server -- touch /workspace/demo2/probe || fail "no folder to write in"
+k exec demo2 -c session-server -- touch /workspace/probe || fail "/workspace is not writable"
 kaw delete demo2
 wait_for 60 "demo2 listed" listed alice demo2
 out=$(change alice DELETE disks/e2e-alice)
