@@ -28,6 +28,7 @@ Agreed with the owner on 25 December 2026. Every change to the interface names t
 - **A2.** Sign in once for all sandboxes, and again at any time.
 - **A3.** Choose the account where the model is chosen, and only there.
 - **A4.** Accounts are managed in Paseo's settings. "Manage accounts" in the model selector leads there.
+- **A5.** Sign in to GitHub once, for all sandboxes. Searching repositories and copying private ones then work everywhere, also into a new sandbox, and the token stays out of the sandboxes.
 
 ## Model selector
 
@@ -71,7 +72,8 @@ Agreed with the owner on 25 December 2026. Every change to the interface names t
 | Patch 0011: plugins learn the chosen model | only for 0005 | goes with it |
 | Patch 0012: a deleted sandbox leaves the sidebar at once | S2 | stays |
 | Patch 0013: selector by agent and account | A3, M1, M3 | back to the original's behaviour, plus the account |
-| "New project" opens the Sandboxes page | P1 | its own dialog |
+| "New project" opens the Sandboxes page | R1, P1 | Paseo's own dialog, with a name and a sandbox |
+| GitHub sign-in in every sandbox | against A5, X2 | goes once GitHub is an account |
 | "Sandboxes" at the top of the sidebar | S2 | moves to the bottom |
 | A page of our own for accounts | A4 | moves into the settings |
 | Projects being set up, in the sidebar | P1 | stays |
@@ -80,5 +82,6 @@ Agreed with the owner on 25 December 2026. Every change to the interface names t
 
 1. Model selector as in the original, "Done", accounts in the settings, "Sandboxes" at the bottom.
 2. Projects and sandboxes apart: [the plan](projects-and-sandboxes.md).
-3. ChatGPT accounts, once the trial with a real one has worked.
-4. Voice.
+3. GitHub as an account.
+4. ChatGPT accounts, once the trial with a real one has worked.
+5. Voice.
