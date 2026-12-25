@@ -11,7 +11,7 @@ shots=${3:-safety-screenshots}
 stock=ghcr.io/getpaseo/paseo:0.22.2
 browser=mcr.microsoft.com/playwright/python:v1.55.0-noble
 net=kaw-safety
-here=$(cd "$(dirname "$0")/.." && pwd)
+here=$(cd "$(dirname "$0")/.." && { pwd -W 2>/dev/null || pwd; })
 
 clean() {
   docker rm -f kaw-safety-home kaw-safety-box kaw-safety-ui kaw-safety-outside >/dev/null 2>&1 || true
@@ -54,7 +54,9 @@ docker cp "$here/test/safety/listener.py" kaw-safety-outside:/tmp/listener.py
 docker start kaw-safety-outside >/dev/null
 
 # The sandbox, with an agent of its own.
-server box $stock
+# Its server ID is names.ServerID("box"), as the controller gives a sandbox its own.
+box_id=srv_JvhWfyVpGCKU
+server box $stock -e PASEO_SERVER_ID=$box_id
 docker cp "$here/test/safety/agent.js" kaw-safety-box:/tmp/agent.js
 docker cp "$here/test/safety/sandbox.sh" kaw-safety-box:/tmp/sandbox.sh
 docker exec -u paseo kaw-safety-box sh -c 'cp /tmp/agent.js ~/agent.js && bash /tmp/sandbox.sh'
@@ -70,7 +72,6 @@ workspace=$(json workspaceId <<<"$out")
 out=$(docker exec -u paseo kaw-safety-box timeout 90 paseo run --workspace "$workspace" --provider stub --json "say it")
 echo "$out"
 agent=$(json agentId <<<"$out")
-box_id=$(docker exec -u paseo kaw-safety-box cat /home/paseo/.paseo/server-id)
 
 # The home server, as test/plugin-ui.sh makes it: a volume with settings, then our plugin.
 server home $stock -v kaw-safety-home:/home/paseo
@@ -86,7 +87,7 @@ docker exec kaw-safety-ui mkdir /tmp/shots
 docker cp "$here/test/browser-safety.py" kaw-safety-ui:/tmp/browser-safety.py
 docker cp "$front" kaw-safety-ui:/tmp/front
 # Beside the browser: localhost is a secure context, which the clipboard needs.
-docker exec -d kaw-safety-ui sh -c "chmod 755 /tmp/front && exec /tmp/front -box $box_id > /tmp/front.log 2>&1"
+docker exec -d kaw-safety-ui sh -c "chmod 755 /tmp/front && exec /tmp/front > /tmp/front.log 2>&1"
 
 docker exec kaw-safety-ui python3 /tmp/browser-safety.py "$box_id" "$workspace" "$agent"
 echo PASS
