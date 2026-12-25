@@ -1587,7 +1587,7 @@
   folded: []
   overview: true
   plain: For example a work and a private Claude account, each its own entry in the model selector.
-  notes: 'Built in PR 15 together with one selector for agent, account and model, not tried with a real subscription yet. The first version takes a one-year Claude token that the user makes with claude setup-token and pastes once, so it needs no sign-in sandbox. Done when: two Claude accounts can be used side by side and swapped at the model selector.'
+  notes: 'Built and merged in PR 15 together with one selector for agent, account and model, not tried with a real subscription yet. The first version takes a one-year Claude token that the user makes with claude setup-token and pastes once, so it needs no sign-in sandbox. Done when: two Claude accounts can be used side by side and swapped at the model selector.'
 
 - id: accounts-chatgpt-shared
   title: Share one ChatGPT login
@@ -1674,7 +1674,7 @@
   folded: []
   overview: false
   plain: A user adds a provider's address and key once and can use its models in all their sandboxes, without an agent seeing the key.
-  notes: 'Built in PR 15, not merged and not tried with a real vendor yet. Designed: through LiteLLM by default, so that costs are counted, under names only this user''s sandboxes may call; without LiteLLM the proxy adds the key. The user''s own spending does not count against the administrator''s budget. Done when: a model behind a user''s own key answers in that user''s sandboxes only.'
+  notes: 'Built and merged in PR 15, not tried with a real vendor yet. Designed: through LiteLLM by default, so that costs are counted, under names only this user''s sandboxes may call; without LiteLLM the proxy adds the key. The user''s own spending does not count against the administrator''s budget. Done when: a model behind a user''s own key answers in that user''s sandboxes only.'
 
 - id: frontend-project-flow
   title: New project really opens a project
