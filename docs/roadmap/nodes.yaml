@@ -1589,6 +1589,28 @@
   plain: For example a work and a private Claude account, each its own entry in the model selector.
   notes: 'Built and merged in PR 15 together with one selector for agent, account and model, not tried with a real subscription yet. The first version takes a one-year Claude token that the user makes with claude setup-token and pastes once, so it needs no sign-in sandbox. Done when: two Claude accounts can be used side by side and swapped at the model selector.'
 
+- id: accounts-github-once
+  title: Sign in to GitHub once
+  track: accounts
+  kind: feature
+  state: in-progress
+  outcome: unrated
+  evidence:
+  - docs/spec.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - accounts-own-keys
+  - accounts-login-buttons
+  replaced_by: []
+  lane: local
+  start: 2026-12-25
+  end: ''
+  folded: []
+  overview: false
+  plain: One GitHub sign-in for all sandboxes, so searching and copying private repositories work everywhere, and the token stays outside.
+  notes: 'Line A5 of docs/spec.md, asked for by the owner. First to check: whether the proxy can add the token to what git sends, and which kind of sign-in GitHub offers for this. Done when: a private repository is copied into a new sandbox without signing in there.'
+
 - id: accounts-chatgpt-shared
   title: Share one ChatGPT login
   track: accounts
