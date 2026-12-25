@@ -245,7 +245,7 @@ def guarded(p):
         pg.goto(GATEWAY + "/", wait_until="domcontentloaded")
         pg.get_by_role("button", name="Sandboxes", exact=True).first.click()
         expect(pg.get_by_test_id("kaw-new").locator("visible=true")).to_be_visible()
-        expect(pg.get_by_test_id("kaw-open-box").locator("visible=true")).to_be_visible()
+        expect(pg.get_by_test_id("kaw-add-box").locator("visible=true")).to_be_visible()
 
     def restore_and_github():
         # Whatever the policy refuses from here on is ours, unless it is what a file or the agent
@@ -256,6 +256,7 @@ def guarded(p):
         expect(pg.get_by_text("The sandbox comes back with its files")).to_be_visible()
         tid("kaw-confirm").click()
         expect(tid("kaw-state-old")).to_be_visible()
+        tid("kaw-more-box").click()
         tid("kaw-signin-github-box").click()
         tid("kaw-confirm").click()
         # The stand-in signs nobody in; what counts is that the dialog and the terminal behind it work.
