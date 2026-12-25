@@ -844,7 +844,10 @@ def github(pg, api):
     expect(project(pg, f"host:{vault_id}:/workspace")).to_have_count(0)
     expect(sign_in_tabs(pg)).to_have_count(0)
     shot(pg, "cloned")
-    open_sandbox(pg, "vault", vault_id)
+    # No task in it yet: its row leads to the page for the first one.
+    open_screen(pg)
+    on(pg, "kaw-projects-vault").locator('[data-testid^="kaw-row-"]').first.click()
+    opened_project(pg, vault_id)
 
     del api.workspaces["vault"]
     wanted("notes", "shop")
@@ -1065,9 +1068,12 @@ def first(pg, api):
         composer(pg, api)
     github(pg, api)
 
-    # Back leads to the page of the sandbox deleted just now: it says so and has a way out.
+    # Back leads to the page of a sandbox deleted just now: it says so and has a way out.
+    open_sandbox(pg, "shop", shop_id)
     open_screen(pg)
     if PATCHED:
+        del api.workspaces["shop"]
+        wanted("notes")
         pg.go_back()
         expect(tid("gone-host")).to_be_visible(timeout=90000)
         shot(pg, "gone")
@@ -1095,7 +1101,7 @@ def first(pg, api):
     assert len(api.requests) == before, f"asked while hidden: {api.requests[before:]}"
     pg.evaluate(visibility % "visible")
 
-    del api.workspaces["shop"]
+    api.workspaces.pop("shop", None)
     act(pg, "delete", "notes")
     expect(tid("kaw-delete-projects")).to_contain_text("These projects go with it:")
     shot(pg, "delete")
