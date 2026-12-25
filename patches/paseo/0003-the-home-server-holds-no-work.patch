@@ -1,4 +1,4 @@
-Keep work off the home server: a project starts with its sandbox.
+Keep work off the home server.
 
 Base: Paseo v0.22.2, on top of 0001 and 0002. Reason: the home server that serves the page has no
 harness, but Paseo offered it like any host, asked to set it up, and kept the hosts and projects of
@@ -61,102 +61,6 @@ index 6a9216a..dae4ecf 100644
    const hosts = useStoreWithEqualityFn(
      useSessionStore,
      useMemo(() => selectScheduleHosts(hostProfiles), [hostProfiles]),
-diff --git a/packages/app/src/components/sidebar/empty-states.browser.test.tsx b/packages/app/src/components/sidebar/empty-states.browser.test.tsx
-index 49b0645..d2c457f 100644
---- a/packages/app/src/components/sidebar/empty-states.browser.test.tsx
-+++ b/packages/app/src/components/sidebar/empty-states.browser.test.tsx
-@@ -11,6 +11,9 @@ import { DEFAULT_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH } from "@/stores/panel-store";
- import { useSidebarViewStore } from "@/stores/sidebar-view-store";
- import { SidebarFilterEmptyState, SidebarProjectEmptyState } from "./empty-states";
- 
-+const sandboxes = vi.hoisted(() => ({ openSandboxes: null as (() => void) | null }));
-+vi.mock("@/hosts/work-hosts", () => ({ useSandboxesEntry: () => sandboxes }));
-+
- // App sources compile against the classic JSX runtime, which expects React on the global.
- beforeEach(() => vi.stubGlobal("React", React));
- 
-@@ -52,6 +55,7 @@ afterEach(async () => {
-   }
-   useSidebarViewStore.getState().clearLabelFilter();
-   useSidebarViewStore.getState().clearProjectFilters();
-+  sandboxes.openSandboxes = null;
-   if (testI18n.hasResourceBundle("de", "translation")) {
-     testI18n.removeResourceBundle("de", "translation");
-   }
-@@ -184,6 +188,18 @@ describe("SidebarProjectEmptyState", () => {
-     expect(lead).toBeCloseTo(21, 0);
-   });
- 
-+  it("leaves out Add project where a project starts with its sandbox", async () => {
-+    sandboxes.openSandboxes = noop;
-+    const { rootEl } = await mountInSidebar(
-+      "en",
-+      DEFAULT_SIDEBAR_WIDTH,
-+      <SidebarProjectEmptyState />,
-+      "sidebar-project-empty-state",
-+    );
-+    expect(getAllByRole(rootEl, "button")).toHaveLength(1);
-+    getByRole(rootEl, "button", { name: "Import session" });
-+  });
-+
-   it("invokes onAddProject and onImportSession on click", async () => {
-     const onAddProject = vi.fn();
-     const onImportSession = vi.fn();
-diff --git a/packages/app/src/components/sidebar/empty-states.tsx b/packages/app/src/components/sidebar/empty-states.tsx
-index 56095d8..0d39150 100644
---- a/packages/app/src/components/sidebar/empty-states.tsx
-+++ b/packages/app/src/components/sidebar/empty-states.tsx
-@@ -15,6 +15,7 @@ import {
- } from "@/components/sidebar/sidebar-metrics";
- import { DensityIcon } from "@/components/ui/density-icon";
- import { PressHighlight as Pressable } from "@/components/ui/press-highlight";
-+import { useSandboxesEntry } from "@/hosts/work-hosts";
- import { useSidebarViewStore } from "@/stores/sidebar-view-store";
- import { density, densityIconBox } from "@/styles/density";
- 
-@@ -110,16 +111,20 @@ export function SidebarProjectEmptyState({
-   onImportSession?: () => void;
- }) {
-   const { t } = useTranslation();
-+  // Where a project starts with its sandbox, the plugin's "New project" above does this.
-+  const { openSandboxes } = useSandboxesEntry();
- 
-   return (
-     <View style={styles.list} testID="sidebar-project-empty-state">
--      <SidebarEmptyActionRow
--        icon={FolderPlus}
--        title={t("sidebar.actions.addProject")}
--        description={t("sidebar.project.empty.addProjectDescription")}
--        onPress={onAddProject}
--        testID="sidebar-empty-add-project"
--      />
-+      {openSandboxes ? null : (
-+        <SidebarEmptyActionRow
-+          icon={FolderPlus}
-+          title={t("sidebar.actions.addProject")}
-+          description={t("sidebar.project.empty.addProjectDescription")}
-+          onPress={onAddProject}
-+          testID="sidebar-empty-add-project"
-+        />
-+      )}
-       <SidebarEmptyActionRow
-         icon={Import}
-         title={t("importSession.title")}
-diff --git a/packages/app/src/hooks/use-open-add-project.ts b/packages/app/src/hooks/use-open-add-project.ts
-index 018494c..19f1c41 100644
---- a/packages/app/src/hooks/use-open-add-project.ts
-+++ b/packages/app/src/hooks/use-open-add-project.ts
-@@ -1,5 +1,9 @@
-+import { useSandboxesEntry } from "@/hosts/work-hosts";
- import { useAddProjectFlowStore } from "@/stores/add-project-flow-store";
- 
- export function useOpenAddProject(): (preferredHostId?: string) => void {
--  return useAddProjectFlowStore((state) => state.open);
-+  const openFlow = useAddProjectFlowStore((state) => state.open);
-+  const { openSandboxes } = useSandboxesEntry();
-+  // A project starts with its sandbox.
-+  return openSandboxes ? () => openSandboxes({ create: true }) : openFlow;
- }
 diff --git a/packages/app/src/hosts/host-chooser.tsx b/packages/app/src/hosts/host-chooser.tsx
 index 935938f..49d7e8d 100644
 --- a/packages/app/src/hosts/host-chooser.tsx
@@ -198,10 +102,10 @@ index 935938f..49d7e8d 100644
  
 diff --git a/packages/app/src/hosts/work-hosts.ts b/packages/app/src/hosts/work-hosts.ts
 new file mode 100644
-index 0000000..b09d987
+index 0000000..82553cf
 --- /dev/null
 +++ b/packages/app/src/hosts/work-hosts.ts
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,48 @@
 +import { router, type Href } from "expo-router";
 +import { useCallback, useEffect, useMemo, useState } from "react";
 +import { splitHome } from "@/plugins/bundled";
@@ -213,8 +117,8 @@ index 0000000..b09d987
 +const PLUGIN_WAIT_MS = 10_000;
 +
 +/**
-+ * Where work starts in a kube-agent-workspaces web app: a project starts with its sandbox, on the
-+ * plugin's screen. While the plugin isn't running, everything here is Paseo's own behaviour.
++ * Where work starts in a kube-agent-workspaces web app: in a sandbox, which the plugin's screen
++ * lists. While the plugin isn't running, everything here is Paseo's own behaviour.
 + */
 +export function useSandboxesEntry() {
 +  const all = useHosts();
@@ -223,15 +127,11 @@ index 0000000..b09d987
 +  const connected = useHostRuntimeIsConnected(home ?? "");
 +  const status = usePluginCatalogStatus(home);
 +  const open = useCallback(
-+    (options: { create?: boolean; replace?: boolean } = {}) => {
++    (options: { replace?: boolean } = {}) => {
 +      if (!plugin) return;
 +      openPluginScreen({
 +        plugin,
-+        // A new value each time, so that the screen opens its dialog again.
-+        screen: {
-+          screenId: "workspaces",
-+          ...(options.create ? { params: { new: String(Date.now()) } } : {}),
-+        },
++        screen: { screenId: "workspaces" },
 +        ...(options.replace ? { navigate: (route) => router.replace(route as Href) } : {}),
 +      });
 +    },
