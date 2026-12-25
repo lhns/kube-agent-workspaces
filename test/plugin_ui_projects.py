@@ -2,7 +2,8 @@
 Paseo's own "Add project" sheet. Part of test/plugin-ui.py: the helpers are its.
 
 Three stand-in Paseos without any project are the sandboxes "shop-app", "spare" and "solo"; their
-git and gh stand in for GitHub (test/plugin-ui.sh)."""
+git and gh stand in for GitHub (test/plugin-ui.sh). The computer run goes through all flows, the
+phone run clicks through flows 1, 2 and 7 at a phone's size."""
 import re
 import __main__ as ui
 from playwright.sync_api import expect
@@ -11,37 +12,100 @@ SHOP = "https://github.com/someone/online-shop.git"
 on, shot = ui.on, ui.shot
 
 
-def run(pg, api):
+phone = False
+RESTORED = "srv_restored0001"  # the server ID shop-app has after its restore
+
+
+def run(pg, api, on_a_phone):
+    global phone
+    phone = on_a_phone
     api.hosts = {}
+    size(pg)
     ui.start(pg)
     expect(on(pg, "kaw-new")).to_be_visible()
     first_project(pg, api)
     second_in_the_same_sandbox(pg, api)
-    same_name_twice(pg)
-    stopped_sandbox(pg, api)
-    sandbox_without_project(pg, api)
-    private_repository(pg)
-    one_repository_in_two_sandboxes(pg)
-    remove_one_of_several(pg, api)
+    if not phone:
+        same_name_twice(pg)
+        stopped_sandbox(pg, api)
+        sandbox_without_project(pg, api)
+        private_repository(pg)
+        one_repository_in_two_sandboxes(pg)
+        remove_one_of_several(pg, api)
     remove_the_last(pg, api)
-    delete_with_projects(pg)
-    reload_and_other_tabs(pg, api)
+    if not phone:
+        delete_and_restore(pg, api)
+        reload_and_other_tabs(pg, api)
+
+
+def size(pg):
+    ui.resize(pg, ui.PHONE if phone else ui.DESKTOP)
+
+
+def on_a_phone_too(pg, name, check=None):
+    """A picture at a phone's size; the phone run takes its own of everything."""
+    if phone:
+        return
+    ui.resize(pg, ui.PHONE)
+    if check:
+        check()
+    shot(pg, f"phone-{name}")
+    ui.resize(pg, ui.DESKTOP)
+
+
+def look(pg, name):
+    shot(pg, f"clicked-phone-{name}" if phone else name)
+
+
+def open_sidebar(pg):
+    """On a phone it is behind the menu button, which the plugin's screens don't have. Loaded anew,
+    so that a sidebar still sliding shut isn't taken for an open one."""
+    if phone:
+        pg.goto(ui.HOME + "/")
+        on(pg, "menu-button").first.click(timeout=60000)
+        expect(ui.sidebar(pg, "new-project")).to_be_visible()
+
+
+def close_sidebar(pg):
+    if phone:
+        pg.goto(ui.HOME + "/")
+
+
+def in_sidebar(pg, locator):
+    open_sidebar(pg)
+    expect(locator).to_have_count(1, timeout=60000)
+    close_sidebar(pg)
+
+
+def to_sandboxes(pg):
+    if not phone:
+        return ui.open_screen(pg)
+    if not on(pg, "kaw-new").count():
+        open_sidebar(pg)
+        on(pg, "sidebar-more").click()
+        ui.sidebar(pg, "workspaces").click()
+        expect(on(pg, "kaw-new")).to_be_visible()
 
 
 def hosts(api, *names):
     """The hosts the home server is to have (test/plugin-ui.sh)."""
     ids = [(n, api.hosts[n]) for n in names]
-    at = {ui.notes_id: "notes", ui.shop_id: "shop", ui.vault_id: "vault"}
-    workspaces = [{"name": n, "serverID": i, "address": f"{at[i]}:6767"} for n, i in ids]
+    workspaces = [{"name": n, "serverID": i, "address": f"{ui_host(i)}:6767"} for n, i in ids]
     with open("/tmp/wanted.tmp", "w") as f:
         ui.json.dump({"workspaces": workspaces}, f)
     ui.os.replace("/tmp/wanted.tmp", "/tmp/wanted.json")
 
 
 def open_sheet(pg, tab="empty"):
-    if pg.viewport_size == ui.DESKTOP:  # on a phone the sidebar is already open
-        ui.leave_settings(pg)
-    ui.sidebar(pg, "new-project").click()
+    # Before the first project, a phone has the page's own button.
+    if phone and on(pg, "kaw-new-project").count():
+        on(pg, "kaw-new-project").click()
+    else:
+        if phone:
+            open_sidebar(pg)
+        else:
+            ui.leave_settings(pg)
+        ui.sidebar(pg, "new-project").click()
     ui.sheet(pg)
     on(pg, f"add-project-flow-tab-{tab}").click()
 
@@ -84,30 +148,28 @@ def first_project(pg, api):
     expect(on(pg, "new-project-sandbox")).to_contain_text("New sandbox")
     on(pg, "new-project-name").fill("Shop App")
     expect(on(pg, "new-project-note")).to_contain_text("It will be called shop-app.")
-    shot(pg, "new-project-empty")
-    ui.resize(pg, ui.PHONE)
-    expect(on(pg, "add-project-flow-submit")).to_be_in_viewport(ratio=1)
-    shot(pg, "phone-new-project-empty")
-    ui.resize(pg, ui.DESKTOP)
+    look(pg, "new-project-empty")
+    on_a_phone_too(pg, "new-project-empty", lambda: expect(on(pg, "add-project-flow-submit")).to_be_in_viewport(ratio=1))
     on(pg, "new-project-more").click()
     expect(on(pg, "kaw-storage")).to_be_visible()
     expect(on(pg, "add-project-flow-submit")).to_be_in_viewport(ratio=1)
-    shot(pg, "new-project-empty-options")
+    look(pg, "new-project-empty-options")
+    expect(on(pg, "new-project-more")).to_have_text("Fewer options")
     submit(pg)
     ui.project_page(pg, re.compile("Starting the sandbox shop-app"))
-    expect(ui.setting_up(pg)).to_have_count(1)
-    shot(pg, "project-starting")
-    ui.resize(pg, ui.PHONE)
-    shot(pg, "phone-project-starting")
-    ui.resize(pg, ui.DESKTOP)
+    look(pg, "project-starting")
+    on_a_phone_too(pg, "project-starting")
+    # Without any project yet a phone's pages have no menu button.
+    if not phone:
+        in_sidebar(pg, ui.setting_up(pg))
     posted = api.sent("POST")[-1][1]
     assert posted["name"] == "shop-app" and "repository" not in posted, posted
     hosts(api, "shop-app")
     opened(pg, api.hosts["shop-app"])
-    expect(row(pg, api.hosts["shop-app"], "shop-app")).to_be_visible()
+    look(pg, "project-first-task")
+    in_sidebar(pg, row(pg, api.hosts["shop-app"], "shop-app"))
     expect(ui.setting_up(pg)).to_have_count(0)
-    shot(pg, "project-first-task")
-    ui.open_screen(pg)
+    to_sandboxes(pg)
     expect(card_rows(pg, "shop-app")).to_have_count(1)
 
 
@@ -118,13 +180,16 @@ def second_in_the_same_sandbox(pg, api):
     on(pg, "new-project-name").fill("docs")
     submit(pg)
     opened(pg, api.hosts["shop-app"])
-    expect(row(pg, api.hosts["shop-app"], "docs")).to_be_visible()
+    in_sidebar(pg, row(pg, api.hosts["shop-app"], "docs"))
 
-    # A repository and a branch of it, at phone size. Nobody is signed in: an address is pasted.
+    # A repository and a branch of it, clicked at a phone's size. Nobody is signed in: an address
+    # is pasted.
     ui.resize(pg, ui.PHONE)
     pg.goto(ui.HOME + "/")
     on(pg, "menu-button").first.click(timeout=60000)
-    open_sheet(pg, "git")
+    ui.sidebar(pg, "new-project").click()
+    ui.sheet(pg)
+    on(pg, "add-project-flow-tab-git").click()
     on(pg, "add-project-flow-input").fill("shop")
     expect(pg.get_by_text("Paste an address, or sign in to GitHub in a sandbox to search.")).to_be_visible()
     shot(pg, "phone-git-signed-out")
@@ -136,14 +201,12 @@ def second_in_the_same_sandbox(pg, api):
     submit(pg)
     # It opens by itself only when the branch was there.
     opened(pg, api.hosts["shop-app"])
-    ui.resize(pg, ui.DESKTOP)
+    size(pg)
     assert len(api.sent("POST")) == posts, api.sent("POST")
-    ui.open_screen(pg)
+    to_sandboxes(pg)
     expect(card_rows(pg, "shop-app")).to_have_count(3)
-    shot(pg, "sandboxes-three-projects")
-    ui.resize(pg, ui.PHONE)
-    shot(pg, "phone-sandboxes")
-    ui.resize(pg, ui.DESKTOP)
+    look(pg, "sandboxes-three-projects")
+    on_a_phone_too(pg, "sandboxes")
 
 
 def same_name_twice(pg):
@@ -184,7 +247,7 @@ def stopped_sandbox(pg, api):
 
 
 def ui_host(server_id):
-    return {ui.notes_id: "notes", ui.shop_id: "shop", ui.vault_id: "vault"}[server_id]
+    return {ui.notes_id: "notes", ui.shop_id: "shop", ui.vault_id: "vault", RESTORED: "notes"}[server_id]
 
 
 def sandbox_without_project(pg, api):
@@ -270,6 +333,7 @@ def one_repository_in_two_sandboxes(pg):
 
 
 def remove(pg, key):
+    open_sidebar(pg)
     asked = ui.remove_confirmation(pg, key, accept=True)
     assert "Its chats don't come back if you add it again." in asked, asked
     expect(ui.project(pg, key)).to_have_count(0, timeout=30000)
@@ -320,17 +384,15 @@ def remove_the_last(pg, api):
     choose_sandbox(pg, "New sandbox")
     submit(pg)
     ui.project_page(pg, re.compile("Starting the sandbox solo"))
-    hosts(api, "shop-app", "spare", "solo")
+    hosts(api, *api.hosts)
     sid = api.hosts["solo"]
     opened(pg, sid)
     remove(pg, f"host:{sid}:/workspace/solo")
     expect(pg.get_by_text("Delete the sandbox too?")).to_be_visible(timeout=30000)
-    shot(pg, "last-project")
-    ui.resize(pg, ui.PHONE)
-    shot(pg, "phone-last-project")
-    ui.resize(pg, ui.DESKTOP)
+    look(pg, "last-project")
+    on_a_phone_too(pg, "last-project")
     on(pg, "kaw-cancel").click()
-    ui.open_screen(pg)
+    to_sandboxes(pg)
     expect(on(pg, "kaw-projects-solo")).to_contain_text("No projects yet", timeout=40000)
 
     open_sheet(pg)
@@ -341,24 +403,47 @@ def remove_the_last(pg, api):
     remove(pg, f"host:{sid}:/workspace/again")
     expect(pg.get_by_text("Delete the sandbox too?")).to_be_visible(timeout=30000)
     on(pg, "kaw-confirm").click()
-    ui.open_screen(pg)
-    assert api.sent("DELETE")[-1] == ("workspaces/solo", None), api.sent("DELETE")
+    to_sandboxes(pg)
     expect(on(pg, "kaw-state-solo")).to_have_text("Deleting…")
-    hosts(api, "shop-app", "spare")
-    del api.workspaces["solo"]
+    assert api.sent("DELETE")[-1] == ("workspaces/solo", None), api.sent("DELETE")
+    del api.hosts["solo"]
+    hosts(api, *api.hosts)
 
 
-def delete_with_projects(pg):
-    ui.open_screen(pg)
+def delete_and_restore(pg, api):
+    """A sandbox goes with its projects, and comes back from its disk with them and their chats,
+    under a new server ID."""
+    at = ui_host(api.hosts["shop-app"])
+    ui.touch(at, "chat")  # a task with a stand-in agent, in "docs"
+    to_sandboxes(pg)
+    names = ("Shop App", "docs", "later")
     ui.act(pg, "delete", "shop-app")
-    going = on(pg, "kaw-delete-projects")
-    for name in ("Shop App", "docs", "later"):
-        expect(going).to_contain_text(name)
-    shot(pg, "delete-with-projects")
-    ui.resize(pg, ui.PHONE)
-    shot(pg, "phone-delete-with-projects")
-    ui.resize(pg, ui.DESKTOP)
-    on(pg, "kaw-cancel").click()
+    for name in names:
+        expect(on(pg, "kaw-delete-projects")).to_contain_text(name)
+    look(pg, "delete-with-projects")
+    on_a_phone_too(pg, "delete-with-projects")
+    on(pg, "kaw-confirm").click()
+    expect(on(pg, "kaw-state-shop-app")).to_have_text("Deleting…")
+    del api.hosts["shop-app"]
+    hosts(api, *api.hosts)
+    expect(on(pg, "kaw-kept-shop-app")).to_be_visible(timeout=40000)
+
+    # The same volume, and a new server ID, as a sandbox made anew has.
+    api.hosts["shop-app"] = RESTORED
+    ui.touch(at, f"id={RESTORED}")
+    on(pg, "kaw-kept-restore-shop-app").click()
+    on(pg, "kaw-confirm").click()
+    expect(on(pg, "kaw-state-shop-app")).to_be_visible()
+    hosts(api, *api.hosts)
+    expect(on(pg, "kaw-state-shop-app")).to_have_text("Running", timeout=40000)
+    for name in names:
+        expect(card_rows(pg, "shop-app").filter(has_text=name)).to_be_enabled(timeout=90000)
+    look(pg, "restored-with-projects")
+    open_sidebar(pg)
+    chat = pg.locator(f'[data-testid^="sidebar-workspace-row-{RESTORED}:"]').filter(has_text="kept chat")
+    chat.click(timeout=60000)
+    expect(pg.get_by_text("Agent says").locator("visible=true")).to_be_visible(timeout=60000)
+    look(pg, "restored-chat")
 
 
 def reload_and_other_tabs(pg, api):

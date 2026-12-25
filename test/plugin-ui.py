@@ -1,6 +1,6 @@
 # Drives the Sandboxes plugin in a real Paseo web app. The user API is faked here, on the
 # home server's origin; test/plugin-ui.sh sets up the rest.
-# Usage: plugin-ui.py first|accounts|disabled|upgrade|projects <server IDs of the sandboxes "notes", "shop" and "vault" and of the home server>
+# Usage: plugin-ui.py first|accounts|disabled|upgrade|projects|phone <server IDs of the sandboxes "notes", "shop" and "vault" and of the home server>
 import json, os, re, sys, time, traceback
 from playwright.sync_api import Error, TimeoutError, expect, sync_playwright
 
@@ -42,7 +42,9 @@ class Api:
         return self.hosts[name]
 
     def view(self, w):
-        if w["until"] and time.time() > w["until"]:
+        if w.get("restarting") and not os.path.exists("/tmp/touch"):
+            w["restarting"] = False
+        if w["until"] and time.time() > w["until"] and not w.get("restarting"):
             w["phase"], w["until"] = ("Running" if w["powerState"] == "On" else "Off"), 0
             w["message"] = ""
         v = {k: w[k] for k in ("name", "repository", "profile", "storage", "grants", "powerState", "phase", "message", "serverID", "createdAt")}
@@ -174,7 +176,10 @@ class Api:
             self.change(w, body["powerState"])
             if body["powerState"] == "On" and w["name"] in self.restart_needed:
                 self.restart_needed = []
-                touch("notes", "restart")  # test/plugin-ui.sh gives the sandbox the new account
+                # test/plugin-ui.sh gives the sandbox the new account. The sandbox isn't Running
+                # until that is through; waiting for it here would hold up the answer.
+                touch("notes", "restart", wait=False)
+                w["restarting"] = True
         w.update({k: body[k] for k in ("storage", "grants") if k in body})
         return 200, self.view(w)
 
@@ -284,14 +289,15 @@ def start(pg):
     return asked
 
 
-def touch(sandbox, file):
-    """Makes /tmp/<file> in the sandbox (test/plugin-ui.sh)."""
+def touch(sandbox, what, wait=True):
+    """Has test/plugin-ui.sh make /tmp/<what> in the sandbox, or do what it knows by that name,
+    and returns once that is done."""
     while os.path.exists("/tmp/touch"):
         time.sleep(0.2)
     with open("/tmp/touch.tmp", "w") as f:
-        f.write(f"{sandbox} {file}")
+        f.write(f"{sandbox} {what}")
     os.replace("/tmp/touch.tmp", "/tmp/touch")
-    while os.path.exists("/tmp/touch"):  # taken; a moment later it is there
+    while wait and os.path.exists("/tmp/touch"):
         time.sleep(0.2)
 
 
@@ -1281,7 +1287,7 @@ def by_account(pg, api):
     tid("kaw-restart").click()
     expect(tid("kaw-restart-status")).to_contain_text("notes…")
     shot(pg, "restarting")
-    expect(tid("kaw-restart-status")).to_have_text("notes is back and has the account.", timeout=90000)
+    expect(tid("kaw-restart-status")).to_have_text("notes is back and has the account.", timeout=180000)
     assert api.sent("PATCH") == [("workspaces/notes", {"powerState": "Off"}), ("workspaces/notes", {"powerState": "On"})], api.sent("PATCH")
     tid("kaw-added-done").click()
     # The new one can be chosen, without a reload.
@@ -1546,7 +1552,7 @@ def disabled(pg, api):
 
 def projects(pg, api):
     import plugin_ui_projects  # it uses the helpers above
-    plugin_ui_projects.run(pg, api)
+    plugin_ui_projects.run(pg, api, phase == "phone")
 
 
 def upgrade(pg, api):
@@ -1571,7 +1577,7 @@ with sync_playwright() as playwright:
     pg.on("console", lambda m: log.append(f"{m.type}: {m.text}"))
     pg.on("pageerror", lambda e: log.append(f"pageerror: {e}"))
     try:
-        {"first": first, "accounts": by_account, "disabled": disabled, "upgrade": upgrade, "projects": projects}[phase](pg, api)
+        {"first": first, "accounts": by_account, "disabled": disabled, "upgrade": upgrade, "projects": projects, "phone": projects}[phase](pg, api)
     except Exception:
         traceback.print_exc()
         pg.screenshot(path=f"{SHOTS}/{phase}-failure.png")

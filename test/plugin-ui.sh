@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # The Sandboxes plugin in a browser: a home server from <image> with a volume that already has
 # settings, two more Paseos as sandboxes, and a fake of the user API (test/plugin-ui.py).
-# Usage: test/plugin-ui.sh <image with the plugin> [directory for screenshots] [screens|projects]
+# Usage: test/plugin-ui.sh <image with the plugin> [directory for screenshots] [screens|projects|phone]
 # "screens": what the plugin shows, for sandboxes with projects already. "projects": creating and
-# removing projects (test/plugin_ui_projects.py), for empty ones. Without either, both; to run
-# them at the same time, give each its own KAW_UI_PREFIX.
+# removing projects (test/plugin_ui_projects.py), for empty ones, and "phone" some of that at a
+# phone's size. Without any, all three; to run them at the same time, give each its own
+# KAW_UI_PREFIX.
 # KAW_UI_CPUS, KAW_UI_MEMORY (per Paseo) and KAW_UI_BROWSER_MEMORY limit the containers.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
@@ -13,7 +14,8 @@ shots=${2:-plugin-screenshots}
 part=${3:-}
 if [ -z "$part" ]; then
   bash "$0" "$image" "$shots" screens
-  exec bash "$0" "$image" "$shots" projects
+  bash "$0" "$image" "$shots" projects
+  exec bash "$0" "$image" "$shots" phone
 fi
 stock=ghcr.io/getpaseo/paseo:0.22.2
 browser=mcr.microsoft.com/playwright/python:v1.55.0-noble
@@ -179,6 +181,27 @@ SH
     mkdir -p /tmp/repos/$name && cd /tmp/repos/$name && git init -q -b main && echo "# $name" >README.md &&
     git add . && git -c user.name=t -c user.email=t@example.com commit -qm start && git branch next || exit 1
   done'
+  # An agent that answers, for a chat that is to outlive its sandbox.
+  if [ "$part" != screens ]; then
+    docker cp "$here/test/safety/agent.js" "$prefix-$1:/tmp/agent.js"
+    docker exec -u paseo "$prefix-$1" node -e 'const fs=require("fs"),home=process.env.HOME,f=home+"/.paseo/config.json",c=JSON.parse(fs.readFileSync(f));
+      fs.copyFileSync("/tmp/agent.js",home+"/agent.js");
+      c.agents={...c.agents,providers:{...c.agents?.providers,stub:{extends:"acp",label:"Stub",command:["node",home+"/agent.js"]}}};
+      fs.writeFileSync(f,JSON.stringify(c))'
+  fi
+  docker restart "$prefix-$1" >/dev/null
+  ready "$1"
+}
+# A task with that agent in the folder "docs".
+chat() { # SERVER
+  local out workspace
+  out=$(docker exec -u paseo "$prefix-$1" paseo workspace create --isolation local --path /workspace/docs --title "kept chat" --json) || return
+  workspace=$(docker exec -i "$prefix-$1" node -e 'const d=JSON.parse(require("fs").readFileSync(0));console.log((Array.isArray(d)?d[0]:d).workspaceId)' <<<"$out")
+  docker exec -u paseo "$prefix-$1" timeout 90 paseo run --workspace "$workspace" --provider stub "say it" >/dev/null
+}
+# The server ID a sandbox made anew on the same volume would have.
+new_id() { # SERVER ID
+  docker exec -u paseo "$prefix-$1" sh -c "printf %s '$2' > \$HOME/.paseo/server-id"
   docker restart "$prefix-$1" >/dev/null
   ready "$1"
 }
@@ -241,25 +264,29 @@ docker cp "$here/internal/render/hostsync.js" $prefix-home:/tmp/hostsync.js
 docker exec -u paseo $prefix-home sh -c 'echo "{\"workspaces\":[]}" > /tmp/workspaces.json'
 docker exec -d -u paseo $prefix-home node /tmp/hostsync.js /tmp/workspaces.json
 while sleep 1; do
-  # The test leaves "SANDBOX FILE" here to have that file made there.
-  read -r at file <<<"$(docker exec $prefix-browser sh -c 'cat /tmp/touch 2>/dev/null && rm /tmp/touch' 2>/dev/null)" || true
+  # The test leaves "SANDBOX WHAT" here (touch() in plugin-ui.py), and waits until it is gone:
+  # what was asked for is done then.
+  read -r at file <<<"$(docker exec $prefix-browser cat /tmp/touch 2>/dev/null)" || true
   case ${file:-} in
     "") ;;
     # A stopped sandbox doesn't answer.
     pause | unpause) docker $file "$prefix-$at" >/dev/null || true ;;
     # The restart the user asked for after adding an account.
     restart) give_accounts "$at" "$(account a000000000001 Work)" "$(account a000000000003 Claude)" ;;
+    chat) chat "$at" || echo "FAIL: no chat in $at" ;;
+    id=*) new_id "$at" "${file#id=}" ;;
     *) docker exec -u paseo "$prefix-$at" touch "/tmp/$file" || true ;;
   esac
+  [ -z "${file:-}" ] || docker exec $prefix-browser rm /tmp/touch
   docker exec $prefix-browser cat /tmp/wanted.json 2>/dev/null |
     docker exec -i -u paseo $prefix-home sh -c 'cat > /tmp/next && [ -s /tmp/next ] && mv /tmp/next /tmp/workspaces.json' 2>/dev/null || true
 done &
 follow=$!
 
 docker exec $prefix-home sh -c 'test -z "$(find /opt/kaw ! -user root -o -perm /022)"' || { echo "FAIL: the plugin can be changed"; exit 1; }
-if [ "$part" = projects ]; then
+if [ "$part" != screens ]; then
   if [ "$patched" != true ]; then echo "SKIP: stock Paseo has no sheet to create projects with"; exit 0; fi
-  ui projects
+  ui "$part"
   echo PASS
   exit 0
 fi
