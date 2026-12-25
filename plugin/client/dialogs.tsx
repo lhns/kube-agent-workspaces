@@ -217,7 +217,6 @@ export function NewSandboxDialog({ theme, workspaces, disks, onClose }: { theme:
       theme={theme}
       title="New sandbox"
       action="Create"
-      long
       ready={name !== "" && !kept && !taken}
       onSubmit={async () => {
         const workspace = await api.create(newWorkspace(name, form.options));
