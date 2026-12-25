@@ -24,6 +24,8 @@ def run(pg, api, on_a_phone):
     ui.start(pg)
     expect(on(pg, "kaw-new")).to_be_visible()
     first_project(pg, api)
+    technical_error(pg, api)
+    refused_after_creating(pg, api)
     second_in_the_same_sandbox(pg, api)
     if not phone:
         same_name_twice(pg)
@@ -111,26 +113,35 @@ def open_sheet(pg, tab="empty"):
     on(pg, f"add-project-flow-tab-{tab}").click()
 
 
+def more_options(pg):
+    """Opens "More options", where the sandbox is chosen, if it isn't open."""
+    more = on(pg, "new-project-more")
+    expect(more).to_be_visible()
+    if more.inner_text() == "More options":
+        more.click()
+
+
+def default_is_new(pg, name):
+    """Nothing is proposed: no choice to be seen, and the line says what happens."""
+    expect(on(pg, "new-project-more")).to_have_text("More options")
+    expect(on(pg, "new-project-sandbox")).to_have_count(0)
+    expect(on(pg, "new-project-note")).to_have_text(f"It gets its own sandbox, called {name}.")
+
+
+def add_on_card(pg, sandbox):
+    """"Add project" on a sandbox's card: that one is chosen, and it shows."""
+    to_sandboxes(pg)
+    on(pg, f"kaw-add-{sandbox}").click()
+    ui.sheet(pg)
+    expect(on(pg, "new-project-more")).to_have_text("Fewer options")
+    expect(on(pg, "new-project-sandbox")).to_contain_text(sandbox)
+    expect(on(pg, "new-project-note")).to_contain_text(f"It goes into the sandbox {sandbox}.")
+
+
 def choose_sandbox(pg, label):
+    more_options(pg)
     on(pg, "new-project-sandbox").click()
     pg.get_by_text(label, exact=True).locator("visible=true").last.click()
-
-
-def choose_listed_sandbox(pg, label):
-    """choose_sandbox for the one that is chosen already: its name is then also on the field
-    itself, which the list covers. The row is the one that can be tapped."""
-    on(pg, "new-project-sandbox").click()
-    rows = pg.get_by_text(label, exact=True).locator("visible=true")
-    expect(pg.get_by_text("New sandbox", exact=True).locator("visible=true")).to_be_visible()
-    for n in range(rows.count()):
-        try:
-            rows.nth(n).click(timeout=2000)
-            break
-        except ui.TimeoutError:
-            continue
-    else:
-        raise AssertionError(f"no row {label} to tap")
-    expect(pg.get_by_text("New sandbox", exact=True).locator("visible=true")).to_have_count(0)
 
 
 def paste(pg, url):
@@ -161,14 +172,18 @@ def card_rows(pg, sandbox):
 
 
 def first_project(pg, api):
+    # Ours is Paseo's button: the same shape and colour as the one in Paseo's sheet.
+    ui.button_shape(pg, "kaw-new-project")
+    primary = ui.background(on(pg, "kaw-new-project"))
     open_sheet(pg)
-    # No sandbox yet: a new one, named after the project.
-    expect(on(pg, "new-project-sandbox")).to_contain_text("New sandbox")
+    assert ui.background(on(pg, "add-project-flow-submit")) == primary, primary
+    # A new sandbox, named after the project.
     on(pg, "new-project-name").fill("Shop App")
-    expect(on(pg, "new-project-note")).to_contain_text("It will be called shop-app.")
+    default_is_new(pg, "shop-app")
     look(pg, "new-project-empty")
     on_a_phone_too(pg, "new-project-empty", lambda: expect(on(pg, "add-project-flow-submit")).to_be_in_viewport(ratio=1))
     on(pg, "new-project-more").click()
+    expect(on(pg, "new-project-sandbox")).to_contain_text("New sandbox")
     expect(on(pg, "kaw-storage")).to_be_visible()
     expect(on(pg, "add-project-flow-submit")).to_be_in_viewport(ratio=1)
     look(pg, "new-project-empty-options")
@@ -193,9 +208,14 @@ def first_project(pg, api):
 
 def second_in_the_same_sandbox(pg, api):
     posts = len(api.sent("POST"))
+    # The one just used isn't proposed.
     open_sheet(pg)
-    expect(on(pg, "new-project-sandbox")).to_contain_text("shop-app")
     on(pg, "new-project-name").fill("docs")
+    default_is_new(pg, "docs")
+    ui.close_sheet(pg)
+    add_on_card(pg, "shop-app")
+    on(pg, "new-project-name").fill("docs")
+    look(pg, "new-project-existing-sandbox")
     submit(pg)
     opened(pg, api.hosts["shop-app"])
     in_sidebar(pg, row(pg, api.hosts["shop-app"], "docs"))
@@ -212,7 +232,8 @@ def second_in_the_same_sandbox(pg, api):
     expect(pg.get_by_text("Paste an address, or sign in to GitHub in a sandbox to search.")).to_be_visible()
     shot(pg, "phone-git-signed-out")
     paste(pg, SHOP)
-    on(pg, "new-project-more").click()
+    default_is_new(pg, "online-shop")
+    choose_sandbox(pg, "shop-app")
     on(pg, "new-project-branch").fill("next")
     expect(on(pg, "add-project-flow-submit")).to_be_in_viewport(ratio=1)
     shot(pg, "phone-git-branch")
@@ -230,9 +251,16 @@ def second_in_the_same_sandbox(pg, api):
 def same_name_twice(pg):
     open_sheet(pg)
     on(pg, "new-project-name").fill("Shop App")
+    choose_sandbox(pg, "shop-app")
+    # The line stays while the choice is hidden.
+    on(pg, "new-project-more").click()
+    expect(on(pg, "new-project-sandbox")).to_have_count(0)
+    expect(on(pg, "new-project-note")).to_contain_text("It goes into the sandbox shop-app.")
     submit(pg)
     expect(on(pg, "add-project-flow-error")).to_have_text(
         "shop-app already has a project named Shop App. Choose another name or another sandbox.")
+    # What is to be changed comes into view.
+    expect(on(pg, "new-project-sandbox")).to_contain_text("shop-app")
     shot(pg, "new-project-name-taken")
     ui.close_sheet(pg)
 
@@ -257,18 +285,25 @@ def typed_servers(pg, api):
         False,
     )
     # Nothing is said to open for it.
-    expect(on(pg, "new-project-note")).not_to_contain_text("will be able to connect")
+    default_is_new(pg, "tools")
     shot(pg, f"{prefix}new-project-private-address")
     address_text(pg, "https://moved.example.org/someone/tools.git", "This address leads to codeberg.org. Use that one.", False)
 
-    # Into a sandbox that runs: the sheet says what changes, and it goes on by itself while the
-    # sandbox's proxy is replaced.
+    # The one line says what is opened, without "More options", also for a new sandbox.
     paste(pg, "https://codeberg.org/someone/tools.git")
-    choose_sandbox(pg, "shop-app")
-    expect(on(pg, "new-project-note")).to_contain_text("Agents in shop-app will be able to connect to codeberg.org.")
+    note = on(pg, "new-project-note")
+    expect(note).to_have_text("It gets its own sandbox, called tools. Its agents will be able to connect to codeberg.org.")
+    expect(on(pg, "new-project-more")).to_have_text("More options")
     expect(on(pg, "new-project-address")).to_have_count(0)
     shot(pg, f"{prefix}new-project-typed-server")
     on_a_phone_too(pg, "new-project-typed-server")
+
+    # Into a sandbox that runs: it goes on by itself while the sandbox's proxy is replaced.
+    choose_sandbox(pg, "shop-app")
+    on(pg, "new-project-more").click()
+    expect(note).to_have_text("It goes into the sandbox shop-app. Its agents will be able to connect to codeberg.org.")
+    shot(pg, f"{prefix}new-project-typed-server-existing")
+    on_a_phone_too(pg, "new-project-typed-server-existing")
     submit(pg)
     sid = api.hosts["shop-app"]
     opened(pg, sid)
@@ -295,7 +330,7 @@ def typed_servers(pg, api):
     open_sheet(pg, "git")
     paste(pg, "https://down.example.org/someone/tools2.git")
     expect(on(pg, "new-project-address")).to_have_text("down.example.org can't be reached.")
-    choose_listed_sandbox(pg, "shop-app")
+    choose_sandbox(pg, "shop-app")
     submit(pg)
     expect(on(pg, "kaw-project-status")).to_have_text("down.example.org can't be reached.", timeout=60000)
     shot(pg, f"{prefix}project-unreachable")
@@ -318,6 +353,43 @@ def typed_servers(pg, api):
     expect(on(pg, "kaw-confirm")).to_have_count(0)
     method, (path, body) = "PATCH", api.sent("PATCH")[-1]
     assert path == "workspaces/shop-app" and body == {"gitServers": ["down.example.org", "git.example.net", "gitlab.com"]}, (method, path, body)
+
+
+def technical_error(pg, api):
+    """A sandbox is created, and our server half refuses what it is told about it: a sentence, and
+    the detail in the console."""
+    logged = []
+    pg.on("console", lambda m: logged.append(m.text))
+    open_sheet(pg)
+    on(pg, "new-project-name").fill("broken")
+    api.no_server_id = True
+    submit(pg)
+    expect(on(pg, "add-project-flow-error")).to_have_text(
+        "The sandbox broken is there, but the project couldn't be added: Something went wrong here. Try again.")
+    look(pg, "new-project-technical-error")
+    assert any("kaw: a call to the server half failed" in line for line in logged), logged
+    api.no_server_id = False
+    ui.close_sheet(pg)
+    del api.workspaces["broken"]
+    del api.hosts["broken"]
+
+
+def refused_after_creating(pg, api):
+    """A sandbox is created and the project refused: the sheet chooses that sandbox, and shows it.
+    The new one gets shop-app's stand-in, which has a project of this name already."""
+    api.hosts["shop-app-2"] = api.hosts["shop-app"]
+    open_sheet(pg)
+    on(pg, "new-project-name").fill("Shop App")
+    submit(pg)
+    expect(on(pg, "add-project-flow-error")).to_contain_text(
+        "The sandbox shop-app-2 is there, but the project couldn't be added: ")
+    expect(on(pg, "new-project-more")).to_have_text("Fewer options")
+    expect(on(pg, "new-project-sandbox")).to_contain_text("shop-app")
+    expect(on(pg, "new-project-note")).to_contain_text("It goes into the sandbox shop-app")
+    look(pg, "new-project-refused-after-creating")
+    ui.close_sheet(pg)
+    del api.workspaces["shop-app-2"]
+    del api.hosts["shop-app-2"]
 
 
 def stopped_sandbox(pg, api):
@@ -378,13 +450,11 @@ def sandbox_without_project(pg, api):
     expect(pg.get_by_text("someone/online-shop").locator("visible=true").first).to_be_visible(timeout=30000)
     shot(pg, "new-project-git-results")
     choose_sandbox(pg, "New sandbox")
-    on(pg, "new-project-more").click()
     expect(on(pg, "add-project-flow-submit")).to_be_in_viewport(ratio=1)
     shot(pg, "new-project-git-new-sandbox")
     ui.resize(pg, ui.PHONE)
     # The sheet is built anew, with the options closed.
-    if not on(pg, "kaw-storage").count():
-        on(pg, "new-project-more").click()
+    more_options(pg)
     expect(on(pg, "kaw-storage")).to_be_visible()
     expect(on(pg, "add-project-flow-submit")).to_be_in_viewport(ratio=1)
     shot(pg, "phone-new-project-git-new-sandbox")
@@ -490,6 +560,9 @@ def remove_the_last(pg, api):
     opened(pg, sid)
     remove(pg, f"host:{sid}:/workspace/solo")
     expect(pg.get_by_text("Delete the sandbox too?")).to_be_visible(timeout=30000)
+    for button in ("kaw-cancel", "kaw-confirm"):
+        ui.button_shape(pg, button)
+    assert ui.background(on(pg, "kaw-cancel")) != ui.background(on(pg, "kaw-confirm"))
     look(pg, "last-project")
     on_a_phone_too(pg, "last-project")
     on(pg, "kaw-cancel").click()

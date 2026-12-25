@@ -53,10 +53,10 @@ index eb5d415..153b84d 100644
 +export { styles as addProjectStyles };
 diff --git a/packages/app/src/add-project-flow/new-project-sheet.tsx b/packages/app/src/add-project-flow/new-project-sheet.tsx
 new file mode 100755
-index 0000000..c81fa65
+index 0000000..cd4e0d2
 --- /dev/null
 +++ b/packages/app/src/add-project-flow/new-project-sheet.tsx
-@@ -0,0 +1,723 @@
+@@ -0,0 +1,748 @@
 +import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 +import { Text, View } from "react-native";
 +import { StyleSheet, withUnistyles } from "react-native-unistyles";
@@ -295,15 +295,15 @@ index 0000000..c81fa65
 +  };
 +}
 +
-+/** The chosen sandbox, null for a new one: the one asked for, else the plugin's proposal. */
++/** The chosen sandbox, null for a new one: the one picked, else the one asked for. */
 +function useSandboxChoice(source: Entry["source"], preferred: string | undefined) {
-+  // Undefined until the user picks: the proposal can still change while the list loads.
++  // Undefined until the user picks: the list can still be loading, without the one asked for.
 +  const [picked, pickSandbox] = useState<string | null | undefined>(undefined);
-+  const offered = (id: string | null | undefined): id is string | null =>
-+    id === null || source.sandboxes.some((s) => s.id === id);
-+  let sandbox = source.proposed;
++  const offered = (id: string | null | undefined): id is string =>
++    source.sandboxes.some((s) => s.id === id);
++  let sandbox: string | null = null;
 +  if (offered(picked)) sandbox = picked;
-+  else if (offered(preferred)) sandbox = preferred;
++  else if (picked !== null && offered(preferred)) sandbox = preferred;
 +  return { sandbox, pickSandbox };
 +}
 +
@@ -383,6 +383,18 @@ index 0000000..c81fa65
 +  const { sandbox, pickSandbox } = useSandboxChoice(source, request.preferredHostId);
 +  const chosen = source.sandboxes.find((s) => s.id === sandbox);
 +
++  // Where the sandbox is chosen: open by itself when it isn't a new one.
++  const [more, setMore] = useState<boolean | undefined>(undefined);
++  const moreOpen = more ?? sandbox !== null;
++  const toggleMore = useCallback(() => setMore(!moreOpen), [moreOpen]);
++  const showSandbox = useCallback(
++    (id: string | null) => {
++      pickSandbox(id);
++      setMore(true);
++    },
++    [pickSandbox],
++  );
++
 +  const pick = useRepositoryPick(source.sandboxes, sandbox, tab === "git");
 +  const { rows, activeIndex, repository, selectRow } = pick;
 +  const checkout = repository ? checkoutName(repository.nameWithOwner) : "";
@@ -397,16 +409,16 @@ index 0000000..c81fa65
 +  );
 +  if (sandbox === null && options !== undefined) input.options = options;
 +  const ready = tab === "git" ? repository !== null && !look?.refused : name.trim() !== "";
-+  const { error, clearError, submitting, submit } = useSubmit(source, input, onClose, pickSandbox);
++  const { error, clearError, submitting, submit } = useSubmit(source, input, onClose, showSandbox);
 +  // What was said about the old entries doesn't hold for new ones.
 +  useEffect(clearError, [tab, name, repositoryName, repository?.id, branch, clearError]);
 +  // Not on every change of the sandbox: an error can come with a new one.
 +  const selectSandbox = useCallback(
 +    (id: string | null) => {
 +      clearError();
-+      pickSandbox(id);
++      showSandbox(id);
 +    },
-+    [clearError, pickSandbox],
++    [clearError, showSandbox],
 +  );
 +
 +  // Read through a ref, so that the sheet keeps one handler while the user types.
@@ -499,31 +511,30 @@ index 0000000..c81fa65
 +          disabled={submitting}
 +        />
 +      )}
-+      <View style={styles.sandbox}>
-+        <SandboxField
-+          sandboxes={source.sandboxes}
-+          value={sandbox}
-+          label={chosen?.label ?? NEW_SANDBOX}
-+          onSelect={selectSandbox}
-+          disabled={submitting}
-+        />
-+        <Text style={styles.note} testID="new-project-note">
-+          {sandbox === null
-+            ? `It will be called ${source.newName(project)}.`
-+            : source.note(sandbox, url || undefined)}
-+        </Text>
-+      </View>
-+      {tab === "git" || sandbox === null ? (
-+        <MoreOptions
-+          branch={tab === "git" ? branch : null}
-+          onBranchChange={setBranch}
-+          entry={sandbox === null ? entry : null}
-+          options={options}
-+          onOptionsChange={setOptions}
-+          onSubmit={onEnter}
-+          disabled={submitting}
-+        />
-+      ) : null}
++      <Text style={styles.note} testID="new-project-note">
++        {[
++          chosen
++            ? `It goes into the sandbox ${chosen.label}.`
++            : `It gets its own sandbox, called ${source.newName(project)}.`,
++          source.note(chosen?.id ?? null, url || undefined),
++        ]
++          .filter(Boolean)
++          .join(" ")}
++      </Text>
++      <MoreOptions
++        open={moreOpen}
++        onToggle={toggleMore}
++        sandboxes={source.sandboxes}
++        sandbox={sandbox}
++        onSandboxChange={selectSandbox}
++        branch={tab === "git" ? branch : null}
++        onBranchChange={setBranch}
++        entry={sandbox === null ? entry : null}
++        options={options}
++        onOptionsChange={setOptions}
++        onSubmit={onEnter}
++        disabled={submitting}
++      />
 +    </AdaptiveModalSheet>
 +  );
 +}
@@ -597,8 +608,13 @@ index 0000000..c81fa65
 +  );
 +}
 +
-+/** The branch of a repository, and what a new sandbox is made with. */
++/** The sandbox, the branch of a repository, and what a new sandbox is made with. */
 +function MoreOptions({
++  open,
++  onToggle,
++  sandboxes,
++  sandbox,
++  onSandboxChange,
 +  branch,
 +  onBranchChange,
 +  entry,
@@ -607,6 +623,11 @@ index 0000000..c81fa65
 +  onSubmit,
 +  disabled,
 +}: {
++  open: boolean;
++  onToggle: () => void;
++  sandboxes: Entry["source"]["sandboxes"];
++  sandbox: string | null;
++  onSandboxChange: (sandbox: string | null) => void;
 +  /** Null without a repository. */
 +  branch: string | null;
 +  onBranchChange: (branch: string) => void;
@@ -617,19 +638,26 @@ index 0000000..c81fa65
 +  onSubmit: (() => void) | undefined;
 +  disabled: boolean;
 +}) {
-+  const [open, setOpen] = useState(false);
-+  const toggle = useCallback(() => setOpen((shown) => !shown), []);
 +  return (
 +    <>
 +      <Button
 +        variant="secondary"
 +        size="sm"
-+        onPress={toggle}
++        onPress={onToggle}
 +        style={styles.more}
 +        testID="new-project-more"
 +      >
 +        {open ? "Fewer options" : "More options"}
 +      </Button>
++      {open ? (
++        <SandboxField
++          sandboxes={sandboxes}
++          value={sandbox}
++          label={sandboxes.find((s) => s.id === sandbox)?.label ?? NEW_SANDBOX}
++          onSelect={onSandboxChange}
++          disabled={disabled}
++        />
++      ) : null}
 +      {open && branch !== null ? (
 +        <Field label="Branch">
 +          <FormTextInput
@@ -741,7 +769,7 @@ index 0000000..c81fa65
 +  );
 +  const select = useCallback((id: string) => onSelect(id || null), [onSelect]);
 +  return (
-+    <>
++    <View>
 +      <FieldTrigger
 +        ref={anchorRef}
 +        variant="field"
@@ -764,14 +792,11 @@ index 0000000..c81fa65
 +        anchorRef={anchorRef}
 +        desktopPlacement="bottom-start"
 +      />
-+    </>
++    </View>
 +  );
 +}
 +
 +const styles = StyleSheet.create((theme) => ({
-+  sandbox: {
-+    gap: theme.spacing[2],
-+  },
 +  note: {
 +    color: theme.colors.foregroundMuted,
 +    fontSize: theme.fontSize.sm,
@@ -843,15 +868,16 @@ index 179052a..64d8ef6 100644
          <AppDiagnosticHost />
 diff --git a/packages/app/src/components/add-project-flow-host.test.tsx b/packages/app/src/components/add-project-flow-host.test.tsx
 new file mode 100755
-index 0000000..6affcd8
+index 0000000..d03898d
 --- /dev/null
 +++ b/packages/app/src/components/add-project-flow-host.test.tsx
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,41 @@
 +/**
 + * @vitest-environment jsdom
 + */
-+import { act, cleanup, render, screen } from "@testing-library/react";
++import { act, cleanup, render, renderHook, screen } from "@testing-library/react";
 +import { afterEach, expect, it, vi } from "vitest";
++import { useOpenAddProject } from "@/hooks/use-open-add-project";
 +import { useNewProjectStore } from "@/plugins/new-project/store";
 +import { useAddProjectFlowStore } from "@/stores/add-project-flow-store";
 +import { AddProjectFlowHost } from "./add-project-flow-host";
@@ -873,6 +899,19 @@ index 0000000..6affcd8
 +  expect(screen.queryByText("the stock sheet")).toBeNull();
 +  act(() => useNewProjectStore.getState().set(null));
 +  expect(screen.queryByText("the stock sheet")).not.toBeNull();
++});
++
++it("lets no host of Paseo's choose the sandbox of the plugin's sheet", () => {
++  const { result } = renderHook(() => useOpenAddProject());
++  const chosenFor = (host: string) => {
++    act(() => useAddProjectFlowStore.getState().close());
++    act(() => result.current(host));
++    return useAddProjectFlowStore.getState().request?.preferredHostId;
++  };
++  expect(chosenFor("host")).toBe("host");
++  act(() => useNewProjectStore.getState().set({ source: {}, plugin: {} } as never));
++  expect(chosenFor("host")).toBeUndefined();
++  act(() => useNewProjectStore.getState().set(null));
 +});
 diff --git a/packages/app/src/components/add-project-flow-host.tsx b/packages/app/src/components/add-project-flow-host.tsx
 old mode 100644
@@ -899,6 +938,25 @@ index 1d41eb3..00fcc25
 +    <NewProjectSheet key={request.id} request={request} entry={newProject} onClose={close} />
 +  ) : (
 +    <AddProjectFlow key={request.id} request={request} onClose={close} />
++  );
+ }
+diff --git a/packages/app/src/hooks/use-open-add-project.ts b/packages/app/src/hooks/use-open-add-project.ts
+index 018494c..d08a384 100644
+--- a/packages/app/src/hooks/use-open-add-project.ts
++++ b/packages/app/src/hooks/use-open-add-project.ts
+@@ -1,5 +1,13 @@
++import { useCallback } from "react";
++import { useNewProjectStore } from "@/plugins/new-project/store";
+ import { useAddProjectFlowStore } from "@/stores/add-project-flow-store";
+ 
+ export function useOpenAddProject(): (preferredHostId?: string) => void {
+-  return useAddProjectFlowStore((state) => state.open);
++  const open = useAddProjectFlowStore((state) => state.open);
++  // A plugin's sheet starts with a new sandbox; only its own `open` chooses another.
++  return useCallback(
++    (preferredHostId?: string) =>
++      open(useNewProjectStore.getState().entry ? undefined : preferredHostId),
++    [open],
 +  );
  }
 diff --git a/packages/app/src/plugins/evaluate.ts b/packages/app/src/plugins/evaluate.ts
@@ -1227,10 +1285,10 @@ index 14218e8..aa937b8 100644
 +} from "./new-project.js";
 diff --git a/packages/plugin/src/client/new-project.ts b/packages/plugin/src/client/new-project.ts
 new file mode 100755
-index 0000000..09b55ff
+index 0000000..b225e1d
 --- /dev/null
 +++ b/packages/plugin/src/client/new-project.ts
-@@ -0,0 +1,60 @@
+@@ -0,0 +1,61 @@
 +import type { ComponentType } from "react";
 +import type { PluginHostProps } from "./contracts.js";
 +
@@ -1257,14 +1315,15 @@ index 0000000..09b55ff
 +  sandboxes: readonly { id: string; label: string; stopped: boolean }[];
 +  /** Called as the sheet opens, for what it shows to be current. */
 +  opened(): void;
-+  /** Null: a new sandbox. */
-+  proposed: string | null;
 +  /** What a new sandbox for a project of this name would be called. */
 +  newName(project: string): string;
 +  /** What a new sandbox is made with, shown under "More options". */
 +  NewOptions: ComponentType<PluginNewProjectOptionsProps>;
-+  /** The line below the chosen sandbox; `url` is the repository's, once one is chosen. */
-+  note(sandbox: string, url?: string): string;
++  /**
++   * What is said of a chosen sandbox of the user's, or of a new one (null), after the sheet has
++   * said which it is. `url` is the repository's, once one is chosen.
++   */
++  note(sandbox: string | null, url?: string): string;
 +  /** What there is to say about a typed address; `refused` keeps it from being created. */
 +  look(url: string): Promise<{ text: string; refused: boolean } | null>;
 +  /** Why this can't be asked for, or null. */
@@ -1277,7 +1336,7 @@ index 0000000..09b55ff
 +}
 +
 +export interface PluginNewProjectProps extends PluginHostProps {
-+  /** Opens the sheet, with this sandbox chosen. */
++  /** Opens the sheet, with this sandbox chosen instead of a new one. */
 +  open(sandbox?: string): void;
 +  /** While a source is provided, Paseo's "Add project" sheet creates projects through it. */
 +  provide(source: PluginNewProjectSource | null): void;

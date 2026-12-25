@@ -1,13 +1,13 @@
 // What our Paseo (patches/paseo/0015) mounts once, apart from any screen: it says where new
 // projects go, which makes Paseo's "Add project" sheet ours, and asks about a sandbox whose last
 // project was removed.
-import { useRpc, useWorkspaces, type PluginHostProps } from "@getpaseo/plugin/client";
+import { type PluginHostProps } from "@getpaseo/plugin/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type ComponentType } from "react";
 import { checkProject, placeFor, projectsAdd, projectsState, repositoryName } from "../shared/projects";
 import { ApiError, type Change, type Workspace } from "./api";
 import { message, type Theme } from "./controls";
-import { api, useOptions, useProjectsState } from "./data";
+import { api, useOptions, useProjectsState, useServer } from "./data";
 import { LastProjectDialog, SandboxFields } from "./dialogs";
 import { defaultOptions, isDeleting, isOpen, lookText, newWorkspace, sandboxName, serverOf, sharedText, type SandboxOptions } from "./model";
 import { hideSandbox, lendOpen, openProjectPage, store } from "./open";
@@ -30,10 +30,9 @@ export interface Source {
   sandboxes: { id: string; label: string; stopped: boolean }[];
   // The sheet opened: what it shows is to be current.
   opened(): void;
-  proposed: string | null;
   newName(project: string): string;
   NewOptions: ComponentType<OptionsProps>;
-  note(sandbox: string, url?: string): string;
+  note(sandbox: string | null, url?: string): string;
   look(url: string): Promise<{ text: string; refused: boolean } | null>;
   check(input: Input): string | null;
   submit(input: Input): Promise<{ error: string; sandbox?: string } | null>;
@@ -76,12 +75,9 @@ function NewOptions({ theme, value, onChange }: OptionsProps) {
   return <SandboxFields theme={theme} options={options.data} value={(value as SandboxOptions | undefined) ?? defaultOptions} onChange={onChange} />;
 }
 
-// The workspace used last comes first.
-const used = (w: { lastPromptAt: string | null; createdAt: string | null }) => w.lastPromptAt ?? w.createdAt ?? "";
-
 function Provide({ provide }: { provide: NewProjectProps["provide"] }) {
   const queries = useQueryClient();
-  const add = useRpc(projectsAdd);
+  const add = useServer(projectsAdd);
   // Asked when the sheet opens and after a change, not every so often: mounted as long as the app runs.
   const { data, refetch } = useQuery({
     queryKey: ["new-project"],
@@ -100,8 +96,6 @@ function Provide({ provide }: { provide: NewProjectProps["provide"] }) {
   const offered = (data?.workspaces ?? [])
     .filter((w) => w.phase !== "Error" && !isDeleting(store(), w))
     .sort((a, b) => a.name.localeCompare(b.name));
-  const last = useWorkspaces({ hosts: offered.map((w) => w.serverID), orderBy: (a, b) => used(b).localeCompare(used(a)) })[0]?.hostId;
-  const proposed = last ?? offered[0]?.serverID ?? null;
 
   const source = useMemo<Source>(() => {
     const find = (id: string) => offered.find((w) => w.serverID === id);
@@ -183,16 +177,18 @@ function Provide({ provide }: { provide: NewProjectProps["provide"] }) {
 
     return {
       sandboxes: offered.map((w) => ({ id: w.serverID, label: w.name, stopped: w.powerState !== "On" })),
-      proposed,
       opened: () => void refetch(),
       newName,
       NewOptions,
       note: (id, url) => {
-        const workspace = find(id);
+        const workspace = id === null ? undefined : find(id);
         // Nothing is opened for what can't be created.
         const server = url && !refused.has(url) ? serverOf(url) : null;
-        const opens = workspace && server && !isOpen(workspace, server) ? `Agents in ${workspace.name} will be able to connect to ${server}. ` : "";
-        return opens + (workspace?.powerState === "Off" ? "It is stopped and will be started. " : "") + sharedText(data?.costs ?? false);
+        const opens = server && !isOpen(workspace ?? {}, server);
+        const stopped = workspace?.powerState === "Off";
+        if (opens) return stopped ? `It will be started, and its agents can connect to ${server}.` : `Its agents will be able to connect to ${server}.`;
+        if (!workspace) return "";
+        return (stopped ? "It is stopped and will be started. " : "") + sharedText(data?.costs ?? false);
       },
       look: async (url) => {
         const said = await look(url);
@@ -203,8 +199,8 @@ function Provide({ provide }: { provide: NewProjectProps["provide"] }) {
       check,
       submit,
     };
-    // `offered` and `proposed` follow from the data.
-  }, [data, projects, proposed, add, queries, refetch]);
+    // `offered` follows from the data.
+  }, [data, projects, add, queries, refetch]);
 
   useEffect(() => provide(source), [provide, source]);
   return null;
@@ -217,7 +213,7 @@ declare const window: {
 
 // Our Paseo says so (patches/paseo/0009) when a removal left a sandbox without a project.
 function LastProject({ theme }: { theme: Theme }) {
-  const state = useRpc(projectsState);
+  const state = useServer(projectsState);
   const [asked, setAsked] = useState<{ workspace: Workspace; project: string }[]>([]);
   useEffect(() => {
     const listener = ({ detail }: { detail: { serverIDs: string[]; project: string } }) =>
