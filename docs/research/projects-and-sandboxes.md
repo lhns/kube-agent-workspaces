@@ -4,6 +4,35 @@ For the lines P1-P3 and S1-S3 of `docs/spec.md`, the plan `docs/projects-and-san
 
 Four places differ from the plan, each marked **[differs]**: one way for every project (1), New workspace with a repository in two sandboxes (4.4), Sandboxes on the phone (4.4), and two new patches instead of one (5).
 
+## 0a. The dialog is Paseo's own, extended (25 Dec, asked for by the owner; counts over section 0 and 4.1)
+
+- Base: Paseo's Add project sheet (`add-project-flow/`) with its tabs, GitHub search, keyboard and look. Title `New project`. Only where our plugin runs; elsewhere it is unchanged.
+- `Location` becomes `Sandbox`, in the same form: running and stopped sandboxes, then `New sandbox`. The host pill at the top goes. Everything goes to /workspace.
+- **Two tabs instead of three (owner, 25 Dec, as in GitHub Desktop): `Empty` and `Git`.** `Empty`: `Name`, `Sandbox`. `Git`: `Repository` (Paseo's search field and results, placeholder `Search GitHub or paste a Git URL`), `Name (optional)` with the repository's name as placeholder, `Sandbox`.
+- `More options`: in `Git` the branch; for a new sandbox type, disk, access. Not shown when it would be empty.
+- Button `Create project` in both.
+- `New sandbox`: `It will be called NAME.` and `More options` (type, disk, access), drawn by our plugin.
+- Search needs a sandbox that is on and signed in to GitHub. Otherwise the field takes a pasted address, as Paseo has it, and says so in place of gh's error.
+- Paseo's `Existing` tab isn't shown where our plugin runs. `Use that folder` (4.3) covers a folder left by a removed project.
+- Submit hands over to our server half (`projects.add`) and closes; it doesn't run Paseo's actions. Texts and checks of 4.1 and pages of 4.3 stay.
+- **How it is joined (patch 0015, `new-project-in-a-sandbox`, in place of the 0015 of section 5):** a plugin contribution `addNewProject({ id, Component })`, for the bundled plugin only, built like `addModelAccounts` of 0013. The component is mounted once at the root of the app, gets the host props, `openScreen` and `provide(source | null)`, and may draw dialogs of its own (New sandbox from anywhere, the last-project question). While a source is provided, Paseo's sheet is ours:
+
+  ```ts
+  interface NewProjectSource {
+    sandboxes: { id: string; label: string; stopped: boolean }[]; // id: Paseo's server ID
+    proposed: string | null;                                    // null: a new sandbox
+    newName(project: string): string;                            // what a new sandbox would be called
+    NewOptions: ComponentType;                                   // type, disk, access; keeps its own values
+    note(id: string): string;                                    // the line below the choice
+    check(input: NewProjectInput): string | null;                // the texts of 4.1
+    submit(input: NewProjectInput): Promise<string | null>;      // an error to show, or null: the sheet closes
+  }
+  interface NewProjectInput { sandbox: string | null; name: string; url?: string; branch?: string }
+  ```
+
+  `submit` starts or creates the sandbox, calls `projects.add` and goes to the project's page. Without a source the sheet is Paseo's own, unchanged. The sheet opens from everywhere Paseo opens it, so the part of 0003 that sends `useOpenAddProject` to the Sandboxes page goes without a replacement; the sidebar's `New project` row and `Add project` on a card open it through a function the component gets (`open(sandbox?)`).
+- **One repository in two sandboxes:** Paseo shows the first name it finds. Accepted; a name typed for the second one may not show.
+
 ## 0. Changed after the owner saw the first pictures (counts over everything below)
 
 - **New project has a name field, first in the dialog.** Any text up to 100 characters, spaces and capitals too. It is Paseo's own project name (`project.rename.request`, `customName`), so patch 0014 also gets `rename`. Left empty with a repository: the repository's name, shown as placeholder. Without a repository it is required.
