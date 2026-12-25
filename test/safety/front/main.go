@@ -23,7 +23,6 @@ import (
 func main() {
 	listen := flag.String("listen", "localhost:8080", "listen address")
 	home := flag.String("home", "http://home:6767", "the home server")
-	box := flag.String("box", "", "server ID of the sandbox")
 	flag.Parse()
 	target, err := url.Parse(*home)
 	check(err)
@@ -46,9 +45,10 @@ home: {publicHost: localhost}
 			},
 		},
 		&v1alpha1.Workspace{
-			ObjectMeta: metav1.ObjectMeta{Name: "box", Namespace: ns},
+			// The UID gives its server ID, which test/browser-safety.sh starts the sandbox with.
+			ObjectMeta: metav1.ObjectMeta{Name: "box", Namespace: ns, UID: "box"},
 			Spec:       v1alpha1.WorkspaceSpec{Owner: "alice", Profile: "default", PowerState: v1alpha1.PowerOn},
-			Status:     v1alpha1.WorkspaceStatus{Phase: v1alpha1.PhaseRunning, ServerID: *box},
+			Status:     v1alpha1.WorkspaceStatus{Phase: v1alpha1.PhaseRunning},
 		},
 	).Build()
 	h, err := gateway.New(gateway.Options{
