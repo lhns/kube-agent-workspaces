@@ -1,6 +1,6 @@
 {
   "id": "kube-agent-workspaces",
-  "name": "Sandboxes and accounts",
-  "description": "Your sandboxes and your model accounts, and what they cost.",
+  "name": "Sandboxes",
+  "description": "Create, start, stop and delete your sandboxes, and see what their models cost.",
   "requirements": { "paseo": ">=0.22.2" }
 }

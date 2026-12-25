@@ -7,7 +7,7 @@ All plugin items take only the room Paseo's own controls leave; without room the
 Apply with: git apply
 
 diff --git a/packages/app/src/composer/agent-controls/index.tsx b/packages/app/src/composer/agent-controls/index.tsx
-index dfb1904..dd2af72 100644
+index dfb1904..c467d75 100644
 --- a/packages/app/src/composer/agent-controls/index.tsx
 +++ b/packages/app/src/composer/agent-controls/index.tsx
 @@ -513,6 +513,7 @@ function ControlledAgentControls({
@@ -58,16 +58,15 @@ index dfb1904..dd2af72 100644
    );
  
    const handleLayout = useCallback(
-@@ -730,7 +742,7 @@ function ControlledAgentControls({
-             handleSheetOpenChange={setOpenSelector}
+@@ -731,6 +743,7 @@ function ControlledAgentControls({
              modeControl={modeControl}
              presentation={presentation}
--            hasPluginItems={pluginItemsWidth > 0}
-+            hasHiddenPluginItems={pluginItemsWidth > 0 && !pluginItemsFit}
+             hasPluginItems={pluginItemsWidth > 0}
++            pluginItemsFit={pluginItemsFit}
              glyphs={layoutContextValue.glyphs}
              activeSheet={activeSheet}
              handleOpenSheet={handleOpenSheet}
-@@ -770,7 +782,7 @@ function ControlledAgentControls({
+@@ -770,7 +783,7 @@ function ControlledAgentControls({
            <PluginToolbarSlot
              serverId={modelSelectorServerId}
              width={pluginItemsWidth}
@@ -76,35 +75,34 @@ index dfb1904..dd2af72 100644
              onLayout={handlePluginItemsLayout}
            />
          ) : null}
-@@ -809,7 +821,7 @@ interface DesktopAgentControlsContentProps extends AgentControlsContentProps {
-   handleDesktopModelSelect: (providerId: string, modelId: string) => void;
+@@ -810,6 +823,7 @@ interface DesktopAgentControlsContentProps extends AgentControlsContentProps {
    handleToolbarOpenChange: (id: string | null) => void;
    presentation: ComposerControlPresentation;
--  hasPluginItems: boolean;
-+  hasHiddenPluginItems: boolean;
+   hasPluginItems: boolean;
++  pluginItemsFit: boolean;
    activeSheet: ActiveSheet;
    handleOpenSheet: (sheet: Exclude<ActiveSheet, null>) => void;
    handleCloseSheet: () => void;
-@@ -844,7 +856,7 @@ function DesktopAgentControlsContent(props: DesktopAgentControlsContentProps) {
-     handleSheetOpenChange,
+@@ -845,6 +859,7 @@ function DesktopAgentControlsContent(props: DesktopAgentControlsContentProps) {
      modeControl,
      presentation,
--    hasPluginItems,
-+    hasHiddenPluginItems,
+     hasPluginItems,
++    pluginItemsFit,
      glyphs,
      activeSheet,
      handleOpenSheet,
-@@ -866,7 +878,8 @@ function DesktopAgentControlsContent(props: DesktopAgentControlsContentProps) {
+@@ -866,7 +881,9 @@ function DesktopAgentControlsContent(props: DesktopAgentControlsContentProps) {
      [t],
    );
    const handleOpenFeatures = useCallback(() => handleOpenSheet("features"), [handleOpenSheet]);
 -  const hasFeatures = featureItems.length > 0 || hasPluginItems;
 +  const { aggregateFeatures } = presentation;
-+  const hasOverflow = hasHiddenPluginItems || (aggregateFeatures && featureItems.length > 0);
++  const hasOverflow =
++    (hasPluginItems && !pluginItemsFit) || (aggregateFeatures && featureItems.length > 0);
    return (
      <>
        {canSelectModel ? (
-@@ -906,7 +919,7 @@ function DesktopAgentControlsContent(props: DesktopAgentControlsContentProps) {
+@@ -906,7 +923,7 @@ function DesktopAgentControlsContent(props: DesktopAgentControlsContentProps) {
  
        {modeControl ? <AgentModeControl {...modeControl} onClose={onDropdownClose} /> : null}
  
@@ -113,7 +111,7 @@ index dfb1904..dd2af72 100644
          <>
            <Pressable
              onPress={handleOpenFeatures}
-@@ -931,17 +944,20 @@ function DesktopAgentControlsContent(props: DesktopAgentControlsContentProps) {
+@@ -931,17 +948,20 @@ function DesktopAgentControlsContent(props: DesktopAgentControlsContentProps) {
              contextBridge={sheetBridge}
              testID="agent-features-sheet"
            >

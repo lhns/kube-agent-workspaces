@@ -2,7 +2,7 @@
 import type { Account, SignInFor, Vendor, Workspace } from "../api";
 import type { Store } from "../signin/signin";
 
-export const agentNames: Record<string, string> = { claude: "Claude Code", codex: "Codex", opencode: "OpenCode", omp: "omp" };
+export const agentNames: Record<string, string> = { claude: "Claude", codex: "Codex", opencode: "OpenCode", omp: "omp" };
 
 // OpenCode and omp hold every account's models in one entry, told apart by what their ids start with.
 const prefixed = ["opencode", "omp"];

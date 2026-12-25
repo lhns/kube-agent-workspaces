@@ -265,6 +265,7 @@ flowchart TB
 | Sign in at the model selector | ▶ in progress | The sign-in button sits where a user picks a model and notices that none is available. The sign-ins become a plugin of their own. |
 | Sign in once for all sandboxes | ⛔ blocked | The login is made in a temporary sandbox, kept with the user, and used by all their sandboxes. Signing in again is possible at any time. |
 | Several accounts of one provider | ▶ in progress | For example a work and a private Claude account, each its own entry in the model selector. |
+| Sign in to GitHub once | ▶ in progress | One GitHub sign-in for all sandboxes, so searching and copying private repositories work everywhere, and the token stays outside. |
 | Share one ChatGPT login | ○ next | Codex allows a login file on one machine only, so handing one login to all sandboxes needs another way. Until then Codex is signed in per sandbox. |
 | Own API keys for models | ▶ in progress | A user adds a provider's address and key once and can use its models in all their sandboxes, without an agent seeing the key. |
 | Compare OpenCode and omp | ▶ in progress | Give both harnesses the same task on the same open model, including the /goal command. |
@@ -342,6 +343,7 @@ flowchart TB
 - `accounts-sign-in-dialog`: Sign-in dialog instead of a terminal
 - `accounts-model-selector`: Sign in at the model selector
 - `accounts-switcher`: Several accounts of one provider
+- `accounts-github-once`: Sign in to GitHub once
 - `accounts-own-keys`: Own API keys for models
 - `frontend-project-flow`: New project really opens a project
 - `frontend-selector-original`: Model selector as in the original
@@ -499,7 +501,7 @@ Each track has its own page with its tree, node table and per-node details.
 
 - [sandbox - sandbox](roadmap/tracks/sandbox.md): 11 nodes (6 done, 2 in progress, 1 next, 2 parked)
 - [frontend - frontend](roadmap/tracks/frontend.md): 37 nodes (9 done, 9 in progress, 10 next, 5 blocked, 3 parked, 1 abandoned)
-- [accounts - accounts](roadmap/tracks/accounts.md): 12 nodes (5 done, 5 in progress, 1 next, 1 blocked)
+- [accounts - accounts](roadmap/tracks/accounts.md): 13 nodes (5 done, 6 in progress, 1 next, 1 blocked)
 - [harness - harnesses](roadmap/tracks/harness.md): 3 nodes (1 in progress, 1 blocked, 1 parked)
 - [guard - guard](roadmap/tracks/guard.md): 2 nodes (1 in progress, 1 blocked)
 - [secrets - secrets](roadmap/tracks/secrets.md): 8 nodes (3 done, 1 in progress, 3 next, 1 blocked)
