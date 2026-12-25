@@ -244,7 +244,6 @@ flowchart TB
 | Leave a deleted sandbox's page | ⏸ parked | A first fix for the endless spinner. It also threw users out of sandboxes that still exist, so it was not merged. |
 | New project really opens a project | ▶ in progress | "New project" creates the sandbox, waits for it and opens the project, instead of stopping at a sandbox. |
 | A project always makes a sandbox | ⚠ open | New project always made a new sandbox, and no sandbox could be made without a project. The user wants to make each on its own. |
-| Model selector as in the original | ▶ in progress | The model selector behaves as in the original Paseo again, accounts move into its settings, and Sandboxes moves to the bottom of the sidebar. |
 | Projects and sandboxes made independently | ▶ in progress | A project can be made in any sandbox or a new one, and a sandbox without a project. |
 | Speak to the agents | ○ next | Dictation and voice mode work in every sandbox, through one speech service for all. |
 | See web apps from a sandbox | ⛔ blocked | A web app that an agent starts can be opened in the user's browser. Today Paseo shows a link that points to the user's own computer. |
@@ -265,7 +264,7 @@ flowchart TB
 | Sign in at the model selector | ▶ in progress | The sign-in button sits where a user picks a model and notices that none is available. The sign-ins become a plugin of their own. |
 | Sign in once for all sandboxes | ⛔ blocked | The login is made in a temporary sandbox, kept with the user, and used by all their sandboxes. Signing in again is possible at any time. |
 | Several accounts of one provider | ▶ in progress | For example a work and a private Claude account, each its own entry in the model selector. |
-| Sign in to GitHub once | ▶ in progress | One GitHub sign-in for all sandboxes, so searching and copying private repositories work everywhere, and the token stays outside. |
+| Git accounts, GitHub and Forgejo | ▶ in progress | Sign in once to GitHub or a Git server of your own, and choose for each sandbox which account it uses. The token stays outside. |
 | Share one ChatGPT login | ○ next | Codex allows a login file on one machine only, so handing one login to all sandboxes needs another way. Until then Codex is signed in per sandbox. |
 | Own API keys for models | ▶ in progress | A user adds a provider's address and key once and can use its models in all their sandboxes, without an agent seeing the key. |
 | Compare OpenCode and omp | ▶ in progress | Give both harnesses the same task on the same open model, including the /goal command. |
@@ -343,10 +342,9 @@ flowchart TB
 - `accounts-sign-in-dialog`: Sign-in dialog instead of a terminal
 - `accounts-model-selector`: Sign in at the model selector
 - `accounts-switcher`: Several accounts of one provider
-- `accounts-github-once`: Sign in to GitHub once
+- `accounts-github-once`: Git accounts, GitHub and Forgejo
 - `accounts-own-keys`: Own API keys for models
 - `frontend-project-flow`: New project really opens a project
-- `frontend-selector-original`: Model selector as in the original
 - `frontend-projects-apart`: Projects and sandboxes made independently
 - `sandbox-basics`: Everyday work without surprises
 <!-- END GENERATED: running -->
@@ -393,7 +391,7 @@ Generated on 2026-12-25.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 37 done, 1 abandoned</summary>
+<details><summary><b>Dec 2026</b>: 38 done, 1 abandoned</summary>
 
 - `accounts-per-sandbox`: One sign-in for each sandbox (✔ done · unrated). Each user signs in to Claude and ChatGPT inside every sandbox, and the login stays there. With one sandbox per project this means signing in again for each project.
 - `frontend-home-server`: A home server for each user (✔ done · successful). Each user gets their own Paseo server that lists only their workspaces, on a private network.
@@ -484,6 +482,7 @@ Generated on 2026-12-25.
   - Withdrawn access rights stay visible (2026-12-24)
 - `accounts-any-model`: Any model in any agent (✔ done · unrated). Claude Code and Codex can use the same models as OpenCode, for example DeepSeek. LiteLLM translates between the formats and counts the costs.
 - `frontend-project-first`: Projects first, sandboxes behind them (✔ done · unrated). A new project is there at once, and its sandbox starts behind it. Deleting the last project of a sandbox deletes the sandbox, which can be restored.
+- `frontend-selector-original`: Model selector as in the original (✔ done · unrated). The model selector behaves as in the original Paseo again, accounts move into its settings, and Sandboxes moves to the bottom of the sidebar.
 
 </details>
 
@@ -500,7 +499,7 @@ Generated on 2026-12-25.
 Each track has its own page with its tree, node table and per-node details.
 
 - [sandbox - sandbox](roadmap/tracks/sandbox.md): 11 nodes (6 done, 2 in progress, 1 next, 2 parked)
-- [frontend - frontend](roadmap/tracks/frontend.md): 37 nodes (9 done, 9 in progress, 10 next, 5 blocked, 3 parked, 1 abandoned)
+- [frontend - frontend](roadmap/tracks/frontend.md): 37 nodes (10 done, 8 in progress, 10 next, 5 blocked, 3 parked, 1 abandoned)
 - [accounts - accounts](roadmap/tracks/accounts.md): 13 nodes (5 done, 6 in progress, 1 next, 1 blocked)
 - [harness - harnesses](roadmap/tracks/harness.md): 3 nodes (1 in progress, 1 blocked, 1 parked)
 - [guard - guard](roadmap/tracks/guard.md): 2 nodes (1 in progress, 1 blocked)
