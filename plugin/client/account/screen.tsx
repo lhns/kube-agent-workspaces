@@ -1,6 +1,7 @@
-// The user's accounts: what they are, what they cost, and everything that can be changed.
-import type { PluginScreenProps } from "@getpaseo/plugin/client";
-import { Loading, Modal, ScrollView, SettingsCard, SettingsSwitch } from "@getpaseo/plugin/client/ui";
+// The user's accounts, a page of Paseo's settings: what they are, what they cost, and everything
+// that can be changed.
+import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
+import { Loading, Modal, SettingsCard, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import type { Account, Accounts, TestResult, Vendor } from "../api";
@@ -27,21 +28,13 @@ function leftOpen(): Asked {
   return pending.account ? { what: "sign-in", pending } : { what: "add" };
 }
 
-export function AccountsScreen({ theme, layout }: PluginScreenProps) {
-  const page = { flex: 1, backgroundColor: theme.colors.surface0 };
-  if (layout.platform !== "web") {
-    return (
-      <View style={[page, { padding: 16 }]}>
-        <Note theme={theme}>Open Paseo in your web browser to manage your accounts.</Note>
-      </View>
-    );
-  }
+// Paseo's settings scroll it and give it its margins.
+export function AccountsSettings({ theme, layout }: PluginSurfaceProps) {
+  if (layout.platform !== "web") return <Note theme={theme}>Open Paseo in your web browser to manage your accounts.</Note>;
   return (
-    <ScrollView style={page} contentContainerStyle={{ padding: layout.compact ? 12 : 24, alignItems: "center" }} testID="kaw-accounts-screen">
-      <View style={{ width: "100%", maxWidth: 720, gap: 16 }}>
-        <List theme={theme} />
-      </View>
-    </ScrollView>
+    <View style={{ gap: 16, paddingBottom: 24 }} testID="kaw-accounts-screen">
+      <List theme={theme} />
+    </View>
   );
 }
 

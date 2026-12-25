@@ -70,7 +70,7 @@ index b09d987..6204b2c 100644
      openSandboxes: plugin ? open : null,
      loading: waiting && !waitedEnough,
 diff --git a/packages/app/src/plugins/bundled.test.ts b/packages/app/src/plugins/bundled.test.ts
-index c2bef7c..39ce29e 100644
+index c2bef7c..03ac443 100644
 --- a/packages/app/src/plugins/bundled.test.ts
 +++ b/packages/app/src/plugins/bundled.test.ts
 @@ -1,5 +1,5 @@
@@ -106,7 +106,7 @@ index c2bef7c..39ce29e 100644
 +  expect(find({ hosts: [{ serverId: "box", connections: [{ type: "directTcp" }] }] })).toBeNull();
 +});
 diff --git a/packages/app/src/plugins/bundled.ts b/packages/app/src/plugins/bundled.ts
-index 5a25c1d..00a1371 100644
+index 5a25c1d..990b566 100644
 --- a/packages/app/src/plugins/bundled.ts
 +++ b/packages/app/src/plugins/bundled.ts
 @@ -34,3 +34,29 @@ export function splitHome<

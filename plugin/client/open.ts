@@ -60,6 +60,13 @@ export function lendProjects(lent: PluginPaseoApi["projects"]): void {
   projects = lent;
 }
 
+// Lent like it: only the plugin itself can open its page in Paseo's settings.
+let settings: ((id: string) => void) | undefined;
+export function lendSettings(lent: (id: string) => void): void {
+  settings = lent;
+}
+export const openAccounts = () => settings?.("accounts");
+
 // Paseo's "New workspace" page with the project chosen, where its first task is typed. False while
 // Paseo doesn't know the project yet.
 function compose(hostId: string, id: string | null): boolean {

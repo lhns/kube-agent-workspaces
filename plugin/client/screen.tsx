@@ -8,7 +8,7 @@ import { Button, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useOverview, useRefresh } from "./data";
 import { AccessDialog, CreateDialog, DeleteDialog, DeleteKeptDialog, DiskDialog, RestoreDialog, StopDialog } from "./dialogs";
 import { addNewProject, cardMessage, costText, diskKey, isDeleting, isRecent, newProjects, newProjectsText, onNewProjects, pruneDeleting, pruneProjects, repositoryText, sizeText, stateLabel, stayed, type NewProject } from "./model";
-import { failures, holdOpening, lendNavigation, open, store } from "./open";
+import { failures, holdOpening, lendNavigation, open, openAccounts, store } from "./open";
 import { GitHubDialog, github, missingText, useSandbox } from "./project";
 
 type Navigation = PluginScreenProps["navigation"];
@@ -122,7 +122,7 @@ function Workspaces({
   const kept = disks.filter((disk) => !workspaces.some((w) => w.name === disk.name && w.phase !== "Error"));
   const newButton = <Button theme={theme} testID="kaw-new" kind="primary" label="New project" onPress={() => setAsked({ what: "create" })} />;
   const accountsButton = accounts.data?.enabled ? (
-    <Button theme={theme} testID="kaw-to-accounts" label="Accounts" onPress={() => openScreen({ screenId: "accounts" })} />
+    <Button theme={theme} testID="kaw-to-accounts" label="Accounts" onPress={openAccounts} />
   ) : null;
   return (
     <>
