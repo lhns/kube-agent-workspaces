@@ -32,7 +32,7 @@ const openCodeProvider = (name, apiKey, offered, extra) => ({
   ...extra,
   package: "@opencode/ai/providers/openai-compatible",
   settings: { baseURL, apiKey },
-  models: Object.fromEntries(offered.map((m) => [m.name, { limit: { context: m.context ?? m.contextWindow, output: m.maxOutputTokens } }])),
+  models: Object.fromEntries(offered.map((m) => [m.name, { ...(m.label && { name: m.label }), limit: { context: m.context ?? m.contextWindow, output: m.maxOutputTokens } }])),
 });
 const openCode = {
   ...(on && { litellm: openCodeProvider("LiteLLM", "{env:LITELLM_API_KEY}", models, { env: ["LITELLM_API_KEY"] }) }),
@@ -125,7 +125,7 @@ function codexEntry(label, token, catalog) {
 function entries() {
   const found = {};
   const offers = (harness) => models.filter((m) => m.harnesses?.includes(harness));
-  const listed = (offered) => offered.map((m, i) => ({ id: m.name, label: m.name, ...(i === 0 && { isDefault: true }) }));
+  const listed = (offered) => offered.map((m, i) => ({ id: m.name, label: m.label ?? m.name, ...(i === 0 && { isDefault: true }) }));
   const add = (harness, name, offered, entry) => {
     const base = `kaw-${harness}-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
     let id = base;

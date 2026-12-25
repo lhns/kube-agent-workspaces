@@ -35,7 +35,9 @@ const (
 
 // Model is a model of an account, with what a harness needs to know about it.
 type Model struct {
-	Name            string `json:"name"`
+	Name string `json:"name"`
+	// Label is what people call it, if known.
+	Label           string `json:"label,omitempty"`
 	ContextWindow   int    `json:"contextWindow"`
 	MaxOutputTokens int    `json:"maxOutputTokens"`
 	// Price is set where LiteLLM's own list, as it comes with LiteLLM, has none.
@@ -68,12 +70,12 @@ var all = []string{HarnessClaude, HarnessCodex, HarnessOpenCode}
 
 // The prices: platform.claude.com/docs/en/about-claude/pricing, December 2026.
 var claudeModels = []Model{
-	{Name: "claude-opus-5-6", ContextWindow: 1000000, MaxOutputTokens: 128000,
+	{Name: "claude-opus-5-6", Label: "Opus 5.6", ContextWindow: 1000000, MaxOutputTokens: 128000,
 		Price: &Price{Input: 4, Output: 20, CacheWrite: 5, CacheWriteHour: 8, CacheRead: 0.2}},
-	{Name: "claude-sonnet-5-6", ContextWindow: 1000000, MaxOutputTokens: 128000,
+	{Name: "claude-sonnet-5-6", Label: "Sonnet 5.6", ContextWindow: 1000000, MaxOutputTokens: 128000,
 		Price: &Price{Input: 2, Output: 10, CacheWrite: 2.5, CacheWriteHour: 4, CacheRead: 0.1}},
-	{Name: "claude-fable-5-2", ContextWindow: 1000000, MaxOutputTokens: 128000},
-	{Name: "claude-haiku-5-5", ContextWindow: 1000000, MaxOutputTokens: 128000},
+	{Name: "claude-fable-5-2", Label: "Fable 5.2", ContextWindow: 1000000, MaxOutputTokens: 128000},
+	{Name: "claude-haiku-5-5", Label: "Haiku 5.5", ContextWindow: 1000000, MaxOutputTokens: 128000},
 }
 
 // Providers are those of this version, in the order a form shows them.
@@ -93,9 +95,9 @@ var Providers = []Provider{
 		ID: "openai", Label: "OpenAI", Prefix: "openai", APIBase: "https://api.openai.com/v1",
 		Billing: BilledByVendor, Test: "gpt-6-luna",
 		Suggested: []Model{
-			{Name: "gpt-6.2-sol", ContextWindow: 922000, MaxOutputTokens: 128000},
-			{Name: "gpt-6.2-astra", ContextWindow: 922000, MaxOutputTokens: 128000},
-			{Name: "gpt-6-luna", ContextWindow: 922000, MaxOutputTokens: 128000},
+			{Name: "gpt-6.2-sol", Label: "GPT-6.2 Sol", ContextWindow: 922000, MaxOutputTokens: 128000},
+			{Name: "gpt-6.2-astra", Label: "GPT-6.2 Astra", ContextWindow: 922000, MaxOutputTokens: 128000},
+			{Name: "gpt-6-luna", Label: "GPT-6 Luna", ContextWindow: 922000, MaxOutputTokens: 128000},
 		},
 		Harnesses: all, Defaults: []string{HarnessCodex, HarnessOpenCode},
 	},
@@ -103,8 +105,8 @@ var Providers = []Provider{
 		ID: "deepseek", Label: "DeepSeek", Prefix: "deepseek", APIBase: "https://api.deepseek.com/v1",
 		Billing: BilledByVendor, Test: "deepseek-v4-flash",
 		Suggested: []Model{
-			{Name: "deepseek-v4-pro", ContextWindow: 1000000, MaxOutputTokens: 393216},
-			{Name: "deepseek-v4-flash", ContextWindow: 1000000, MaxOutputTokens: 393216},
+			{Name: "deepseek-v4-pro", Label: "DeepSeek V4 Pro", ContextWindow: 1000000, MaxOutputTokens: 393216},
+			{Name: "deepseek-v4-flash", Label: "DeepSeek V4 Flash", ContextWindow: 1000000, MaxOutputTokens: 393216},
 		},
 		Harnesses: all, Defaults: []string{HarnessOpenCode},
 	},
@@ -112,9 +114,9 @@ var Providers = []Provider{
 		ID: "openrouter", Label: "OpenRouter", Prefix: "openrouter", APIBase: "https://openrouter.ai/api/v1",
 		Billing: BilledByVendor, Test: "deepseek/deepseek-v4-pro",
 		Suggested: []Model{
-			{Name: "openai/gpt-6.2-sol", ContextWindow: 1050000, MaxOutputTokens: 128000},
-			{Name: "deepseek/deepseek-v4-pro", ContextWindow: 1048576, MaxOutputTokens: 393216},
-			{Name: "anthropic/claude-fable-5.2", ContextWindow: 1000000, MaxOutputTokens: 128000},
+			{Name: "openai/gpt-6.2-sol", Label: "GPT-6.2 Sol", ContextWindow: 1050000, MaxOutputTokens: 128000},
+			{Name: "deepseek/deepseek-v4-pro", Label: "DeepSeek V4 Pro", ContextWindow: 1048576, MaxOutputTokens: 393216},
+			{Name: "anthropic/claude-fable-5.2", Label: "Fable 5.2", ContextWindow: 1000000, MaxOutputTokens: 128000},
 		},
 		Harnesses: all, Defaults: []string{HarnessOpenCode},
 	},
