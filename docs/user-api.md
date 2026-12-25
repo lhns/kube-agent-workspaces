@@ -45,7 +45,8 @@ request from a sandbox or a home server writes this.
   address of each connection.
 - `POST workspaces` with a `repository` adds its host, unless profile or grants reach it: whoever
   creates a sandbox with a repository has typed its address.
-- The list is not remembered with a kept disk: restoring asks again.
+- The list is not remembered with a kept disk: send it again when restoring. Only the host of the
+  disk's `repository` is opened again by itself.
 
 `POST git/check` with `{"url": "https://HOST/PATH"}` looks at a repository without a login, for
 what a page says about it. It opens nothing. It needs `accounts.enabled`; without, it is

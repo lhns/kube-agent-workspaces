@@ -10,12 +10,13 @@ tools=python:3.11
 p=kaw-git-lab
 subnet=10.231.78 # private, so that the proxy refuses it unless listed
 server=$subnet.50
+other=$subnet.51 # private and not listed
 # A path that programs of Windows take too, as openssl and go there are.
 dir=$(mktemp -d)
 dir=$(cd "$dir" && { pwd -W 2>/dev/null || pwd; })
 
 clean() {
-  docker rm -f -v $p-dns $p-server $p-proxy $p-client >/dev/null 2>&1 || true
+  docker rm -f -v $p-dns $p-server $p-inside $p-proxy $p-client >/dev/null 2>&1 || true
   docker network rm $p >/dev/null 2>&1 || true
   docker volume rm $p >/dev/null 2>&1 || true
   rm -rf "$dir"
@@ -40,7 +41,7 @@ chmod 644 "$dir"/*
 docker network create --subnet $subnet.0/24 $p >/dev/null
 docker volume create $p >/dev/null
 # The files go into a volume: a bind mount from Windows has no usable owners for the proxy.
-docker run -d --name $p-dns --network $p --ip $subnet.53 --cpus 1 --memory 256m -e INSIDE=$server -v $p:/certs $tools sleep 3600 >/dev/null
+docker run -d --name $p-dns --network $p --ip $subnet.53 --cpus 1 --memory 256m -e INSIDE=$server -e OTHER=$other -v $p:/certs $tools sleep 3600 >/dev/null
 docker cp "$here/test/git-servers/lab.py" $p-dns:/lab.py
 for f in ca.crt ca.key git-ca.crt git-ca.pem server.crt server.key tls.yaml; do docker cp "$dir/$f" $p-dns:/certs/$f; done
 docker exec $p-dns sh -c 'chmod 644 /certs/*'
@@ -55,6 +56,10 @@ docker run -d --name $p-server --network $p --ip $server --cpus 1 --memory 512m 
 docker cp "$here/test/git-servers/lab.py" $p-server:/lab.py
 for _ in $(seq 30); do docker exec $p-server test -s /srv/git/team/repo.git/refs/heads/main 2>/dev/null && break; sleep 1; done
 docker exec -d $p-server sh -c 'python3 /lab.py git >/tmp/git.log 2>&1'
+
+docker run -d --name $p-inside --network $p --ip $other --cpus 1 --memory 256m $tools sleep 3600 >/dev/null
+docker cp "$here/test/git-servers/lab.py" $p-inside:/lab.py
+docker exec -d $p-inside sh -c 'python3 /lab.py inside >/tmp/inside.log 2>&1'
 
 proxy() { # [SSL_CERT_DIR]
   docker rm -f $p-proxy >/dev/null 2>&1 || true
@@ -119,9 +124,15 @@ done
 docker exec $p-server sh -c ': >/tmp/git.log'
 for name in priv.lab loop.lab zero.lab meta.lab both.lab map6.lab nat64.lab nat64b.lab six0.lab six1.lab; do
   code "$name, which leads inside" 502 "https://$name/team/repo.git/info/refs"
+  # A 502 alone could be a connection that was tried and failed.
+  if docker logs $p-proxy 2>&1 | grep -aF "\"host\":\"$name\",\"method\":\"GET\"" | grep -q upstream_deny_cidr; then
+    echo "ok    $name was refused before it was dialled"
+  else echo "FAIL  $name: not refused by the deny list"; fails=$((fails + 1)); fi
 done
 for i in 1 2 3 4; do run "curl -s -o /dev/null --max-time 30 https://flip.lab/team/repo.git/info/refs" >/dev/null || true; done
-if docker exec $p-server grep -q ARRIVED /tmp/git.log; then echo "FAIL  a name that leads inside arrived: $(docker exec $p-server cat /tmp/git.log)"; fails=$((fails + 1)); else echo "ok    none of them arrived"; fi
+if docker exec $p-server grep -q ARRIVED /tmp/git.log || docker exec $p-inside grep -q ARRIVED /tmp/inside.log; then
+  echo "FAIL  a name that leads inside arrived"; fails=$((fails + 1))
+else echo "ok    none of them arrived"; fi
 echo "--- what git says, for plugin/server/failure.ts"
 run "git clone -q https://gitlab.com/a/b.git /tmp/x" || true
 run "git clone -q https://codeberg.org/kaw-no-such-owner/absent.git /tmp/x" || true

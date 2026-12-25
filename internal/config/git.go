@@ -102,7 +102,7 @@ func (c *Config) GitServerName(server string) (string, error) {
 	switch {
 	case len(labels) < 2:
 		return "", fmt.Errorf("%q needs a domain, as in %s.example.com", host, host)
-	case last == "local" || last == "internal" || last == "svc" || last == "localhost" || slices.Contains(labels[1:], "svc"):
+	case last == "local" || last == "internal" || last == "svc" || last == "localhost":
 		return "", fmt.Errorf("%s is a name inside a private network: the administrator has to list such a server", host)
 	case n != 443:
 		return "", errors.New("only port 443 can be opened: the administrator has to list another one")

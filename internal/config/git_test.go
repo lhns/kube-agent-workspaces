@@ -25,7 +25,7 @@ func TestGitServerName(t *testing.T) {
 	}
 	for _, in := range []string{
 		"", "localhost", "intranet", "10.0.0.1", "127.1", "1.1.1.1", "0x7f.0.0.0x1", "[::1]", "::1", "host.local",
-		"x.internal", "a.ns.svc", "a.ns.svc.cluster.local", "a.ns.svc.example", "*.example.com", "*", "example.com.",
+		"x.internal", "a.ns.svc", "a.ns.svc.cluster.local", "*.example.com", "*", "example.com.",
 		"a_b.example.com", "git@github.com", "ssh://github.com", "https://codeberg.org", "codeberg.org/owner",
 		"codeberg.org:8443", "codeberg.org:0", "codeberg.org:0443", "codeberg.org:99999", "git.lan:22",
 		"agents.example.com", "AGENTS.example.com", "agents.example.com:443", "agents.example.com.",

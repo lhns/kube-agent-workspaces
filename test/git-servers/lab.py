@@ -2,6 +2,7 @@
 and a Git server over TLS that takes pushes and logs what arrives.
 
 lab.py dns     answers the names below, and everything else as this machine resolves it
+lab.py inside  stands for what must stay out of reach: logs every connection to port 443
 lab.py git     serves /srv/git over HTTPS on 3443 with git http-backend
 """
 import http.server
@@ -12,14 +13,15 @@ import struct
 import subprocess
 import sys
 
-INSIDE = os.environ.get("INSIDE", "")  # the Git server's private address
+INSIDE = os.environ.get("INSIDE", "")  # the listed Git server's private address
+OTHER = os.environ.get("OTHER", "")  # a private address nobody listed
 
 # Names that must never reach it: A records and AAAA records.
 A = {
-    "git.lab": [INSIDE], "priv.lab": [INSIDE], "loop.lab": ["127.0.0.1"], "zero.lab": ["0.0.0.0"],
-    "meta.lab": ["169.254.169.254"], "both.lab": [INSIDE, "127.0.0.1"],
+    "git.lab": [INSIDE], "priv.lab": [OTHER], "loop.lab": ["127.0.0.1"], "zero.lab": ["0.0.0.0"],
+    "meta.lab": ["169.254.169.254"], "both.lab": [OTHER, "127.0.0.1"],
 }
-AAAA = {"map6.lab": "::ffff:" + INSIDE, "nat64.lab": "64:ff9b::a00:1", "nat64b.lab": "64:ff9b:1::a00:1", "six0.lab": "::", "six1.lab": "::1"}
+AAAA = {"map6.lab": "::ffff:" + OTHER, "nat64.lab": "64:ff9b::a00:1", "nat64b.lab": "64:ff9b:1::a00:1", "six0.lab": "::", "six1.lab": "::1"}
 
 
 def dns():
@@ -40,7 +42,7 @@ def dns():
         if kind == 1:
             if name == "flip.lab":  # public first, then inside, in turn
                 asked[name] = asked.get(name, 0) + 1
-                four = [public if asked[name] % 2 else INSIDE]
+                four = [public if asked[name] % 2 else OTHER]
             elif name in A:
                 four = A[name]
             elif not name.endswith(".lab"):
@@ -53,6 +55,15 @@ def dns():
         answers = [b"\xc0\x0c" + struct.pack(">HHIH", 1, 1, 0, 4) + socket.inet_aton(a) for a in four]
         answers += [b"\xc0\x0c" + struct.pack(">HHIH", 28, 1, 0, 16) + socket.inet_pton(socket.AF_INET6, a) for a in six]
         s.sendto(query[:2] + b"\x81\x80" + query[4:6] + struct.pack(">HHH", len(answers), 0, 0) + query[12:i + 5] + b"".join(answers), sender)
+
+
+def inside():
+    s = socket.create_server(("0.0.0.0", 443))
+    print("up", flush=True)
+    while True:
+        connection, sender = s.accept()
+        print(f"ARRIVED {sender[0]}", flush=True)
+        connection.close()
 
 
 class Git(http.server.BaseHTTPRequestHandler):
@@ -87,4 +98,4 @@ def git():
     server.serve_forever()
 
 
-{"dns": dns, "git": git}[sys.argv[1]]()
+{"dns": dns, "git": git, "inside": inside}[sys.argv[1]]()
