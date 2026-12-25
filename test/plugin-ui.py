@@ -1,6 +1,6 @@
 # Drives the Sandboxes plugin in a real Paseo web app. The user API is faked here, on the
 # home server's origin; test/plugin-ui.sh sets up the rest.
-# Usage: plugin-ui.py first|disabled|upgrade <server IDs of the sandboxes "notes", "shop" and "vault" and of the home server>
+# Usage: plugin-ui.py first|accounts|disabled|upgrade <server IDs of the sandboxes "notes", "shop" and "vault" and of the home server>
 import json, os, re, sys, time, traceback
 from playwright.sync_api import Error, TimeoutError, expect, sync_playwright
 
@@ -23,6 +23,8 @@ class Api:
         self.no_disks = False  # a gateway from before kept disks
         self.cost, self.signed_out = True, False
         self.missing = None  # the sandbox whose repository can't be cloned
+        self.accounts = None  # None: accounts are switched off
+        self.restart_needed = []
 
     def view(self, w):
         if w["until"] and time.time() > w["until"]:
@@ -40,7 +42,38 @@ class Api:
         w["phase"], w["until"] = ("Starting" if power == "On" else "Stopping"), time.time() + 4
         w["message"] = "waiting for the sandbox to answer" if power == "On" else ""
 
+    def account_reply(self, method, path, body):
+        if method == "GET":
+            vendor = lambda id, label, billing, harnesses, defaults, models: {
+                "id": id, "label": label, "billing": billing, "harnesses": harnesses, "defaultHarnesses": defaults, "models": models}
+            return 200, {
+                "enabled": self.accounts is not None,
+                "providers": [] if self.accounts is None else [
+                    vendor("claude", "Claude subscription", "plan", ["claude"], ["claude"], ["claude-sonnet-4-5", "claude-haiku-4-5"]),
+                    vendor("anthropic", "Anthropic", "vendor", ["claude", "codex", "opencode"], ["claude", "opencode"], ["claude-sonnet-4-5"]),
+                    vendor("openai", "OpenAI", "vendor", ["claude", "codex", "opencode"], ["codex", "opencode"], ["gpt-5.1"]),
+                    vendor("deepseek", "DeepSeek", "vendor", ["claude", "codex", "opencode"], ["opencode"], ["deepseek-chat", "deepseek-reasoner"])],
+                "accounts": self.accounts or [],
+                "restartNeeded": self.restart_needed}
+        if path == "accounts/test":
+            ok = not str(body.get("key", "")).startswith("bad")
+            return 200, {"result": "ok" if ok else "refused", "message": "It works." if ok else "The key was refused."}
+        if path == "accounts":
+            account = new_account(f"a{len(self.accounts) + 1:012d}", body["provider"], body["label"], "claude-sonnet-4-5")
+            self.accounts.append(account)
+            self.restart_needed = ["notes"]
+            return 201, account
+        account = next(a for a in self.accounts if a["id"] == path.split("/")[1])
+        if method == "DELETE":
+            self.accounts.remove(account)
+            return 202, {}
+        if method == "PATCH":
+            account.update(body)
+        return 200, account
+
     def reply(self, method, path, body):
+        if path == "accounts" or path.startswith("accounts/"):
+            return self.account_reply(method, path, body)
         if path == "me":
             me = {"name": "alice", "csrf": "tok"}
             if self.cost:
@@ -90,6 +123,9 @@ class Api:
             return 400, {"error": {"code": "invalid", "message": "storage can only grow"}}
         if "powerState" in body:
             self.change(w, body["powerState"])
+            if body["powerState"] == "On" and w["name"] in self.restart_needed:
+                self.restart_needed = []
+                touch("notes", "restart")  # test/plugin-ui.sh gives the sandbox the new account
         w.update({k: body[k] for k in ("storage", "grants") if k in body})
         return 200, self.view(w)
 
@@ -108,6 +144,12 @@ class Api:
 
     def sent(self, method):
         return [(p, b) for m, p, b in self.requests if m == method]
+
+
+def new_account(id, vendor, label, *models, **more):
+    return {"id": id, "provider": vendor, "label": label, "models": list(models), "harnesses": ["claude"],
+            "billing": "plan" if vendor == "claude" else "vendor", "phase": "Ready", "message": "",
+            "createdAt": "2026-12-25T00:00:00Z", **more}
 
 
 def resize(pg, size):
@@ -1045,6 +1087,162 @@ def first(pg, api):
     expect(tid("kaw-error")).to_have_text("Your sign-in has ended. Reload the page to sign in again.", timeout=40000)
 
 
+def by_account(pg, api):
+    """With accounts: one selector for agent, account and model, a dialog to add an account and
+    the Accounts page. test/plugin-ui.sh gives "notes" a shared model and the account "Work"."""
+    tid = lambda t: on(pg, t)
+    field = lambda name: tid(name).locator("input")
+    api.accounts = [new_account("a000000000001", "claude", "Work", "claude-sonnet-4-5", "claude-haiku-4-5", cost={"spend": "9.21"}),
+                    new_account("a000000000002", "deepseek", "DeepSeek", "deepseek-chat", cost={"spend": "1.1"}, harnesses=["opencode"])]
+    api.reply("POST", "workspaces", {"name": "notes"})
+    wanted("notes")
+    start(pg)
+    open_sandbox(pg, "notes", notes_id)
+    new_chat(pg)
+    selector = tid("combined-model-selector")
+    selector.click()
+    # The rail has agents only.
+    expect(pg.get_by_test_id("model-provider-claude")).to_be_visible(timeout=60000)
+    expect(pg.locator('[data-testid^="model-provider-kaw-"]')).to_have_count(0)
+    pg.get_by_test_id("model-provider-claude").click()
+    for chip in ("own", "shared", "a000000000001", "add"):
+        expect(tid(f"model-account-{chip}")).to_be_visible()
+    # The administrator's models and the sandbox's own sign-in, then the accounts.
+    expect(tid("model-account-own")).to_have_text("Signed in here")
+    expect(tid("model-account-action")).to_have_text("Sign in here")
+    shot(pg, "picker-signed-in-here")
+    tid("model-account-shared").click()
+    expect(pg.get_by_test_id("model-row-kaw-claude-deepseek-chat-deepseek-chat")).to_be_visible()
+    shot(pg, "picker-shared")
+    tid("model-account-a000000000001").click()
+    pg.get_by_test_id("model-row-kaw-claude-a000000000001-claude-sonnet-4-5").click()
+    expect(selector).to_contain_text("Work")
+    shot(pg, "pill")
+    # The keyboard reaches the accounts above the first model.
+    selector.click()
+    expect(tid("model-account-a000000000001")).to_be_visible()
+    pg.keyboard.press("ArrowUp")
+    pg.keyboard.press("ArrowUp")
+    pg.keyboard.press("ArrowLeft")
+    expect(pg.get_by_test_id("model-row-kaw-claude-deepseek-chat-deepseek-chat")).to_be_visible()
+    shot(pg, "picker-keyboard")
+    pg.get_by_test_id("model-search-input").fill("sonnet")
+    expect(pg.get_by_text("Claude Code · Work").first).to_be_visible()
+    shot(pg, "picker-search")
+    pg.get_by_test_id("model-search-input").fill("")
+
+    tid("model-account-add").click()
+    expect(tid("kaw-key")).to_contain_text("claude setup-token")
+    expect(field("kaw-account-name")).to_have_value("Claude")
+    token = tid("kaw-key").locator("input")
+    assert token.get_attribute("type") == "password"
+    expect(tid("kaw-confirm")).to_be_disabled()
+    token.fill("bad-made-up-token")
+    tid("kaw-test").click()
+    expect(tid("kaw-tested")).to_have_text("The key was refused.")
+    shot(pg, "add-account-refused")
+    tid("kaw-cancel").click()
+    expect(tid("kaw-confirm")).to_have_count(0)
+    selector.click()
+    tid("model-account-add").click()
+    # Nothing is left of what was pasted.
+    expect(token).to_have_value("")
+    shot(pg, "add-account")
+    resize(pg, PHONE)
+    shot(pg, "phone-add-account")
+    resize(pg, DESKTOP)
+    token.fill("sk-ant-oat-made-up-token")
+    tid("kaw-confirm").click()
+    expect(tid("kaw-added")).to_have_text("Claude was added.")
+    expect(tid("kaw-restart")).to_be_visible(timeout=30000)
+    expect(tid("kaw-restart-status")).to_have_text("notes gets it after a restart. Agents running in it are interrupted.")
+    shot(pg, "add-account-restart")
+    tid("kaw-restart").click()
+    expect(tid("kaw-restart-status")).to_contain_text("notes…")
+    shot(pg, "restarting")
+    expect(tid("kaw-restart-status")).to_have_text("notes is back and has the account.", timeout=90000)
+    assert api.sent("PATCH") == [("workspaces/notes", {"powerState": "Off"}), ("workspaces/notes", {"powerState": "On"})], api.sent("PATCH")
+    tid("kaw-added-done").click()
+    # The new one can be chosen, without a reload.
+    selector.click()
+    expect(tid("model-account-a000000000003")).to_be_visible(timeout=60000)
+    shot(pg, "picker-after-restart")
+
+    # A chat with messages: switching says what it costs.
+    pg.keyboard.press("Escape")
+    message = pg.get_by_role("textbox", name=re.compile("message", re.I)).locator("visible=true").first
+    message.fill("hello")
+    message.press("Enter")
+    pg.wait_for_timeout(5000)
+    selector.click()
+    tid("model-account-a000000000003").click()
+    pg.keyboard.press("Escape")
+    expect(pg.get_by_test_id("staged-provider-switch-banner")).to_contain_text("It gets only part of this chat's history.")
+    shot(pg, "switch-warning")
+    resize(pg, PHONE)
+    shot(pg, "phone-switch-warning")
+
+    # A phone: rows of "Agent settings".
+    new_chat_url = pg.url
+    selector.click()
+    for row in ("agent", "account", "model"):
+        expect(tid(f"agent-controls-{row}")).to_be_visible()
+    shot(pg, "phone-agent-settings-accounts")
+    tid("agent-controls-account").click()
+    expect(pg.get_by_text("+ Add account")).to_be_visible()
+    shot(pg, "phone-account-page")
+    pg.get_by_text("Shared", exact=True).last.click()
+    expect(tid("agent-controls-account")).to_contain_text("Shared")
+    tid("agent-controls-model").click()
+    shot(pg, "phone-model-page")
+    pg.go_back() if pg.url != new_chat_url else pg.keyboard.press("Escape")
+    pg.keyboard.press("Escape")
+    resize(pg, DESKTOP)
+
+    open_screen(pg)
+    tid("kaw-to-accounts").click()
+    expect(tid("kaw-account-a000000000001")).to_be_visible()
+    expect(tid("kaw-cost-a000000000001")).to_have_text("about $9 at list prices, covered by your plan")
+    expect(tid("kaw-cost-a000000000002")).to_have_text("$1.10, billed to you by DeepSeek")
+    api.accounts[2].update(phase="Failed", message="The vendor refused the key.")
+    shot(pg, "accounts-page")
+    tid("kaw-more-a000000000001").click()
+    shot(pg, "accounts-page-more")
+    resize(pg, PHONE)
+    shot(pg, "phone-accounts-page")
+    resize(pg, DESKTOP)
+    tid("kaw-rename-a000000000001").click()
+    field("kaw-account-name").fill("Team")
+    tid("kaw-confirm").click()
+    expect(tid("kaw-account-a000000000001")).to_contain_text("Team")
+    expect(tid("kaw-state-a000000000003")).to_have_text("Problem")
+    tid("kaw-edit-models-a000000000002").click()
+    field("kaw-another-model").fill("deepseek-next")
+    shot(pg, "account-models")
+    tid("kaw-confirm").click()
+    expect(tid("kaw-models-a000000000002")).to_contain_text("deepseek-next")
+    tid("kaw-edit-agents-a000000000002").click()
+    shot(pg, "account-agents")
+    pg.get_by_test_id("kaw-agent-claude").locator("visible=true").get_by_role("switch").click()
+    tid("kaw-confirm").click()
+    expect(tid("kaw-agents-a000000000002")).to_contain_text("Claude Code")
+    tid("kaw-key-a000000000001").click()
+    shot(pg, "account-key")
+    tid("kaw-cancel").click()
+    tid("kaw-delete-a000000000001").click()
+    expect(pg.get_by_text("Delete Team?")).to_be_visible()
+    shot(pg, "account-delete")
+    tid("kaw-confirm").click()
+    expect(tid("kaw-account-a000000000001")).to_have_count(0)
+    api.accounts.clear()
+    pg.reload()
+    open_screen(pg)
+    tid("kaw-to-accounts").click()
+    expect(tid("kaw-no-accounts")).to_be_visible()
+    shot(pg, "accounts-empty")
+    wanted()
+
+
 def disabled(pg, api):
     # Without the plugin the app is Paseo's own again.
     start(pg)
@@ -1074,7 +1272,7 @@ with sync_playwright() as p:
     pg.on("console", lambda m: log.append(f"{m.type}: {m.text}"))
     pg.on("pageerror", lambda e: log.append(f"pageerror: {e}"))
     try:
-        {"first": first, "disabled": disabled, "upgrade": upgrade}[phase](pg, api)
+        {"first": first, "accounts": by_account, "disabled": disabled, "upgrade": upgrade}[phase](pg, api)
     except Exception:
         traceback.print_exc()
         pg.screenshot(path=f"{SHOTS}/{phase}-failure.png")

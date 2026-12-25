@@ -16,7 +16,9 @@ export function useAccounts(enabled = true, watch = false) {
     queryFn: api.accounts,
     enabled,
     retry: false,
-    refetchInterval: (query) => (!query.state.data?.enabled ? false : query.state.data.accounts.some((a) => a.phase === "Pending") || watch ? 3000 : 30000),
+    // Costs and states are read again whenever something that shows them opens.
+    refetchOnMount: "always",
+    refetchInterval: (query) => (query.state.data?.enabled && (watch || query.state.data.accounts.some((a) => a.phase === "Pending")) ? 3000 : false),
   });
 }
 
