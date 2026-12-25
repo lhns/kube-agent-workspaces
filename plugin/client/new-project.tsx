@@ -147,7 +147,7 @@ function Provide({ theme, provide }: { theme: Theme; provide: NewProjectProps["p
 
     const accounts = git?.accounts ?? [];
     const searchable = accounts.filter((a) => a.kind !== "git");
-    const add = (host?: string): Action => ({ label: "Add Git account", run: () => setAsked({ what: "add", ...(host ? { host } : {}) }) });
+    const addAccount = (host?: string): Action => ({ label: "Add Git account", run: () => setAsked({ what: "add", ...(host ? { host } : {}) }) });
     // The one chosen for the repository; only on its own server.
     const chosenFor = (input: Input) => accountsOn(accounts, serverOf(input.url ?? "") ?? "").find((a) => a.id === input.account);
 
@@ -157,7 +157,7 @@ function Provide({ theme, provide }: { theme: Theme; provide: NewProjectProps["p
       hint: searchable.length
         ? null
         : git && !accounts.length
-          ? { text: "Add a Git account to search your repositories, or paste an address.", action: add() }
+          ? { text: "Add a Git account to search your repositories, or paste an address.", action: addAccount() }
           : { text: "Paste a Git URL or owner/repo" },
       run: async (query) => {
         const { repositories, problems } = await api.searchRepositories(searchQuery(query));
@@ -193,7 +193,7 @@ function Provide({ theme, provide }: { theme: Theme; provide: NewProjectProps["p
         const said = lookText(answer);
         looked.set(url, { state: answer.state, refused: Boolean(said?.refused) });
         const none = answer.state === "login" && git && !accountsOn(accounts, serverOf(url) ?? "").length;
-        return said && { ...said, ...(answer.state === "login" ? { login: true } : {}), ...(none ? { action: add(answer.host) } : {}) };
+        return said && { ...said, ...(answer.state === "login" ? { login: true } : {}), ...(none ? { action: addAccount(answer.host) } : {}) };
       } catch (error) {
         // An address the server refuses says why. Anything else: creating will tell.
         const refused = error instanceof ApiError && error.code === "invalid";

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Workspace } from "../client/api.ts";
-import { addDeleting, costText, defaultOptions, diskKey, dollars, guard, hideHost, isDeleting, keptNameText, missingRepository, newWorkspace, onGitHub, placeOf, plain, pollInterval, pruneDeleting, repositoryPath, repositoryText, sandboxName, sharedText, shownMessage, sizeText, sizeValue, startingMessage, toggle, unlisted, isOpen, lookText, serverOf, typedServer } from "../client/model.ts";
+import { addDeleting, costText, defaultOptions, diskKey, dollars, guard, hideHost, isDeleting, keptNameText, missingRepository, newWorkspace, placeOf, plain, pollInterval, pruneDeleting, repositoryPath, repositoryText, sandboxName, sharedText, shownMessage, sizeText, sizeValue, startingMessage, toggle, unlisted, isOpen, lookText, serverOf, typedServer, accountName, foundKey, presetAccount, sandboxChange, searchQuery, usedByText, withAccount } from "../client/model.ts";
+import type { GitAccount } from "../client/api.ts";
 
 const ws = (w: Partial<Workspace>): Workspace => ({
   name: "a",
@@ -109,14 +110,9 @@ test("a new sandbox is named after its project", () => {
 });
 
 test("what a sandbox's projects share", () => {
-  assert.match(sharedText(true), /GitHub sign-in and cost limit\.$/);
-  assert.match(sharedText(false), /disk and GitHub sign-in\.$/);
+  assert.match(sharedText(true), /Git accounts and cost limit\.$/);
+  assert.match(sharedText(false), /disk and Git accounts\.$/);
   assert.match(keptNameText("notes"), /"notes" is kept/);
-});
-
-test("only GitHub's repositories need the GitHub sign-in", () => {
-  assert.equal(onGitHub("https://github.com/a/b"), true);
-  for (const url of ["https://gitlab.com/a/b", "https://github.com.example.org/a/b", "https://example.org/github.com/b"]) assert.equal(onGitHub(url), false, url);
 });
 
 test("grants a sandbox holds that are no longer offered", () => {
@@ -202,8 +198,7 @@ test("what is said about a typed address", () => {
   assert.deepEqual(look("moved"), { text: "This address leads to new.example.org. Use that one.", refused: true });
   assert.deepEqual(look("unreachable"), { text: "git.example.org can't be reached.", refused: false });
   assert.equal(look("login")?.refused, false);
-  // GitHub has the sign-in in the sandbox.
-  assert.equal(look("login", "github.com"), null);
+  assert.match(look("login", "github.com")!.text, /Choose an account on github\.com\./);
 });
 
 test("a call to the server half that fails says so in words", async (t) => {
@@ -212,4 +207,48 @@ test("a call to the server half that fails says so in words", async (t) => {
   const refused = new Error('Request failed: [ { "origin": "string" } ]');
   await assert.rejects(plain(async () => Promise.reject(refused))(undefined), { message: "Something went wrong here. Try again." });
   assert.equal(logged.mock.calls[0]!.arguments[1], refused);
+});
+
+const account = (id: string, login: string, server = "https://github.com"): GitAccount => ({
+  id, login, server, kind: server === "https://github.com" ? "github" : "forgejo", pasted: true, signInNeeded: false, createdAt: "",
+});
+const [ann, bo, forge] = [account("a1", "ann"), account("a2", "bo"), account("a3", "ann", "https://git.example.org")];
+const all = [ann, bo, forge];
+
+test("which account a repository gets until one is chosen", () => {
+  const found = (visibility: string, canPush: boolean) => ({ account: "a2", visibility, canPush });
+  // The one that found it, if it is private or can be pushed to; someone else's public one needs none.
+  assert.equal(presetAccount(all, "github.com", found("private", false), undefined), "a2");
+  assert.equal(presetAccount(all, "github.com", found("public", true), "open"), "a2");
+  assert.equal(presetAccount(all, "github.com", found("public", false), "open"), null);
+  // A typed address that asks for a login: the only account there, else the user chooses.
+  assert.equal(presetAccount(all, "git.example.org", undefined, "login"), "a3");
+  assert.equal(presetAccount(all, "github.com", undefined, "login"), null);
+  assert.equal(presetAccount(all, "git.example.org", undefined, "open"), null);
+});
+
+test("what Create changes for a sandbox", () => {
+  const box = (gitAccounts: string[] = [], gitServers: string[] = []) => ({ name: "dev", gitAccounts, gitServers });
+  assert.deepEqual(sandboxChange(all, box(), "git.example.org", forge), {
+    note: "dev can't use ann on git.example.org yet. All projects in dev will be able to.",
+    action: "Allow and create",
+  });
+  assert.equal(sandboxChange(all, box(["a1"]), "github.com", bo).action, "Switch and create");
+  assert.match(sandboxChange(all, box(["a1"]), "github.com", bo).note, /^dev uses ann on github\.com\..*switch to bo\. To keep both, choose New sandbox\.$/);
+  // Nothing changes: it has the account, or none is asked for and the server is open.
+  for (const [workspace, host, chosen] of [[box(["a1"]), "github.com", ann], [box(["a3"]), "git.example.org", undefined], [box(), "github.com", undefined], [box([], ["codeberg.org"]), "codeberg.org", undefined], [box(), null, undefined]] as const) {
+    assert.deepEqual(sandboxChange(all, workspace, host, chosen), { note: "", action: "Create project" });
+  }
+  assert.equal(sandboxChange(all, box(), "codeberg.org", undefined).note, "Agents in dev will be able to connect to codeberg.org.");
+  // One per server: the other of the same server goes, those of other servers stay.
+  assert.deepEqual(withAccount(all, ["a1", "a3"], bo), ["a2", "a3"]);
+});
+
+test("accounts in words, and what is searched for", () => {
+  assert.equal(accountName(forge), "ann on git.example.org");
+  assert.equal(usedByText([{ name: "dev", gitAccounts: ["a1"] }, { name: "shop" }], "a1"), "Used by dev");
+  assert.equal(usedByText([], "a1"), "Not used by any sandbox");
+  assert.equal(searchQuery(" tools "), "tools");
+  assert.equal(searchQuery("https://git.example.org/ann/tools.git"), "ann/tools");
+  assert.equal(foundKey("https://Git.example.org/Ann/Tools.git/"), foundKey("https://git.example.org/ann/tools"));
 });
