@@ -7,7 +7,7 @@ import { projectsForget, projectsState } from "../shared/projects";
 import type { Disk, Options, Workspace } from "./api";
 import { Button, inputStyle, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useRefresh } from "./data";
-import { addDeleting, defaultOptions, keptNameText, newWorkspace, repositoryText, sandboxName, sizeText, sizeValue, toggle, unlisted, type SandboxOptions } from "./model";
+import { addDeleting, defaultOptions, keptNameText, newWorkspace, repositoryText, sandboxName, sizeText, sizeValue, toggle, typedServer, unlisted, type SandboxOptions } from "./model";
 import { hideSandbox, store } from "./open";
 
 // What Enter in one of a dialog's fields does.
@@ -287,12 +287,111 @@ export function RestoreDialog({ theme, disk, onClose }: { theme: Theme; disk: Di
   );
 }
 
+// The servers a sandbox may clone and fetch from, besides what its type reaches, with a field to
+// open one.
+function GitServers({
+  theme,
+  servers,
+  address,
+  onAddress,
+  onChange,
+}: {
+  theme: Theme;
+  servers: string[];
+  // What is typed and not opened yet.
+  address: string;
+  onAddress(address: string): void;
+  onChange(servers: string[]): void;
+}) {
+  const [field, setField] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const open = () => {
+    if (!address.trim()) return;
+    const typed = typedServer(address);
+    if ("error" in typed) return setError(typed.error);
+    onChange(toggle(servers, typed.server, true));
+    setError(null);
+    onAddress("");
+    // An empty field again.
+    setField((n) => n + 1);
+  };
+  return (
+    <View testID="kaw-git-servers" style={{ gap: 8 }}>
+      <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.base ?? 14, fontWeight: "600" }}>Git servers</Text>
+      {servers.length ? (
+        <SettingsCard>
+          {servers.map((server) => (
+            <View
+              key={server}
+              testID={`kaw-git-server-${server}`}
+              style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, paddingHorizontal: 16, paddingVertical: 8 }}
+            >
+              <Text style={{ flexShrink: 1, color: theme.colors.foreground, fontSize: theme.fontSize?.base ?? 14 }}>{server}</Text>
+              <Button
+                theme={theme}
+                small
+                testID={`kaw-git-close-${server}`}
+                label="×"
+                accessibilityLabel={`Close ${server}`}
+                onPress={() => onChange(toggle(servers, server, false))}
+              />
+            </View>
+          ))}
+        </SettingsCard>
+      ) : null}
+      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <Field
+            key={field}
+            theme={theme}
+            testID="kaw-git-address"
+            label="Address"
+            placeholder="https://codeberg.org"
+            keyboardType="url"
+            onChangeText={onAddress}
+            onSubmitEditing={open}
+          />
+        </View>
+        <Button theme={theme} testID="kaw-git-open" label="Open" disabled={!address.trim()} onPress={open} />
+      </View>
+      {error ? (
+        <Note theme={theme} tone="danger" testID="kaw-git-error">
+          {error}
+        </Note>
+      ) : null}
+      <Note theme={theme}>Agents in this sandbox can read public repositories there. Open only servers you trust: an agent can also send data to them.</Note>
+    </View>
+  );
+}
+
 export function AccessDialog({ theme, workspace, options, onClose }: { theme: Theme; workspace: Workspace; options: Options; onClose(): void }) {
   const [grants, setGrants] = useState(workspace.grants);
+  const [servers, setServers] = useState(workspace.gitServers ?? []);
+  const [address, setAddress] = useState("");
+  const offersGrants = options.grants.length > 0 || workspace.grants.length > 0;
+  const save = async () => {
+    // What was typed counts, also without "Open".
+    const typed = address.trim() ? typedServer(address) : null;
+    if (typed && "error" in typed) throw new Error(typed.error);
+    const gitServers = typed ? toggle(servers, typed.server, true) : servers;
+    const same = (a: string[], b: string[]) => a.join(" ") === b.join(" ");
+    // Only what changed, so that closing a server doesn't need the access to be offered still.
+    const change = {
+      ...(same(grants, workspace.grants) ? {} : { grants }),
+      ...(same(gitServers, workspace.gitServers ?? []) ? {} : { gitServers }),
+    };
+    if (Object.keys(change).length) await api.patch(workspace.name, change);
+  };
   return (
-    <Dialog theme={theme} title={`Access of ${workspace.name}`} action="Save" onSubmit={() => api.patch(workspace.name, { grants })} onClose={onClose}>
-      <Note theme={theme}>Extra services this sandbox may use.</Note>
-      <Grants options={options} chosen={grants} onChange={setGrants} />
+    <Dialog theme={theme} title={`Access of ${workspace.name}`} action="Save" long onSubmit={save} onClose={onClose}>
+      <GitServers theme={theme} servers={servers} address={address} onAddress={setAddress} onChange={setServers} />
+      {offersGrants ? (
+        <>
+          <Note theme={theme}>Extra services this sandbox may use.</Note>
+          <Grants options={options} chosen={grants} onChange={setGrants} />
+        </>
+      ) : null}
+      <Note theme={theme}>All projects in this sandbox can use these. After saving, running agents may have to repeat a request.</Note>
     </Dialog>
   );
 }

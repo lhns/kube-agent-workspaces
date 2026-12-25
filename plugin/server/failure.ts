@@ -12,7 +12,9 @@ export function failure(text: string, url = "", errorCode?: string | null): { co
     if (found(/could not read Username for|Authentication failed for/)) {
       return /^https:\/\/github\.com\//i.test(url.trim()) ? "signin" : "private";
     }
+    // The proxy's answers: the host or path isn't open, and it couldn't reach the server.
     if (found(/response 403|error: 403|Could not resolve host/)) return "blocked";
+    if (found(/response 502|error: 502/)) return "unreachable";
     if (found(/not found/i)) return "notfound";
     if (found(/timed out|No response to project\.github\.clone/)) return "timeout";
     return "other";

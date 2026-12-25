@@ -248,9 +248,7 @@ function Card({
             {running ? (
               <Button theme={theme} testID={id("signin-github")} label={github.label} accessibilityLabel={`Sign in to ${github.label}`} disabled={busy || !online} onPress={() => ask("signin")} />
             ) : null}
-            {options && (options.grants.length || workspace.grants.length) ? (
-              <Button theme={theme} testID={id("access")} label="Access" disabled={busy} onPress={() => ask("access")} />
-            ) : null}
+            <Button theme={theme} testID={id("access")} label="Access" disabled={busy || !options} onPress={() => ask("access")} />
             <Button theme={theme} testID={id("disk")} label="Add disk space" disabled={busy} onPress={() => ask("disk")} />
             <Button theme={theme} testID={id("delete")} kind="danger" label="Delete" disabled={busy} onPress={() => ask("delete")} />
           </View>

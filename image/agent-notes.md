@@ -7,6 +7,8 @@ You work in a sandbox with these limits:
 - The network is an allow list, reached through a proxy. `echo $KAW_ALLOWED_HOSTS` lists the
   hosts (as of the sandbox's start; a `*.` entry covers subdomains). Any other host is refused
   with 403: don't retry or look for a way around it; tell the user which host is needed.
+- Git servers the user opened for this sandbox work for `git clone` and `fetch`, though they
+  aren't listed there. If one is refused, ask the user to open it under Access.
 - A command that uses too much memory restarts the whole sandbox.
 
 Installing:

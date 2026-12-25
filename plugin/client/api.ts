@@ -20,6 +20,8 @@ export interface Workspace {
   profile: string;
   storage: string;
   grants: string[];
+  // The hosts opened for reading with git. A gateway from before doesn't say.
+  gitServers?: string[];
   powerState: "On" | "Off";
   phase: Phase;
   message: string;
@@ -106,6 +108,7 @@ export interface NewWorkspace {
   profile?: string;
   storage?: string;
   grants?: string[];
+  gitServers?: string[];
   // Takes over the kept disk of this name, with its repository.
   restore?: boolean;
 }
@@ -114,6 +117,15 @@ export interface Change {
   powerState?: "On" | "Off";
   storage?: string;
   grants?: string[];
+  gitServers?: string[];
+}
+
+// What a typed repository address leads to, as far as the gateway says.
+export interface GitCheck {
+  host: string;
+  state: "open" | "login" | "private" | "moved" | "unreachable";
+  // The other server, with "moved".
+  to?: string;
 }
 
 export interface Reply {
@@ -196,6 +208,7 @@ export function createApi(fetch: Fetch) {
     create: (w: NewWorkspace) => change<Workspace>("POST", "workspaces", w),
     patch: (name: string, c: Change) => change<Workspace>("PATCH", one(name), c),
     remove: (name: string) => change<{ volume: string }>("DELETE", one(name)),
+    checkGit: (url: string) => change<GitCheck>("POST", "git/check", { url }),
     disks: async () => (await request<{ disks: Disk[] }>("GET", "disks")).disks,
     deleteDisk: (name: string) => change<unknown>("DELETE", `disks/${encodeURIComponent(name)}`),
     accounts: () => request<Accounts>("GET", "accounts"),
