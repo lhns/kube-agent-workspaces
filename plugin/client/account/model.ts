@@ -1,7 +1,8 @@
-// What the picker and the Accounts screen make of the accounts, without React.
-import type { Account, Vendor, Workspace } from "../api";
+// What the picker and the Accounts settings make of the accounts, without React.
+import type { Account, SignInFor, Vendor, Workspace } from "../api";
+import type { Store } from "../signin/signin";
 
-export const agentNames: Record<string, string> = { claude: "Claude Code", codex: "Codex", opencode: "OpenCode", omp: "omp" };
+export const agentNames: Record<string, string> = { claude: "Claude", codex: "Codex", opencode: "OpenCode", omp: "omp" };
 
 // OpenCode and omp hold every account's models in one entry, told apart by what their ids start with.
 const prefixed = ["opencode", "omp"];
@@ -128,4 +129,41 @@ export function restarter(api: RestartApi, pause: (ms: number) => Promise<unknow
       }
     },
   };
+}
+
+// The sign-in under way to an account, kept in the browser: a phone may drop the page while its
+// user is away getting the code, and the dialog comes back where it was opened.
+export interface PendingSignIn {
+  // The server id of the sandbox whose chat has the dialog, or "accounts".
+  at: string;
+  provider: string;
+  // The account's name.
+  label: string;
+  // The account to get a new token; without it a new one is made.
+  account?: string;
+  // Once it has started.
+  id?: string;
+}
+
+const pendingKey = "kaw-account-sign-in";
+
+export function pendingSignIn(store: Store | undefined, at: string): PendingSignIn | undefined {
+  try {
+    const value = JSON.parse(store?.getItem(pendingKey) || "null") as PendingSignIn | null;
+    return value?.at === at && typeof value.provider === "string" && typeof value.label === "string" ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function keepSignIn(store: Store | undefined, pending: PendingSignIn | undefined): void {
+  try {
+    store?.setItem(pendingKey, pending ? JSON.stringify(pending) : "");
+  } catch {
+    // A full or closed store only costs taking it up again.
+  }
+}
+
+export function signInFor({ provider, label, account }: PendingSignIn): SignInFor {
+  return account ? { provider, account } : { provider, label };
 }

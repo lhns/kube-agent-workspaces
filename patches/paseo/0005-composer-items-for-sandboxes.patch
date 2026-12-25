@@ -3,8 +3,143 @@ Show our plugin's composer items in a sandbox's composer.
 Base: Paseo v0.22.2, on top of 0004. Reason: ADR 0028. Signing in belongs at a sandbox's model
 selector, but no plugin code from a sandbox runs. So the composer also shows the items of the home
 server's bundled plugin, with the sandbox as their host. Sign-in terminals get no tab.
+All plugin items take only the room Paseo's own controls leave; without room they are in the sheet.
 Apply with: git apply
 
+diff --git a/packages/app/src/composer/agent-controls/index.tsx b/packages/app/src/composer/agent-controls/index.tsx
+index dfb1904..c467d75 100644
+--- a/packages/app/src/composer/agent-controls/index.tsx
++++ b/packages/app/src/composer/agent-controls/index.tsx
+@@ -513,6 +513,7 @@ function ControlledAgentControls({
+   const [density, setDensity] = useState<ComposerControlDensity>(initialDensity);
+   const densityRef = useRef<ComposerControlDensity>(initialDensity);
+   const availableWidthRef = useRef(0);
++  const [pluginItemsFit, setPluginItemsFit] = useState(true);
+ 
+   const canSelectModel = Boolean(onSelectModel);
+   const canSelectThinking = Boolean(
+@@ -558,10 +559,11 @@ function ControlledAgentControls({
+       hasThinking: canSelectThinking,
+       hasMode: modeControl !== null && modeControl !== undefined,
+       features: featureControls,
+-      pluginItemsWidth,
++      // Plugin items get what these leave: they never make one of them fold.
++      pluginItemsWidth: 0,
+       fontScale,
+     }),
+-    [canSelectModel, canSelectThinking, featureControls, fontScale, modeControl, pluginItemsWidth],
++    [canSelectModel, canSelectThinking, featureControls, fontScale, modeControl],
+   );
+   // When a mounted composer enters compact mode across a viewport resize, fold synchronously on
+   // the same render so the desktop model selector never flashes or intercepts a click/shortcut
+@@ -588,6 +590,16 @@ function ControlledAgentControls({
+         geometry: toolbarGeometry,
+         minimumDensity,
+       });
++      setPluginItemsFit(
++        (fit) =>
++          nextDensity === "full" &&
++          resolveComposerControlDensity({
++            availableWidth,
++            currentDensity: fit ? "full" : "condensed",
++            controls: { ...controlPresence, pluginItemsWidth },
++            geometry: toolbarGeometry,
++          }) === "full",
++      );
+       if (nextDensity === densityRef.current) return;
+       // Folding swaps the toolbar controls for the model sheet and back, so whatever menu or
+       // sheet was open belonged to controls that are gone.
+@@ -598,7 +610,7 @@ function ControlledAgentControls({
+       densityRef.current = nextDensity;
+       setDensity(nextDensity);
+     },
+-    [controlPresence, minimumDensity, toolbarGeometry],
++    [controlPresence, minimumDensity, pluginItemsWidth, toolbarGeometry],
+   );
+ 
+   const handleLayout = useCallback(
+@@ -731,6 +743,7 @@ function ControlledAgentControls({
+             modeControl={modeControl}
+             presentation={presentation}
+             hasPluginItems={pluginItemsWidth > 0}
++            pluginItemsFit={pluginItemsFit}
+             glyphs={layoutContextValue.glyphs}
+             activeSheet={activeSheet}
+             handleOpenSheet={handleOpenSheet}
+@@ -770,7 +783,7 @@ function ControlledAgentControls({
+           <PluginToolbarSlot
+             serverId={modelSelectorServerId}
+             width={pluginItemsWidth}
+-            fits={!presentation.aggregateFeatures}
++            fits={pluginItemsFit && !presentation.aggregateFeatures}
+             onLayout={handlePluginItemsLayout}
+           />
+         ) : null}
+@@ -810,6 +823,7 @@ interface DesktopAgentControlsContentProps extends AgentControlsContentProps {
+   handleToolbarOpenChange: (id: string | null) => void;
+   presentation: ComposerControlPresentation;
+   hasPluginItems: boolean;
++  pluginItemsFit: boolean;
+   activeSheet: ActiveSheet;
+   handleOpenSheet: (sheet: Exclude<ActiveSheet, null>) => void;
+   handleCloseSheet: () => void;
+@@ -845,6 +859,7 @@ function DesktopAgentControlsContent(props: DesktopAgentControlsContentProps) {
+     modeControl,
+     presentation,
+     hasPluginItems,
++    pluginItemsFit,
+     glyphs,
+     activeSheet,
+     handleOpenSheet,
+@@ -866,7 +881,9 @@ function DesktopAgentControlsContent(props: DesktopAgentControlsContentProps) {
+     [t],
+   );
+   const handleOpenFeatures = useCallback(() => handleOpenSheet("features"), [handleOpenSheet]);
+-  const hasFeatures = featureItems.length > 0 || hasPluginItems;
++  const { aggregateFeatures } = presentation;
++  const hasOverflow =
++    (hasPluginItems && !pluginItemsFit) || (aggregateFeatures && featureItems.length > 0);
+   return (
+     <>
+       {canSelectModel ? (
+@@ -906,7 +923,7 @@ function DesktopAgentControlsContent(props: DesktopAgentControlsContentProps) {
+ 
+       {modeControl ? <AgentModeControl {...modeControl} onClose={onDropdownClose} /> : null}
+ 
+-      {presentation.aggregateFeatures && hasFeatures ? (
++      {hasOverflow ? (
+         <>
+           <Pressable
+             onPress={handleOpenFeatures}
+@@ -931,17 +948,20 @@ function DesktopAgentControlsContent(props: DesktopAgentControlsContentProps) {
+             contextBridge={sheetBridge}
+             testID="agent-features-sheet"
+           >
+-            <ComposerControls
+-              items={featureItems}
+-              surface="sheet"
+-              disabled={disabled}
+-              openId={openSelector}
+-              onOpenIdChange={handleSheetOpenChange}
+-            />
++            {aggregateFeatures ? (
++              <ComposerControls
++                items={featureItems}
++                surface="sheet"
++                disabled={disabled}
++                openId={openSelector}
++                onOpenIdChange={handleSheetOpenChange}
++              />
++            ) : null}
+             <PluginComposerItems serverId={modelSelectorServerId} surface="sheet" />
+           </AdaptiveModalSheet>
+         </>
+-      ) : (
++      ) : null}
++      {aggregateFeatures ? null : (
+         <ComposerControls
+           items={featureItems}
+           surface="toolbar"
 diff --git a/packages/app/src/plugins/composer-items/index.browser.test.tsx b/packages/app/src/plugins/composer-items/index.browser.test.tsx
 index dfd0b79..03cb50d 100644
 --- a/packages/app/src/plugins/composer-items/index.browser.test.tsx

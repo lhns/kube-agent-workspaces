@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package controller
+
+import (
+	"context"
+	"testing"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+
+	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
+	"github.com/lhns/kube-agent-workspaces/internal/llm"
+)
+
+type removedUsers struct {
+	llm.API
+	deployments []llm.Deployment
+	users       []string
+}
+
+func (r *removedUsers) Deployments(context.Context) ([]llm.Deployment, error) {
+	return r.deployments, nil
+}
+
+func (r *removedUsers) DeleteUser(_ context.Context, id string) error {
+	r.users = append(r.users, id)
+	return nil
+}
+
+// The cache may still show a User deleted just before the account.
+func TestSecondUserGoesDespiteStaleCache(t *testing.T) {
+	scheme, err := v1alpha1.Scheme()
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := &v1alpha1.User{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "judy"}}
+	with := fake.NewClientBuilder().WithScheme(scheme).WithObjects(user).Build()
+	without := fake.NewClientBuilder().WithScheme(scheme).Build()
+	model := llm.Deployment{Name: accountModel("judy", "a1", "m"), Info: map[string]string{infoNS: "ns", infoAccount: "a1"}}
+	for name, c := range map[string]struct {
+		live applier
+		want int
+	}{
+		"user gone, cache stale": {applier{Client: with, APIReader: without}, 1},
+		"user there":             {applier{Client: with, APIReader: with}, 0},
+	} {
+		api := &removedUsers{deployments: []llm.Deployment{model}}
+		r := &AccountReconciler{applier: c.live, Namespace: "ns", LLM: api}
+		if err := r.removeSecondUser(t.Context(), "a1"); err != nil || len(api.users) != c.want {
+			t.Error(name, err, api.users)
+		}
+	}
+}

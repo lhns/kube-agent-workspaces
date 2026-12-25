@@ -56,6 +56,22 @@ true
 {{- end -}}
 {{- end }}
 
+{{- /* The Secret that holds accountsToken. */}}
+{{- define "kaw.accounts.secret" -}}
+{{- .Values.accounts.existingSecret | default .Values.litellm.existingSecret -}}
+{{- end }}
+
+{{- define "kaw.signin.name" -}}
+{{- printf "%s-sign-in" (include "kaw.name" . | trunc 55 | trimSuffix "-") -}}
+{{- end }}
+
+{{- /* "true" with accounts and an image for the sign-in service; else "". */}}
+{{- define "kaw.signin" -}}
+{{- if and (include "kaw.accounts" .) .Values.accounts.signIn.image -}}
+true
+{{- end -}}
+{{- end }}
+
 {{- define "kaw.litellm.name" -}}
 {{- printf "%s-litellm" (include "kaw.name" . | trunc 55 | trimSuffix "-") -}}
 {{- end }}

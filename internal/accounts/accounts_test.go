@@ -41,10 +41,11 @@ func TestChecks(t *testing.T) {
 	}
 	const token = "sk-ant-oat01-made-up"
 	for name, ok := range map[string]bool{
-		"claude":    CheckKey(get("claude"), token) == nil && CheckKey(get("claude"), "sk-ant-api03-made-up") != nil,
-		"anthropic": CheckKey(get("anthropic"), "sk-ant-api03-made-up") == nil && CheckKey(get("anthropic"), token) != nil,
-		"keys":      CheckKey(get("openai"), "short") != nil && CheckKey(get("openai"), "sk with spaces") != nil && CheckKey(get("openai"), strings.Repeat("a", 513)) != nil,
-		"labels":    CheckLabel("Work · 2") == nil && CheckLabel("") != nil && CheckLabel(" x") != nil && CheckLabel(strings.Repeat("ü", 65)) != nil,
+		"claude":                CheckKey(get("claude"), token) == nil && CheckKey(get("claude"), "sk-ant-api03-made-up") != nil,
+		"anthropic":             CheckKey(get("anthropic"), "sk-ant-api03-made-up") == nil && CheckKey(get("anthropic"), token) != nil,
+		"setup token elsewhere": !slices.ContainsFunc(Providers, func(p Provider) bool { return p.ID != "claude" && CheckKey(p, token) == nil }),
+		"keys":                  CheckKey(get("openai"), "short") != nil && CheckKey(get("openai"), "sk with spaces") != nil && CheckKey(get("openai"), strings.Repeat("a", 513)) != nil,
+		"labels":                CheckLabel("Work · 2") == nil && CheckLabel("") != nil && CheckLabel(" x") != nil && CheckLabel(strings.Repeat("ü", 65)) != nil,
 		"models": CheckModel("openai/gpt-6.2-sol") == nil && CheckModel("*") != nil && CheckModel("openai/*") != nil &&
 			CheckModel("a,b") != nil && CheckModels(nil) != nil && CheckModels([]string{"a", "a"}) != nil,
 		"harnesses": CheckHarnesses(get("claude"), []string{"claude"}) == nil && CheckHarnesses(get("claude"), []string{"opencode"}) != nil &&

@@ -5,9 +5,8 @@ The plan for the lines P1 to P3 and S1 to S3 of the [spec](spec.md), 25 December
 ## What is wrong today
 1. "New project" opens the Sandboxes page and its dialog always makes a new sandbox.
 2. The Sandboxes page has a "New project" button and no "New sandbox". No sandbox without a project, no second project in one.
-3. "Sandboxes" is the second row at the top of the sidebar.
-4. Our patch 0003 switched off Paseo's own way to add a project to a running machine (new folder, clone).
-5. Code, texts and tests take project name = sandbox name.
+3. Our patch 0003 switched off Paseo's own way to add a project to a running machine (new folder, clone).
+4. Code, texts and tests take project name = sandbox name.
 
 ## The model
 - **Sandbox**: a machine. Has a size, disk, access, costs, on/off. Holds none, one or many projects.
@@ -17,7 +16,7 @@ The plan for the lines P1 to P3 and S1 to S3 of the [spec](spec.md), 25 December
 - Projects in one sandbox share its files, access, disk, GitHub sign-in and cost limit. The dialog says so in one line.
 
 ## Screens
-Sidebar, top: New project. Middle: projects. Bottom, beside Usage: Sandboxes.
+Sidebar, top: New project. Middle: projects. Bottom, beside Usage: Sandboxes (on a phone Paseo puts it under "More").
 
 **New project** (own dialog, opens over whatever is on screen)
 - From: Repository | Empty
@@ -47,7 +46,7 @@ Sidebar, top: New project. Middle: projects. Bottom, beside Usage: Sandboxes.
 
 ## How
 - Which dialog: first try Paseo's own Add project sheet with "New sandbox" in its machine list. Our own dialog only if that doesn't fit: Paseo's needs a machine that is already on, and a new project must show at once while its sandbox starts.
-- Plugin: New project dialog (if ours) and New sandbox dialog; Sandboxes as a footer item; cards list the projects Paseo knows of that host.
+- Plugin: New project dialog (if ours) and New sandbox dialog; cards list the projects Paseo knows of that host.
 - One Paseo patch: lets our plugin use the create-folder and clone calls Paseo already has. 0003 and 0009 get smaller or change.
 - Cloning: into a new sandbox at its start, as today (branch and GitHub sign-in work there and are tested). Into a running one with Paseo's own clone; a branch is offered there only if the checks find a way.
 - What is being set up is keyed by sandbox + project, no longer by sandbox name.
@@ -59,7 +58,6 @@ Sidebar, top: New project. Middle: projects. Bottom, beside Usage: Sandboxes.
 - The same repository in two sandboxes: sidebar, New workspace, Remove project.
 - What Paseo does with the files of a removed project (we must say it in the dialog).
 - Stopped sandboxes: Paseo doesn't list their projects; where the card gets them from.
-- Whether the plugin's footer item looks right on the phone.
 
 ## Order
 A. The checks above, then clickable pictures of the two dialogs, the page and the sidebar. The owner looks at them.

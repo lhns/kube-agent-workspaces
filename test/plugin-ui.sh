@@ -2,6 +2,7 @@
 # The Sandboxes plugin in a browser: a home server from <image> with a volume that already has
 # settings, two more Paseos as sandboxes, and a fake of the user API (test/plugin-ui.py).
 # Usage: test/plugin-ui.sh <image with the plugin> [directory for screenshots]
+# KAW_UI_CPUS, KAW_UI_MEMORY (per Paseo) and KAW_UI_BROWSER_MEMORY limit the containers.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
 image=${1:?image}
@@ -42,7 +43,7 @@ server() { # NAME IMAGE [docker options]
   local name=$1 img=$2
   shift 2
   docker run -d --name "$prefix-$name" --network $net --network-alias "$name" -e PASEO_HOSTNAMES=true -e PASEO_DICTATION_ENABLED=false -e PASEO_VOICE_MODE_ENABLED=false \
-    --cpus 2 --memory 2g "$@" "$img" >/dev/null
+    --cpus "${KAW_UI_CPUS:-2}" --memory "${KAW_UI_MEMORY:-2g}" "$@" "$img" >/dev/null
   ready "$name"
 }
 ready() { # NAME
@@ -66,7 +67,7 @@ running() {
 patched=$(docker image inspect -f '{{index .Config.Labels "dev.kube-agent-workspaces.patched"}}' "$image")
 ui() { docker exec -e "PATCHED=$patched" $prefix-browser python3 /tmp/plugin-ui.py "$1" "$notes" "$shop" "$vault" "$home_id"; }
 
-docker run -d --name $prefix-browser --network $net --memory 3g $browser sleep 3600 >/dev/null
+docker run -d --name $prefix-browser --network $net --cpus "${KAW_UI_CPUS:-2}" --memory "${KAW_UI_BROWSER_MEMORY:-3g}" $browser sleep 3600 >/dev/null
 docker exec $prefix-browser pip install -q --break-system-packages playwright==1.55.0 2>&1 | grep -v -i warn || true
 docker exec $prefix-browser mkdir /tmp/shots
 docker cp "$here/test/plugin-ui.py" $prefix-browser:/tmp/plugin-ui.py

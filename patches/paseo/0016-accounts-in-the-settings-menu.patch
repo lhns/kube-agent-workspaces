@@ -1,0 +1,363 @@
+The settings pages of our plugin in Paseo's settings menu
+
+Base: Paseo v0.22.2, on top of 0013. Reason: accounts belong to the user, but the settings screens
+of a plugin show only on the plugin's page: under a host, then "Plugins", under the plugin's name
+and beside its off switch. Those of the home server's bundled plugin are now rows of their own after
+"General", with pages like Paseo's own, whichever host is chosen, and gone from the plugin's page.
+Their address and the plugin's openSettings stay.
+Apply with: git apply
+
+diff --git a/packages/app/src/navigation/settings-presentation/model.test.ts b/packages/app/src/navigation/settings-presentation/model.test.ts
+index 1d07dde..cce09ba 100644
+--- a/packages/app/src/navigation/settings-presentation/model.test.ts
++++ b/packages/app/src/navigation/settings-presentation/model.test.ts
+@@ -55,6 +55,16 @@ describe("Settings host selection", () => {
+     expect(settings.store.getState().selectedServerId).toBe("plugin-host");
+   });
+ 
++  it("keeps the choice on a page of the home server's plugin", () => {
++    const settings = createSettingsPresentation();
++    const accounts = "/settings/hosts/home/plugins/kube-agent-workspaces/accounts";
++    settings.enterRoute({ key: "first", pathname: accounts }, "workspace-host");
++    expect(settings.store.getState().selectedServerId).toBe("workspace-host");
++    settings.selectHost("chosen-host");
++    settings.enterRoute({ key: "second", pathname: accounts }, "workspace-host");
++    expect(settings.store.getState().selectedServerId).toBe("chosen-host");
++  });
++
+   it("seeds each new visit from the workspace, including a retained settings route", () => {
+     const settings = createSettingsPresentation();
+     settings.enterRoute(
+diff --git a/packages/app/src/navigation/settings-presentation/model.ts b/packages/app/src/navigation/settings-presentation/model.ts
+index 6ffd33b..a383425 100644
+--- a/packages/app/src/navigation/settings-presentation/model.ts
++++ b/packages/app/src/navigation/settings-presentation/model.ts
+@@ -1,5 +1,6 @@
+ import type { ActiveWorkspaceSelection } from "@/stores/last-workspace-selection";
+ import { createStore } from "zustand/vanilla";
++import { BUNDLED_PLUGIN_ID } from "@/plugins/bundled";
+ 
+ interface SettingsRouteEntry {
+   key: string;
+@@ -11,6 +12,10 @@ interface SettingsSelectionState {
+   sidebarWorkspace: ActiveWorkspaceSelection | null;
+ }
+ 
++// The home server's plugin has pages of the user's own (plugins/settings/home-pages): opening one
++// chooses no host.
++const HOME_PAGE = new RegExp(`/plugins/${BUNDLED_PLUGIN_ID}/[^/]+$`);
++
+ export function selectSettingsSidebarWorkspace(
+   state: SettingsSelectionState,
+ ): ActiveWorkspaceSelection | null {
+@@ -87,7 +92,7 @@ export function createSettingsPresentation() {
+     enteredRoutes.set(key, pathname);
+ 
+     const hostMatch = /^\/settings\/hosts\/([^/]+)(?:\/|$)/.exec(pathname);
+-    if (hostMatch) {
++    if (hostMatch && !HOME_PAGE.test(pathname)) {
+       store.setState({ selectedServerId: decodeURIComponent(hostMatch[1]) });
+     } else if (isNewVisit) {
+       store.setState({ selectedServerId: workspaceServerId });
+diff --git a/packages/app/src/plugins/gallery/plugin-page.tsx b/packages/app/src/plugins/gallery/plugin-page.tsx
+index 54b5e9c..6071810 100644
+--- a/packages/app/src/plugins/gallery/plugin-page.tsx
++++ b/packages/app/src/plugins/gallery/plugin-page.tsx
+@@ -40,6 +40,7 @@ import {
+   usePluginEvaluationError,
+ } from "@/plugins/registry";
+ import { PluginSettingsContent } from "@/plugins/settings";
++import { useHomeSettingsPages } from "@/plugins/settings/home-pages";
+ import { useHostFeature } from "@/runtime/host-features";
+ import { useHostRuntimeClient, useHostRuntimeIsConnected } from "@/runtime/host-runtime";
+ import { SPACING } from "@/styles/theme";
+@@ -301,8 +302,10 @@ function usePluginPageSettings(
+ ) {
+   const pluginId = subject.kind === "installed" ? subject.pluginId : (plugin?.id ?? "");
+   const installedPlugin = useInstalledPlugin(serverId, pluginId);
++  const { isHomePlugin } = useHomeSettingsPages();
+   const requestedScreen = subject.kind === "installed" ? subject.screenId : undefined;
+   const screenId = requestedScreen ?? installedPlugin?.settingsScreens[0]?.id;
++  if (isHomePlugin(serverId, pluginId)) return undefined;
+   return (plugin || installedPlugin) && screenId ? { pluginId, screenId } : undefined;
+ }
+ 
+diff --git a/packages/app/src/plugins/settings/home-pages.ts b/packages/app/src/plugins/settings/home-pages.ts
+new file mode 100644
+index 0000000..00c39ba
+--- /dev/null
++++ b/packages/app/src/plugins/settings/home-pages.ts
+@@ -0,0 +1,40 @@
++import type { PluginIconProps } from "@getpaseo/plugin/client";
++import type { ComponentType } from "react";
++import { useMemo } from "react";
++import { useHosts } from "@/runtime/host-runtime";
++import { BUNDLED_PLUGIN_ID, splitHome } from "../bundled";
++import { pluginIconComponent } from "../icons";
++import { useInstalledPlugins } from "../registry";
++import { buildPluginSettingsRoute } from "./routes";
++
++export interface HomeSettingsPage {
++  id: string;
++  title: string;
++  icon: ComponentType<PluginIconProps>;
++  route: ReturnType<typeof buildPluginSettingsRoute>;
++}
++
++/**
++ * The settings screens of the home server's bundled plugin, which are pages of Paseo's settings of
++ * their own instead of a part of the plugin's page. They belong to the user, not to a host.
++ */
++export function useHomeSettingsPages() {
++  const hosts = useHosts();
++  const plugins = useInstalledPlugins();
++  return useMemo(() => {
++    const { home, plugin } = splitHome(hosts, plugins);
++    const pages: HomeSettingsPage[] =
++      plugin?.settingsScreens.map((screen) => ({
++        id: screen.id,
++        title: plugin.i18n.resolve(screen.title, plugin.locale),
++        icon: pluginIconComponent(screen.icon),
++        route: buildPluginSettingsRoute(plugin.serverId, plugin.id, screen.id),
++      })) ?? [];
++    return {
++      pages,
++      // Also while the plugin is still loading.
++      isHomePlugin: (serverId: string, pluginId: string) =>
++        serverId === home && pluginId === BUNDLED_PLUGIN_ID,
++    };
++  }, [hosts, plugins]);
++}
+diff --git a/packages/app/src/screens/settings-screen.tsx b/packages/app/src/screens/settings-screen.tsx
+index 828a06f..09a4cdd 100644
+--- a/packages/app/src/screens/settings-screen.tsx
++++ b/packages/app/src/screens/settings-screen.tsx
+@@ -2,7 +2,7 @@ import { registerRouteLeaveGuard } from "@/navigation/route-leave-guard";
+ import { AppearanceText as Text } from "@/appearance/text";
+ import { useHardwareKeyboardPresent } from "@/keyboard";
+ import { useAddHost } from "@/hosts/add-host";
+-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
++import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+ import type { ComponentType, ReactNode } from "react";
+ import {
+   Alert,
+@@ -140,6 +140,8 @@ import {
+   PluginPage,
+   type PluginPageSubject,
+ } from "@/plugins/gallery";
++import { PluginSettingsContent } from "@/plugins/settings";
++import { useHomeSettingsPages, type HomeSettingsPage } from "@/plugins/settings/home-pages";
+ import { HostVoicePage } from "@/screens/settings/voice/voice-page";
+ import ProjectsScreen from "@/screens/projects-screen";
+ import ProjectSettingsScreen from "@/screens/project-settings-screen";
+@@ -922,21 +924,21 @@ function useSortedHosts(hosts: HostProfile[], localServerId: string | null): Hos
+   return useMemo(() => orderHostsLocalFirst(hosts, localServerId), [hosts, localServerId]);
+ }
+ 
+-interface SidebarSectionButtonProps {
+-  itemId: SettingsSectionSlug;
++interface SidebarSectionButtonProps<Id extends string> {
++  itemId: Id;
+   label: string;
+   icon: ComponentType<{ size: number; color: string }>;
+   isSelected: boolean;
+-  onSelect: (section: SettingsSectionSlug) => void;
++  onSelect: (section: Id) => void;
+ }
+ 
+-function SidebarSectionButton({
++function SidebarSectionButton<Id extends string>({
+   itemId,
+   label,
+   icon: IconComponent,
+   isSelected,
+   onSelect,
+-}: SidebarSectionButtonProps) {
++}: SidebarSectionButtonProps<Id>) {
+   const { theme, rt } = useUnistyles();
+   const isCompact = useIsCompactFormFactor();
+   const handlePress = useCallback(() => {
+@@ -1169,7 +1171,11 @@ function SidebarGroup({ label, children }: { label?: string; children: ReactNode
+ 
+ interface SettingsSidebarProps {
+   view: SettingsView;
++  /** Set while `view` is a page of the home server's plugin. */
++  homePageId: string | null;
++  homePages: readonly HomeSettingsPage[];
+   onSelectSection: (section: SettingsSectionSlug) => void;
++  onSelectHomePage: (id: string) => void;
+   onSelectHostSection: (section: HostSectionSlug) => void;
+   onSelectHost: (serverId: string) => void;
+   onAddHost: () => void;
+@@ -1180,7 +1186,10 @@ interface SettingsSidebarProps {
+ 
+ function SettingsSidebar({
+   view,
++  homePageId,
++  homePages,
+   onSelectSection,
++  onSelectHomePage,
+   onSelectHostSection,
+   onSelectHost,
+   onAddHost,
+@@ -1234,20 +1243,34 @@ function SettingsSidebar({
+   if (view.kind === "host") selectedHostSection = view.section;
+   if (view.kind === "project") selectedHostSection = "projects";
+   if (view.kind === "provider") selectedHostSection = "providers";
+-  if (view.kind === "plugin" || view.kind === "pluginListing") selectedHostSection = "plugins";
++  if ((view.kind === "plugin" && !homePageId) || view.kind === "pluginListing")
++    selectedHostSection = "plugins";
++
++  const homePageButtons = homePages.map((page) => (
++    <SidebarSectionButton
++      key={page.id}
++      itemId={page.id}
++      label={page.title}
++      icon={page.icon}
++      isSelected={homePageId === page.id}
++      onSelect={onSelectHomePage}
++    />
++  ));
+ 
+   const sidebarBody = (
+     <>
+       <SidebarGroup label={t("settings.groups.app")}>
+         {items.map((item) => (
+-          <SidebarSectionButton
+-            key={item.id}
+-            itemId={item.id}
+-            label={t(item.labelKey)}
+-            icon={item.icon}
+-            isSelected={selectedSectionId === item.id}
+-            onSelect={onSelectSection}
+-          />
++          <Fragment key={item.id}>
++            <SidebarSectionButton
++              itemId={item.id}
++              label={t(item.labelKey)}
++              icon={item.icon}
++              isSelected={selectedSectionId === item.id}
++              onSelect={onSelectSection}
++            />
++            {item.id === "general" ? homePageButtons : null}
++          </Fragment>
+         ))}
+       </SidebarGroup>
+       {hasHosts ? (
+@@ -1501,13 +1524,20 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
+   const sortedHosts = useSortedHosts(hosts, localServerId);
+   const selectedSettingsHostServerId = useSettingsHostSelection();
+ 
++  const { pages: homePages, isHomePlugin } = useHomeSettingsPages();
++  const homePage =
++    view.kind === "plugin" && view.screenId && isHomePlugin(view.serverId, view.pluginId)
++      ? { serverId: view.serverId, pluginId: view.pluginId, screenId: view.screenId }
++      : null;
++  const homePageId = homePage?.screenId ?? null;
++
+   // The host the four sections scope to: the host on the active view, otherwise
+   // the picker choice, otherwise the connected local daemon, otherwise the first host.
+   const activeHostServerId = useMemo(() => {
+     if (
+       view.kind === "host" ||
+       view.kind === "project" ||
+-      view.kind === "plugin" ||
++      (view.kind === "plugin" && !homePageId) ||
+       view.kind === "pluginListing" ||
+       view.kind === "provider"
+     )
+@@ -1518,7 +1548,7 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
+       hosts,
+       orderedHosts: sortedHosts,
+     });
+-  }, [view, selectedSettingsHostServerId, localServerId, hosts, sortedHosts]);
++  }, [view, homePageId, selectedSettingsHostServerId, localServerId, hosts, sortedHosts]);
+ 
+   const handleLanguageChange = useCallback(
+     (language: AppLanguage) => {
+@@ -1593,6 +1623,14 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
+     [guardNavigation, navigateRoute, view],
+   );
+ 
++  const handleSelectHomePage = useCallback(
++    (id: string) => {
++      const page = homePages.find((candidate) => candidate.id === id);
++      if (page && id !== homePageId) guardNavigation(() => navigateRoute(page.route));
++    },
++    [guardNavigation, homePageId, homePages, navigateRoute],
++  );
++
+   // Picker: choose the host for host-section rows. If the user is already on a
+   // host detail route, keep that detail section and swap only the host segment.
+   const handleSelectHost = useCallback(
+@@ -1663,9 +1701,10 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
+         router.replace(buildSettingsSectionRoute("hosts"));
+         return;
+       }
+-      returnFromSettings(view);
++      // Like the other pages of the first group, back to the menu.
++      returnFromSettings(homePageId ? { kind: "section", section: "general" } : view);
+     });
+-  }, [guardNavigation, isCompactLayout, router, view]);
++  }, [guardNavigation, homePageId, isCompactLayout, router, view]);
+ 
+   const handleBackToWorkspace = useCallback(() => {
+     const canOpenSidebar = isCompactLayout && sortedHosts.length > 0;
+@@ -1674,6 +1713,7 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
+ 
+   // A plugin's page draws its own header; the compact back header names the plugin.
+   const pluginPage = useMemo((): { serverId: string; subject: PluginPageSubject } | null => {
++    if (homePageId) return null;
+     if (view.kind === "plugin")
+       return {
+         serverId: view.serverId,
+@@ -1682,8 +1722,9 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
+     if (view.kind === "pluginListing")
+       return { serverId: view.serverId, subject: { kind: "listing", listingId: view.listingId } };
+     return null;
+-  }, [view]);
++  }, [homePageId, view]);
+   const detailTitle = ((): string | undefined => {
++    if (homePageId) return homePages.find((page) => page.id === homePageId)?.title;
+     // The plugin page heads itself with the plugin's name and icon.
+     if (pluginPage) return undefined;
+     if (view.kind === "host") {
+@@ -1725,6 +1766,7 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
+     [handlePlaybackTest, isPlaybackTestRunning, playbackTestResult, voiceAudioEngine],
+   );
+ 
++  const homeContent = homePage ? <PluginSettingsContent {...homePage} /> : null;
+   const content: ReactNode = (() => {
+     if (pluginPage)
+       return (
+@@ -1838,7 +1880,10 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
+         >
+           <SettingsSidebar
+             view={view}
++            homePageId={homePageId}
++            homePages={homePages}
+             onSelectSection={handleSelectSection}
++            onSelectHomePage={handleSelectHomePage}
+             onSelectHostSection={handleSelectHostSection}
+             onSelectHost={handleSelectHost}
+             onAddHost={handleAddHost}
+@@ -1861,7 +1906,10 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
+           <WindowChromeRegion corners="top-left">
+             <SettingsSidebar
+               view={view}
++              homePageId={homePageId}
++              homePages={homePages}
+               onSelectSection={handleSelectSection}
++              onSelectHomePage={handleSelectHomePage}
+               onSelectHostSection={handleSelectHostSection}
+               onSelectHost={handleSelectHost}
+               onAddHost={handleAddHost}
+@@ -1879,7 +1927,7 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
+           detailWidth={detailWidth}
+           onBack={handleBackFromDetail}
+           onRegisterBeforeLeave={registerBeforeLeave}
+-          content={content}
++          content={homeContent ?? content}
+         />
+       </View>
+     </View>

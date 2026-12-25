@@ -1,21 +1,24 @@
 // Adding an account: the vendor, what is pasted, a name. What is pasted is kept in this dialog
-// only, and goes with it.
+// only, and goes with it. A subscription can be signed in to instead, where that is set up.
 import { Modal, SettingsCard, SettingsSelect, TextInput } from "@getpaseo/plugin/client/ui";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Text, View } from "react-native";
 import type { Accounts, TestResult, Workspace } from "../api";
 import { Button, inputStyle, Note, useAction, type Theme } from "../controls";
 import { api } from "../data";
 import { Field } from "../dialogs";
-import { useAccounts, useRefreshAccounts } from "./data";
-import { defaultName, firstVendor } from "./model";
-import { RestartNotice } from "./restart";
+import { store } from "../open";
+import { Added } from "./added";
+import { useRefreshAccounts } from "./data";
+import { defaultName, firstVendor, pendingSignIn, type PendingSignIn } from "./model";
+import { AccountSignIn } from "./sign-in";
 
 export function AddAccountDialog({
   theme,
   accounts,
   agent,
   sandbox,
+  at,
   onClose,
 }: {
   theme: Theme;
@@ -24,6 +27,8 @@ export function AddAccountDialog({
   agent?: string | undefined;
   // The sandbox whose chat asked for it.
   sandbox?: Workspace | undefined;
+  // Where this dialog is, so that a sign-in comes back to it (model.ts).
+  at: string;
   onClose(): void;
 }) {
   const refresh = useRefreshAccounts();
@@ -33,10 +38,17 @@ export function AddAccountDialog({
   const [name, setName] = useState<string | null>(null);
   const [tested, setTested] = useState<TestResult | null>(null);
   const [added, setAdded] = useState<string | null>(null);
+  const [pasting, setPasting] = useState(false);
+  // One left under way here is taken up again.
+  const [signingIn, setSigningIn] = useState<PendingSignIn | undefined>(() => {
+    const left = pendingSignIn(store(), at);
+    return left && !left.account ? left : undefined;
+  });
   const vendor = accounts.providers.find((v) => v.id === chosen);
   const label = name ?? (vendor ? defaultName(vendor, accounts.accounts) : "");
   const ready = Boolean(vendor && key.trim() && label.trim());
   const subscription = vendor?.id === "claude";
+  const signsIn = Boolean(vendor && accounts.signIn?.includes(vendor.id)) && !pasting;
 
   const test = () =>
     run(async () => {
@@ -51,6 +63,9 @@ export function AddAccountDialog({
       await refresh();
     });
 
+  if (signingIn) {
+    return <AccountSignIn theme={theme} pending={signingIn} sandbox={sandbox} onClose={onClose} />;
+  }
   if (added !== null) {
     return (
       <Added theme={theme} label={added} sandbox={sandbox} onClose={onClose} />
@@ -71,40 +86,59 @@ export function AddAccountDialog({
             }}
           />
         </SettingsCard>
-        <View testID="kaw-key" style={{ gap: 8 }}>
-          <PasteHint theme={theme} subscription={subscription} />
-          <TextInput
-            accessibilityLabel={subscription ? "Token" : "API key"}
-            secureTextEntry
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoFocus
-            value={key}
-            onChangeText={(value) => {
-              setKey(value);
-              setTested(null);
-            }}
-            onSubmitEditing={() => ready && !busy && save()}
-            style={inputStyle(theme)}
-          />
-        </View>
-        <Field theme={theme} testID="kaw-account-name" label="Name" value={label} onChangeText={setName} />
-        {tested ? (
-          <Note theme={theme} tone={tested.result === "ok" ? "normal" : "danger"} testID="kaw-tested">
-            {tested.message}
-          </Note>
-        ) : null}
-        {error ? (
-          <Note theme={theme} tone="danger" testID="kaw-dialog-error">
-            {error}
-          </Note>
-        ) : null}
-        <Note theme={theme}>A test sends one tiny request, which is billed like any other.</Note>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          <Button theme={theme} wide testID="kaw-cancel" label="Cancel" onPress={onClose} />
-          <Button theme={theme} wide testID="kaw-test" label="Test" disabled={busy || !ready} onPress={test} />
-          <Button theme={theme} wide testID="kaw-confirm" kind="primary" label="Save" disabled={busy || !ready} onPress={save} />
-        </View>
+        {signsIn ? (
+          <>
+            <Field theme={theme} testID="kaw-account-name" label="Name" value={label} onChangeText={setName} />
+            <Note theme={theme}>You sign in on Claude's page and copy a code back here. All your sandboxes can then use your subscription.</Note>
+            <Button
+              theme={theme}
+              testID="kaw-sign-in"
+              kind="primary"
+              label="Sign in with Claude"
+              disabled={!vendor || !label.trim()}
+              onPress={() => setSigningIn({ at, provider: chosen, label: label.trim() })}
+            />
+            <Button theme={theme} testID="kaw-paste" label="Paste a token instead" onPress={() => setPasting(true)} />
+            <Button theme={theme} testID="kaw-cancel" label="Cancel" onPress={onClose} />
+          </>
+        ) : (
+          <>
+            <View testID="kaw-key" style={{ gap: 8 }}>
+              <PasteHint theme={theme} subscription={subscription} />
+              <TextInput
+                accessibilityLabel={subscription ? "Token" : "API key"}
+                secureTextEntry
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoFocus
+                value={key}
+                onChangeText={(value) => {
+                  setKey(value);
+                  setTested(null);
+                }}
+                onSubmitEditing={() => ready && !busy && save()}
+                style={inputStyle(theme)}
+              />
+            </View>
+            <Field theme={theme} testID="kaw-account-name" label="Name" value={label} onChangeText={setName} />
+            {tested ? (
+              <Note theme={theme} tone={tested.result === "ok" ? "normal" : "danger"} testID="kaw-tested">
+                {tested.message}
+              </Note>
+            ) : null}
+            {error ? (
+              <Note theme={theme} tone="danger" testID="kaw-dialog-error">
+                {error}
+              </Note>
+            ) : null}
+            <Note theme={theme}>A test sends one tiny request, which is billed like any other.</Note>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              <Button theme={theme} wide testID="kaw-cancel" label="Cancel" onPress={onClose} />
+              <Button theme={theme} wide testID="kaw-test" label="Test" disabled={busy || !ready} onPress={test} />
+              <Button theme={theme} wide testID="kaw-confirm" kind="primary" label="Save" disabled={busy || !ready} onPress={save} />
+            </View>
+          </>
+        )}
       </Modal.Content>
     </Modal>
   );
@@ -122,42 +156,5 @@ export function PasteHint({ theme, subscription }: { theme: Theme; subscription:
         "Paste an API key."
       )}
     </Text>
-  );
-}
-
-// After saving: the sandboxes that run get it at their next start.
-function Added({ theme, label, sandbox, onClose }: { theme: Theme; label: string; sandbox: Workspace | undefined; onClose(): void }) {
-  // The server notices a moment after the account was added.
-  const [waited, setWaited] = useState(false);
-  const accounts = useAccounts(true, !waited);
-  const needed = Boolean(sandbox && accounts.data?.restartNeeded.includes(sandbox.name));
-  const [asked, setAsked] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setWaited(true), 12000);
-    return () => clearTimeout(timer);
-  }, []);
-  useEffect(() => {
-    if (needed) setAsked(true);
-  }, [needed]);
-  return (
-    <Modal title="Account added" open onOpenChange={(open) => !open && onClose()}>
-      <Modal.Content>
-        <Note theme={theme} tone="normal" testID="kaw-added">
-          {`${label} was added.`}
-        </Note>
-        {sandbox && asked ? (
-          <RestartNotice theme={theme} name={sandbox.name} onClose={onClose} />
-        ) : (
-          <>
-            <Note theme={theme}>
-              {sandbox && !waited ? "Checking whether this sandbox needs a restart…" : "Sandboxes that are running get it after a restart."}
-            </Note>
-            <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
-              <Button theme={theme} testID="kaw-added-done" kind="primary" label="Done" onPress={onClose} />
-            </View>
-          </>
-        )}
-      </Modal.Content>
-    </Modal>
   );
 }

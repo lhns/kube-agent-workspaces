@@ -74,7 +74,8 @@ spec:
         - {protocol: TCP, port: 6767}
 {{- if include "kaw.accounts" . }}
 ---
-# The controller's intake takes secrets from the gateway only; metrics and health stay open.
+# The controller's intake takes secrets from the gateway only, and from the sign-in service
+# where there is one; metrics and health stay open.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -94,8 +95,60 @@ spec:
         - podSelector:
             matchLabels:
               {{- include "kaw.selector" (list . "-gateway") | nindent 14 }}
+        {{- if include "kaw.signin" . }}
+        - podSelector:
+            matchLabels:
+              {{- include "kaw.selector" (list . "-sign-in") | nindent 14 }}
+        {{- end }}
       ports:
         - {protocol: TCP, port: 8082}
+{{- end }}
+{{- if include "kaw.signin" . }}
+---
+# The gateway in; DNS, the controller's intake and the public internet over TLS out.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "kaw.signin.name" . }}
+  labels:
+    {{- include "kaw.labels" (list . "-sign-in") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "kaw.selector" (list . "-sign-in") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "kaw.selector" (list . "-gateway") | nindent 14 }}
+      ports:
+        - {protocol: TCP, port: 8083}
+  egress:
+    - to:
+        - namespaceSelector:
+            {{- toYaml $dns.namespaceSelector | nindent 12 }}
+          podSelector:
+            {{- toYaml $dns.podSelector | nindent 12 }}
+        {{- range $dns.cidrs }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "kaw.selector" (list . "") | nindent 14 }}
+      ports:
+        - {protocol: TCP, port: 8082}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16]
+      ports:
+        - {protocol: TCP, port: 443}
 {{- end }}
 {{- if .Values.litellm.enabled }}
 ---

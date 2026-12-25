@@ -2,10 +2,11 @@ A "Done" button in Agent settings.
 
 Base: Paseo v0.22.2, on top of 0009. Reason: the sheet closed only by the cross, a swipe or Escape,
 and its first users looked for a button. Changes still apply as they are made.
+It is as wide as the sheet, like the button in the footer of Paseo's file picker.
 Apply with: git apply
 
 diff --git a/packages/app/src/composer/agent-controls/agent-settings-drawer.tsx b/packages/app/src/composer/agent-controls/agent-settings-drawer.tsx
-index 7a821f3..053db27 100644
+index 7a821f3..17e8aae 100644
 --- a/packages/app/src/composer/agent-controls/agent-settings-drawer.tsx
 +++ b/packages/app/src/composer/agent-controls/agent-settings-drawer.tsx
 @@ -21,6 +21,7 @@ import {
@@ -16,21 +17,26 @@ index 7a821f3..053db27 100644
  import type { ContextBridge } from "@/components/ui/isolated-bottom-sheet-modal";
  import type { KeyboardInputEvent } from "@/keyboard";
  import type { ProviderSelectorProvider } from "@/provider-selection/provider-selection";
-@@ -243,7 +244,12 @@ export function AgentSettingsDrawer({
+@@ -243,7 +244,17 @@ export function AgentSettingsDrawer({
    const footer = useMemo(() => {
      switch (page.kind) {
        case "home":
 -        return null;
 +        // Changes apply as they are made: this only closes.
 +        return (
-+          <Button onPress={close} testID="agent-settings-done">
++          <Button
++            variant="default"
++            style={styles.done}
++            onPress={close}
++            testID="agent-settings-done"
++          >
 +            {t("settings.shortcuts.actions.done")}
 +          </Button>
 +        );
        case "model": {
          let placeholder = t("modelSelector.searchPlaceholder");
          if (profiles && profiles.rows.length > 0) {
-@@ -274,6 +280,7 @@ export function AgentSettingsDrawer({
+@@ -274,6 +285,7 @@ export function AgentSettingsDrawer({
      }
    }, [
      canSwitchProvider,
@@ -38,11 +44,21 @@ index 7a821f3..053db27 100644
      controls,
      modelPage.query,
      modelPage.searchKey,
+@@ -469,6 +481,9 @@ const styles = StyleSheet.create((theme) => ({
+     paddingBottom: 0,
+     gap: 0,
+   },
++  done: {
++    flex: 1,
++  },
+   topStack: {
+     gap: theme.spacing[3],
+   },
 diff --git a/packages/app/src/composer/agent-controls/model-sheet.browser.test.tsx b/packages/app/src/composer/agent-controls/model-sheet.browser.test.tsx
-index 734c090..47662f6 100644
+index 734c090..875b79f 100644
 --- a/packages/app/src/composer/agent-controls/model-sheet.browser.test.tsx
 +++ b/packages/app/src/composer/agent-controls/model-sheet.browser.test.tsx
-@@ -350,6 +350,28 @@ describe("CompactModelSheet on wide viewports (iPad / narrow desktop split pane)
+@@ -350,6 +350,32 @@ describe("CompactModelSheet on wide viewports (iPad / narrow desktop split pane)
      expect(queryTestId("agent-controls-model-sheet")).toBeNull();
    });
  
@@ -54,6 +70,10 @@ index 734c090..47662f6 100644
 +    act(() => requireTestId("combined-model-selector").click());
 +    await nextPaint();
 +    const done = requireTestId("agent-settings-done");
++    // As wide as the cards above it.
++    const card = requireTestId("mode-control").getBoundingClientRect();
++    expect(done.getBoundingClientRect().left).toBeCloseTo(card.left, 0);
++    expect(done.getBoundingClientRect().right).toBeCloseTo(card.right, 0);
 +
 +    const modelButton = requireTestId("agent-controls-model").querySelector('[role="button"]');
 +    act(() => (modelButton as HTMLElement).click());

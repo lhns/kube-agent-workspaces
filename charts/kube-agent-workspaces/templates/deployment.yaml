@@ -52,7 +52,7 @@ spec:
             {{- end }}
             {{- if include "kaw.accounts" . }}
             - name: KAW_ACCOUNTS_TOKEN
-              valueFrom: {secretKeyRef: {name: {{ .Values.litellm.existingSecret }}, key: accountsToken}}
+              valueFrom: {secretKeyRef: {name: {{ include "kaw.accounts.secret" . }}, key: accountsToken}}
             {{- end }}
           ports:
             - {name: metrics, containerPort: 8080}

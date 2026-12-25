@@ -81,6 +81,9 @@ spec:
         {{- if include "kaw.accounts" . }}
         kube-vnet/net.accounts: egress
         {{- end }}
+        {{- if include "kaw.signin" . }}
+        kube-vnet/net.sign-in: egress
+        {{- end }}
         {{- with $g.podLabels }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -117,7 +120,7 @@ spec:
                   fieldPath: metadata.namespace
             {{- if include "kaw.accounts" . }}
             - name: KAW_ACCOUNTS_TOKEN
-              valueFrom: {secretKeyRef: {name: {{ .Values.litellm.existingSecret }}, key: accountsToken}}
+              valueFrom: {secretKeyRef: {name: {{ include "kaw.accounts.secret" . }}, key: accountsToken}}
             {{- end }}
           ports:
             - {name: http, containerPort: 8080}

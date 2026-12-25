@@ -223,7 +223,7 @@ workspace.
 
 Optional, with LiteLLM: users store subscriptions and API keys once, and all their sandboxes use
 them without seeing the secret ([ADR 0031](../../docs/adr/0031-accounts-belong-to-users-litellm-uses-them.md),
-[user API](../../docs/user-api.md#accounts)). Providers: Claude (a pasted `claude setup-token`),
+[user API](../../docs/user-api.md#accounts)). Providers: Claude (a sign-in, see below, or a pasted `claude setup-token`),
 Anthropic, OpenAI, DeepSeek and OpenRouter.
 
 1. Add a token to LiteLLM's Secret, with which the gateway hands the controller new secrets:
@@ -233,10 +233,25 @@ Anthropic, OpenAI, DeepSeek and OpenRouter.
      "{\"stringData\":{\"accountsToken\":\"$(openssl rand -hex 24)\"}}"
    ```
 
+   Or put it in a Secret of its own, under the same key `accountsToken`, and name that in
+   `accounts.existingSecret`: with encrypted Secrets in Git, such as SOPS, a new Secret can be
+   made without the private key, which adding a key to an existing file needs.
+
 2. When upgrading, apply the new CRD, which Helm doesn't do:
    `kubectl apply -f crds/workspaces.lhns.github.io_accounts.yaml`.
 3. Set `accounts.enabled: true`. LiteLLM restarts once.
+4. Optional: set `accounts.signIn.image` to a workspace image of the same release. Users then
+   sign in to a Claude subscription in a dialog and copy a code from claude.ai, instead of
+   running `claude setup-token` on their own computer.
 
+- The sign-in service is one pod, `<release>-sign-in`, with the vendor's command and the
+  `accountsToken` ([ADR 0032](../../docs/adr/0032-a-sign-in-service-makes-account-tokens.md)).
+  Only the gateway may reach it; it reaches DNS, the controller's intake and the public
+  internet on port 443, so it needs no proxy of yours. It holds sign-ins in memory: a restart
+  ends those under way, and stored tokens stay. With kube-vnet it joins `accounts` and a
+  network `sign-in`. Its requests count towards a `ResourceQuota`: one pod, 64 MiB of memory,
+  a limit of 1 GiB and 50m of CPU. If `claude`'s output changes, new sign-ins fail and
+  pasting stays.
 - The workspace image must be of the same release, or a sandbox offers nothing new.
 - A secret is in a Secret of its own. The controller, LiteLLM (encrypted with `saltKey`) and
   whoever reads Secrets in the namespace can use it. From the gateway to the controller it

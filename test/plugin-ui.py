@@ -11,6 +11,8 @@ phase, notes_id, shop_id, vault_id, home_id = sys.argv[1:6]
 PATCHED = os.environ.get("PATCHED") == "true"  # our Paseo build, see plugin-ui.sh
 REPOSITORY = "https://github.com/someone/online-shop.git"
 ABOUT = "A sandbox is an isolated machine for one project. Its sign-ins, files and costs are its own."
+SIGN_IN_LINK = "https://claude.ai/oauth/authorize?test=1"
+ACCOUNTS = re.compile("/settings/hosts/[^/]+/plugins/kube-agent-workspaces/accounts$")
 expect.set_options(timeout=20000)
 
 
@@ -25,6 +27,10 @@ class Api:
         self.missing = None  # the sandbox whose repository can't be cloned
         self.accounts = None  # None: accounts are switched off
         self.restart_needed = []
+        self.sign_in = False  # whether the installation has the sign-in service
+        self.signing = None  # the sign-in under way
+        self.starts = 0
+        self.revoked = None  # the account whose token the vendor refuses
 
     def view(self, w):
         if w["until"] and time.time() > w["until"]:
@@ -54,9 +60,12 @@ class Api:
                     vendor("openai", "OpenAI", "vendor", ["claude", "codex", "opencode"], ["codex", "opencode"], ["gpt-5.1"]),
                     vendor("deepseek", "DeepSeek", "vendor", ["claude", "codex", "opencode"], ["opencode"], ["deepseek-chat", "deepseek-reasoner"])],
                 "accounts": self.accounts or [],
-                "restartNeeded": self.restart_needed}
+                "restartNeeded": self.restart_needed,
+                **({"signIn": ["claude"]} if self.sign_in else {})}
+        if path == "accounts/sign-in" or path.startswith("accounts/sign-in/"):
+            return self.sign_in_reply(path[len("accounts/sign-in/"):], body)
         if path == "accounts/test":
-            ok = not str(body.get("key", "")).startswith("bad")
+            ok = not (str(body.get("key", "")).startswith("bad") or body.get("id") == self.revoked)
             return 200, {"result": "ok" if ok else "refused", "message": "It works." if ok else "The key was refused."}
         if path == "accounts":
             account = new_account(f"a{len(self.accounts) + 1:012d}", body["provider"], body["label"], "claude-opus-5-6")
@@ -70,6 +79,37 @@ class Api:
         if method == "PATCH":
             account.update(body)
         return 200, account
+
+    def sign_in_reply(self, what, body):
+        """The sign-in service's states. A code that starts with "good" is the right one."""
+        s = self.signing
+        if not what:
+            self.starts += 1
+            self.signing = s = {"id": f"s{self.starts}", "of": body, "state": "starting", "until": time.time() + 2}
+        elif not s or body["id"] != s["id"]:
+            return 404, {"error": {"code": "not_found", "message": "there is no such sign-in"}}
+        if what == "code":
+            s.update(state="checking", code=body["code"], until=time.time() + 2, codeRefused=False)
+        if what == "cancel":
+            s.update(state="failed", message="Signing in was cancelled.", until=0)
+        if s["until"] and time.time() > s["until"]:
+            s["until"] = 0
+            if s["state"] == "starting":
+                s["state"] = "waiting"
+            elif not s["code"].startswith("good"):
+                s.update(state="waiting", codeRefused=True)
+            else:
+                s["state"] = "done"
+                of = s["of"]
+                if "account" in of:
+                    s["account"], self.revoked = of["account"], None
+                else:
+                    s["account"] = f"a{len(self.accounts) + 1:012d}"
+                    self.accounts.append(new_account(s["account"], "claude", of["label"], "claude-opus-5-6"))
+        view = {k: s[k] for k in ("id", "state", "codeRefused", "account", "message") if s.get(k)}
+        if s["state"] in ("waiting", "checking"):
+            view["link"] = SIGN_IN_LINK
+        return 200, view
 
     def reply(self, method, path, body):
         if path == "accounts" or path.startswith("accounts/"):
@@ -262,9 +302,89 @@ def on(pg, testid):
     return pg.get_by_test_id(testid).locator("visible=true")
 
 
+def leave_settings(pg):
+    """Paseo's settings have a sidebar of their own."""
+    # After a reload neither is there at first.
+    expect(on(pg, "settings-sidebar").or_(sidebar(pg, "workspaces")).first).to_be_visible(timeout=60000)
+    if on(pg, "settings-sidebar").count():
+        on(pg, "settings-back-to-workspace").click()
+        expect(on(pg, "settings-sidebar")).to_have_count(0)
+
+
+def open_accounts(pg):
+    """The accounts, a page of Paseo's settings, from the Sandboxes screen."""
+    open_screen(pg)
+    on(pg, "kaw-to-accounts").click()
+    pg.wait_for_url(ACCOUNTS)
+    expect(on(pg, "kaw-accounts-screen")).to_be_visible()
+
+
 def open_screen(pg):
+    leave_settings(pg)
     pg.get_by_role("button", name="Sandboxes", exact=True).first.click()
     expect(on(pg, "kaw-new")).to_be_visible()
+
+
+def settings_menu(pg):
+    """The accounts from Paseo's settings menu, whichever host is chosen there."""
+    tid = lambda t: on(pg, t)
+    row = tid("settings-section-accounts")
+
+    def own_page():
+        """A page like Paseo's own: nothing of a plugin around it."""
+        expect(tid("kaw-accounts-screen")).to_be_visible()
+        expect(tid("plugin-page-name")).to_have_count(0)
+        expect(pg.get_by_text("Back to plugins").locator("visible=true")).to_have_count(0)
+
+    leave_settings(pg)
+    tid("sidebar-settings").click()
+    expect(row).to_have_text("Accounts")
+    tops = [tid(f"settings-section-{s}").bounding_box()["y"] for s in ("general", "accounts", "hosts")]
+    assert tops == sorted(tops), tops
+    for server_id in (notes_id, home_id):
+        tid("settings-host-picker").click()
+        tid(f"settings-host-picker-item-{server_id}").click()
+        host = tid("settings-host-picker").inner_text()
+        row.click()
+        pg.wait_for_url(ACCOUNTS)
+        own_page()
+        look = "e => getComputedStyle(e).backgroundColor"
+        assert row.evaluate(look) != tid("settings-section-general").evaluate(look), "the row doesn't look chosen"
+        expect(tid("settings-detail-header-title")).to_have_text("Accounts")
+        expect(tid("settings-host-picker")).to_have_text(host)
+        shot(pg, "settings-accounts")
+        tid("settings-section-general").click()
+    # The plugin's own page is about the plugin only.
+    tid("settings-host-section-plugins").click()
+    tid("plugin-row-kube-agent-workspaces").click()
+    expect(tid("plugin-page-name")).to_have_text("Sandboxes")
+    pg.wait_for_timeout(2000)
+    expect(tid("kaw-accounts-screen")).to_have_count(0)
+    shot(pg, "settings-plugin")
+
+    # On a phone the menu is a page of its own, and Back returns to it.
+    resize(pg, PHONE)
+    pg.goto(HOME + "/settings")
+    expect(row).to_be_visible(timeout=60000)
+    shot(pg, "phone-settings-menu")
+    row.click()
+    own_page()
+    shot(pg, "phone-settings-accounts")
+    pg.get_by_role("button", name="Back", exact=True).locator("visible=true").first.click()
+    pg.wait_for_url(re.compile("/settings$"))
+    expect(row).to_be_visible()
+
+    # On a phone Paseo puts the bottom of the sidebar behind "More".
+    pg.goto(HOME + "/")
+    tid("menu-button").first.click(timeout=60000)
+    expect(sidebar(pg, "new-project")).to_be_visible()
+    shot(pg, "phone-sidebar")
+    tid("sidebar-more").click()
+    shot(pg, "phone-sidebar-more")
+    sidebar(pg, "workspaces").click()
+    expect(tid("kaw-new")).to_be_visible()
+    expect(tid("sidebar-more")).to_have_count(0)
+    resize(pg, DESKTOP)
 
 
 def open_sandbox(pg, name, server_id):
@@ -377,9 +497,13 @@ def rows(pg):
     return pg.locator('[data-testid^="sidebar-project-row-"]')
 
 
+def sidebar_id(item):
+    return f"plugin-sidebar-{'footer-' if item == 'workspaces' else ''}kube-agent-workspaces-{item}"
+
+
 def sidebar(pg, item):
     """A row of ours in Paseo's sidebar."""
-    return on(pg, f"plugin-sidebar-kube-agent-workspaces-{item}")
+    return on(pg, sidebar_id(item))
 
 
 def setting_up(pg):
@@ -395,10 +519,12 @@ def project_page(pg, name, status):
 
 
 def sidebar_new_project(pg):
-    """The sidebar's first row opens the dialog, and the sandboxes' row is below it."""
+    """The sidebar's first row opens the dialog, and the sandboxes' row is at the bottom."""
     item = sidebar(pg, "new-project")
     expect(item).to_have_attribute("aria-label", "New project")
-    assert item.bounding_box()["y"] < sidebar(pg, "workspaces").bounding_box()["y"]
+    assert item.bounding_box()["y"] < 200
+    sandboxes = pg.get_by_test_id("sidebar-footer").locator(f'[data-testid="{sidebar_id("workspaces")}"]').locator("visible=true")
+    assert sandboxes.bounding_box()["y"] > DESKTOP["height"] - 150, sandboxes.bounding_box()
     expect(setting_up(pg)).to_have_count(0)
     item.click()
     expect(on(pg, "kaw-name")).to_be_visible()
@@ -476,6 +602,56 @@ def choose_model(pg, provider):
 
 PROVIDERS = {"claude": "Claude", "codex": "Codex"}
 
+# How the selector opens, and which of Paseo's labels are cut or missing.
+FORMS = {"dropdown": "model-picker", "sheet": "agent-controls-model-sheet", "models": "model-selector-sheet"}
+LABELS = """() => {
+  const visible = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && e.getBoundingClientRect().width > 0;
+  const shown = (id) => [...document.querySelectorAll(`[data-testid="${id}"]`)].find(visible);
+  const texts = (id) => [...shown(id).querySelectorAll('*')].filter((e) => !e.children.length && e.textContent.trim() && visible(e));
+  const name = texts('combined-model-selector').find((e) => e.dataset.testid !== 'combined-model-selector-account');
+  return { thinking: texts('agent-controls-toolbar').some((e) => e.textContent === 'High'), name: name.scrollWidth <= name.clientWidth };
+}"""
+
+
+def as_original(pg, choose):
+    """At every width the selector opens as in the original, the sandbox's own web app, and shows
+    at least the labels that one shows. choose(page) picks the model chosen in pg."""
+    original = pg.context.new_page()
+    original.goto("http://notes:6767/")
+    skip = original.get_by_text("Skip setup").first
+    row = original.locator('[data-testid^="sidebar-workspace-row-"]').first
+    expect(skip.or_(row).first).to_be_visible(timeout=60000)
+    original.wait_for_timeout(5000)
+    if skip.is_visible():
+        skip.click()
+    row.click()
+    new_chat(original)
+    choose(original)
+
+    def look(page, width):
+        page.set_viewport_size({"width": width, "height": 850})
+        page.wait_for_timeout(1000)
+        labels = page.evaluate(LABELS)
+        on(page, "combined-model-selector").click()
+        expect(page.locator(", ".join(f'[data-testid="{i}"]' for i in FORMS.values())).first).to_be_visible()
+        form = next(f for f, i in FORMS.items() if page.get_by_test_id(i).count())
+        while page.get_by_test_id(FORMS[form]).count():
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(600)
+        return form, labels
+
+    seen = {}
+    for width in (1300, 980, 900, 860, 840, 820, 810, 800, 700, 600, 560, 490, 390, 320):
+        (theirs, had), (ours, has) = look(original, width), look(pg, width)
+        seen[width] = theirs
+        assert ours == theirs, f"{width} px: {ours}, the original has {theirs}"
+        for label in had:
+            assert has[label] or not had[label], f"{width} px: the original shows {label}, ours doesn't"
+    assert {"dropdown", "sheet"} <= set(seen.values()), seen
+    print("the selector's form:", seen)
+    original.close()
+    resize(pg, DESKTOP)
+
 
 def composer(pg, api):
     """Signing in to a model provider, next to the model selector of a sandbox's new chat."""
@@ -524,6 +700,8 @@ def composer(pg, api):
     expect(chatgpt).to_have_count(0)
     expect(button).to_have_attribute("aria-label", "Sign in to Claude")
     shot(pg, "composer")
+    if PATCHED:
+        as_original(pg, lambda page: choose_model(page, "claude"))
 
     # Cancel ends the sign-in: the next one starts over.
     sign_in(pg, button)
@@ -606,6 +784,8 @@ def composer(pg, api):
     expect(tid("kaw-signin-open")).to_have_count(0)
     done = pg.get_by_test_id("agent-settings-done")
     expect(done).to_have_text("Done")
+    card = on(pg, "mode-control").bounding_box()
+    assert abs(done.bounding_box()["width"] - card["width"]) <= 2, (done.bounding_box(), card)
     shot(pg, "phone-agent-settings")
     done.click()
     expect(button).to_have_count(0)
@@ -1128,6 +1308,7 @@ def by_account(pg, api):
     pg.get_by_test_id("model-provider-claude").click()
     # "Manage accounts", from a sandbox's chat.
     tid("model-accounts-manage").click()
+    pg.wait_for_url(ACCOUNTS)
     expect(tid("kaw-accounts-screen")).to_be_visible()
     expect(tid("kaw-account-a000000000001")).to_be_visible()
     open_sandbox(pg, "notes", notes_id)
@@ -1141,6 +1322,11 @@ def by_account(pg, api):
     pg.get_by_test_id("model-row-kaw-claude-a000000000001-claude-opus-5-6").click()
     expect(selector).to_contain_text("Work")
     shot(pg, "pill")
+    def work(page):
+        page.locator('[data-testid="combined-model-selector"]:visible').click()
+        page.get_by_test_id("model-provider-kaw-claude-a000000000001").click(timeout=60000)
+        page.get_by_test_id("model-row-kaw-claude-a000000000001-claude-opus-5-6").click()
+    as_original(pg, work)
     # The keyboard reaches the accounts above the first model.
     selector.click()
     expect(tid("model-account-a000000000001")).to_be_visible()
@@ -1150,7 +1336,7 @@ def by_account(pg, api):
     expect(pg.get_by_test_id("model-row-kaw-claude-deepseek-chat-deepseek-chat")).to_be_visible()
     shot(pg, "picker-keyboard")
     pg.get_by_test_id("model-search-input").fill("opus")
-    expect(pg.get_by_text("Claude Code · Work").first).to_be_visible()
+    expect(pg.get_by_text("Claude · Work").first).to_be_visible()
     shot(pg, "picker-search")
     pg.get_by_test_id("model-search-input").fill("")
 
@@ -1237,8 +1423,7 @@ def by_account(pg, api):
 
     api.accounts[2].update(phase="Failed", message="The vendor refused the key.")
     api.restart_needed = ["notes"]
-    open_screen(pg)
-    tid("kaw-to-accounts").click()
+    open_accounts(pg)
     expect(tid("kaw-account-a000000000001")).to_be_visible()
     expect(tid("kaw-cost-a000000000001")).to_have_text("about $9 at list prices, covered by your plan")
     expect(tid("kaw-cost-a000000000002")).to_have_text("$1.10, billed to you by DeepSeek")
@@ -1263,7 +1448,7 @@ def by_account(pg, api):
     shot(pg, "account-agents")
     pg.get_by_test_id("kaw-agent-claude").locator("visible=true").get_by_role("switch").click()
     tid("kaw-confirm").click()
-    expect(tid("kaw-agents-a000000000002")).to_contain_text("Claude Code")
+    expect(tid("kaw-agents-a000000000002")).to_have_text(re.compile(r"\bClaude(,|$)"))
     tid("kaw-key-a000000000001").click()
     shot(pg, "account-key")
     tid("kaw-cancel").click()
@@ -1278,8 +1463,7 @@ def by_account(pg, api):
     shot(pg, "picker-failed-account")
     pg.keyboard.press("Escape")
     assert selector.inner_text() == before, (before, selector.inner_text())
-    open_screen(pg)
-    tid("kaw-to-accounts").click()
+    open_accounts(pg)
     tid("kaw-more-a000000000001").click()
     tid("kaw-delete-a000000000001").click()
     expect(pg.get_by_text("Delete Team?")).to_be_visible()
@@ -1288,11 +1472,151 @@ def by_account(pg, api):
     expect(tid("kaw-account-a000000000001")).to_have_count(0)
     api.accounts.clear()
     pg.reload()
-    open_screen(pg)
-    tid("kaw-to-accounts").click()
+    open_accounts(pg)
     expect(tid("kaw-no-accounts")).to_be_visible()
     shot(pg, "accounts-empty")
+    settings_menu(pg)
+    account_sign_in(pg, api)
     wanted()
+
+
+def account_sign_in(pg, api):
+    """Signing in to a subscription with a dialog, where the installation has the service."""
+    tid = lambda t: on(pg, t)
+    status = tid("kaw-signin-status")
+    code = tid("kaw-signin-code")
+    cancelled = lambda: [b["id"] for p, b in api.sent("POST") if p == "accounts/sign-in/cancel"]
+    started = lambda: [b for p, b in api.sent("POST") if p == "accounts/sign-in"]
+
+    def send(text):
+        code.fill(text)
+        tid("kaw-signin-send").click()
+
+    api.sign_in = True
+    pg.reload()
+    open_accounts(pg)
+    tid("kaw-add-account").click()
+    expect(tid("kaw-sign-in")).to_be_visible()
+    expect(tid("kaw-key")).to_have_count(0)
+    expect(tid("kaw-account-name").locator("input")).to_have_value("Claude")
+    shot(pg, "sign-in-add")
+    tid("kaw-paste").click()
+    expect(tid("kaw-key")).to_contain_text("claude setup-token")
+    shot(pg, "sign-in-paste-instead")
+    tid("kaw-cancel").click()
+    expect(tid("kaw-confirm")).to_have_count(0)
+
+    # Cancel ends the sign-in.
+    tid("kaw-add-account").click()
+    tid("kaw-sign-in").click()
+    expect(status).to_have_text("Getting the sign-in link…")
+    shot(pg, "sign-in-starting")
+    expect(tid("kaw-signin-open")).to_be_visible(timeout=30000)
+    tid("kaw-cancel").click()
+    expect(tid("kaw-signin-open")).to_have_count(0)
+    pg.wait_for_timeout(2000)
+    assert cancelled() == ["s1"], cancelled()
+
+    tid("kaw-add-account").click()
+    tid("kaw-account-name").locator("input").fill("Home")
+    tid("kaw-sign-in").click()
+    expect(tid("kaw-signin-open")).to_be_visible(timeout=30000)
+    assert started()[-1] == {"provider": "claude", "label": "Home"}, started()
+    expect(tid("kaw-signin-open")).to_have_text("Open claude.ai")
+    shot(pg, "sign-in-link")
+    opens(pg, SIGN_IN_LINK)
+    send("wrong-code")
+    expect(status).to_have_text("Checking the code…")
+    shot(pg, "sign-in-checking")
+    expect(status).to_have_text("That code didn't work. Open the page again and copy the new code.", timeout=30000)
+    shot(pg, "sign-in-refused")
+    # A page that was dropped while its user was away: the dialog comes back, to the same one.
+    pg.reload()
+    expect(tid("kaw-signin-open")).to_be_visible(timeout=60000)
+    shot(pg, "sign-in-after-reload")
+    assert len(started()) == 2 and cancelled() == ["s1"], (started(), cancelled())
+    send("good#code")
+    expect(tid("kaw-added")).to_have_text("Home was added.", timeout=30000)
+    shot(pg, "sign-in-done")
+    tid("kaw-added-done").click()
+    expect(tid("kaw-account-a000000000001")).to_contain_text("Home")
+    # Nothing is left to come back.
+    pg.reload()
+    expect(tid("kaw-account-a000000000001")).to_be_visible(timeout=60000)
+    pg.wait_for_timeout(3000)
+    expect(pg.get_by_text("Sign in with Claude")).to_have_count(0)
+
+    # A new token for an account there is.
+    shot(pg, "sign-in-accounts-page")
+    tid("kaw-sign-in-a000000000001").click()
+    expect(pg.get_by_text("Sign in to Home")).to_be_visible()
+    expect(tid("kaw-signin-open")).to_be_visible(timeout=30000)
+    assert started()[-1] == {"provider": "claude", "account": "a000000000001"}, started()
+    # The service forgot it, as after a restart of its own.
+    api.signing = None
+    expect(status).to_have_text("The sign-in was interrupted.", timeout=30000)
+    shot(pg, "sign-in-interrupted")
+    tid("kaw-signin-retry").click()
+    expect(tid("kaw-signin-open")).to_be_visible(timeout=30000)
+    tid("kaw-cancel").click()
+    expect(tid("kaw-signin-open")).to_have_count(0)
+
+    # Beside a test the vendor refused.
+    api.revoked = "a000000000001"
+    tid("kaw-more-a000000000001").click()
+    expect(tid("kaw-sign-in-refused-a000000000001")).to_have_count(0)
+    tid("kaw-test-a000000000001").click()
+    expect(tid("kaw-tested-a000000000001")).to_have_text("The key was refused.")
+    expect(tid("kaw-sign-in-a000000000001")).to_have_count(0)  # one button for it, not two
+    shot(pg, "sign-in-after-refused-test")
+    tid("kaw-sign-in-refused-a000000000001").click()
+    expect(tid("kaw-signin-open")).to_be_visible(timeout=30000)
+    send("good#code")
+    expect(status).to_have_text("Home is signed in. Running sandboxes use it at once.", timeout=30000)
+    shot(pg, "sign-in-again-done")
+    tid("kaw-added-done").click()
+    expect(status).to_have_count(0)
+    # What the old token was told is gone with it.
+    expect(tid("kaw-tested-a000000000001")).to_have_count(0)
+
+    # On a phone, from a sandbox's chat: the dialog comes back there too.
+    resize(pg, PHONE)
+    shot(pg, "phone-sign-in-accounts-page")
+    tid("kaw-add-account").click()
+    expect(tid("kaw-sign-in")).to_be_visible()
+    shot(pg, "phone-sign-in-add")
+    reveal(pg, tid("kaw-cancel"))
+    tid("kaw-cancel").click()
+    resize(pg, DESKTOP)
+    open_sandbox(pg, "notes", notes_id)
+    new_chat(pg)
+    resize(pg, PHONE)
+    tid("combined-model-selector").click()
+    tid("agent-controls-account").click()
+    pg.get_by_text("+ Add account").click()
+    reveal(pg, tid("kaw-sign-in"))
+    tid("kaw-sign-in").click()
+    expect(tid("kaw-signin-open")).to_be_visible(timeout=30000)
+    shot(pg, "phone-sign-in-link")
+    reveal(pg, tid("kaw-signin-send"))
+    shot(pg, "phone-sign-in-link-end")
+    pg.reload()
+    expect(tid("kaw-signin-open")).to_be_visible(timeout=60000)
+    shot(pg, "phone-sign-in-after-reload")
+    reveal(pg, code)
+    send("wrong-code")
+    expect(status).to_have_text("That code didn't work. Open the page again and copy the new code.", timeout=30000)
+    shot(pg, "phone-sign-in-refused")
+    send("good#code")
+    expect(tid("kaw-added")).to_have_text("Claude was added.", timeout=30000)
+    shot(pg, "phone-sign-in-done")
+    expect(tid("kaw-restart")).to_be_visible(timeout=30000)
+    reveal(pg, tid("kaw-added-done"))
+    tid("kaw-added-done").click()
+    api.restart_needed = []
+    resize(pg, DESKTOP)
+    api.accounts.clear()
+    api.sign_in = False
 
 
 def disabled(pg, api):
@@ -1301,6 +1625,10 @@ def disabled(pg, api):
     add_project(pg)
     expect(pg.get_by_test_id("add-project-flow")).to_be_visible()
     shot(pg, "plugin-disabled")
+    pg.goto(HOME + "/settings/general")
+    expect(on(pg, "settings-section-general")).to_be_visible(timeout=60000)
+    pg.wait_for_timeout(3000)
+    expect(pg.get_by_test_id("settings-section-accounts")).to_have_count(0)
 
 
 def upgrade(pg, api):
@@ -1315,7 +1643,7 @@ def upgrade(pg, api):
 with sync_playwright() as p:
     context = p.chromium.launch_persistent_context(
         "/tmp/profile", headless=True, viewport=DESKTOP, service_workers="block",
-        args=["--unsafely-treat-insecure-origin-as-secure=" + HOME])
+        args=[f"--unsafely-treat-insecure-origin-as-secure={HOME},http://notes:6767"])
     api = Api()
     context.route("**/.kaw/api/v1/**", api.handle)
     context.add_init_script(TERMINALS)

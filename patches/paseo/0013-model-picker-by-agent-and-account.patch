@@ -5,6 +5,7 @@ administrator shares) its own provider entry, which the picker listed as agents 
 The rail lists agents, the accounts are a row above the models, and the phone's "Agent settings"
 has Agent, Account and Model. A plugin provides the grouping and "Add account" through
 addModelAccounts; without one, or on a host not reached through the home server, nothing changes.
+The closed picker names the account only where Paseo's own labels leave room for it.
 Apply with: git apply
 
 diff --git a/packages/app/src/app/_layout.tsx b/packages/app/src/app/_layout.tsx
@@ -28,42 +29,37 @@ index 0fe76c9..179052a 100644
          <KeyboardShortcutsDialog />
          <AppDiagnosticHost />
 diff --git a/packages/app/src/components/combined-model-selector.tsx b/packages/app/src/components/combined-model-selector.tsx
-index 225f82d..02a28ba 100644
+index 225f82d..031492d 100644
 --- a/packages/app/src/components/combined-model-selector.tsx
 +++ b/packages/app/src/components/combined-model-selector.tsx
-@@ -13,6 +13,7 @@ import {
+@@ -13,6 +13,8 @@ import {
  } from "@/components/adaptive-modal-sheet";
  import { ModelProviderGlyph, useSelectedModelLabels } from "@/components/model-browser";
  import { DesktopModelPicker, type ModelPickerActions } from "@/components/model-browser-panes";
++import { ModelTriggerAccount } from "@/components/model-trigger-account";
 +import { useSelectedAccount } from "@/components/use-model-accounts";
  import {
    getSheetSearchFooterStyle,
    handleMobileModelPageKeyDown,
-@@ -119,6 +120,12 @@ function DesktopCombinedModelSelector({
+@@ -119,6 +121,7 @@ function DesktopCombinedModelSelector({
    const anchorRef = useRef<View>(null);
    const [isOpen, setIsOpen] = useState(false);
    const labels = useSelectedModelLabels({ providers, selectedProvider, selectedModel, isLoading });
 +  const account = useSelectedAccount(serverId, providers, selectedProvider, selectedModel);
-+  const triggerLabels = useMemo(
-+    () =>
-+      account.name ? { ...labels, triggerLabel: `${labels.triggerLabel} · ${account.name}` } : labels,
-+    [account.name, labels],
-+  );
  
    const handleOpenChange = useCallback(
      (open: boolean) => {
-@@ -156,8 +163,8 @@ function DesktopCombinedModelSelector({
-         isOpen={isOpen}
+@@ -157,7 +160,8 @@ function DesktopCombinedModelSelector({
          disabled={disabled}
          onPress={handleTriggerPress}
--        labels={labels}
+         labels={labels}
 -        selectedProvider={selectedProvider}
-+        labels={triggerLabels}
++        accountName={account.name}
 +        selectedProvider={account.agentId}
          serverId={serverId}
          renderTrigger={renderTrigger}
          triggerFill={triggerFill}
-@@ -174,6 +181,7 @@ function DesktopCombinedModelSelector({
+@@ -174,6 +178,7 @@ function DesktopCombinedModelSelector({
          profiles={profiles}
          serverId={serverId}
          onSelect={actions.handleSelect}
@@ -71,6 +67,30 @@ index 225f82d..02a28ba 100644
          onApplyProfile={actions.handleApplyProfile}
          onEditProfiles={onEditProfiles ? actions.handleEditProfiles : undefined}
          onCreateProfile={onCreateProfile ? actions.handleCreateProfile : undefined}
+@@ -409,6 +414,7 @@ function ModelSelectorTrigger({
+   disabled,
+   onPress,
+   labels,
++  accountName = null,
+   selectedProvider,
+   serverId,
+   renderTrigger,
+@@ -420,6 +426,7 @@ function ModelSelectorTrigger({
+   disabled: boolean;
+   onPress: () => void;
+   labels: { selectedModelLabel: string; triggerLabel: string };
++  accountName?: string | null;
+   selectedProvider: string;
+   serverId: string | null;
+   renderTrigger: CombinedModelSelectorProps["renderTrigger"];
+@@ -504,6 +511,7 @@ function ModelSelectorTrigger({
+       <Text style={styles.triggerText} numberOfLines={1} ellipsizeMode="tail">
+         {labels.triggerLabel}
+       </Text>
++      <ModelTriggerAccount name={accountName} />
+     </ComboboxTrigger>
+   );
+ }
 diff --git a/packages/app/src/components/mobile-model-page-view.ts b/packages/app/src/components/mobile-model-page-view.ts
 index b4a2b8e..7820725 100644
 --- a/packages/app/src/components/mobile-model-page-view.ts
@@ -301,10 +321,10 @@ index 0000000..f47f418
 +}));
 diff --git a/packages/app/src/components/model-accounts.test.ts b/packages/app/src/components/model-accounts.test.ts
 new file mode 100644
-index 0000000..092d91e
+index 0000000..d7a9927
 --- /dev/null
 +++ b/packages/app/src/components/model-accounts.test.ts
-@@ -0,0 +1,211 @@
+@@ -0,0 +1,252 @@
 +import { describe, expect, it } from "vitest";
 +import type { PluginModelAccounts } from "@getpaseo/plugin/client";
 +import type { ProviderSelectorProvider } from "@/provider-selection/provider-selection";
@@ -321,6 +341,7 @@ index 0000000..092d91e
 +  createModelPickerState,
 +  projectModelPicker,
 +  reduceModelPicker,
++  resolveModelPickerHeight,
 +  resolveModelPickerKey,
 +  type ModelPickerInput,
 +  type ModelPickerState,
@@ -353,14 +374,18 @@ index 0000000..092d91e
 +  entry("copilot", "Copilot", ["gpt"]),
 +];
 +
-+const agents = { claude: { id: "claude", label: "Claude Code" }, opencode: { id: "opencode", label: "OpenCode" } };
++const agents = {
++  claude: { id: "claude", label: "Claude Code" },
++  opencode: { id: "opencode", label: "OpenCode" },
++};
 +const own = { id: "own", label: "Signed in here", order: 0 };
 +const shared = { id: "shared", label: "Shared", order: 1 };
 +const work = { id: "work", label: "Work", order: 2 };
 +
 +const accounts: PluginModelAccounts = {
 +  of(providerId, modelId) {
-+    if (providerId === "claude") return { agent: agents.claude, account: own, model: modelId ?? "" };
++    if (providerId === "claude")
++      return { agent: agents.claude, account: own, model: modelId ?? "" };
 +    if (providerId === "work") return { agent: agents.claude, account: work, model: modelId ?? "" };
 +    if (providerId.startsWith("shared-")) {
 +      return { agent: agents.claude, account: shared, model: modelId ?? "" };
@@ -456,6 +481,15 @@ index 0000000..092d91e
 +    expect(accountName(alone, "claude", "opus")).toBeNull();
 +  });
 +
++  it("calls the agent what Paseo calls it", () => {
++    const named = groupModelAccounts(
++      [entry("work", "Claude Code · Work", ["haiku"]), entry("claude", "Claude", ["opus"])],
++      accounts,
++    );
++    expect(named.agents.get("claude")?.label).toBe("Claude");
++    expect(named.providers[0]?.label).toBe("Claude");
++  });
++
 +  it("keeps an entry that is loading, and offers its account", () => {
 +    const loading: ProviderSelectorProvider = {
 +      id: "work",
@@ -483,6 +517,24 @@ index 0000000..092d91e
 +    expect(shownModels(createModelPickerState(from), from)).toEqual(["work:haiku", "work:sonnet"]);
 +  });
 +
++  it("is as high as the original's for one agent, plus the account row", () => {
++    const height = (entries: ProviderSelectorProvider[], by?: PluginModelAccounts) => {
++      const byAccount = by && groupModelAccounts(entries, by);
++      return resolveModelPickerHeight({
++        ...input(),
++        providers: byAccount?.providers ?? entries,
++        profiles: null,
++        grouped: byAccount,
++      });
++    };
++    const models = Array.from({ length: 7 }, (_, index) => `m${index}`);
++    const one = [entry("claude", "Claude", models)];
++    expect(height(one, accounts) - height(one)).toBe(36);
++    // With several the original has two panes.
++    const two = [...one, entry("work", "Claude Code · Work", ["haiku"])];
++    expect(height(two, accounts)).toBe(height(two));
++  });
++
 +  it("moves to the account row above the first model and along it", () => {
 +    const from = input("claude", "opus");
 +    let state = createModelPickerState(from);
@@ -501,7 +553,11 @@ index 0000000..092d91e
 +    });
 +    press("ArrowRight");
 +    expect(shownModels(state, from)).toEqual(["shared-a:a", "shared-b:b"]);
-+    expect(press("Enter")).toEqual({ kind: "chooseAccount", agentId: "claude", accountId: "shared" });
++    expect(press("Enter")).toEqual({
++      kind: "chooseAccount",
++      agentId: "claude",
++      accountId: "shared",
++    });
 +    press("ArrowRight");
 +    press("ArrowRight");
 +    expect(projectModelPicker(from, state).accounts?.cursor).toBe(MODEL_PICKER_ADD_ACCOUNT);
@@ -511,17 +567,22 @@ index 0000000..092d91e
 +  });
 +
 +  it("finds models of every agent and account", () => {
-+    const state = reduceModelPicker(createModelPickerState(input()), { kind: "query", query: "work" });
-+    expect(shownModels(state)).toEqual(expect.arrayContaining(["work:haiku", "opencode:kaw-x/big"]));
++    const state = reduceModelPicker(createModelPickerState(input()), {
++      kind: "query",
++      query: "work",
++    });
++    expect(shownModels(state)).toEqual(
++      expect.arrayContaining(["work:haiku", "opencode:kaw-x/big"]),
++    );
 +    expect(projectModelPicker(input(), state).accounts).toBeNull();
 +  });
 +});
 diff --git a/packages/app/src/components/model-accounts.ts b/packages/app/src/components/model-accounts.ts
 new file mode 100644
-index 0000000..300ca4d
+index 0000000..16359d8
 --- /dev/null
 +++ b/packages/app/src/components/model-accounts.ts
-@@ -0,0 +1,212 @@
+@@ -0,0 +1,216 @@
 +import type { PluginModelAccount, PluginModelAccounts } from "@getpaseo/plugin/client";
 +import type {
 +  ProviderSelectionModelRow,
@@ -581,6 +642,8 @@ index 0000000..300ca4d
 +      order.push(agent.id);
 +    }
 +    agentOfProvider.set(provider.id, agent.id);
++    // Paseo's own name for it, where it has one.
++    if (provider.id === agent.id) agent.label = provider.label;
 +    let view = agent.accounts.find((a) => a.id === place.account.id);
 +    if (!view) {
 +      view = {
@@ -692,7 +755,9 @@ index 0000000..300ca4d
 +      a.models.some((m) => m.row.provider === selectedProvider && m.row.modelId === selectedModel),
 +    ) ??
 +    agent.accounts.find(
-+      (a) => a.providerId === selectedProvider || a.models.some(({ row }) => row.provider === selectedProvider),
++      (a) =>
++        a.providerId === selectedProvider ||
++        a.models.some(({ row }) => row.provider === selectedProvider),
 +    ) ??
 +    agent.accounts[0];
 +  return account ? { agent, account } : null;
@@ -735,7 +800,7 @@ index 0000000..300ca4d
 +  return selected && selected.agent.accounts.length > 1 ? selected.account.label : null;
 +}
 diff --git a/packages/app/src/components/model-browser-panes-view.ts b/packages/app/src/components/model-browser-panes-view.ts
-index 7cc32fd..46ee953 100644
+index 7cc32fd..5c943a9 100644
 --- a/packages/app/src/components/model-browser-panes-view.ts
 +++ b/packages/app/src/components/model-browser-panes-view.ts
 @@ -8,6 +8,11 @@ import {
@@ -826,18 +891,25 @@ index 7cc32fd..46ee953 100644
    | null;
  
  export function modelPickerFoldKey(providerId: string): string {
-@@ -164,7 +191,10 @@ export function resolveModelPickerLayout(input: ModelPickerInput): ModelPickerLa
-  * searching never moves it. A single pane sizes to all its rows, profiles and folded ones included.
-  */
+@@ -166,6 +193,9 @@ export function resolveModelPickerLayout(input: ModelPickerInput): ModelPickerLa
  export function resolveModelPickerHeight(input: ModelPickerInput): number {
--  if (resolveModelPickerLayout(input) === "twoPane") return TWO_PANE_HEIGHT;
-+  // With accounts the list changes with the one shown: room for any.
-+  if (input.grouped?.agents.size || resolveModelPickerLayout(input) === "twoPane") {
-+    return TWO_PANE_HEIGHT;
-+  }
+   if (resolveModelPickerLayout(input) === "twoPane") return TWO_PANE_HEIGHT;
    const provider = input.providers[0];
++  // Several accounts were several providers, each with a list of its own.
++  const accounts = input.grouped?.agents.get(provider?.id ?? "")?.accounts;
++  if (accounts && accounts.length > 1) return TWO_PANE_HEIGHT;
    const providerRows = provider ? countAllRows(provider) : 0;
    let profileRows = 0;
+   if (input.profiles !== null) {
+@@ -177,7 +207,7 @@ export function resolveModelPickerHeight(input: ModelPickerInput): number {
+     }
+   }
+   return clamp(
+-    SINGLE_PANE_CHROME_HEIGHT + (providerRows + profileRows) * LIST_ROW_HEIGHT,
++    SINGLE_PANE_CHROME_HEIGHT + (providerRows + profileRows + (accounts ? 1 : 0)) * LIST_ROW_HEIGHT,
+     SINGLE_PANE_MIN_HEIGHT,
+     TWO_PANE_HEIGHT,
+   );
 @@ -201,7 +231,9 @@ export function reduceModelPicker(
      case "query":
        return { ...state, query: action.query, activeKey: null };
@@ -1304,6 +1376,97 @@ index 98f0783..822e139 100644
    listContent: {
      paddingBottom: theme.spacing[2],
    },
+diff --git a/packages/app/src/components/model-trigger-account.browser.test.tsx b/packages/app/src/components/model-trigger-account.browser.test.tsx
+new file mode 100644
+index 0000000..08a8576
+--- /dev/null
++++ b/packages/app/src/components/model-trigger-account.browser.test.tsx
+@@ -0,0 +1,51 @@
++import React, { act, type ReactNode } from "react";
++import { createRoot, type Root } from "react-dom/client";
++import { Text, View } from "react-native";
++import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++import { ModelTriggerAccount } from "./model-trigger-account";
++
++let root: Root | null = null;
++let container: HTMLDivElement | null = null;
++
++beforeEach(() => vi.stubGlobal("React", React));
++afterEach(() => {
++  act(() => root?.unmount());
++  container?.remove();
++});
++
++const ROW = { flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 } as const;
++const LABEL = { minWidth: 0, flexShrink: 1 } as const;
++
++function mount(width: number, node: ReactNode) {
++  container = document.createElement("div");
++  container.style.width = `${width}px`;
++  document.body.appendChild(container);
++  root = createRoot(container);
++  act(() =>
++    root?.render(
++      <View style={ROW}>
++        <Text style={LABEL} numberOfLines={1} testID="label">
++          claude-opus-5-6
++        </Text>
++        {node}
++      </View>,
++    ),
++  );
++  const find = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
++  return { label: find("label"), account: find("combined-model-selector-account") };
++}
++
++describe("ModelTriggerAccount", () => {
++  it("shows the account where there is room", () => {
++    const { account } = mount(400, <ModelTriggerAccount name="Work" />);
++    expect(account.textContent).toContain("Work");
++    expect(account.scrollWidth).toBeLessThanOrEqual(account.clientWidth);
++  });
++
++  it("gives way before the model's name is cut", () => {
++    const { label, account } = mount(400, <ModelTriggerAccount name="Work" />);
++    container!.style.width = `${Math.ceil(label.getBoundingClientRect().width) + 1}px`;
++    expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
++    expect(account.getBoundingClientRect().width).toBeLessThan(6);
++  });
++});
+diff --git a/packages/app/src/components/model-trigger-account.tsx b/packages/app/src/components/model-trigger-account.tsx
+new file mode 100644
+index 0000000..a36f3f0
+--- /dev/null
++++ b/packages/app/src/components/model-trigger-account.tsx
+@@ -0,0 +1,28 @@
++import { StyleSheet } from "react-native-unistyles";
++import { AppearanceText as Text } from "@/appearance/text";
++
++/**
++ * The account after the model's name in the closed picker. It takes only the room the picker's own
++ * labels leave, and none when they need it all.
++ */
++export function ModelTriggerAccount({ name }: { name: string | null }) {
++  if (!name) return null;
++  return (
++    <Text style={styles.account} numberOfLines={1} testID="combined-model-selector-account">
++      {`\u00a0· ${name}`}
++    </Text>
++  );
++}
++
++const styles = StyleSheet.create((theme) => ({
++  account: {
++    minWidth: 0,
++    // Far more than the labels beside it.
++    flexShrink: 10000,
++    // Takes back the row's gap, so that it leaves nothing behind.
++    marginLeft: -theme.spacing[1],
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.base,
++    fontWeight: theme.fontWeight.normal,
++  },
++}));
 diff --git a/packages/app/src/components/use-model-accounts.ts b/packages/app/src/components/use-model-accounts.ts
 new file mode 100644
 index 0000000..cf4b60d
@@ -1346,7 +1509,7 @@ index 0000000..cf4b60d
 +  }, [byAccount, selectedModel, selectedProvider]);
 +}
 diff --git a/packages/app/src/composer/agent-controls/agent-settings-drawer.tsx b/packages/app/src/composer/agent-controls/agent-settings-drawer.tsx
-index 053db27..ec83046 100644
+index 17e8aae..4b5aab3 100644
 --- a/packages/app/src/composer/agent-controls/agent-settings-drawer.tsx
 +++ b/packages/app/src/composer/agent-controls/agent-settings-drawer.tsx
 @@ -28,6 +28,12 @@ import type { ProviderSelectorProvider } from "@/provider-selection/provider-sel
@@ -1400,7 +1563,7 @@ index 053db27..ec83046 100644
  
    const footer = useMemo(() => {
      switch (page.kind) {
-@@ -311,11 +331,15 @@ export function AgentSettingsDrawer({
+@@ -316,11 +336,15 @@ export function AgentSettingsDrawer({
            selectedModelLabel={selectedModelLabel}
            disabled={disabled}
            onOpenModel={openModel}
@@ -1416,7 +1579,7 @@ index 053db27..ec83046 100644
        handleApplyProfile,
        handleEditProfiles,
        onEditProfiles,
-@@ -358,7 +382,7 @@ export function AgentSettingsDrawer({
+@@ -363,7 +387,7 @@ export function AgentSettingsDrawer({
        body = (
          <AgentSheetSelectPage
            controlId={page.controlId}
@@ -1425,7 +1588,7 @@ index 053db27..ec83046 100644
            query={pageQuery}
            disabled={disabled}
            onPicked={goHome}
-@@ -391,19 +415,34 @@ export function AgentSettingsDrawer({
+@@ -396,19 +420,34 @@ export function AgentSettingsDrawer({
    );
  }
  
@@ -1461,7 +1624,7 @@ index 053db27..ec83046 100644
  }) {
    const { t } = useTranslation();
    const hasProvider = selectedProvider.trim().length > 0;
-@@ -414,8 +453,31 @@ function AgentSheetTopCard({
+@@ -419,8 +458,31 @@ function AgentSheetTopCard({
        ) : undefined,
      [hasProvider, selectedProvider, serverId],
    );
@@ -1473,39 +1636,40 @@ index 053db27..ec83046 100644
    return (
      <SettingsCard>
 +      {byAccount ? (
-+        <>
-+          <SettingsDetailRow
-+            label={byAccount.text.agent}
-+            summary={byAccount.agentLabel}
-+            onPress={openAgent}
-+            disabled={disabled}
-+            testID="agent-controls-agent"
-+          />
-+          <SettingsDetailRow
-+            label={byAccount.text.account}
-+            summary={byAccount.accountLabel}
-+            onPress={openAccount}
-+            disabled={disabled}
-+            testID="agent-controls-account"
-+          />
-+        </>
++        <SettingsDetailRow
++          label={byAccount.text.agent}
++          summary={byAccount.agentLabel}
++          onPress={openAgent}
++          disabled={disabled}
++          testID="agent-controls-agent"
++        />
++      ) : null}
++      {byAccount ? (
++        <SettingsDetailRow
++          label={byAccount.text.account}
++          summary={byAccount.accountLabel}
++          onPress={openAccount}
++          disabled={disabled}
++          testID="agent-controls-account"
++        />
 +      ) : null}
        <SettingsDetailRow
          label={t("modelSelector.model")}
          summary={selectedModelLabel}
 diff --git a/packages/app/src/composer/agent-controls/model-sheet.tsx b/packages/app/src/composer/agent-controls/model-sheet.tsx
-index c2ec97b..77ad1ca 100644
+index c2ec97b..432cc1d 100644
 --- a/packages/app/src/composer/agent-controls/model-sheet.tsx
 +++ b/packages/app/src/composer/agent-controls/model-sheet.tsx
-@@ -15,6 +15,7 @@ import { ComboboxTrigger } from "@/components/ui/combobox-trigger";
+@@ -15,6 +15,8 @@ import { ComboboxTrigger } from "@/components/ui/combobox-trigger";
  import { TailEllipsisText } from "@/components/ui/tail-ellipsis-text";
  import { useProviderIcon } from "@/components/provider-icons";
  import { useSelectedModelLabels } from "@/components/model-browser";
++import { ModelTriggerAccount } from "@/components/model-trigger-account";
 +import { useSelectedAccount } from "@/components/use-model-accounts";
  import { ComposerToolbarGlyph } from "@/composer/agent-controls/glyph";
  import { resolveModelTriggerLabels } from "@/composer/agent-controls/layout";
  import type { ProviderSelectorProvider } from "@/provider-selection/provider-selection";
-@@ -141,7 +142,8 @@ export function CompactModelSheet({
+@@ -141,7 +143,8 @@ export function CompactModelSheet({
      selectedModel,
      isLoading,
    });
@@ -1515,17 +1679,38 @@ index c2ec97b..77ad1ca 100644
    const hasSelectedProvider = selectedProvider.trim().length > 0;
  
    const open = useCallback(() => {
-@@ -167,7 +169,9 @@ export function CompactModelSheet({
-     <>
+@@ -168,6 +171,7 @@ export function CompactModelSheet({
        <ModelSheetTrigger
          ModelIcon={hasSelectedProvider ? ModelIcon : null}
--        modelLabel={shortModelLabel(labels.triggerLabel)}
-+        modelLabel={[shortModelLabel(labels.triggerLabel), account.name]
-+          .filter(Boolean)
-+          .join(" · ")}
+         modelLabel={shortModelLabel(labels.triggerLabel)}
++        accountName={account.name}
          thinkingLabel={thinkingLabel}
          glyphs={glyphs}
          iconOnly={!showLabels && hasSelectedProvider}
+@@ -215,6 +219,7 @@ interface ModelSheetTriggerProps {
+   /** The selected provider's glyph, or null before a provider is selected. */
+   ModelIcon: ReturnType<typeof useProviderIcon> | null;
+   modelLabel: string;
++  accountName: string | null;
+   thinkingLabel: string | null;
+   glyphs: ToolbarGlyphs;
+   iconOnly: boolean;
+@@ -228,6 +233,7 @@ interface ModelSheetTriggerProps {
+ function ModelSheetTrigger({
+   ModelIcon,
+   modelLabel,
++  accountName,
+   thinkingLabel,
+   glyphs,
+   iconOnly,
+@@ -300,6 +306,7 @@ function ModelSheetTrigger({
+               style={styles.triggerText}
+               testID="combined-model-selector-model-label"
+             />
++            <ModelTriggerAccount name={accountName} />
+             {thinkingLabel && triggerLabels.labels !== "model" ? (
+               <Text
+                 style={styles.triggerThinking}
 diff --git a/packages/app/src/composer/agent-controls/sheet-accounts.ts b/packages/app/src/composer/agent-controls/sheet-accounts.ts
 new file mode 100644
 index 0000000..2324d48
@@ -1736,17 +1921,16 @@ index 7f0124e..a6c0ffc 100644
      workspacePanels: collector.workspacePanels as EvaluatedPlugin["workspacePanels"],
 diff --git a/packages/app/src/plugins/model-accounts/host.tsx b/packages/app/src/plugins/model-accounts/host.tsx
 new file mode 100644
-index 0000000..13dfffa
+index 0000000..4139912
 --- /dev/null
 +++ b/packages/app/src/plugins/model-accounts/host.tsx
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,68 @@
 +import { useCallback, useEffect, useMemo } from "react";
-+import type { PluginHostProps, PluginModelAccounts, PluginOpenScreenInput } from "@getpaseo/plugin/client";
++import type { PluginHostProps, PluginModelAccounts } from "@getpaseo/plugin/client";
 +import { withUnistyles } from "react-native-unistyles";
 +import { useHosts } from "@/runtime/host-runtime";
 +import { splitHome } from "../bundled";
 +import { pluginThemeMapping, renderNothing, usePluginItemHost } from "../item-host";
-+import { openPluginScreen } from "../navigation";
 +import { PluginEnvironmentProvider } from "../popover";
 +import { useInstalledPlugins } from "../registry";
 +import { SurfaceErrorBoundary } from "../surface-error-boundary";
@@ -1763,7 +1947,9 @@ index 0000000..13dfffa
 +  const { home, plugin } = useMemo(() => splitHome(hosts, installed), [hosts, installed]);
 +  if (!plugin?.modelAccounts?.length) return null;
 +  return hosts
-+    .filter((host) => host.connections.some((c) => c.type === "routed" && c.originServerId === home))
++    .filter((host) =>
++      host.connections.some((c) => c.type === "routed" && c.originServerId === home),
++    )
 +    .map((host) => (
 +      <ThemedModelAccounts
 +        key={host.serverId}
@@ -1789,10 +1975,6 @@ index 0000000..13dfffa
 +      useModelAccountsStore.getState().set(serverId, accounts),
 +    [serverId],
 +  );
-+  const openScreen = useCallback(
-+    (screen: PluginOpenScreenInput) => openPluginScreen({ plugin, screen }),
-+    [plugin],
-+  );
 +  useEffect(() => () => onAccounts(null), [onAccounts]);
 +  return (
 +    <PluginEnvironmentProvider environment={environment}>
@@ -1803,7 +1985,7 @@ index 0000000..13dfffa
 +          Surface={Component}
 +          renderError={renderNothing}
 +        >
-+          <Component {...props} onAccounts={onAccounts} openScreen={openScreen} />
++          <Component {...props} onAccounts={onAccounts} />
 +        </SurfaceErrorBoundary>
 +      ))}
 +    </PluginEnvironmentProvider>
@@ -1903,12 +2085,12 @@ index 659d117..14218e8 100644
 +} from "./model-accounts.js";
 diff --git a/packages/plugin/src/client/model-accounts.ts b/packages/plugin/src/client/model-accounts.ts
 new file mode 100644
-index 0000000..2520d82
+index 0000000..3023a69
 --- /dev/null
 +++ b/packages/plugin/src/client/model-accounts.ts
-@@ -0,0 +1,50 @@
+@@ -0,0 +1,49 @@
 +import type { ComponentType } from "react";
-+import type { PluginHostProps, PluginOpenScreenInput } from "./contracts.js";
++import type { PluginHostProps } from "./contracts.js";
 +
 +/** One way an agent reaches its models, such as a sign-in or an API key. */
 +export interface PluginModelAccount {
@@ -1946,7 +2128,6 @@ index 0000000..2520d82
 +export interface PluginModelAccountsProps extends PluginHostProps {
 +  /** What the model picker of this host shows by account; null leaves the picker as it is. */
 +  onAccounts(accounts: PluginModelAccounts | null): void;
-+  openScreen(input: PluginOpenScreenInput): void;
 +}
 +
 +/**

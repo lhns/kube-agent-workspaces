@@ -480,7 +480,8 @@ func (r *AccountReconciler) removeSecondUser(ctx context.Context, account string
 		if d.Info[infoNS] != r.Namespace || d.Info[infoAccount] != account || len(parts) < 3 {
 			continue
 		}
-		err := r.Get(ctx, client.ObjectKey{Namespace: r.Namespace, Name: parts[1]}, &v1alpha1.User{})
+		// Past the cache, which may still show a User deleted just now: nothing asks again.
+		err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: r.Namespace, Name: parts[1]}, &v1alpha1.User{})
 		if !apierrors.IsNotFound(err) {
 			return err
 		}
