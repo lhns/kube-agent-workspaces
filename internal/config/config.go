@@ -423,7 +423,8 @@ func MatchHost(patterns []string, host string) bool {
 	return false
 }
 
-// AllowsRepository reports whether a clone from host gets through one of the proxies.
+// AllowsRepository reports whether a clone from host gets through one of the proxies without the
+// host being opened for the workspace.
 func AllowsRepository(p Profile, grants []Grant, host string) bool {
 	return MatchHost(TLSHosts(p, grants), host) || MatchHost(p.VendorHosts, host)
 }

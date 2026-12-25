@@ -32,6 +32,7 @@ class Api:
         self.signing = None  # the sign-in under way
         self.starts = 0
         self.revoked = None  # the account whose token the vendor refuses
+        self.closes = None  # a Git server somebody else closes again the next time it is opened
 
     def server_id(self, name):
         """The stand-in sandbox a new one runs on: its own by name, else the next free one."""
@@ -50,6 +51,7 @@ class Api:
         v = {k: w[k] for k in ("name", "repository", "profile", "storage", "grants", "powerState", "phase", "message", "serverID", "createdAt")}
         if self.cost:
             v["cost"] = {"spend": "0.42", "budget": "5"}
+        v["gitServers"] = w.get("gitServers", [])
         if w.get("repositoryMissing"):
             v["repositoryMissing"] = True
         return v
@@ -122,6 +124,22 @@ class Api:
             view["link"] = SIGN_IN_LINK
         return 200, view
 
+    def open_servers(self, w, servers):
+        """As the gateway: github.com is reached anyway. test/plugin-ui.sh's stand-in for git lets
+        a server through once it is told it is open."""
+        kept = [s for s in servers if s != "github.com"]
+        if self.closes in kept:
+            kept.remove(self.closes)
+            self.closes = None
+        for server in set(kept) - set(w.get("gitServers", [])):
+            touch({notes_id: "notes", shop_id: "shop", vault_id: "vault"}.get(w["serverID"], "notes"), f"opened-{server}")
+        w["gitServers"] = sorted(kept)
+
+    def check_reply(self, url):
+        host = url.split("/")[2]
+        state = {"private.example.org": "private", "moved.example.org": "moved", "down.example.org": "unreachable"}.get(host, "open")
+        return 200, {"host": host, "state": state, **({"to": "codeberg.org"} if state == "moved" else {})}
+
     def reply(self, method, path, body):
         if path == "accounts" or path.startswith("accounts/"):
             return self.account_reply(method, path, body)
@@ -130,6 +148,8 @@ class Api:
             if self.cost:
                 me["cost"] = {"spend": "3.5", "budget": "20"}
             return 200, me
+        if path == "git/check":
+            return self.check_reply(body["url"])
         if path == "options":
             return 200, {"profiles": [{"name": "default", "storage": "10Gi"}, {"name": "large", "storage": "50Gi"}],
                          "grants": [{"name": "deepseek", "hosts": ["api.deepseek.com"]}]}
@@ -159,6 +179,7 @@ class Api:
                  "storage": body.get("storage", "10Gi"), "grants": body.get("grants", []), "serverID": self.server_id(body["name"]),
                  "createdAt": "2026-12-23T00:00:00Z", "powerState": "On", "phase": "Starting", "message": "", "until": 0,
                  "repositoryMissing": body["name"] == self.missing}
+            self.open_servers(w, body.get("gitServers", []))
             if body.get("restore"):
                 disk = self.disks.pop(w["name"])
                 w.update(storage=disk["storage"], createdAt=disk["createdAt"], repository=disk.get("repository"))
@@ -181,6 +202,8 @@ class Api:
                 touch("notes", "restart", wait=False)
                 w["restarting"] = True
         w.update({k: body[k] for k in ("storage", "grants") if k in body})
+        if "gitServers" in body:
+            self.open_servers(w, body["gitServers"])
         return 200, self.view(w)
 
     def handle(self, route, request):
