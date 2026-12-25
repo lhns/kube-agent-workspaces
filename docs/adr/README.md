@@ -37,3 +37,4 @@ One file per decision that is hard to reverse or shapes the rest. An accepted de
 | [0031](0031-accounts-belong-to-users-litellm-uses-them.md) | Accounts belong to users, LiteLLM uses them | Proposed |
 | [0032](0032-a-sign-in-service-makes-account-tokens.md) | A sign-in service makes account tokens | Proposed |
 | [0033](0033-a-sandbox-holds-any-number-of-projects.md) | A sandbox holds any number of projects | Accepted |
+| [0034](0034-the-home-server-adds-projects.md) | The home server adds projects | Proposed |
