@@ -2079,8 +2079,8 @@
   end: ''
   folded: []
   overview: false
-  plain: A user's own instructions, skills and tool connections (CLAUDE.md, MCP) are missing in every new sandbox and should come along.
-  notes: 'Done when: a setting made once is there in a new sandbox.'
+  plain: Git config and CLAUDE.md are entered once in the settings, and each sandbox has a switch to use them. Skills and tool connections (MCP) may follow.
+  notes: 'Lines U1 to U3 of docs/spec.md, agreed with the owner on 25 December 2026. To check: how git and each agent load a shared file beside the local one. Done when: a sandbox with the switch on uses both, a value set in the sandbox wins, and one with the switch off has neither.'
 
 - id: spawn-disk-usage
   title: Show how full the disk is
