@@ -1,6 +1,6 @@
 # 0030 A project comes and goes with its sandbox
 
-Status: Proposed (2026-12-24)
+Status: Proposed (2026-12-24), replaced in part by [0033](0033-a-sandbox-holds-any-number-of-projects.md)
 
 ## Context
 

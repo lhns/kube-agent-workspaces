@@ -42,6 +42,7 @@ Paseo, Maka and T3 Code each drive Claude Code and Codex in their own way. [ACP]
 
 | Document | Contents |
 | --- | --- |
+| [Spec](docs/spec.md) | what we want in Paseo; every change to the interface names its line |
 | [Plan](docs/plan.md) | what gets built, the tests before it, the steps and their done criteria |
 | [Design](docs/design.md) | requirements, architecture, risks, open questions |
 | [Install](charts/kube-agent-workspaces/README.md) | the Helm chart and its settings; the values of an installation live with the cluster, not here |

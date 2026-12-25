@@ -22,7 +22,7 @@ kinds:
 lanes: [cluster, local, owner, upstream, none]
 
 # About 5 to 7 picks per day of work, plus what is being built now.
-overview: {min: 15, max: 26}
+overview: {min: 15, max: 27}
 
 # The whole history lies in a few weeks.
 layout: {band: week}
