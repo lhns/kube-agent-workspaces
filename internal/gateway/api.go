@@ -119,7 +119,8 @@ func (h *Handler) view(ws *v1alpha1.Workspace) Workspace {
 	v := Workspace{
 		Name: names.Plain(ws.Name, ws.Spec.Owner), Profile: ws.Spec.Profile, Storage: ws.Spec.Storage, Grants: ws.Spec.Grants,
 		PowerState: ws.Spec.PowerState, Phase: ws.Status.Phase, Message: ws.Status.Message,
-		ServerID: ws.Status.ServerID, CreatedAt: ws.CreationTimestamp.UTC(), Cost: ws.Status.Cost,
+		// Not from the status, which is still empty in the answer to a creation.
+		ServerID: names.ServerID(string(ws.UID)), CreatedAt: ws.CreationTimestamp.UTC(), Cost: ws.Status.Cost,
 	}
 	if r := ws.Spec.Repository; r != nil {
 		v.Repository = &Repository{URL: r.URL, Ref: r.Ref}

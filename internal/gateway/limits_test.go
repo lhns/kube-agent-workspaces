@@ -16,6 +16,7 @@ import (
 
 	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
 	"github.com/lhns/kube-agent-workspaces/internal/config"
+	"github.com/lhns/kube-agent-workspaces/internal/names"
 )
 
 // withConfig is a gateway whose configuration has these lines besides testConfig's profile.
@@ -197,4 +198,14 @@ func TestStorageLimitWithMoreDisksThanListed(t *testing.T) {
 	}
 	e := newEnv(t, withConfig(t, limited), userWith(many...))
 	expect(t, e.change("POST", "workspaces", `{"name":"a","storage":"1Gi"}`), 403, "too many kept disks")
+}
+
+// The app adds the first project with the ID of the answer to the creation, when the controller
+// hasn't seen the sandbox yet.
+func TestServerIDWithoutStatus(t *testing.T) {
+	h := &Handler{o: Options{Config: &config.Config{}}}
+	ws := &v1alpha1.Workspace{ObjectMeta: metav1.ObjectMeta{Name: "a", UID: "u"}}
+	if got := h.view(ws).ServerID; got != names.ServerID("u") {
+		t.Errorf("%q", got)
+	}
 }

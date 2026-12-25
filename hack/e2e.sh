@@ -395,6 +395,8 @@ step "gateway: who gets in"
 step "gateway: each user creates a workspace"
 for user in alice bob; do
   out=$(change "$user" POST workspaces "{\"name\":\"e2e-$user\",\"storage\":\"1Gi\"}")
+  # The app adds the first project with the ID of this very answer.
+  grep -q '"serverID":"srv_' <<<"$out" || fail "created without its server ID: $out"
   grep -qx 201 <<<"$out" || fail "create: $out"
 done
 grep -q 400 <<<"$(change bob POST workspaces '{"name":"x","owner":"alice"}')" || fail "owner accepted"
