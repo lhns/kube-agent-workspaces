@@ -51,6 +51,18 @@ spec:
             except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16]
       ports:
         - {protocol: TCP, port: 443}
+    {{- /* Listed private Git servers (ADR 0035). Each proxy still refuses their addresses,
+           unless its sandbox has the server open. */}}
+    {{- range $s := $.Values.accounts.gitServers }}
+    {{- $port := regexFind ":[0-9]+$" (toString $s.url) | trimPrefix ":" | default "443" }}
+    {{- range $a := $s.addresses }}
+    - to:
+        - ipBlock:
+            cidr: {{ $a }}/{{ ternary 128 32 (contains ":" $a) }}
+      ports:
+        - {protocol: TCP, port: {{ $port }}}
+    {{- end }}
+    {{- end }}
     {{- end }}
 {{- end }}
 ---
