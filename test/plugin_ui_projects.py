@@ -403,9 +403,13 @@ def remove_the_last(pg, api):
     remove(pg, f"host:{sid}:/workspace/again")
     expect(pg.get_by_text("Delete the sandbox too?")).to_be_visible(timeout=30000)
     on(pg, "kaw-confirm").click()
-    to_sandboxes(pg)
-    expect(on(pg, "kaw-state-solo")).to_have_text("Deleting…")
+    # On a phone the next step loads the page anew, which would cancel the request.
+    expect(pg.get_by_text("Delete the sandbox too?")).to_have_count(0, timeout=30000)
     assert api.sent("DELETE")[-1] == ("workspaces/solo", None), api.sent("DELETE")
+    to_sandboxes(pg)
+    if not phone:  # loading the page can take longer than the deletion
+        expect(on(pg, "kaw-state-solo")).to_have_text("Deleting…")
+    expect(on(pg, "kaw-state-solo")).to_have_count(0, timeout=40000)
     del api.hosts["solo"]
     hosts(api, *api.hosts)
 
