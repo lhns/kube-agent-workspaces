@@ -141,7 +141,7 @@ export function AccountSignIn({
           <Button theme={theme} testID="kaw-signin-open" kind="primary" label={`Open ${new URL(link).hostname}`} onPress={() => void openExternalUrl(link)} />
           <Button theme={theme} testID="kaw-signin-copy" label="Copy link" onPress={() => void copyText(link)} />
         </View>
-        {state.codeRefused || odd ? say("That code didn't work. Copy it again from the page.", "danger") : null}
+        {state.codeRefused || odd ? say("That code didn't work. Open the page again and copy the new code.", "danger") : null}
         <Note theme={theme} tone="normal">
           Paste the code from the page.
         </Note>

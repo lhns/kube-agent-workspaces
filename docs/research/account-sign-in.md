@@ -48,7 +48,7 @@ The intake checks again. Its `replaceKey` makes the Secret if it is missing, as 
 In "Add account", for a Claude subscription: a primary button "Sign in with Claude" and, below, "Paste a token instead". After it:
 
 1. "Open claude.ai" (a button, and the link to copy), then a field "Paste the code from the page", and "Continue".
-2. A refused code: "That code didn't work. Copy it again from the page."
+2. A refused code: "That code didn't work. Open the page again and copy the new code."
 3. Done: the step after saving that exists, which offers the restart.
 
 Accounts page: "Sign in again" on every Claude account, and beside a test the vendor refused. It replaces the token and needs no restart. That a login has ended is not noticed by itself: the chat shows Claude's error.

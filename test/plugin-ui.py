@@ -1384,7 +1384,7 @@ def account_sign_in(pg, api):
     send("wrong-code")
     expect(status).to_have_text("Checking the code…")
     shot(pg, "sign-in-checking")
-    expect(status).to_have_text("That code didn't work. Copy it again from the page.", timeout=30000)
+    expect(status).to_have_text("That code didn't work. Open the page again and copy the new code.", timeout=30000)
     shot(pg, "sign-in-refused")
     # A page that was dropped while its user was away: the dialog comes back, to the same one.
     pg.reload()
@@ -1461,7 +1461,7 @@ def account_sign_in(pg, api):
     shot(pg, "phone-sign-in-after-reload")
     reveal(pg, code)
     send("wrong-code")
-    expect(status).to_have_text("That code didn't work. Copy it again from the page.", timeout=30000)
+    expect(status).to_have_text("That code didn't work. Open the page again and copy the new code.", timeout=30000)
     shot(pg, "phone-sign-in-refused")
     send("good#code")
     expect(tid("kaw-added")).to_have_text("Claude was added.", timeout=30000)
