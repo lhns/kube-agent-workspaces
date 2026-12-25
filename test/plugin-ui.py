@@ -11,6 +11,7 @@ phase, notes_id, shop_id, vault_id, home_id = sys.argv[1:6]
 PATCHED = os.environ.get("PATCHED") == "true"  # our Paseo build, see plugin-ui.sh
 REPOSITORY = "https://github.com/someone/online-shop.git"
 ABOUT = "A sandbox is an isolated machine for one project. Its sign-ins, files and costs are its own."
+SIGN_IN_LINK = "https://claude.ai/oauth/authorize?test=1"
 expect.set_options(timeout=20000)
 
 
@@ -25,6 +26,10 @@ class Api:
         self.missing = None  # the sandbox whose repository can't be cloned
         self.accounts = None  # None: accounts are switched off
         self.restart_needed = []
+        self.sign_in = False  # whether the installation has the sign-in service
+        self.signing = None  # the sign-in under way
+        self.starts = 0
+        self.revoked = None  # the account whose token the vendor refuses
 
     def view(self, w):
         if w["until"] and time.time() > w["until"]:
@@ -54,9 +59,12 @@ class Api:
                     vendor("openai", "OpenAI", "vendor", ["claude", "codex", "opencode"], ["codex", "opencode"], ["gpt-5.1"]),
                     vendor("deepseek", "DeepSeek", "vendor", ["claude", "codex", "opencode"], ["opencode"], ["deepseek-chat", "deepseek-reasoner"])],
                 "accounts": self.accounts or [],
-                "restartNeeded": self.restart_needed}
+                "restartNeeded": self.restart_needed,
+                **({"signIn": ["claude"]} if self.sign_in else {})}
+        if path == "accounts/sign-in" or path.startswith("accounts/sign-in/"):
+            return self.sign_in_reply(path[len("accounts/sign-in/"):], body)
         if path == "accounts/test":
-            ok = not str(body.get("key", "")).startswith("bad")
+            ok = not (str(body.get("key", "")).startswith("bad") or body.get("id") == self.revoked)
             return 200, {"result": "ok" if ok else "refused", "message": "It works." if ok else "The key was refused."}
         if path == "accounts":
             account = new_account(f"a{len(self.accounts) + 1:012d}", body["provider"], body["label"], "claude-opus-5-6")
@@ -70,6 +78,37 @@ class Api:
         if method == "PATCH":
             account.update(body)
         return 200, account
+
+    def sign_in_reply(self, what, body):
+        """The sign-in service's states. A code that starts with "good" is the right one."""
+        s = self.signing
+        if not what:
+            self.starts += 1
+            self.signing = s = {"id": f"s{self.starts}", "of": body, "state": "starting", "until": time.time() + 2}
+        elif not s or body["id"] != s["id"]:
+            return 404, {"error": {"code": "not_found", "message": "there is no such sign-in"}}
+        if what == "code":
+            s.update(state="checking", code=body["code"], until=time.time() + 2, codeRefused=False)
+        if what == "cancel":
+            s.update(state="failed", message="Signing in was cancelled.", until=0)
+        if s["until"] and time.time() > s["until"]:
+            s["until"] = 0
+            if s["state"] == "starting":
+                s["state"] = "waiting"
+            elif not s["code"].startswith("good"):
+                s.update(state="waiting", codeRefused=True)
+            else:
+                s["state"] = "done"
+                of = s["of"]
+                if "account" in of:
+                    s["account"], self.revoked = of["account"], None
+                else:
+                    s["account"] = f"a{len(self.accounts) + 1:012d}"
+                    self.accounts.append(new_account(s["account"], "claude", of["label"], "claude-opus-5-6"))
+        view = {k: s[k] for k in ("id", "state", "codeRefused", "account", "message") if s.get(k)}
+        if s["state"] in ("waiting", "checking"):
+            view["link"] = SIGN_IN_LINK
+        return 200, view
 
     def reply(self, method, path, body):
         if path == "accounts" or path.startswith("accounts/"):
@@ -1292,7 +1331,147 @@ def by_account(pg, api):
     tid("kaw-to-accounts").click()
     expect(tid("kaw-no-accounts")).to_be_visible()
     shot(pg, "accounts-empty")
+    account_sign_in(pg, api)
     wanted()
+
+
+def account_sign_in(pg, api):
+    """Signing in to a subscription with a dialog, where the installation has the service."""
+    tid = lambda t: on(pg, t)
+    status = tid("kaw-signin-status")
+    code = tid("kaw-signin-code")
+    cancelled = lambda: [b["id"] for p, b in api.sent("POST") if p == "accounts/sign-in/cancel"]
+    started = lambda: [b for p, b in api.sent("POST") if p == "accounts/sign-in"]
+
+    def send(text):
+        code.fill(text)
+        tid("kaw-signin-send").click()
+
+    api.sign_in = True
+    pg.reload()
+    open_screen(pg)
+    tid("kaw-to-accounts").click()
+    tid("kaw-add-account").click()
+    expect(tid("kaw-sign-in")).to_be_visible()
+    expect(tid("kaw-key")).to_have_count(0)
+    expect(tid("kaw-account-name").locator("input")).to_have_value("Claude")
+    shot(pg, "sign-in-add")
+    tid("kaw-paste").click()
+    expect(tid("kaw-key")).to_contain_text("claude setup-token")
+    shot(pg, "sign-in-paste-instead")
+    tid("kaw-cancel").click()
+    expect(tid("kaw-confirm")).to_have_count(0)
+
+    # Cancel ends the sign-in.
+    tid("kaw-add-account").click()
+    tid("kaw-sign-in").click()
+    expect(status).to_have_text("Getting the sign-in link…")
+    shot(pg, "sign-in-starting")
+    expect(tid("kaw-signin-open")).to_be_visible(timeout=30000)
+    tid("kaw-cancel").click()
+    expect(tid("kaw-signin-open")).to_have_count(0)
+    pg.wait_for_timeout(2000)
+    assert cancelled() == ["s1"], cancelled()
+
+    tid("kaw-add-account").click()
+    tid("kaw-account-name").locator("input").fill("Home")
+    tid("kaw-sign-in").click()
+    expect(tid("kaw-signin-open")).to_be_visible(timeout=30000)
+    assert started()[-1] == {"provider": "claude", "label": "Home"}, started()
+    expect(tid("kaw-signin-open")).to_have_text("Open claude.ai")
+    shot(pg, "sign-in-link")
+    opens(pg, SIGN_IN_LINK)
+    send("wrong-code")
+    expect(status).to_have_text("Checking the code…")
+    shot(pg, "sign-in-checking")
+    expect(status).to_have_text("That code didn't work. Copy it again from the page.", timeout=30000)
+    shot(pg, "sign-in-refused")
+    # A page that was dropped while its user was away: the dialog comes back, to the same one.
+    pg.reload()
+    expect(tid("kaw-signin-open")).to_be_visible(timeout=60000)
+    shot(pg, "sign-in-after-reload")
+    assert len(started()) == 2 and cancelled() == ["s1"], (started(), cancelled())
+    send("good#code")
+    expect(tid("kaw-added")).to_have_text("Home was added.", timeout=30000)
+    shot(pg, "sign-in-done")
+    tid("kaw-added-done").click()
+    expect(tid("kaw-account-a000000000001")).to_contain_text("Home")
+    # Nothing is left to come back.
+    pg.reload()
+    expect(tid("kaw-account-a000000000001")).to_be_visible(timeout=60000)
+    pg.wait_for_timeout(3000)
+    expect(pg.get_by_text("Sign in with Claude")).to_have_count(0)
+
+    # A new token for an account there is.
+    shot(pg, "sign-in-accounts-page")
+    tid("kaw-sign-in-a000000000001").click()
+    expect(pg.get_by_text("Sign in to Home")).to_be_visible()
+    expect(tid("kaw-signin-open")).to_be_visible(timeout=30000)
+    assert started()[-1] == {"provider": "claude", "account": "a000000000001"}, started()
+    # The service forgot it, as after a restart of its own.
+    api.signing = None
+    expect(status).to_have_text("The sign-in was interrupted.", timeout=30000)
+    shot(pg, "sign-in-interrupted")
+    tid("kaw-signin-retry").click()
+    expect(tid("kaw-signin-open")).to_be_visible(timeout=30000)
+    tid("kaw-cancel").click()
+    expect(tid("kaw-signin-open")).to_have_count(0)
+
+    # Beside a test the vendor refused.
+    api.revoked = "a000000000001"
+    tid("kaw-more-a000000000001").click()
+    expect(tid("kaw-sign-in-refused-a000000000001")).to_have_count(0)
+    tid("kaw-test-a000000000001").click()
+    expect(tid("kaw-tested-a000000000001")).to_have_text("The key was refused.")
+    shot(pg, "sign-in-after-refused-test")
+    tid("kaw-sign-in-refused-a000000000001").click()
+    expect(tid("kaw-signin-open")).to_be_visible(timeout=30000)
+    send("good#code")
+    expect(status).to_have_text("Home is signed in. Running sandboxes use it at once.", timeout=30000)
+    shot(pg, "sign-in-again-done")
+    tid("kaw-added-done").click()
+    expect(status).to_have_count(0)
+
+    # On a phone, from a sandbox's chat: the dialog comes back there too.
+    resize(pg, PHONE)
+    open_screen(pg)
+    tid("kaw-to-accounts").click()
+    shot(pg, "phone-sign-in-accounts-page")
+    tid("kaw-add-account").click()
+    expect(tid("kaw-sign-in")).to_be_visible()
+    shot(pg, "phone-sign-in-add")
+    reveal(pg, tid("kaw-cancel"))
+    tid("kaw-cancel").click()
+    resize(pg, DESKTOP)
+    open_sandbox(pg, "notes", notes_id)
+    new_chat(pg)
+    resize(pg, PHONE)
+    tid("combined-model-selector").click()
+    tid("agent-controls-account").click()
+    pg.get_by_text("+ Add account").click()
+    reveal(pg, tid("kaw-sign-in"))
+    tid("kaw-sign-in").click()
+    expect(tid("kaw-signin-open")).to_be_visible(timeout=30000)
+    shot(pg, "phone-sign-in-link")
+    reveal(pg, tid("kaw-signin-send"))
+    shot(pg, "phone-sign-in-link-end")
+    pg.reload()
+    expect(tid("kaw-signin-open")).to_be_visible(timeout=60000)
+    shot(pg, "phone-sign-in-after-reload")
+    reveal(pg, code)
+    send("wrong-code")
+    expect(status).to_have_text("That code didn't work. Copy it again from the page.", timeout=30000)
+    shot(pg, "phone-sign-in-refused")
+    send("good#code")
+    expect(tid("kaw-added")).to_have_text("Claude was added.", timeout=30000)
+    shot(pg, "phone-sign-in-done")
+    expect(tid("kaw-restart")).to_be_visible(timeout=30000)
+    reveal(pg, tid("kaw-added-done"))
+    tid("kaw-added-done").click()
+    api.restart_needed = []
+    resize(pg, DESKTOP)
+    api.accounts.clear()
+    api.sign_in = False
 
 
 def disabled(pg, api):
