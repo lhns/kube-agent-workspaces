@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defaultName, entryId, firstVendor, placeOfModel, restarter, spentText } from "../client/account/model.ts";
+import { defaultName, entryId, firstVendor, keepSignIn, pendingSignIn, placeOfModel, restarter, signInFor, spentText } from "../client/account/model.ts";
 import { createApi, type Account, type Fetch } from "../client/api.ts";
 
 const account = (id: string, label: string, more: Partial<Account> = {}): Account => ({
@@ -100,4 +100,27 @@ test("a key is sent in the body only, and a refusal doesn't repeat it", async ()
   await assert.rejects(createApi(fetch).replaceKey("a000000000001", key), (error: Error) => !error.message.includes(key));
   assert.ok(calls.every((call) => !call.url.includes(key)));
   assert.equal(calls.at(-1)?.body, JSON.stringify({ key }));
+});
+
+test("a sign-in under way comes back where it was, and only there", () => {
+  const values = new Map<string, string>();
+  const store = { getItem: (k: string) => values.get(k) ?? null, setItem: (k: string, v: string) => void values.set(k, v) };
+  assert.equal(pendingSignIn(store, "accounts"), undefined);
+  keepSignIn(store, { at: "accounts", provider: "claude", label: "Work", id: "s1" });
+  assert.equal(pendingSignIn(store, "srv_other"), undefined);
+  assert.equal(pendingSignIn(store, "accounts")?.id, "s1");
+  keepSignIn(store, undefined);
+  assert.equal(pendingSignIn(store, "accounts"), undefined);
+  assert.equal(pendingSignIn(undefined, "accounts"), undefined);
+});
+
+test("a sign-in is for a new account or for one there is", () => {
+  assert.deepEqual(signInFor({ at: "accounts", provider: "claude", label: "Work" }), { provider: "claude", label: "Work" });
+  assert.deepEqual(signInFor({ at: "accounts", provider: "claude", label: "Work", account: "a1" }), { provider: "claude", account: "a1" });
+});
+
+test("an unknown sign-in is told apart from a failed request", async () => {
+  const reply = (status: number, body: unknown) => ({ status, type: "basic", headers: { get: () => "application/json" }, json: async () => body });
+  const fetch: Fetch = async (url) => (url.endsWith("me") ? reply(200, { csrf: "tok" }) : reply(404, { error: { code: "not_found", message: "there is no such sign-in" } }));
+  await assert.rejects(createApi(fetch).signInState("s1"), { code: "not_found", message: "There is no such sign-in." });
 });

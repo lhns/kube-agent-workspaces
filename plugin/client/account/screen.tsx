@@ -8,13 +8,24 @@ import { Button, message, Note, useAction, type Theme } from "../controls";
 import { api } from "../data";
 import { Dialog, Field } from "../dialogs";
 import { toggle } from "../model";
+import { store } from "../open";
 import { AddAccountDialog, PasteHint } from "./add";
 import { useAccounts, useRefreshAccounts, useRestarting } from "./data";
-import { agentList, agentNames, spentText } from "./model";
+import { agentList, agentNames, pendingSignIn, spentText, type PendingSignIn } from "./model";
 import { RestartNotice } from "./restart";
+import { AccountSignIn } from "./sign-in";
 
 type What = "rename" | "models" | "agents" | "key" | "delete";
-type Asked = { what: What; account: Account } | { what: "add" } | { what: "restart"; name: string } | null;
+type Asked = { what: What; account: Account } | { what: "add" } | { what: "sign-in"; pending: PendingSignIn } | { what: "restart"; name: string } | null;
+
+const here = "accounts";
+
+// The dialog of a sign-in that was under way when the page went.
+function leftOpen(): Asked {
+  const pending = pendingSignIn(store(), here);
+  if (!pending) return null;
+  return pending.account ? { what: "sign-in", pending } : { what: "add" };
+}
 
 export function AccountsScreen({ theme, layout }: PluginScreenProps) {
   const page = { flex: 1, backgroundColor: theme.colors.surface0 };
@@ -35,7 +46,7 @@ export function AccountsScreen({ theme, layout }: PluginScreenProps) {
 }
 
 function List({ theme }: { theme: Theme }) {
-  const [asked, setAsked] = useState<Asked>(null);
+  const [asked, setAsked] = useState<Asked>(leftOpen);
   const found = useAccounts();
   const close = () => setAsked(null);
   if (!found.data) {
@@ -84,9 +95,15 @@ function List({ theme }: { theme: Theme }) {
           account={account}
           vendor={data.providers.find((v) => v.id === account.provider)}
           ask={(what) => setAsked({ what, account })}
+          signIn={
+            data.signIn?.includes(account.provider)
+              ? () => setAsked({ what: "sign-in", pending: { at: here, provider: account.provider, label: account.label, account: account.id } })
+              : undefined
+          }
         />
       ))}
-      {asked?.what === "add" ? <AddAccountDialog theme={theme} accounts={data} onClose={close} /> : null}
+      {asked?.what === "add" ? <AddAccountDialog theme={theme} accounts={data} at={here} onClose={close} /> : null}
+      {asked?.what === "sign-in" ? <AccountSignIn theme={theme} pending={asked.pending} onClose={close} /> : null}
       {asked?.what === "restart" ? (
         <Modal title={`Restart ${asked.name}?`} open onOpenChange={(open) => !open && close()}>
           <Modal.Content>
@@ -115,7 +132,7 @@ function RestartRow({ theme, name, onRestart }: { theme: Theme; name: string; on
 
 const stateText = { Pending: "Being set up…", Ready: "Ready", Failed: "Problem" };
 
-function Card({ theme, account, vendor, ask }: { theme: Theme; account: Account; vendor: Vendor | undefined; ask(what: What): void }) {
+function Card({ theme, account, vendor, ask, signIn }: { theme: Theme; account: Account; vendor: Vendor | undefined; ask(what: What): void; signIn: (() => void) | undefined }) {
   const { busy, error, run } = useAction();
   const [tested, setTested] = useState<TestResult | null>(null);
   const [more, setMore] = useState(false);
@@ -149,6 +166,11 @@ function Card({ theme, account, vendor, ask }: { theme: Theme; account: Account;
             {tested.message}
           </Note>
         ) : null}
+        {signIn && tested?.result === "refused" ? (
+          <View style={{ alignItems: "flex-start" }}>
+            <Button theme={theme} testID={id("sign-in-refused")} kind="primary" label="Sign in again" onPress={signIn} />
+          </View>
+        ) : null}
         {error ? (
           <Note theme={theme} tone="danger" testID={id("error")}>
             {error}
@@ -158,6 +180,7 @@ function Card({ theme, account, vendor, ask }: { theme: Theme; account: Account;
           <Button theme={theme} testID={id("rename")} label="Rename" onPress={() => ask("rename")} />
           <Button theme={theme} testID={id("edit-models")} label="Models" onPress={() => ask("models")} />
           <Button theme={theme} testID={id("edit-agents")} label="Agents" onPress={() => ask("agents")} />
+          {signIn ? <Button theme={theme} testID={id("sign-in")} label="Sign in again" onPress={signIn} /> : null}
           <Button theme={theme} testID={id("more")} label={more ? "Less" : "More"} onPress={() => setMore(!more)} />
         </View>
         {more ? (

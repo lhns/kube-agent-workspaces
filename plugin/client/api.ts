@@ -77,7 +77,23 @@ export interface Accounts {
   accounts: Account[];
   // Running sandboxes that get the accounts at their next start.
   restartNeeded: string[];
+  // The providers one can sign in to instead of pasting; a gateway without the service says none.
+  signIn?: string[];
 }
+
+// How far a sign-in to an account is (ADR 0032).
+export interface SignInState {
+  id: string;
+  state: "starting" | "waiting" | "checking" | "done" | "failed";
+  // The vendor's page, where the code is.
+  link?: string;
+  codeRefused?: boolean;
+  account?: string;
+  message?: string;
+}
+
+// A new account under this name, or a new token for one.
+export type SignInFor = { provider: string; label: string } | { provider: string; account: string };
 
 export interface TestResult {
   result: string;
@@ -116,9 +132,12 @@ export type Fetch = (
 export class ApiError extends Error {
   // True when only signing in again helps.
   readonly signedOut: boolean;
-  constructor(message: string, signedOut = false) {
+  // The gateway's, such as "not_found".
+  readonly code: string | undefined;
+  constructor(message: string, signedOut = false, code?: string) {
     super(message);
     this.signedOut = signedOut;
+    this.code = code;
   }
 }
 
@@ -157,7 +176,10 @@ export function createApi(fetch: Fetch) {
     } catch {
       throw new ApiError(UNEXPECTED);
     }
-    if (!ok) throw new ApiError(sentence((data as { error?: { message?: string } })?.error?.message) ?? UNEXPECTED);
+    if (!ok) {
+      const error = (data as { error?: { code?: string; message?: string } })?.error;
+      throw new ApiError(sentence(error?.message) ?? UNEXPECTED, false, error?.code);
+    }
     return data as T;
   }
 
@@ -182,6 +204,10 @@ export function createApi(fetch: Fetch) {
     changeAccount: (id: string, c: { label?: string; models?: string[]; harnesses?: string[] }) => change<Account>("PATCH", account(id), c),
     replaceKey: (id: string, key: string) => change<Account>("PUT", `${account(id)}/key`, { key }),
     deleteAccount: (id: string) => change<unknown>("DELETE", account(id)),
+    startSignIn: (of: SignInFor) => change<SignInState>("POST", "accounts/sign-in", of),
+    signInState: (id: string) => change<SignInState>("POST", "accounts/sign-in/state", { id }),
+    signInCode: (id: string, code: string) => change<SignInState>("POST", "accounts/sign-in/code", { id, code }),
+    cancelSignIn: (id: string) => change<SignInState>("POST", "accounts/sign-in/cancel", { id }),
   };
 }
 

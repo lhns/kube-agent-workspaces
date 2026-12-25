@@ -6,11 +6,12 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "../data";
 import { folder } from "../model";
+import { store } from "../open";
 import { SignInDialog } from "../signin/dialog";
 import { accounts as signIns } from "../signin/signin";
 import { AddAccountDialog } from "./add";
 import { useAccounts } from "./data";
-import { addableAgents, OWN, placeOfModel, type Place } from "./model";
+import { addableAgents, OWN, pendingSignIn, placeOfModel, type Place } from "./model";
 
 // What Paseo's patch passes, which the plugin SDK's types don't have.
 export interface PickerAccounts {
@@ -32,7 +33,8 @@ export function ModelAccounts({ theme, host, layout, onAccounts, openScreen }: P
   const sandbox = sandboxes.data?.find((w) => w.serverID === host.id);
   const found = useAccounts(Boolean(sandbox));
   const data = sandbox && found.data?.enabled ? found.data : null;
-  const [adding, setAdding] = useState<string | null>(null);
+  // Also open for a sign-in that was under way when the page went.
+  const [adding, setAdding] = useState<string | null>(() => (pendingSignIn(store(), host.id) ? "" : null));
   const [signingIn, setSigningIn] = useState<(typeof signIns)[number] | null>(null);
   // A sandbox made after the list was read.
   const unknown = web && sandboxes.data !== undefined && !sandbox;
@@ -58,7 +60,7 @@ export function ModelAccounts({ theme, host, layout, onAccounts, openScreen }: P
   if (!sandbox) return null;
   return (
     <>
-      {adding !== null && data ? <AddAccountDialog theme={theme} accounts={data} agent={adding} sandbox={sandbox} onClose={() => setAdding(null)} /> : null}
+      {adding !== null && data ? <AddAccountDialog theme={theme} accounts={data} agent={adding} sandbox={sandbox} at={host.id} onClose={() => setAdding(null)} /> : null}
       {signingIn ? (
         <SignInDialog
           key={signingIn.id}
