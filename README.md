@@ -8,8 +8,8 @@ Coding-agent workspaces on Kubernetes: Claude Code, Codex and open models behind
 
 | Word | Means |
 | --- | --- |
-| **Sandbox** | ours: an isolated machine for one project, with its own sign-ins, files and costs. In Kubernetes the resource is called `Workspace` |
-| **Project** | Paseo's: a folder or repository. Default: one sandbox per project |
+| **Sandbox** | ours: an isolated machine for your projects, with its own sign-ins, files and costs. In Kubernetes the resource is called `Workspace` |
+| **Project** | Paseo's: a folder or repository in a sandbox |
 | **Workspace** | Paseo's: one task in a project, listed under it |
 | **Agent tab** | a chat with a coding agent in a Paseo workspace |
 | **Terminal** | a shell in the sandbox |

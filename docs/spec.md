@@ -60,21 +60,23 @@ Agreed with the owner on 25 December 2026. Every change to the interface names t
 | Patch 0001: no plugins from sandboxes | X1 | stays |
 | Patch 0002: our plugin runs without asking | asked for by the owner | stays |
 | Patch 0003: no work on the home server | N1 | stays |
-| Patch 0003: "Add project" makes a sandbox | against R1, P1, P2 | goes |
+| Patch 0003: "Add project" makes a sandbox | against R1, P1, P2 | gone; not yet tried on the cluster |
 | Patch 0004: no clipboard reads, no icons from sandboxes | X1 | stays |
 | Patch 0005: account button in the message bar | twice, with A3 | goes once ChatGPT accounts work |
 | Patch 0006: no `localhost` links | N1 | stays |
 | Patch 0007: no voice buttons where voice is off | against V1, V2 | goes once voice works |
 | Patch 0008: a way out of a deleted sandbox | S2 | stays |
-| Patch 0009: removing the last project deletes the sandbox | P3 | asks instead |
+| Patch 0009: removing the last project deletes the sandbox | P3 | asks instead; not yet tried on the cluster |
 | Patch 0010: "Done" in Agent settings | M3 | as wide as the sheet; not yet tried on the cluster |
 | Patch 0011: plugins learn the chosen model | only for 0005 | goes with it |
 | Patch 0012: a deleted sandbox leaves the sidebar at once | S2 | stays |
 | Patch 0013: selector by agent and account | A3, M1, M3 | opens as in the original at every width, plus the account; not yet tried on the cluster |
-| "New project" opens the Sandboxes page | P1 | its own dialog |
+| "New project" opens the Sandboxes page | P1 | gone: it opens the dialog; not yet tried on the cluster |
 | "Sandboxes" at the top of the sidebar | S2 | is at the bottom, on a phone under "More"; not yet tried on the cluster |
 | A page of our own for accounts | A4 | is in the settings, on our plugin's page under Plugins; not yet tried on the cluster |
 | Projects being set up, in the sidebar | P1 | stays |
+| Patch 0014: plugins can add projects | P1 | stays |
+| Patch 0015: Paseo's "Add project" sheet creates in a sandbox | P1, P2, S1 | new; not yet tried on the cluster |
 
 ## Order
 
