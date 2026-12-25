@@ -5,9 +5,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import {
   checkProject,
-  freeName,
-  repositoryName,
-  slug,
+  placeFor,
   stored,
   type Added,
   type Known,
@@ -273,22 +271,15 @@ export function createProjects({ file, now = Date.now, every = 2000 }: { file: s
       const { serverID, sandbox, kind } = input;
       const url = input.url?.trim() || undefined;
       const branch = (kind === "clone" && input.branch?.trim()) || undefined;
-      const name = input.name.trim() || repositoryName(url!);
       if ((await hosts().catch(() => undefined))?.get(serverID)) await look(serverID);
 
       // Nothing waits from here on, so that two calls can't both find a name free.
       const known = data.known[serverID] ?? [];
       // Those that are done are among the known, unless their project was removed again.
       const pending = data.pending.filter((p) => p.serverID === serverID && p.state !== "done");
-      const takenName = (n: string) => known.some((k) => k.name === n) || pending.some((p) => p.name === n);
-      const takenFolder = (f: string) => known.some((k) => k.path === `${PARENT}/${f}`) || pending.some((p) => p.folder === f);
-      const already = (n: string) => `${sandbox} already has a project named ${n}. `;
-      if (takenName(name)) {
-        return { ok: false, error: already(name) + (kind === "clone" ? "Choose another sandbox." : "Choose another name or another sandbox.") };
-      }
-      const folder =
-        kind === "folder" ? freeName(slug(name) || "project", takenFolder) : url ? repositoryName(url) : name;
-      if (takenFolder(folder)) return { ok: false, error: `${already(folder)}Choose another sandbox.` };
+      const place = placeFor(input, known, pending);
+      if ("error" in place) return { ok: false, error: place.error };
+      const { name, folder } = place;
 
       const id = randomUUID();
       data.pending.push({

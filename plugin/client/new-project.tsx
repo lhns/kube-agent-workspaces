@@ -1,0 +1,204 @@
+// What our Paseo (patches/paseo/0015) mounts once, apart from any screen: it says where new
+// projects go, which makes Paseo's "Add project" sheet ours, and asks about a sandbox whose last
+// project was removed.
+import { useRpc, useWorkspaces, type PluginHostProps } from "@getpaseo/plugin/client";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState, type ComponentType } from "react";
+import { checkProject, placeFor, projectsAdd, projectsState, repositoryName } from "../shared/projects";
+import type { Workspace } from "./api";
+import { message, type Theme } from "./controls";
+import { api, useOptions, useProjectsState } from "./data";
+import { LastProjectDialog, SandboxFields } from "./dialogs";
+import { defaultOptions, isDeleting, newWorkspace, pollInterval, sandboxName, sharedText, type SandboxOptions } from "./model";
+import { hideSandbox, lendOpen, openProjectPage, store } from "./open";
+
+// The types of our Paseo's plugin SDK, which the published one doesn't have yet.
+interface Input {
+  sandbox: string | null;
+  name: string;
+  url?: string;
+  branch?: string;
+  options?: unknown;
+}
+
+interface OptionsProps extends PluginHostProps {
+  value: unknown;
+  onChange(value: unknown): void;
+}
+
+export interface Source {
+  sandboxes: { id: string; label: string; stopped: boolean }[];
+  proposed: string | null;
+  newName(project: string): string;
+  NewOptions: ComponentType<OptionsProps>;
+  note(sandbox: string): string;
+  check(input: Input): string | null;
+  submit(input: Input): Promise<{ error: string; sandbox?: string } | null>;
+}
+
+export interface NewProjectProps extends PluginHostProps {
+  open(sandbox?: string): void;
+  provide(source: Source | null): void;
+}
+
+export function NewProject({ theme, layout, open, provide }: NewProjectProps) {
+  lendOpen(open);
+  // The API is on the origin of the web app; the desktop and phone apps have none.
+  if (layout.platform !== "web") return null;
+  return (
+    <>
+      <Provide provide={provide} />
+      <LastProject theme={theme} />
+    </>
+  );
+}
+
+function NewOptions({ theme, value, onChange }: OptionsProps) {
+  const options = useOptions();
+  if (!options.data) return null;
+  return <SandboxFields theme={theme} options={options.data} value={(value as SandboxOptions | undefined) ?? defaultOptions} onChange={onChange} />;
+}
+
+// The workspace used last comes first.
+const used = (w: { lastPromptAt: string | null; createdAt: string | null }) => w.lastPromptAt ?? w.createdAt ?? "";
+
+function Provide({ provide }: { provide: NewProjectProps["provide"] }) {
+  const queries = useQueryClient();
+  const add = useRpc(projectsAdd);
+  const { data } = useQuery({
+    queryKey: ["new-project"],
+    queryFn: async () => {
+      const [me, workspaces, disks, options] = await Promise.all([
+        api.me(),
+        api.workspaces(),
+        api.disks().catch(() => []),
+        api.options().catch(() => undefined),
+      ]);
+      return { costs: Boolean(me.cost), workspaces, disks, longest: options?.maxNameLength };
+    },
+    refetchInterval: (query) => pollInterval(query.state.data?.workspaces),
+    retry: false,
+  });
+  const projects = useProjectsState().data;
+  const offered = (data?.workspaces ?? [])
+    .filter((w) => w.phase !== "Error" && !isDeleting(store(), w))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const last = useWorkspaces({ hosts: offered.map((w) => w.serverID), orderBy: (a, b) => used(b).localeCompare(used(a)) })[0]?.hostId;
+  const proposed = last ?? offered[0]?.serverID ?? null;
+
+  const source = useMemo<Source>(() => {
+    const find = (id: string) => offered.find((w) => w.serverID === id);
+    const newName = (project: string) => sandboxName(project, [...(data?.workspaces ?? []), ...(data?.disks ?? [])], data?.longest);
+    const projectName = (input: Input) => input.name.trim() || repositoryName(input.url ?? "");
+    const kind = (input: Input) => (input.url === undefined ? "folder" : "clone");
+
+    const check = (input: Input) => {
+      const asked = { kind: kind(input), name: input.name, url: input.url, branch: input.branch } as const;
+      const refused = checkProject(asked);
+      const workspace = input.sandbox === null ? undefined : find(input.sandbox);
+      if (refused || !workspace) return refused || null;
+      const place = placeFor(
+        { ...asked, sandbox: workspace.name },
+        projects?.known[workspace.serverID] ?? [],
+        projects?.pending.filter((p) => p.serverID === workspace.serverID && p.state !== "done") ?? [],
+      );
+      return "error" in place ? place.error : null;
+    };
+
+    // Creates the sandbox, or starts it, and hands the project to the server half.
+    const submit = async (input: Input) => {
+      let workspace: Workspace | undefined;
+      const created = input.sandbox === null;
+      try {
+        if (created) {
+          // Asked anew: a name may have been taken meanwhile.
+          const [workspaces, disks] = await Promise.all([api.workspaces(), api.disks().catch(() => [])]);
+          const name = sandboxName(projectName(input), [...workspaces, ...disks], data?.longest);
+          workspace = await api.create(newWorkspace(name, (input.options as SandboxOptions | undefined) ?? defaultOptions));
+          hideSandbox(workspace.serverID, false);
+        } else {
+          workspace = (await api.workspaces()).find((w) => w.serverID === input.sandbox);
+          if (!workspace) return { error: "That sandbox is gone." };
+          if (workspace.powerState !== "On") await api.patch(workspace.name, { powerState: "On" });
+        }
+      } catch (error) {
+        return { error: message(error) };
+      }
+      let reason: string;
+      try {
+        const added = await add({
+          serverID: workspace.serverID,
+          sandbox: workspace.name,
+          kind: kind(input),
+          name: input.name,
+          ...(input.url === undefined ? {} : { url: input.url }),
+          ...(input.branch ? { branch: input.branch } : {}),
+        });
+        if (added.ok) {
+          void queries.invalidateQueries({ queryKey: ["projects"] });
+          openProjectPage(added.id, projectName(input));
+          return null;
+        }
+        reason = added.error;
+      } catch (error) {
+        reason = message(error);
+      }
+      // The list has the sandbox before the sheet chooses it.
+      await queries.invalidateQueries({ queryKey: ["new-project"] });
+      return {
+        error: created ? `The sandbox ${workspace.name} is there, but the project couldn't be added: ${reason}` : reason,
+        sandbox: workspace.serverID,
+      };
+    };
+
+    return {
+      sandboxes: offered.map((w) => ({ id: w.serverID, label: w.name, stopped: w.powerState !== "On" })),
+      proposed,
+      newName,
+      NewOptions,
+      note: (id) => (find(id)?.powerState === "Off" ? "It is stopped and will be started. " : "") + sharedText(data?.costs ?? false),
+      check,
+      submit,
+    };
+    // `offered` and `proposed` follow from the data.
+  }, [data, projects, proposed, add, queries]);
+
+  useEffect(() => provide(source), [provide, source]);
+  return null;
+}
+
+declare const window: {
+  addEventListener(type: string, listener: (event: { detail: { serverIDs: string[]; project: string } }) => void): void;
+  removeEventListener(type: string, listener: (event: never) => void): void;
+};
+
+// Our Paseo says so (patches/paseo/0009) when a removal left a sandbox without a project.
+function LastProject({ theme }: { theme: Theme }) {
+  const state = useRpc(projectsState);
+  const [asked, setAsked] = useState<{ workspace: Workspace; project: string }[]>([]);
+  useEffect(() => {
+    const listener = ({ detail }: { detail: { serverIDs: string[]; project: string } }) =>
+      void Promise.all([api.workspaces(), state({})]).then(([workspaces, { pending }]) => {
+        const emptied = workspaces.filter(
+          (w) =>
+            detail.serverIDs.includes(w.serverID) &&
+            // Not while another project is on its way there.
+            !pending.some((p) => p.serverID === w.serverID && p.state !== "done"),
+        );
+        setAsked((list) => [...list, ...emptied.map((workspace) => ({ workspace, project: detail.project }))]);
+        // Without an answer the sandbox just stays.
+      }, () => {});
+    window.addEventListener("kaw-last-project", listener);
+    return () => window.removeEventListener("kaw-last-project", listener);
+  }, [state]);
+  const first = asked[0];
+  return first ? (
+    <LastProjectDialog
+      key={first.workspace.name}
+      theme={theme}
+      workspace={first.workspace}
+      project={first.project}
+      onClose={() => setAsked((list) => list.slice(1))}
+    />
+  ) : null;
+}

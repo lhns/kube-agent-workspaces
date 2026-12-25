@@ -8,7 +8,6 @@ import { Pressable, Text, View, type PressableStateCallbackType } from "react-na
 import { useAccounts } from "./account/data";
 import type { Theme } from "./controls";
 import { api } from "./data";
-import { folder } from "./model";
 import { SignInDialog } from "./signin/dialog";
 import { accounts, type Account } from "./signin/signin";
 
@@ -59,7 +58,6 @@ export function SignInItem({ theme, host, layout }: PluginComposerItemProps) {
           key={open.id}
           theme={theme}
           serverId={host.id}
-          directory={folder(sandbox)}
           name={sandbox.name}
           account={open}
           costs={Boolean(sandbox.cost)}

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { failure } from "../server/failure.ts";
 import { createProjects, prune, type Paseo, type Project, type Projects } from "../server/projects.ts";
-import { checkProject, freeName, projectsAdd, projectsState, repositoryName, slug, type Added, type Stored } from "../shared/projects.ts";
+import { checkProject, freeName, projectsAdd, projectsState, repositoryName, slug, type Added, type Stored, placeFor } from "../shared/projects.ts";
 
 const project = (path: string, name?: string): Project => ({
   projectId: `id:${path}`,
@@ -343,4 +343,13 @@ test("the calls' schemas", () => {
   assert.equal(projectsAdd.input.safeParse(folder("x", { serverID: "" })).success, false);
   assert.equal(projectsAdd.output.safeParse({ ok: false }).success, false);
   assert.equal(projectsState.input.safeParse({}).success, true);
+});
+
+test("why a sandbox can't take a project", () => {
+  const known = [{ id: "1", name: "My Shop", path: "/workspace/my-shop", kind: "git" as const }];
+  const of = (name: string, kind: "folder" | "clone" = "folder", url?: string) => placeFor({ sandbox: "one", kind, name, url }, known, [{ name: "api", folder: "api" }]);
+  assert.deepEqual(of("Notes"), { name: "Notes", folder: "notes" });
+  assert.deepEqual(of("my shop"), { name: "my shop", folder: "my-shop-2" });
+  assert.deepEqual(of("api"), { error: "one already has a project named api. Choose another name or another sandbox." });
+  assert.deepEqual(of("", "clone", "https://h/o/api.git"), { error: "one already has a project named api. Choose another sandbox." });
 });

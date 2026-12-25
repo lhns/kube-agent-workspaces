@@ -5,7 +5,6 @@ import type { PluginHostProps } from "@getpaseo/plugin/client";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "../data";
-import { folder } from "../model";
 import { openAccounts, store } from "../open";
 import { SignInDialog } from "../signin/dialog";
 import { accounts as signIns } from "../signin/signin";
@@ -65,7 +64,6 @@ export function ModelAccounts({ theme, host, layout, onAccounts }: PickerProps) 
           key={signingIn.id}
           theme={theme}
           serverId={host.id}
-          directory={folder(sandbox)}
           name={sandbox.name}
           account={signingIn}
           costs={Boolean(sandbox.cost)}

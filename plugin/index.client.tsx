@@ -3,8 +3,8 @@ import { ModelAccounts, type PickerProps } from "./client/account/picker";
 import { AccountsSettings } from "./client/account/screen";
 import { lendModelAccounts, SignInItem } from "./client/composer";
 import type { ComponentType } from "react";
-import { drive } from "./client/driver";
-import { lendProjects, lendSettings } from "./client/open";
+import { NewProject, type NewProjectProps } from "./client/new-project";
+import { hasSheet, lend, lendSheet } from "./client/open";
 import { ProjectScreen } from "./client/project";
 import { WorkspacesScreen } from "./client/screen";
 import { NewProjectItem, SandboxesItem, SettingUpItem } from "./client/sidebar";
@@ -23,7 +23,11 @@ export default function contribute(client: PluginClientContext) {
   };
   lendModelAccounts(Boolean(addModelAccounts));
   addModelAccounts?.call(client, { id: "accounts", Component: ModelAccounts });
-  lendProjects(client.paseo.projects);
-  lendSettings((id) => client.openSettings(id));
-  return drive();
+  // Our Paseo's (patches/paseo/0015); without it there is no sheet for a new project.
+  const { addNewProject } = client as PluginClientContext & {
+    addNewProject?(contribution: { id: string; Component: ComponentType<NewProjectProps> }): void;
+  };
+  lendSheet(Boolean(addNewProject));
+  addNewProject?.call(client, { id: "new-project", Component: NewProject });
+  lend(client);
 }

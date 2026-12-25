@@ -116,3 +116,22 @@ export function checkProject({ kind, name, url = "", branch = "" }: Pick<Added, 
   if (kind === "existing" && !url && /[/\\]|^\./.test(given)) return "Use a name without / or \\ that doesn't start with a dot.";
   return "";
 }
+
+// What the project is called and its folder below /workspace, or why that sandbox can't take it.
+// The server decides; the dialog asks first, so that no sandbox is started for nothing.
+export function placeFor(
+  { sandbox, kind, name, url = "" }: Pick<Added, "sandbox" | "kind" | "name" | "url">,
+  known: readonly Known[],
+  // Those of this sandbox that are not done: the done ones are among the known.
+  pending: readonly Pick<Pending, "name" | "folder">[],
+): { name: string; folder: string } | { error: string } {
+  const address = url.trim();
+  const called = name.trim() || repositoryName(address);
+  const takenFolder = (f: string) => known.some((k) => k.path === `/workspace/${f}`) || pending.some((p) => p.folder === f);
+  const already = (n: string) => `${sandbox} already has a project named ${n}. `;
+  if (known.some((k) => k.name === called) || pending.some((p) => p.name === called)) {
+    return { error: already(called) + (kind === "clone" ? "Choose another sandbox." : "Choose another name or another sandbox.") };
+  }
+  const folder = kind === "folder" ? freeName(slug(called) || "project", takenFolder) : address ? repositoryName(address) : called;
+  return takenFolder(folder) ? { error: `${already(folder)}Choose another sandbox.` } : { name: called, folder };
+}
