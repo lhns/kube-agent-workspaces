@@ -304,6 +304,8 @@ def on(pg, testid):
 
 def leave_settings(pg):
     """Paseo's settings have a sidebar of their own."""
+    # After a reload neither is there at first.
+    expect(on(pg, "settings-sidebar").or_(sidebar(pg, "workspaces")).first).to_be_visible(timeout=60000)
     if on(pg, "settings-sidebar").count():
         on(pg, "settings-back-to-workspace").click()
         expect(on(pg, "settings-sidebar")).to_have_count(0)
@@ -1311,7 +1313,7 @@ def by_account(pg, api):
     expect(pg.get_by_test_id("model-row-kaw-claude-deepseek-chat-deepseek-chat")).to_be_visible()
     shot(pg, "picker-keyboard")
     pg.get_by_test_id("model-search-input").fill("opus")
-    expect(pg.get_by_text("Claude Code · Work").first).to_be_visible()
+    expect(pg.get_by_text("Claude · Work").first).to_be_visible()
     shot(pg, "picker-search")
     pg.get_by_test_id("model-search-input").fill("")
 
