@@ -6,17 +6,23 @@ unreachable for a moment must not lose its page.
 Apply with: git apply
 
 diff --git a/packages/app/src/app/h/[serverId]/_layout.tsx b/packages/app/src/app/h/[serverId]/_layout.tsx
-index df16818..43923db 100644
+index df16818..99993b8 100644
 --- a/packages/app/src/app/h/[serverId]/_layout.tsx
 +++ b/packages/app/src/app/h/[serverId]/_layout.tsx
-@@ -1,5 +1,6 @@
- import { Redirect, Stack, useLocalSearchParams } from "expo-router";
+@@ -1,9 +1,11 @@
+-import { Redirect, Stack, useLocalSearchParams } from "expo-router";
++import { Redirect, Stack, useLocalSearchParams, usePathname } from "expo-router";
  import { useHostRuntimeBootstrapState } from "@/app/_layout";
 +import { GoneHostNotice } from "@/hosts/gone-host";
  import { HostRouteProvider } from "@/navigation/host-route-context";
  import { resolveStartupRoute } from "@/navigation/host-runtime-bootstrap";
  import { ThemedStack } from "@/navigation/themed-stack";
-@@ -15,7 +16,12 @@ const SCREEN_OWNED_APPEARANCE = ["workspace/[workspaceId]/index"] as const;
+ import { useHostRegistryStatus, useHosts } from "@/runtime/host-runtime";
++import { parseServerIdFromPathname } from "@/utils/host-routes";
+ 
+ const HOST_STACK_SCREEN_OPTIONS = {
+   headerShown: false,
+@@ -15,7 +17,12 @@ const SCREEN_OWNED_APPEARANCE = ["workspace/[workspaceId]/index"] as const;
  const AGENT_SCREEN_OPTIONS = { gestureEnabled: false };
  
  export default function HostRouteLayout() {
@@ -30,6 +36,26 @@ index df16818..43923db 100644
  }
  
  function KnownHostRoute() {
+@@ -24,6 +31,10 @@ function KnownHostRoute() {
+   const hostRegistryStatus = useHostRegistryStatus();
+   const bootstrapState = useHostRuntimeBootstrapState();
+   const routeServerId = typeof params.serverId === "string" ? params.serverId : null;
++  // The parameters can be those of the page before. That page's host going away must not move a
++  // user who is elsewhere by now.
++  const pathServerId = parseServerIdFromPathname(usePathname());
++  const elsewhere = routeServerId !== null && pathServerId !== routeServerId;
+   const startupRoute = resolveStartupRoute({
+     route: { kind: "host", serverId: routeServerId },
+     startupBlocker: bootstrapState.startupBlocker,
+@@ -31,7 +42,7 @@ function KnownHostRoute() {
+     hosts,
+   });
+ 
+-  if (startupRoute.kind === "redirect") {
++  if (startupRoute.kind === "redirect" && !elsewhere) {
+     return <Redirect href={startupRoute.href} />;
+   }
+ 
 diff --git a/packages/app/src/hosts/gone-host.tsx b/packages/app/src/hosts/gone-host.tsx
 new file mode 100644
 index 0000000..4eb37ec

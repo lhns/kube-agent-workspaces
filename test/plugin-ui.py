@@ -995,6 +995,9 @@ def first(pg, api):
     assert api.sent("DELETE") == [("workspaces/notes", None)], api.sent("DELETE")
     if PATCHED:  # its project goes at once, while the home server still lists the sandbox
         expect(project(pg, f"host:{notes_id}:/workspace/notes")).to_have_count(0, timeout=15000)
+        # And the user stays where they are.
+        pg.wait_for_timeout(2000)
+        expect(tid("kaw-empty")).to_be_visible()
     # The host sync takes their hosts away. Our build drops them and their projects with them;
     # stock Paseo keeps them in the browser.
     wanted()
