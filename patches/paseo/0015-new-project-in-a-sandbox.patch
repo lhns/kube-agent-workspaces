@@ -53,10 +53,10 @@ index eb5d415..153b84d 100644
 +export { styles as addProjectStyles };
 diff --git a/packages/app/src/add-project-flow/new-project-sheet.tsx b/packages/app/src/add-project-flow/new-project-sheet.tsx
 new file mode 100755
-index 0000000..5159c16
+index 0000000..c81fa65
 --- /dev/null
 +++ b/packages/app/src/add-project-flow/new-project-sheet.tsx
-@@ -0,0 +1,694 @@
+@@ -0,0 +1,723 @@
 +import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 +import { Text, View } from "react-native";
 +import { StyleSheet, withUnistyles } from "react-native-unistyles";
@@ -102,6 +102,8 @@ index 0000000..5159c16
 +// Four results and the edge of a fifth, so that the fields below stay in view.
 +const RESULTS_HEIGHT = 250;
 +const SEARCH_DEBOUNCE_MS = 250;
++// An address is typed, not picked: longer, so that half of one isn't looked at.
++const ADDRESS_DEBOUNCE_MS = 600;
 +const NEW_SANDBOX = "New sandbox";
 +const PASTE_ONLY = "Paste an address, or sign in to GitHub in a sandbox to search.";
 +const NO_REPOSITORIES: GithubRepositoryChoice[] = [];
@@ -250,6 +252,21 @@ index 0000000..5159c16
 +  };
 +}
 +
++/** What the plugin has to say about a typed address, once it stays. */
++function useAddressLook(source: Entry["source"], url: string) {
++  const settled = useDebouncedValue(url, ADDRESS_DEBOUNCE_MS);
++  const look = useFetchQuery({
++    queryKey: ["new-project-address", settled],
++    queryFn: () => source.look(settled),
++    enabled: settled !== "",
++    dataShape: "value",
++    retry: false,
++    staleTimeMs: 15_000,
++  });
++  // Not what was said about an earlier text.
++  return settled === url && url !== "" ? (look.data ?? null) : null;
++}
++
 +function searchNotice(
 +  search: { error: string | null; pending: boolean },
 +  query: string,
@@ -369,6 +386,9 @@ index 0000000..5159c16
 +  const pick = useRepositoryPick(source.sandboxes, sandbox, tab === "git");
 +  const { rows, activeIndex, repository, selectRow } = pick;
 +  const checkout = repository ? checkoutName(repository.nameWithOwner) : "";
++  const url = tab === "git" ? (repository?.cloneUrl ?? "") : "";
++  const typed = repository?.id.startsWith(MANUAL_CHOICE_PREFIX) ? url : "";
++  const look = useAddressLook(source, typed);
 +
 +  const input = askedFor(
 +    sandbox,
@@ -376,7 +396,7 @@ index 0000000..5159c16
 +    name,
 +  );
 +  if (sandbox === null && options !== undefined) input.options = options;
-+  const ready = tab === "git" ? repository !== null : name.trim() !== "";
++  const ready = tab === "git" ? repository !== null && !look?.refused : name.trim() !== "";
 +  const { error, clearError, submitting, submit } = useSubmit(source, input, onClose, pickSandbox);
 +  // What was said about the old entries doesn't hold for new ones.
 +  useEffect(clearError, [tab, name, repositoryName, repository?.id, branch, clearError]);
@@ -470,6 +490,7 @@ index 0000000..5159c16
 +      ) : (
 +        <GitFields
 +          pick={pick}
++          address={look?.text ?? null}
 +          name={repositoryName}
 +          placeholder={checkout}
 +          onNameChange={setRepositoryName}
@@ -489,7 +510,7 @@ index 0000000..5159c16
 +        <Text style={styles.note} testID="new-project-note">
 +          {sandbox === null
 +            ? `It will be called ${source.newName(project)}.`
-+            : source.note(sandbox)}
++            : source.note(sandbox, url || undefined)}
 +        </Text>
 +      </View>
 +      {tab === "git" || sandbox === null ? (
@@ -509,6 +530,7 @@ index 0000000..5159c16
 +
 +function GitFields({
 +  pick,
++  address,
 +  name,
 +  placeholder,
 +  onNameChange,
@@ -517,6 +539,8 @@ index 0000000..5159c16
 +  disabled,
 +}: {
 +  pick: ReturnType<typeof useRepositoryPick>;
++  /** What there is to say about the typed address. */
++  address: string | null;
 +  name: string;
 +  placeholder: string;
 +  onNameChange: (name: string) => void;
@@ -552,6 +576,11 @@ index 0000000..5159c16
 +        maxHeight={RESULTS_HEIGHT}
 +        testID={RESULTS_TEST_ID}
 +      />
++      {address ? (
++        <Text style={styles.note} testID="new-project-address">
++          {address}
++        </Text>
++      ) : null}
 +      <Field label="Name (optional)">
 +        <FormTextInput
 +          key="git-name"
@@ -1198,10 +1227,10 @@ index 14218e8..aa937b8 100644
 +} from "./new-project.js";
 diff --git a/packages/plugin/src/client/new-project.ts b/packages/plugin/src/client/new-project.ts
 new file mode 100755
-index 0000000..c814422
+index 0000000..09b55ff
 --- /dev/null
 +++ b/packages/plugin/src/client/new-project.ts
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,60 @@
 +import type { ComponentType } from "react";
 +import type { PluginHostProps } from "./contracts.js";
 +
@@ -1234,8 +1263,10 @@ index 0000000..c814422
 +  newName(project: string): string;
 +  /** What a new sandbox is made with, shown under "More options". */
 +  NewOptions: ComponentType<PluginNewProjectOptionsProps>;
-+  /** The line below the chosen sandbox. */
-+  note(sandbox: string): string;
++  /** The line below the chosen sandbox; `url` is the repository's, once one is chosen. */
++  note(sandbox: string, url?: string): string;
++  /** What there is to say about a typed address; `refused` keeps it from being created. */
++  look(url: string): Promise<{ text: string; refused: boolean } | null>;
 +  /** Why this can't be asked for, or null. */
 +  check(input: PluginNewProjectInput): string | null;
 +  /**
