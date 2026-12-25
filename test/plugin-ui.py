@@ -220,7 +220,8 @@ class Api:
                       headers={"Set-Cookie": "kaw_csrf=tok; Path=/.kaw/; SameSite=Strict"} if path == "me" else {})
 
     def sent(self, method):
-        return [(p, b) for m, p, b in self.requests if m == method]
+        """The writes: looking at a typed address is none."""
+        return [(p, b) for m, p, b in self.requests if m == method and p != "git/check"]
 
 
 def new_account(id, vendor, label, *models, **more):

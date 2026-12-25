@@ -239,6 +239,8 @@ def typed_servers(pg, api):
         "If this is your own server, the administrator can allow it: accounts.gitServers in the chart.",
         False,
     )
+    # Nothing is said to open for it.
+    expect(on(pg, "new-project-note")).not_to_contain_text("will be able to connect")
     shot(pg, f"{prefix}new-project-private-address")
     address_text(pg, "https://moved.example.org/someone/tools.git", "This address leads to codeberg.org. Use that one.", False)
 
@@ -276,7 +278,7 @@ def typed_servers(pg, api):
     open_sheet(pg, "git")
     paste(pg, "https://down.example.org/someone/tools2.git")
     expect(on(pg, "new-project-address")).to_have_text("down.example.org can't be reached.")
-    choose_sandbox(pg, "shop-app")
+    expect(on(pg, "new-project-sandbox")).to_contain_text("shop-app")  # the one used last
     submit(pg)
     expect(on(pg, "kaw-project-status")).to_have_text("down.example.org can't be reached.", timeout=60000)
     shot(pg, f"{prefix}project-unreachable")

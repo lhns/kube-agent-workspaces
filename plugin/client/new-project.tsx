@@ -56,6 +56,20 @@ export function NewProject({ theme, layout, open, provide }: NewProjectProps) {
   );
 }
 
+async function look(url: string) {
+  // Not half an address.
+  if (checkProject({ kind: "clone", name: "", url })) return null;
+  try {
+    return lookText(await api.checkGit(url.trim()));
+  } catch (error) {
+    // An address the server refuses says why. Anything else: creating will tell.
+    return error instanceof ApiError && error.code === "invalid" ? { text: error.message, refused: true } : null;
+  }
+}
+
+// Addresses the sheet was told it can't create from: it asks for their note all the same.
+const refused = new Set<string>();
+
 function NewOptions({ theme, value, onChange }: OptionsProps) {
   const options = useOptions();
   if (!options.data) return null;
@@ -175,19 +189,16 @@ function Provide({ provide }: { provide: NewProjectProps["provide"] }) {
       NewOptions,
       note: (id, url) => {
         const workspace = find(id);
-        const server = url ? serverOf(url) : null;
+        // Nothing is opened for what can't be created.
+        const server = url && !refused.has(url) ? serverOf(url) : null;
         const opens = workspace && server && !isOpen(workspace, server) ? `Agents in ${workspace.name} will be able to connect to ${server}. ` : "";
         return opens + (workspace?.powerState === "Off" ? "It is stopped and will be started. " : "") + sharedText(data?.costs ?? false);
       },
       look: async (url) => {
-        // Not half an address.
-        if (checkProject({ kind: "clone", name: "", url })) return null;
-        try {
-          return lookText(await api.checkGit(url.trim()));
-        } catch (error) {
-          // An address the server refuses says why. Anything else: creating will tell.
-          return error instanceof ApiError && error.code === "invalid" ? { text: error.message, refused: true } : null;
-        }
+        const said = await look(url);
+        if (said?.refused) refused.add(url);
+        else refused.delete(url);
+        return said;
       },
       check,
       submit,
