@@ -2,6 +2,8 @@
 
 The plan for the lines P1 to P3 and S1 to S3 of the [spec](spec.md), 25 December 2026. The decision is [ADR 0033](adr/0033-a-sandbox-holds-any-number-of-projects.md).
 
+The checks are done and the [design](research/projects-and-sandboxes.md) follows from them; where the two differ, the design counts.
+
 ## What is wrong today
 1. "New project" opens the Sandboxes page and its dialog always makes a new sandbox.
 2. The Sandboxes page has a "New project" button and no "New sandbox". No sandbox without a project, no second project in one.
