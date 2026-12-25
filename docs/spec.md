@@ -79,13 +79,14 @@ Agreed with the owner on 25 December 2026. Every change to the interface names t
 | Patch 0011: plugins learn the chosen model | only for 0005 | goes with it |
 | Patch 0012: a deleted sandbox leaves the sidebar at once | S2 | stays |
 | Patch 0013: selector by agent and account | A3, M1, M3 | opens as in the original at every width, plus the account; not yet tried on the cluster |
-| "New project" opens the Sandboxes page | R1, P1 | gone: Paseo's own dialog, with a name and a sandbox; not yet tried on the cluster |
+| "New project" opens the Sandboxes page | R1, P1 | gone: Paseo's own dialog, with a name, a new sandbox unless another is chosen under "More options"; not yet tried on the cluster |
 | GitHub sign-in in every sandbox | against A6, X2 | goes once there are Git accounts |
-| "Sandboxes" at the top of the sidebar | S2 | is at the bottom, on a phone under "More"; not yet tried on the cluster |
+| "Sandboxes" at the top of the sidebar | S2 | is an icon in the row at the bottom, on a phone under "More"; not yet tried on the cluster |
 | A page of our own for accounts | A4 | is "Accounts" in the settings menu (patch 0016); not yet tried on the cluster |
 | Projects being set up, in the sidebar | P1 | stays |
 | Patch 0014: plugins can add projects | P1 | stays |
 | Patch 0015: Paseo's "Add project" sheet creates in a sandbox | P1, P2, S1 | new; not yet tried on the cluster |
+| Patch 0017: plugins can use Paseo's button | R3 | new: all our buttons are Paseo's own; not yet tried on the cluster |
 
 ## Order
 

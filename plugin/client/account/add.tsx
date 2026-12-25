@@ -91,15 +91,14 @@ export function AddAccountDialog({
             <Field theme={theme} testID="kaw-account-name" label="Name" value={label} onChangeText={setName} />
             <Note theme={theme}>You sign in on Claude's page and copy a code back here. All your sandboxes can then use your subscription.</Note>
             <Button
-              theme={theme}
               testID="kaw-sign-in"
               kind="primary"
               label="Sign in with Claude"
               disabled={!vendor || !label.trim()}
               onPress={() => setSigningIn({ at, provider: chosen, label: label.trim() })}
             />
-            <Button theme={theme} testID="kaw-paste" label="Paste a token instead" onPress={() => setPasting(true)} />
-            <Button theme={theme} testID="kaw-cancel" label="Cancel" onPress={onClose} />
+            <Button testID="kaw-paste" label="Paste a token instead" onPress={() => setPasting(true)} />
+            <Button testID="kaw-cancel" label="Cancel" onPress={onClose} />
           </>
         ) : (
           <>
@@ -133,9 +132,9 @@ export function AddAccountDialog({
             ) : null}
             <Note theme={theme}>A test sends one tiny request, which is billed like any other.</Note>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-              <Button theme={theme} wide testID="kaw-cancel" label="Cancel" onPress={onClose} />
-              <Button theme={theme} wide testID="kaw-test" label="Test" disabled={busy || !ready} onPress={test} />
-              <Button theme={theme} wide testID="kaw-confirm" kind="primary" label="Save" disabled={busy || !ready} onPress={save} />
+              <Button wide testID="kaw-cancel" label="Cancel" onPress={onClose} />
+              <Button wide testID="kaw-test" label="Test" disabled={busy || !ready} onPress={test} />
+              <Button wide testID="kaw-confirm" kind="primary" label="Save" disabled={busy || !ready} onPress={save} />
             </View>
           </>
         )}

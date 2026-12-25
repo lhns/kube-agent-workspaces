@@ -1,8 +1,9 @@
 import { useRpc } from "@getpaseo/plugin/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { projectsState } from "../shared/projects";
 import { ApiError, createApi, type Fetch } from "./api";
-import { diskKey, isDeleting, pollInterval } from "./model";
+import { diskKey, isDeleting, plain, pollInterval } from "./model";
 import { onScreen, store } from "./open";
 
 // Relative URLs: the gateway serves the app and the API.
@@ -40,10 +41,16 @@ export function useOverview(deleting: ReadonlySet<string>) {
   });
 }
 
+// useRpc for our server half, with errors that are fit to show.
+export const useServer = ((contract: Parameters<typeof useRpc>[0]) => {
+  const call = useRpc(contract);
+  return useMemo(() => plain(call), [call]);
+}) as typeof useRpc;
+
 // The projects being set up and those each sandbox held when last looked at, as the plugin's
 // server half has them (ADR 0034). `idle`: how often while none is being set up.
 export function useProjectsState(idle = 30000) {
-  const state = useRpc(projectsState);
+  const state = useServer(projectsState);
   return useQuery({
     queryKey: ["projects"],
     queryFn: () => state({}),

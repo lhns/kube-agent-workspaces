@@ -1,12 +1,12 @@
 // A new project's own page while it is set up.
-import { useHosts, useRpc, type PluginScreenProps } from "@getpaseo/plugin/client";
+import { useHosts, type PluginScreenProps } from "@getpaseo/plugin/client";
 import { Loading, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { projectsForget, projectsRetry, type Pending } from "../shared/projects";
 import type { Workspace } from "./api";
 import { Button, message, Note, useAction, type Theme } from "./controls";
-import { api, useOverview, useProjectsState, useRefresh } from "./data";
+import { api, useOverview, useProjectsState, useRefresh, useServer } from "./data";
 import { isDeleting, shownMessage, startingMessage } from "./model";
 import { compose, place, store } from "./open";
 import { GitHubDialog } from "./repository";
@@ -51,15 +51,15 @@ function Project({ theme, id, sandboxes }: { theme: Theme; id: string; sandboxes
   const refresh = useRefresh();
   // What was listed before may not know this project yet.
   useEffect(() => void refresh(), [id]);
-  const retry = useRpc(projectsRetry);
-  const forget = useRpc(projectsForget);
+  const retry = useServer(projectsRetry);
+  const forget = useServer(projectsForget);
   const { busy, error, run } = useAction();
   const [signingIn, setSigningIn] = useState(false);
   const entry = projects.data?.pending.find((p) => p.id === id);
   const workspace = overview.data?.workspaces.find((w) => w.serverID === entry?.serverID);
 
   const button = (testID: string, label: string, onPress: () => void, kind: "primary" | "secondary" = "secondary") => (
-    <Button theme={theme} testID={testID} kind={kind} label={label} disabled={busy} onPress={onPress} />
+    <Button testID={testID} kind={kind} label={label} disabled={busy} onPress={onPress} />
   );
   const leave = button("kaw-project-sandboxes", "Go to Sandboxes", sandboxes);
   const again = (kind?: Pending["kind"]) =>
@@ -226,7 +226,7 @@ function Done({ theme, entry }: { theme: Theme; entry: Pending }) {
         {noBranch ? `There is no branch ${branch}. The project is on its default branch.` : "Your project is ready."}
       </Status>
       {waiting || !projectId ? null : (
-        <Button theme={theme} testID="kaw-project-open" kind="primary" label="Open project" disabled={!online} onPress={() => compose(serverID, projectId)} />
+        <Button testID="kaw-project-open" kind="primary" label="Open project" disabled={!online} onPress={() => compose(serverID, projectId)} />
       )}
     </>
   );

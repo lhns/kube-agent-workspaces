@@ -25,6 +25,7 @@ class Api:
         self.disks, self.refusal = {}, None
         self.no_disks = False  # a gateway from before kept disks
         self.cost, self.signed_out = True, False
+        self.no_server_id = False  # the answer to a creation without the sandbox's server ID
         self.missing = None  # the sandbox whose repository can't be cloned
         self.accounts = None  # None: accounts are switched off
         self.restart_needed = []
@@ -164,7 +165,7 @@ class Api:
                 w.update(storage=disk["storage"], createdAt=disk["createdAt"], repository=disk.get("repository"))
             self.change(w, "On")
             self.workspaces[w["name"]] = w
-            return 201, self.view(w)
+            return 201, {**self.view(w), **({"serverID": ""} if self.no_server_id else {})}
         w = self.workspaces[path.split("/")[1]]
         if method == "DELETE":
             w["gone"] = time.time() + 6
@@ -227,11 +228,25 @@ def shot(pg, name):
     pg.screenshot(path=f"{SHOTS}/{name}.png")
 
 
+def button_shape(pg, testid):
+    """Paseo's own button: round ends, and its default height at this width."""
+    button = on(pg, testid)
+    expect(button).to_have_css("border-top-left-radius", "9999px")
+    height = 44 if pg.viewport_size["width"] < 768 else 32
+    assert round(button.bounding_box()["height"]) == height, (testid, button.bounding_box())
+
+
+def background(element):
+    return element.evaluate("e => getComputedStyle(e).backgroundColor")
+
+
 def act(pg, what, name):
     """Stop, Access, Add disk space and Delete are behind the card's "More"."""
     button = on(pg, f"kaw-{what}-{name}")
     if not button.is_visible():
         on(pg, f"kaw-more-{name}").click()
+    if what == "delete":  # it only asks: red text, and the fill is on the dialog's button
+        expect(button).to_have_css("background-color", "rgba(0, 0, 0, 0)")
     button.click()
 
 
@@ -395,6 +410,7 @@ def settings_menu(pg):
     expect(sidebar(pg, "new-project")).to_be_visible()
     shot(pg, "phone-sidebar")
     tid("sidebar-more").click()
+    expect(sidebar(pg, "workspaces")).to_have_text("Sandboxes")
     shot(pg, "phone-sidebar-more")
     sidebar(pg, "workspaces").click()
     expect(tid("kaw-new")).to_be_visible()
@@ -549,12 +565,22 @@ def close_sheet(pg):
 
 
 def sidebar_new_project(pg):
-    """The sidebar's first row opens the sheet, and the sandboxes' row is at the bottom."""
+    """The sidebar's first row opens the sheet, and the sandboxes' icon is in the row at the bottom."""
     item = sidebar(pg, "new-project")
     expect(item).to_have_attribute("aria-label", "New project")
     assert item.bounding_box()["y"] < 200
-    sandboxes = pg.get_by_test_id("sidebar-footer").locator(f'[data-testid="{sidebar_id("workspaces")}"]').locator("visible=true")
-    assert sandboxes.bounding_box()["y"] > DESKTOP["height"] - 150, sandboxes.bounding_box()
+    sandboxes = pg.get_by_test_id("sidebar-footer-bottom-line").locator(f'[data-testid="{sidebar_id("workspaces")}"]').locator("visible=true")
+    box = sandboxes.bounding_box()
+    # An icon: no label, as wide as its neighbours.
+    assert box["width"] < 40 and box["y"] > DESKTOP["height"] - 60, box
+    expect(sandboxes).to_have_attribute("aria-label", "Sandboxes")
+    expect(sandboxes).to_have_attribute("aria-selected", "true")  # its page is open
+    expect(sandboxes).to_have_text("")
+    pg.mouse.move(600, 400)  # it may rest on the icon, from the click that opened the page
+    sandboxes.hover()
+    expect(pg.get_by_test_id(f"{sidebar_id('workspaces')}-tooltip")).to_have_text("Sandboxes")
+    shot(pg, "sidebar-icon")
+    pg.mouse.move(600, 400)
     expect(setting_up(pg)).to_have_count(0)
     item.click()
     sheet(pg)
@@ -990,6 +1016,7 @@ def first(pg, api):
     expect(tid("kaw-month")).to_have_count(0)
     shot(pg, "empty")
     if PATCHED:
+        button_shape(pg, "kaw-new")
         sidebar_new_project(pg)
 
     tid("kaw-new").click()
