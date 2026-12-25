@@ -13,12 +13,16 @@ Served by the gateway under `/.kaw/api/v1/`, JSON only. The caller is the signed
 | `DELETE workspaces/{name}` | 202 with `{"volume"}`, the volume that stays |
 | `GET disks` | `{"disks": [{"name", "storage", "createdAt", "repository"?: {"url", "ref"?}}]}`, the caller's kept disks |
 | `DELETE disks/{name}` | 202; the disk is deleted shortly after, for good |
-| `GET accounts` | `{"enabled", "providers", "accounts": [Account], "restartNeeded": [name]}`, only the caller's; never a secret |
+| `GET accounts` | `{"enabled", "providers", "accounts": [Account], "restartNeeded": [name], "signIn"?: [provider]}`, only the caller's; never a secret |
 | `POST accounts/test` | `{"provider", "key", "model"?}` or `{"id", "model"?}`; answers `{"result", "message"}` |
 | `POST accounts` | `{"provider", "key", "label"?, "models"?, "harnesses"?}`, answers 201 with the Account |
 | `PATCH accounts/{id}` | `{"label"?, "models"?, "harnesses"?}`, answers 200 with the Account |
 | `PUT accounts/{id}/key` | `{"key"}`, answers 200 with the Account |
 | `DELETE accounts/{id}` | 202 with `{}` |
+| `POST accounts/sign-in` | `{"provider", "label"?}` for a new account or `{"provider", "account"}` for a new token of one; answers a SignIn |
+| `POST accounts/sign-in/state` | `{"id"}`, answers a SignIn |
+| `POST accounts/sign-in/code` | `{"id", "code"}`, answers a SignIn |
+| `POST accounts/sign-in/cancel` | `{"id"}`, answers a SignIn |
 
 `Workspace`: `{"name", "repository", "profile", "storage", "grants", "powerState", "phase", "message", "serverID", "createdAt", "repositoryMissing"?, "restartNeeded"?, "cost"?: {"spend", "budget"}}`.
 
@@ -36,8 +40,8 @@ A subscription or API key that all the caller's sandboxes use through LiteLLM, w
 
   | `id` | What `key` is | Allowed harnesses (default) |
   |---|---|---|
-  | `claude` | what `claude setup-token` prints, `sk-ant-oat…` | `claude` |
-  | `anthropic` | an API key; a setup token is refused | `claude`, `codex`, `opencode` (`claude`, `opencode`) |
+  | `claude` | what `claude setup-token` prints, `sk-ant-oat…` (refused for every other provider) | `claude` |
+  | `anthropic` | an API key | `claude`, `codex`, `opencode` (`claude`, `opencode`) |
   | `openai` | an API key | `claude`, `codex`, `opencode` (`codex`, `opencode`) |
   | `deepseek`, `openrouter` | an API key | `claude`, `codex`, `opencode` (`opencode`) |
 
@@ -62,6 +66,27 @@ A subscription or API key that all the caller's sandboxes use through LiteLLM, w
   account restarts the proxies of the caller's sandboxes once, which can break off an answer. A
   replaced key applies at once.
 - Errors about a body never repeat it: they say `bad request body` or what a field must be.
+
+### Signing in
+
+Instead of pasting a token, where `GET accounts` names the provider in `signIn`
+([ADR 0032](adr/0032-a-sign-in-service-makes-account-tokens.md),
+[design](research/account-sign-in.md)). Elsewhere these requests are `not_found`.
+
+`SignIn`: `{"id", "state", "link"?, "codeRefused"?, "account"?, "message"?}`.
+
+- `state` is `starting`, `waiting` (open `link`, sign in and send the code of that page),
+  `checking`, `done` (`account` names the account) or `failed` (`message` says why). Ask for the
+  state about once a second or two.
+- `codeRefused` with `waiting`: the code didn't work; `link` may be a new one.
+- A user has one sign-in at a time: a new start ends the earlier one. It ends after 15 minutes,
+  and is forgotten 5 minutes after its end, or when the service restarts: `not_found`.
+- Once the vendor gave the token, `cancel` and a new start wait until it is stored, and the
+  answer can be `done`.
+- A start is refused like an add: another provider, another user's account (`not_found`) or one
+  of another provider, or as many accounts as one user may have (`forbidden`). Too many
+  sign-ins at once, on the whole installation, is `unavailable`.
+- A code is one line of at most 2048 visible characters.
 
 - Changes need the header `X-Kaw-CSRF` with the value from `me`, the matching cookie, and a same-origin request.
 - Errors are `{"error": {"code", "message"}}` with codes `invalid`, `not_found`, `conflict`, `forbidden`, `unavailable`. Another user's sandbox is `not_found`.

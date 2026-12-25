@@ -571,4 +571,37 @@ run curl -fsS http://127.0.0.1:6767/api/health >/dev/null || fail "root start: /
 [ "$(run stat -c '%u %a' "$config")" = "1000 600" ] || fail "root start: config isn't paseo's"
 ok "root start on an empty volume"
 
+# The chart's sign-in service, as its pod runs it: read-only, memory for /tmp, and here without a
+# network. The real `claude setup-token` gives a link and refuses a code that is cut off, both
+# without one; whether its words still match is what this tells. A sign-in that works needs an
+# account and is not tried.
+docker rm -f "$name" >/dev/null
+docker run -d --name "$name" --network none --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges \
+  --read-only --tmpfs /tmp -e KAW_ACCOUNTS_TOKEN=made-up -e KAW_INTAKE=http://intake.invalid:8082 \
+  --entrypoint /usr/bin/tini "$image" -- /usr/local/bin/node /etc/kaw/account-sign-in.js >/dev/null
+out=$(run timeout 60 node -e '
+const call = async (path, body) => (await fetch("http://127.0.0.1:8083/v1/sign-in" + path,
+  { method: "POST", headers: { Authorization: "Bearer made-up" }, body: JSON.stringify(body) })).json();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (s, state) => {
+  for (let i = 0; i < 200 && s.state !== state; i++) { await sleep(100); s = await call("/state", { user: "u", id: s.id }); }
+  if (s.state !== state) throw new Error("state " + JSON.stringify(s));
+  return s;
+};
+(async () => {
+  for (let i = 0; ; i++) try { await call("", {}); break; } catch (e) { if (i > 100) throw e; await sleep(100); }
+  let s = await until(await call("", { user: "u", provider: "claude", label: "x" }), "waiting");
+  console.log("link " + new URL(s.link).hostname);
+  await call("/code", { user: "u", id: s.id, code: "cut-off" });
+  s = await until(await call("/state", { user: "u", id: s.id }), "waiting");
+  console.log("refused " + s.codeRefused);
+  console.log("end " + (await call("/cancel", { user: "u", id: s.id })).state);
+})();') || fail "the sign-in service: $out"
+[ "$out" = $'link claude.ai\nrefused true\nend failed' ] || fail "the sign-in service: $out"
+sleep 1
+left=$(run sh -c 'ls /tmp; pgrep -af "setup-token" || true')
+[ -z "$left" ] || fail "the sign-in left: $left"
+! docker logs "$name" 2>&1 | grep -q 'oauth/authorize' || fail "the sign-in service logged what the command printed"
+ok "claude setup-token gives the sign-in service a link"
+
 echo PASS
