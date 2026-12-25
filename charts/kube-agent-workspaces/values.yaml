@@ -153,6 +153,13 @@ networkPolicy:
 # secrets. The providers are fixed; a user can't name a server of their own.
 accounts:
   enabled: false
+  # Users sign in to a Claude subscription in a dialog instead of pasting a token (ADR 0032):
+  # one more pod runs the vendor's own command. Off without an image.
+  signIn:
+    image: ""   # a workspace image of this release; pulled with config.imagePullSecrets
+    resources:
+      requests: {cpu: 50m, memory: 64Mi}
+      limits: {memory: 1Gi}   # five sign-ins at once took 290 MB
 
 # Model costs per workspace and user, with a LiteLLM of this chart's own and its Postgres
 # (ADR 0018). Off by default; with it every workspace gets a key with a budget.

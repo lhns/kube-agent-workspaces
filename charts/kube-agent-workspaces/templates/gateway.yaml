@@ -81,6 +81,9 @@ spec:
         {{- if include "kaw.accounts" . }}
         kube-vnet/net.accounts: egress
         {{- end }}
+        {{- if include "kaw.signin" . }}
+        kube-vnet/net.sign-in: egress
+        {{- end }}
         {{- with $g.podLabels }}
         {{- toYaml . | nindent 8 }}
         {{- end }}

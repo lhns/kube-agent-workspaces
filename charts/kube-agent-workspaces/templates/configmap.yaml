@@ -7,7 +7,11 @@
 {{- end }}
 {{- $_ := unset $config "accounts" }}
 {{- if include "kaw.accounts" . }}
-{{- $_ := set $config "accounts" (dict "intake" (printf "http://%s:8082" (include "kaw.intake.name" .))) }}
+{{- $accounts := dict "intake" (printf "http://%s:8082" (include "kaw.intake.name" .)) }}
+{{- if include "kaw.signin" . }}
+{{- $_ := set $accounts "signIn" (printf "http://%s:8083" (include "kaw.signin.name" .)) }}
+{{- end }}
+{{- $_ := set $config "accounts" $accounts }}
 {{- end }}
 {{- /* The controller's part of the litellm values; no keys and no prices. */}}
 {{- $_ := unset $config "litellm" }}

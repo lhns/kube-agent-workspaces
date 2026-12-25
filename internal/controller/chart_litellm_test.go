@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"sigs.k8s.io/yaml"
+
 	"github.com/lhns/kube-agent-workspaces/internal/config"
 )
 
@@ -78,7 +80,7 @@ var accountsValues = append(slices.Clone(litellmValues), "--set", "accounts.enab
 // Needs helm.
 func TestChartAccounts(t *testing.T) {
 	without, err := renderChart(t, append(slices.Clone(gatewayValues), litellmValues...)...)
-	for _, not := range []string{"store_model_in_db", "KAW_ACCOUNTS_TOKEN", "-intake", "kube-vnet/net.accounts", "resources: [accounts]", "patch]}\n  - {apiGroups: [agents"} {
+	for _, not := range []string{"store_model_in_db", "KAW_ACCOUNTS_TOKEN", "-intake", "kube-vnet/net.accounts", "-sign-in", "signIn:", "resources: [accounts]", "patch]}\n  - {apiGroups: [agents"} {
 		if err != nil || strings.Contains(without, not) {
 			t.Error(err, "shows while off:", not)
 		}
@@ -109,5 +111,55 @@ func TestChartAccounts(t *testing.T) {
 		if out, err := renderChart(t, append(slices.Clone(accountsValues), "--set", change)...); err == nil || !strings.Contains(out, want) {
 			t.Errorf("%s: %v %.300s", change, err, out)
 		}
+	}
+}
+
+// The sign-in service is there only with an image for it. Needs helm.
+func TestChartSignIn(t *testing.T) {
+	without, err := renderChart(t, append(slices.Clone(gatewayValues), accountsValues...)...)
+	if err != nil || strings.Contains(without, "-sign-in\n") || strings.Contains(without, "net.sign-in") || strings.Contains(without, "signIn:") {
+		t.Fatal(err, "shows without an image")
+	}
+	out, err := renderChart(t, append(slices.Clone(gatewayValues), append(slices.Clone(accountsValues),
+		"--set", "accounts.signIn.image=workspace:1", "--set", "config.imagePullSecrets[0].name=pull")...)...)
+	if err != nil {
+		t.Fatal(err, out)
+	}
+	docs := map[string]string{}
+	for _, doc := range strings.Split(out, "\n---") {
+		var o struct {
+			Kind     string
+			Metadata struct{ Name string }
+		}
+		if err := yaml.Unmarshal([]byte(doc), &o); err != nil {
+			t.Fatal(err)
+		}
+		docs[o.Kind+" "+o.Metadata.Name] = doc
+	}
+	const name = "r-kube-agent-workspaces-sign-in"
+	for key, wants := range map[string][]string{
+		"Deployment " + name: {"image: workspace:1", "replicas: 1", "type: Recreate", "automountServiceAccountToken: false",
+			"runAsNonRoot: true", "readOnlyRootFilesystem: true", "drop: [ALL]", "medium: Memory", "memory: 1Gi", "name: pull",
+			"/usr/bin/tini", "/etc/kaw/account-sign-in.js", "key: accountsToken", "value: http://r-kube-agent-workspaces-intake:8082",
+			"kube-vnet/net.accounts: egress", "kube-vnet/net.sign-in: ingress"},
+		"Service " + name: {"port: 8083"},
+		"Deployment r-kube-agent-workspaces-gateway": {"kube-vnet/net.sign-in: egress"},
+		"ConfigMap r-kube-agent-workspaces":          {"signIn: http://r-kube-agent-workspaces-sign-in:8083"},
+		"NetworkPolicy " + name:                      {"port: 8083", "port: 8082", "port: 443", "port: 53"},
+		"VirtualNetwork sign-in":                     {"8083"},
+	} {
+		for _, want := range wants {
+			if !strings.Contains(docs[key], want) {
+				t.Error(key, "misses", want)
+			}
+		}
+	}
+	// In from the gateway only, and the intake lets the service in.
+	in, _, _ := strings.Cut(docs["NetworkPolicy "+name], "egress:\n")
+	if strings.Count(in, "podSelector:") != 2 || !strings.Contains(in, "name: kube-agent-workspaces-gateway") {
+		t.Error("ingress", in)
+	}
+	if !strings.Contains(docs["NetworkPolicy r-kube-agent-workspaces-controller-ingress"], "name: kube-agent-workspaces-sign-in") {
+		t.Error("the intake does not let the service in")
 	}
 }

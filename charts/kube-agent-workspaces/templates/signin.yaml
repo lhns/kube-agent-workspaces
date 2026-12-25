@@ -1,0 +1,80 @@
+{{- if include "kaw.signin" . }}
+{{- $name := include "kaw.signin.name" . }}
+{{- /* Makes subscriptions' tokens with the vendor's own command (ADR 0032). No rights in the cluster. */}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "kaw.labels" (list . "-sign-in") | nindent 4 }}
+spec:
+  selector:
+    {{- include "kaw.selector" (list . "-sign-in") | nindent 4 }}
+  ports:
+    - {name: http, port: 8083, targetPort: http}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "kaw.labels" (list . "-sign-in") | nindent 4 }}
+spec:
+  replicas: 1
+  # The sign-ins are in memory: never two of them.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "kaw.selector" (list . "-sign-in") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "kaw.labels" (list . "-sign-in") | nindent 8 }}
+        kube-vnet/net.accounts: egress
+        kube-vnet/net.sign-in: ingress
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.config.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: sign-in
+          image: {{ .Values.accounts.signIn.image }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          # Not the image's entrypoint, which sets up a Paseo. tini reaps what is killed.
+          command: [/usr/bin/tini, --, /usr/local/bin/node, /etc/kaw/account-sign-in.js]
+          env:
+            - name: KAW_ACCOUNTS_TOKEN
+              valueFrom: {secretKeyRef: {name: {{ .Values.litellm.existingSecret }}, key: accountsToken}}
+            - name: KAW_INTAKE
+              value: http://{{ include "kaw.intake.name" . }}:8082
+          ports:
+            - {name: http, containerPort: 8083}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          {{- with .Values.accounts.signIn.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            # Each command's HOME is made here and removed after it.
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {medium: Memory, sizeLimit: 256Mi}
+      {{- with include "kaw.placement" . | trim }}
+        {{- . | nindent 6 }}
+      {{- end }}
+{{- end }}

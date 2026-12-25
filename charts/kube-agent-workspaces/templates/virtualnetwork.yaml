@@ -18,7 +18,19 @@ metadata:
   labels:
     {{- include "kaw.labels" (list . "") | nindent 4 }}
 spec:
-  description: "gateway -> controller, accounts' secrets (:8082)."
+  description: "accounts' secrets -> controller (:8082)."
+{{- end }}
+
+{{- if include "kaw.signin" . }}
+---
+apiVersion: kube-vnet.lhns.de/v1alpha1
+kind: VirtualNetwork
+metadata:
+  name: sign-in
+  labels:
+    {{- include "kaw.labels" (list . "") | nindent 4 }}
+spec:
+  description: "gateway -> sign-in service (:8083)."
 {{- end }}
 
 {{- if .Values.litellm.enabled }}
