@@ -6,20 +6,20 @@ Agreed with the owner on 25 December 2026. Every change to the interface names t
 
 - **R1.** Paseo stays as it is. Where it has a control or a place for something, we use that.
 - **R2.** We change Paseo for three reasons only: safety, something that can't work in a sandbox, or something Paseo doesn't have (sandboxes, accounts).
-- **R3.** What we add looks and behaves like the Paseo control beside it.
+- **R3.** What we add looks and behaves like the Paseo control beside it. Buttons have one shape everywhere, Paseo's own.
 - **R4.** When one of Paseo's own controls changes, the owner sees pictures of before and after, before the merge.
 - **R5.** A line counts as done when a browser test has clicked through it on a computer and a phone, and it was tried on the cluster.
 
 ## Projects
 
-- **P1.** Create a project with a name of your choice in a sandbox of your choice, or in a new one. It is in the sidebar at once, with a spinner until it is ready.
+- **P1.** Create a project with a name of your choice. It gets a new sandbox, unless you choose one of yours under "More options". It is in the sidebar at once, with a spinner until it is ready.
 - **P2.** Have several projects in one sandbox.
 - **P3.** Remove a project without losing its sandbox. With the last one, you are asked whether the sandbox goes too.
 
 ## Sandboxes
 
 - **S1.** Create a sandbox without a project.
-- **S2.** See, start, stop, enlarge, delete and restore sandboxes on one page, reached from the bottom of the sidebar.
+- **S2.** See, start, stop, enlarge, delete and restore sandboxes on one page, reached by a small icon in the row at the bottom of the sidebar.
 - **S3.** See there which projects each sandbox holds, and what it costs.
 
 ## Accounts
