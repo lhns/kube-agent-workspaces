@@ -1441,7 +1441,6 @@
   evidence:
   - 'PR #7'
   - docs/adr/0024-github-sign-in-in-the-sandbox.md
-  - image/kaw-github-login
   verdict_quote: ''
   headline: ''
   depends_on:
@@ -1454,7 +1453,7 @@
   - Only GitHub repositories lead to the GitHub sign-in (2026-12-24, commit 8e11da2)
   overview: false
   plain: After a GitHub sign-in in the sandbox, private repositories are cloned and agents can push.
-  notes: 'Merged with pull request 7 (ADR 0024, proposed). An agent there can use every repository the login covers. Done when: a private repository was cloned and pushed to on the cluster.'
+  notes: 'Merged with pull request 7 (ADR 0024, proposed). An agent there can use every repository the login covers. Done when: a private repository was cloned and pushed to on the cluster. 2026-12-26: The sign-in inside a sandbox is removed by Git accounts (accounts-github-once, ADR 0035), once that is merged.'
   waiting_on: a try with a private repository
 
 - id: accounts-dialog-decision
@@ -1597,6 +1596,8 @@
   outcome: unrated
   evidence:
   - docs/spec.md
+  - docs/adr/0035-git-servers-and-accounts-per-sandbox.md
+  - test/git-accounts.sh
   verdict_quote: ''
   headline: ''
   depends_on:
@@ -1609,7 +1610,7 @@
   folded: []
   overview: false
   plain: Sign in once to GitHub or a Git server of your own, and choose for each sandbox which account it uses. The token stays outside.
-  notes: 'Lines A5 and A6 of docs/spec.md, asked for by the owner. Tried with a stand-in for GitHub and a real Forgejo: the proxy can add the token to what git and gh send, and a new token counts without a restart. Open: whether GitHub gives its command line a token that does not expire. Done when: a private repository of GitHub and one of a Forgejo are copied into new sandboxes without signing in there.'
+  notes: 'Lines A5 and A6 of docs/spec.md, asked for by the owner. Tried with a stand-in for GitHub and a real Forgejo: the proxy can add the token to what git and gh send, and a new token counts without a restart. Open: whether GitHub gives its command line a token that does not expire. Done when: a private repository of GitHub and one of a Forgejo are copied into new sandboxes without signing in there. 2026-12-26: Built on the branch git-accounts (ADR 0035), not merged: a real Forgejo 17, a stand-in for GitHub, the real proxy and a browser with a fake user API. GitHub gave a lasting token in a trial with a real account. Open: the cluster, and real accounts in the product.'
 
 - id: accounts-chatgpt-shared
   title: Share one ChatGPT login

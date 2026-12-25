@@ -80,7 +80,8 @@ Agreed with the owner on 25 December 2026. Every change to the interface names t
 | Patch 0012: a deleted sandbox leaves the sidebar at once | S2 | stays |
 | Patch 0013: selector by agent and account | A3, M1, M3 | opens as in the original at every width, plus the account; not yet tried on the cluster |
 | "New project" opens the Sandboxes page | R1, P1 | gone: Paseo's own dialog, with a name, a new sandbox unless another is chosen under "More options"; not yet tried on the cluster |
-| GitHub sign-in in every sandbox | against A6, X2 | goes once there are Git accounts |
+| GitHub sign-in in every sandbox | against A6, X2 | gone; a login from before is removed at the sandbox's next start; not yet tried on the cluster |
+| Git accounts: added once, chosen per sandbox, the token in its proxy; search and copy without a sandbox | A6, X2 | new; not yet tried on the cluster or with a real account in the product |
 | "Sandboxes" at the top of the sidebar | S2 | is an icon in the row at the bottom, on a phone under "More"; not yet tried on the cluster |
 | A page of our own for accounts | A4 | is "Accounts" in the settings menu (patch 0016); not yet tried on the cluster |
 | Projects being set up, in the sidebar | P1 | stays |

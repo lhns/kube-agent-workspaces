@@ -7,25 +7,26 @@ Served by the gateway under `/.kaw/api/v1/`, JSON only. The caller is the signed
 | `GET me` | `{"name", "csrf", "cost"?: {"spend", "budget"}}`; also sets the CSRF cookie |
 | `GET options` | `{"profiles": [{"name", "storage"}], "grants": [{"name", "hosts"}], "maxNameLength"}`, only what the caller may use; never secret names |
 | `GET workspaces` | `{"workspaces": [Workspace]}`, only the caller's |
-| `POST workspaces` | creates one: `{"name", "repository"?: {"url", "ref"?}, "profile"?, "storage"?, "grants"?, "gitServers"?, "restore"?}`, answers 201 with the Workspace |
+| `POST workspaces` | creates one: `{"name", "repository"?: {"url", "ref"?}, "profile"?, "storage"?, "grants"?, "gitServers"?, "gitAccounts"?, "restore"?}`, answers 201 with the Workspace |
 | `GET workspaces/{name}` | one Workspace |
-| `PATCH workspaces/{name}` | `{"powerState"?, "storage"?, "grants"?, "gitServers"?}` |
+| `PATCH workspaces/{name}` | `{"powerState"?, "storage"?, "grants"?, "gitServers"?, "gitAccounts"?}` |
 | `DELETE workspaces/{name}` | 202 with `{"volume"}`, the volume that stays |
 | `GET disks` | `{"disks": [{"name", "storage", "createdAt", "repository"?: {"url", "ref"?}}]}`, the caller's kept disks |
 | `DELETE disks/{name}` | 202; the disk is deleted shortly after, for good |
 | `POST git/check` | `{"url"}`, answers `{"host", "state", "to"?}`; see [Git servers](#git-servers) |
-| `GET accounts` | `{"enabled", "providers", "accounts": [Account], "restartNeeded": [name], "signIn"?: [provider]}`, only the caller's; never a secret |
+| `GET accounts` | `{"enabled", "providers", "accounts": [Account], "restartNeeded": [name], "signIn"?: [provider], "git"?: {"signIn", "accounts": [GitAccount]}}`, only the caller's; never a secret |
+| `GET accounts/git/repositories?query=…` | what the caller's Git accounts find; see [Git accounts](#git-accounts) |
 | `POST accounts/test` | `{"provider", "key", "model"?}` or `{"id", "model"?}`; answers `{"result", "message"}` |
-| `POST accounts` | `{"provider", "key", "label"?, "models"?, "harnesses"?}`, answers 201 with the Account |
+| `POST accounts` | `{"provider", "key", "label"?, "models"?, "harnesses"?}`, answers 201 with the Account; for a Git server see [Git accounts](#git-accounts) |
 | `PATCH accounts/{id}` | `{"label"?, "models"?, "harnesses"?}`, answers 200 with the Account |
 | `PUT accounts/{id}/key` | `{"key"}`, answers 200 with the Account |
 | `DELETE accounts/{id}` | 202 with `{}` |
-| `POST accounts/sign-in` | `{"provider", "label"?}` for a new account or `{"provider", "account"}` for a new token of one; answers a SignIn |
+| `POST accounts/sign-in` | `{"provider", "label"?}` (no `label` for `github`) for a new account or `{"provider", "account"}` for a new token of one; answers a SignIn |
 | `POST accounts/sign-in/state` | `{"id"}`, answers a SignIn |
 | `POST accounts/sign-in/code` | `{"id", "code"}`, answers a SignIn |
 | `POST accounts/sign-in/cancel` | `{"id"}`, answers a SignIn |
 
-`Workspace`: `{"name", "repository", "profile", "storage", "grants", "gitServers", "powerState", "phase", "message", "serverID", "createdAt", "repositoryMissing"?, "restartNeeded"?, "cost"?: {"spend", "budget"}}`.
+`Workspace`: `{"name", "repository", "profile", "storage", "grants", "gitServers", "gitAccounts", "powerState", "phase", "message", "serverID", "createdAt", "repositoryMissing"?, "restartNeeded"?, "cost"?: {"spend", "budget"}}`.
 
 ## Git servers
 
@@ -59,6 +60,45 @@ what a page says about it. It opens nothing. It needs `accounts.enabled`; withou
 | `private` | the name leads to a private address and isn't listed |
 | `moved` | the server redirects to another one, `to` |
 | `unreachable` | no answer, or anything else |
+
+## Git accounts
+
+An account on a Git server, which the caller's sandboxes can use once it is chosen for them
+([ADR 0035](adr/0035-git-servers-and-accounts-per-sandbox.md)). No sandbox ever sees its token.
+They need `accounts.enabled`.
+
+`GitAccount`: `{"id", "kind", "server", "login", "pasted", "signInNeeded", "createdAt"}`. `kind`
+is `github`, `forgejo` (also Gitea, untested) or `git` (any other server, GitLab too: clone and
+push, no search, no name for commits). `server` is `https://HOST[:PORT]`. `signInNeeded`: the
+server refused the token the last time it was searched; a new token clears it.
+
+- `POST accounts` with `{"provider": "github", "key"}` or `{"provider": "git", "server",
+  "key", "username"?}`, answers 201 with the GitAccount. The server is asked before anything is
+  stored: whether it is Forgejo, whose token it is and whether it has the permissions (`repo`
+  for a classic GitHub token; `user: Read` and `repository: Read and write` for Forgejo). A
+  server that is neither needs `username`. `server` takes the same names as `gitServers`.
+- An error names the field where one is wrong or missing: `{"error": {"code", "message",
+  "field"?}}` with `field` `key`, `server` or `username`.
+- `PUT accounts/{id}/key` replaces the token, and refuses one of another login (`conflict`).
+  `PATCH` and `accounts/test` are `invalid` for a GitAccount. `DELETE` removes it: the proxies of
+  the sandboxes that had it are replaced.
+- The same login on the same server twice is `conflict`. Git accounts count towards the 10.
+- `gitAccounts` of a Workspace is a list of ids, written whole, at most 8 and one per server
+  (`conflict`), none by default and not remembered with a kept disk. A grant that sets
+  `GH_TOKEN` or `GITHUB_TOKEN` and a GitHub account exclude each other (`invalid`). Removed
+  accounts are left out of the answers. A change replaces the sandbox's proxy, not the sandbox;
+  one from before this needs a restart once (`restartNeeded`).
+
+### Search
+
+`GET accounts/git/repositories?query=…` asks all GitHub and Forgejo accounts at once:
+`{"repositories": [{"id", "account", "nameWithOwner", "description", "visibility", "updatedAt",
+"cloneUrl", "canPush"}], "problems": [{"account", "code", "text"}]}`, private ones first, then by
+date, at most 30. A repository that two accounts find is one, with the account that may push.
+Without `query` the accounts' own repositories are listed. `problems` says why an account found
+nothing: `conflict` (the token isn't accepted), `forbidden`, `limited`, `invalid` or
+`unavailable`; a server's own words are never passed on. `query` is at most 256 characters and is
+not logged. More than 15 a minute is 429 with the code `forbidden`.
 
 ## Accounts
 
@@ -121,6 +161,9 @@ Instead of pasting a token, where `GET accounts` names the provider in `signIn`
   of another provider, or as many accounts as one user may have (`forbidden`). Too many
   sign-ins at once, on the whole installation, is `unavailable`.
 - A code is one line of at most 2048 visible characters.
+- For `github` the answer while `waiting` also has `userCode`: the user opens `link`, types it
+  there, and nothing is sent back (`sign-in/code` is `invalid`). A sign-in that would end by
+  itself is refused: GitHub is asked for a token that lasts.
 
 - Changes need the header `X-Kaw-CSRF` with the value from `me`, the matching cookie, and a same-origin request.
 - Errors are `{"error": {"code", "message"}}` with codes `invalid`, `not_found`, `conflict`, `forbidden`, `unavailable`. Another user's sandbox is `not_found`.
@@ -129,10 +172,10 @@ Instead of pasting a token, where `GET accounts` names the provider in `signIn`
 - A kept disk is the volume of a deleted sandbox; `name` is the sandbox's. Until it is deleted, no new sandbox can use the name. It is listed until it is gone, which can take as long as the sandbox's pod takes to stop. Volumes from before their owner was recorded, whose sandbox was already gone, are not listed: an administrator removes them.
 - `DELETE disks/{name}` for a disk that is not the caller's is `not_found`; for the disk of one of the caller's sandboxes, also one still being restored, `conflict`.
 - A sandbox without a `repository` starts with an empty `/workspace`: projects are added in Paseo.
-- `repositoryMissing: true` in a `Workspace`: its last start could not clone the repository, and its folder is empty. It stays until the next start, also if `kaw-github-login` has cloned it since.
+- `repositoryMissing: true` in a `Workspace`: its last start could not clone the repository, and its folder is empty. It stays until the next start.
 - `POST workspaces` without `restore` for the name of one's own kept disk is `conflict`.
-- `"restore": true` makes a sandbox from the caller's kept disk of that name, with its files. `repository` and `storage` come from the disk and may be left out; another repository or a smaller size is `invalid`. Profile, grants and `gitServers` are not remembered: send them again. Without such a disk it is `not_found`, and `conflict` while the caller has a sandbox of that name.
-- A repository that can't be cloned at the start, such as a private one, doesn't keep the sandbox from starting; `message` says so. The image's `kaw-github-login` signs in to GitHub and clones it, and each start tries again while the folder has no `.git`, without the login.
+- `"restore": true` makes a sandbox from the caller's kept disk of that name, with its files. `repository` and `storage` come from the disk and may be left out; another repository or a smaller size is `invalid`. Profile, grants, `gitServers` and `gitAccounts` are not remembered: send them again. Without such a disk it is `not_found`, and `conflict` while the caller has a sandbox of that name.
+- A repository that can't be cloned at the start, such as a private one, doesn't keep the sandbox from starting; `message` says so. Each start tries again while the folder has no `.git`: with a Git account chosen under Access, a restart clones it.
 - A profile or grant can be limited to groups; using one without being in them is `forbidden`. Existing sandboxes keep what they have.
 - An installation can limit each user's number of sandboxes and total storage, kept disks included. What would exceed a limit is `forbidden`, with the reason in `message`: creating, restoring and growing a volume. A restore doesn't count its disk twice. Storage of a sandbox deleted a moment ago can be missing from the count until its disk is listed.
 - `cost` is there with [LiteLLM](../charts/kube-agent-workspaces/README.md#model-costs), in dollars as strings. A sandbox's is its spend and limit over its life; the one in `me` is the user's spend and limit this month, across all sandboxes including deleted ones. Both are updated about once a minute. They can't be set here: a request with a `budget` is `invalid`.

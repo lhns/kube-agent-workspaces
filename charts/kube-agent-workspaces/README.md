@@ -113,16 +113,31 @@ config:
 
 ## Private repositories
 
-A repository is cloned before anyone can sign in, so a private one is skipped at the start and its folder stays empty. "Sign
-in to GitHub" on the sandbox in the plugin, or `kaw-github-login` in its terminal (in our
-workspace image), signs in with a code and then clones it. It also sets git's name and noreply
-address if the user hasn't. The login stays in the sandbox's home volume
-([ADR 0024](../../docs/adr/0024-github-sign-in-in-the-sandbox.md)).
+A user adds a Git account once and chooses it for each sandbox that needs one
+([ADR 0035](../../docs/adr/0035-git-servers-and-accounts-per-sandbox.md),
+[user API](../../docs/user-api.md#git-accounts)). The sandbox's proxy adds the token to git's and
+the API's requests; agents only see stand-ins. git and `gh` can then clone, push and open pull
+requests.
 
-It needs `github.com` and `api.github.com` in the profile's `allowedHosts`. The default profile of
-this chart has both. An installation with its own `allowedHosts` must add `api.github.com` (and
-`github.com`), and use a workspace image with `gh`. Running sandboxes get all of it at their next
-start; until then their status asks for it.
+- Accounts need `accounts.enabled` (see [Accounts](#accounts)), and the workspace image of the
+  same release. GitHub's sign-in also needs `accounts.signIn.image`; without it users paste a
+  token. Nothing has to be set up at GitHub: it shows the app as "GitHub CLI".
+- **Upgrading**: apply the CRDs (`kubectl apply -f crds/`), which Helm doesn't do. No account is
+  chosen for any existing sandbox: each user adds theirs and chooses it under Access, and until
+  then private repositories don't work in a restarted sandbox. A sandbox that was running needs
+  one stop and start to use an account. A login made inside a sandbox is removed at its next
+  start (and ended at GitHub if it can be reached); a stopped sandbox and a kept disk hold theirs
+  until then. To end them all at once, remove "GitHub CLI" at GitHub first.
+- **git LFS doesn't work on private repositories**: servers repeat the login in its answers, so
+  the token never goes there. A grant that replaces a token for a Forgejo or Gitea host has that
+  hole today if its clients send Basic logins.
+- An agent in a sandbox with an account can do all the account can: read and change every
+  repository it reaches, and leave access behind, such as a deploy key. A fine-grained token
+  gives less.
+- Without accounts (`accounts.enabled: false`), `gh auth login` in a sandbox's terminal still
+  works, and keeps the login in the sandbox.
+- It needs `github.com` and `api.github.com` in the profile's `allowedHosts`, or the account opens
+  only git's paths there and the API.
 
 ## Git servers
 
@@ -187,8 +202,8 @@ With our workspace image and the chart's default profile
 - **Know the limits.** Every harness reads a note about them, from a system-wide place
   (`image/agent-notes.md`); the user's own instruction files are left alone. The hosts are in
   `KAW_ALLOWED_HOSTS`, as they were at the sandbox's start.
-- **Commit** as `Sandbox agent <agent@sandbox.invalid>` until `git config --global`, or the
-  GitHub sign-in, says otherwise.
+- **Commit** as `Sandbox agent <agent@sandbox.invalid>` until `git config --global`, or the Git
+  account chosen for the server, says otherwise.
 - **Continue after a restart.** Paseo resumes the agents that were working
   (`agents.resumeOnStartup` in its `config.json`, on unless the user says otherwise), with a
   prompt that tells them to check before repeating anything. After the third crash within an
@@ -271,7 +286,7 @@ workspace.
 
 ## Accounts
 
-Optional, with LiteLLM: users store subscriptions and API keys once, and all their sandboxes use
+This switch is also for [Git accounts](#private-repositories). Optional, with LiteLLM: users store subscriptions and API keys once, and all their sandboxes use
 them without seeing the secret ([ADR 0031](../../docs/adr/0031-accounts-belong-to-users-litellm-uses-them.md),
 [user API](../../docs/user-api.md#accounts)). Providers: Claude (a sign-in, see below, or a pasted `claude setup-token`),
 Anthropic, OpenAI, DeepSeek and OpenRouter.
@@ -292,7 +307,7 @@ Anthropic, OpenAI, DeepSeek and OpenRouter.
 3. Set `accounts.enabled: true`. LiteLLM restarts once.
 4. Optional: set `accounts.signIn.image` to a workspace image of the same release. Users then
    sign in to a Claude subscription in a dialog and copy a code from claude.ai, instead of
-   running `claude setup-token` on their own computer.
+   running `claude setup-token` on their own computer, and to GitHub with a code.
 
 - The sign-in service is one pod, `<release>-sign-in`, with the vendor's command and the
   `accountsToken` ([ADR 0032](../../docs/adr/0032-a-sign-in-service-makes-account-tokens.md)).

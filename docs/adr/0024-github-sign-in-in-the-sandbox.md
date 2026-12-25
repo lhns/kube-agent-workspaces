@@ -1,6 +1,6 @@
 # 0024 GitHub sign-in in the sandbox
 
-Status: Proposed (2026-12-23)
+Status: Superseded by [0035](0035-git-servers-and-accounts-per-sandbox.md) (2026-12-23)
 
 ## Context
 

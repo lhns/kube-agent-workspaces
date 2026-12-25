@@ -4,7 +4,7 @@
 
 [Back to the page](../roadmap.md)
 
-Generated on 2026-12-25. Open bars end on that date.
+Generated on 2026-12-26. Open bars end on that date.
 
 <!-- BEGIN GENERATED: timeline -->
 ```mermaid
@@ -13,30 +13,30 @@ gantt
     axisFormat %Y-%m-%d
     section sandbox - sandbox
     Codex sandbox failed in gVisor :sandbox_loopback_bug, 2026-10-07, 2026-11-05
-    Parallel Codex commands can fail :active, sandbox_parallel_bug, 2026-11-19, 2026-12-25
+    Parallel Codex commands can fail :active, sandbox_parallel_bug, 2026-11-19, 2026-12-26
     Test the harnesses in gVisor :sandbox_harness_test, 2026-12-22, 2026-12-22
     Namespace for long-lived workspaces :sandbox_namespace, 2026-12-22, 2026-12-22
     Workspace container image :sandbox_image, 2026-12-22, 2026-12-22
     Patch gVisor on the workers :sandbox_patch_gvisor, 2026-12-22, 2026-12-22
     Build and roll out patched gVisor :sandbox_gvisor_build, 2026-12-22, 2026-12-22
-    Everyday work without surprises :active, sandbox_basics, 2026-12-24, 2026-12-25
+    Everyday work without surprises :active, sandbox_basics, 2026-12-24, 2026-12-26
     section frontend - frontend
     OpenAgents as the frontend :crit, frontend_openagents, 2026-12-22, 2026-12-22
-    Test one Paseo sandbox :active, frontend_paseo_test, 2026-12-22, 2026-12-25
-    Test one UI for two sandboxes :active, frontend_home_test, 2026-12-22, 2026-12-25
+    Test one Paseo sandbox :active, frontend_paseo_test, 2026-12-22, 2026-12-26
+    Test one UI for two sandboxes :active, frontend_home_test, 2026-12-22, 2026-12-26
     A home server for each user :frontend_home_server, 2026-12-22, 2026-12-22
-    Sign in and reach the UI :active, frontend_gateway, 2026-12-22, 2026-12-25
+    Sign in and reach the UI :active, frontend_gateway, 2026-12-22, 2026-12-26
     Manage sandboxes and costs :frontend_plugin, 2026-12-23, 2026-12-23
     Block plugins that come from sandboxes :frontend_plugin_patch, 2026-12-22, 2026-12-22
     Start a project with its sandbox :frontend_sandbox_first, 2026-12-23, 2026-12-24
-    Stop leaks through the browser :active, frontend_content_policy, 2026-12-23, 2026-12-25
+    Stop leaks through the browser :active, frontend_content_policy, 2026-12-23, 2026-12-26
     One platform with one sign-in :frontend_one_platform, 2026-12-22, 2026-12-22
     First use got the owner lost :frontend_defect_first_use, 2026-12-23, 2026-12-24
-    Second try was still confusing :active, frontend_defect_second_use, 2026-12-24, 2026-12-25
+    Second try was still confusing :active, frontend_defect_second_use, 2026-12-24, 2026-12-26
     Sandbox content could leak data :frontend_defect_browser_leaks, 2026-12-23, 2026-12-24
-    Leave a deleted sandbox's page :frontend_leave_deleted_page, 2026-12-24, 2026-12-25
+    Leave a deleted sandbox's page :frontend_leave_deleted_page, 2026-12-24, 2026-12-26
     Preview address is a setting :frontend_preview_domain, 2026-12-24, 2026-12-24
-    New project really opens a project :active, frontend_project_flow, 2026-12-24, 2026-12-25
+    New project really opens a project :active, frontend_project_flow, 2026-12-24, 2026-12-26
     Projects first, sandboxes behind them :frontend_project_first, 2026-12-24, 2026-12-25
     A project always makes a sandbox :frontend_defect_tied_projects, 2026-12-25, 2026-12-25
     Model selector as in the original :frontend_selector_original, 2026-12-25, 2026-12-25
@@ -44,25 +44,25 @@ gantt
     section accounts - accounts
     One sign-in for each sandbox :accounts_per_sandbox, 2026-12-22, 2026-12-22
     Sign-in buttons in the page :accounts_login_buttons, 2026-12-23, 2026-12-24
-    Sign in to GitHub :active, accounts_github, 2026-12-23, 2026-12-25
+    Sign in to GitHub :active, accounts_github, 2026-12-23, 2026-12-26
     Read the sign-in command's output :accounts_dialog_decision, 2026-12-24, 2026-12-24
     Accounts belong to the user :accounts_per_user_decision, 2026-12-24, 2026-12-24
-    Sign-in dialog instead of a terminal :active, accounts_sign_in_dialog, 2026-12-24, 2026-12-25
-    Sign in at the model selector :active, accounts_model_selector, 2026-12-24, 2026-12-25
-    Git accounts, GitHub and Forgejo :active, accounts_github_once, 2026-12-25, 2026-12-25
+    Sign-in dialog instead of a terminal :active, accounts_sign_in_dialog, 2026-12-24, 2026-12-26
+    Sign in at the model selector :active, accounts_model_selector, 2026-12-24, 2026-12-26
+    Git accounts, GitHub and Forgejo :active, accounts_github_once, 2026-12-25, 2026-12-26
     Any model in any agent :accounts_any_model, 2026-12-24, 2026-12-25
     section harness - harnesses
-    Compare OpenCode and omp :active, harness_open_model_test, 2026-12-22, 2026-12-25
+    Compare OpenCode and omp :active, harness_open_model_test, 2026-12-22, 2026-12-26
     section guard - guard
-    callguard support for Codex :active, guard_codex_adapter, 2026-12-22, 2026-12-25
+    callguard support for Codex :active, guard_codex_adapter, 2026-12-22, 2026-12-26
     section secrets - secrets
     iron-proxy handles the secrets :secrets_proxy_choice, 2026-12-22, 2026-12-22
     One proxy for each sandbox :secrets_proxy, 2026-12-22, 2026-12-23
-    Test credentials through iron-proxy :active, secrets_proxy_test, 2026-12-22, 2026-12-25
+    Test credentials through iron-proxy :active, secrets_proxy_test, 2026-12-22, 2026-12-26
     Keep Claude and ChatGPT traffic encrypt… :secrets_vendor_traffic, 2026-12-22, 2026-12-22
     section spawn - spawning
     Controller that creates sandboxes :spawn_controller, 2026-12-22, 2026-12-22
-    Command line tool for sandboxes :active, spawn_cli, 2026-12-22, 2026-12-25
+    Command line tool for sandboxes :active, spawn_cli, 2026-12-22, 2026-12-26
     Helm chart :spawn_chart, 2026-12-22, 2026-12-22
     Track cost per workspace :spawn_cost, 2026-12-22, 2026-12-23
     Test LiteLLM keys and budgets :spawn_cost_test, 2026-12-22, 2026-12-22
@@ -77,7 +77,7 @@ gantt
     Survey of existing projects :ops_survey, 2026-12-22, 2026-12-22
     Name the project :ops_name, 2026-12-22, 2026-12-22
     Give access to a test namespace :ops_cluster_access, 2026-12-22, 2026-12-22
-    Tests never walked the whole path :active, ops_defect_untested_path, 2026-12-23, 2026-12-25
+    Tests never walked the whole path :active, ops_defect_untested_path, 2026-12-23, 2026-12-26
     Search for what else annoys :ops_usability_audit, 2026-12-24, 2026-12-24
 ```
 
