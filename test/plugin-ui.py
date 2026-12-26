@@ -33,6 +33,8 @@ class Api:
         self.signing = None  # the sign-in under way
         self.starts = 0
         self.revoked = None  # the account whose token the vendor refuses
+        self.full = {}  # by name, why there is no room for it
+        self.undeletable = None  # why the next deletion is refused
         self.closes = None  # a Git server somebody else closes again the next time it is opened
 
     def server_id(self, name):
@@ -50,6 +52,8 @@ class Api:
             w["phase"], w["until"] = ("Running" if w["powerState"] == "On" else "Off"), 0
             w["message"] = ""
         v = {k: w[k] for k in ("name", "repository", "profile", "storage", "grants", "powerState", "phase", "message", "serverID", "createdAt")}
+        if w["name"] in self.full and w["powerState"] == "On":
+            v.update(phase="Starting", message=self.full[w["name"]], waitsForRoom=True)
         if self.cost:
             v["cost"] = {"spend": "0.42", "budget": "5"}
         v["gitServers"] = w.get("gitServers", [])
@@ -188,6 +192,9 @@ class Api:
             self.workspaces[w["name"]] = w
             return 201, {**self.view(w), **({"serverID": ""} if self.no_server_id else {})}
         w = self.workspaces[path.split("/")[1]]
+        if method == "DELETE" and self.undeletable:
+            message, self.undeletable = self.undeletable, None
+            return 409, {"error": {"code": "conflict", "message": message}}
         if method == "DELETE":
             w["gone"] = time.time() + 6
             self.disks[w["name"]] = {"name": w["name"], "storage": w["storage"], "createdAt": w["createdAt"], "repository": w["repository"], "until": 0}
@@ -359,7 +366,7 @@ def on(pg, testid):
 def leave_settings(pg):
     """Paseo's settings have a sidebar of their own."""
     # After a reload neither is there at first.
-    expect(on(pg, "settings-sidebar").or_(sidebar(pg, "workspaces")).first).to_be_visible(timeout=60000)
+    expect(on(pg, "settings-sidebar").or_(sidebar(pg, "new-project" if PATCHED else "workspaces")).first).to_be_visible(timeout=60000)
     if on(pg, "settings-sidebar").count():
         on(pg, "settings-back-to-workspace").click()
         expect(on(pg, "settings-sidebar")).to_have_count(0)
@@ -373,9 +380,22 @@ def open_accounts(pg):
     expect(on(pg, "kaw-accounts-screen")).to_be_visible()
 
 
+def open_menu(pg):
+    """Paseo's Hosts menu, which lists the sandboxes here. A narrow window has it behind "More"."""
+    trigger = on(pg, "sidebar-hosts-trigger")
+    expect(trigger.or_(on(pg, "sidebar-more")).first).to_be_visible(timeout=60000)
+    if not trigger.count():
+        on(pg, "sidebar-more").click()
+    trigger.click()
+
+
 def open_screen(pg):
     leave_settings(pg)
-    pg.get_by_role("button", name="Sandboxes", exact=True).first.click()
+    if PATCHED:
+        open_menu(pg)
+        on(pg, "sidebar-sandbox-manage").click()
+    else:
+        pg.get_by_role("button", name="Sandboxes", exact=True).first.click()
     expect(on(pg, "kaw-new")).to_be_visible()
 
 
@@ -434,9 +454,16 @@ def settings_menu(pg):
     expect(sidebar(pg, "new-project")).to_be_visible()
     shot(pg, "phone-sidebar")
     tid("sidebar-more").click()
-    expect(sidebar(pg, "workspaces")).to_have_text("Sandboxes")
-    shot(pg, "phone-sidebar-more")
-    sidebar(pg, "workspaces").click()
+    if PATCHED:
+        expect(tid("sidebar-hosts-trigger")).to_have_text("Sandboxes")
+        expect(sidebar(pg, "workspaces")).to_have_count(0)
+        shot(pg, "phone-sidebar-more")
+        tid("sidebar-hosts-trigger").click()
+        tid("sidebar-sandbox-manage").click()
+    else:
+        expect(sidebar(pg, "workspaces")).to_have_text("Sandboxes")
+        shot(pg, "phone-sidebar-more")
+        sidebar(pg, "workspaces").click()
     expect(tid("kaw-new")).to_be_visible()
     expect(tid("sidebar-more")).to_have_count(0)
     resize(pg, DESKTOP)
@@ -589,20 +616,17 @@ def close_sheet(pg):
 
 
 def sidebar_new_project(pg):
-    """The sidebar's first row opens the sheet, and the sandboxes' icon is in the row at the bottom."""
+    """The sidebar's first row opens the sheet, and Paseo's Hosts menu at the bottom is the
+    sandboxes': there is no second icon."""
     item = sidebar(pg, "new-project")
     expect(item).to_have_attribute("aria-label", "New project")
     assert item.bounding_box()["y"] < 200
-    sandboxes = pg.get_by_test_id("sidebar-footer-bottom-line").locator(f'[data-testid="{sidebar_id("workspaces")}"]').locator("visible=true")
-    box = sandboxes.bounding_box()
-    # An icon: no label, as wide as its neighbours.
-    assert box["width"] < 40 and box["y"] > DESKTOP["height"] - 60, box
-    expect(sandboxes).to_have_attribute("aria-label", "Sandboxes")
-    expect(sandboxes).to_have_attribute("aria-selected", "true")  # its page is open
-    expect(sandboxes).to_have_text("")
-    pg.mouse.move(600, 400)  # it may rest on the icon, from the click that opened the page
-    sandboxes.hover()
-    expect(pg.get_by_test_id(f"{sidebar_id('workspaces')}-tooltip")).to_have_text("Sandboxes")
+    expect(sidebar(pg, "workspaces")).to_have_count(0)
+    menu = on(pg, "sidebar-hosts-trigger")
+    expect(menu).to_have_attribute("aria-label", "Sandboxes")
+    pg.mouse.move(600, 400)  # it may rest on the icon
+    menu.hover()
+    expect(pg.get_by_test_id("sidebar-hosts-trigger-tooltip")).to_have_text("Sandboxes")
     shot(pg, "sidebar-icon")
     pg.mouse.move(600, 400)
     expect(setting_up(pg)).to_have_count(0)
@@ -629,9 +653,9 @@ def new_project(pg):
     expect(on(pg, "host-picker-trigger")).to_have_count(0)
 
 
-def confirmation(pg, choose, accept=False):
-    """Paseo's own confirmation, which on the web is the browser's. choose() brings it up; what it
-    says is returned, and printed for whoever wants to compare."""
+def browser_confirmation(pg, choose, accept=False):
+    """The browser's own box, which Paseo without our plugin asks with. choose() brings it up;
+    what it says is returned."""
     asked = []
 
     def answer(dialog):
@@ -644,23 +668,30 @@ def confirmation(pg, choose, accept=False):
     while not asked and time.time() < end:
         pg.wait_for_timeout(200)
     assert asked, "nothing asked"
-    print("confirmation:", json.dumps(asked[0]))
     return asked[0]
 
 
-def remove_confirmation(pg, key, accept=False):
-    def choose():
-        project(pg, key).click(button="right")
-        pg.get_by_test_id(f"sidebar-project-menu-remove-{key}").click()
-
-    return confirmation(pg, choose, accept)
+def ask_to_remove(pg, key):
+    """Brings up the app's own dialog for removing a project, and returns what it says."""
+    project(pg, key).click(button="right")
+    pg.get_by_test_id(f"sidebar-project-menu-remove-{key}").click()
+    message = on(pg, "confirm-dialog-message")
+    expect(message).to_be_visible()
+    return message.inner_text()
 
 
 def remove_project(pg):
     """Removal stays Paseo's; in a sandbox it says that the chats don't come back."""
     key = "remote:github.com/someone/online-shop"
-    assert "Its chats don't come back if you add it again." in remove_confirmation(pg, key)
+    native = []
+    pg.on("dialog", lambda d: native.append(d.message))
+    assert "Its chats don't come back if you add it again." in ask_to_remove(pg, key)
+    for button in ("confirm-dialog-cancel", "confirm-dialog-confirm"):
+        button_shape(pg, button)
+    on(pg, "confirm-dialog-cancel").click()
+    expect(on(pg, "confirm-dialog-message")).to_have_count(0)
     expect(project(pg, key)).to_be_visible()
+    assert not native, f"the browser's own box: {native}"
 
 
 def accounts(pg, api):

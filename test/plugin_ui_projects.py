@@ -24,10 +24,15 @@ def run(pg, api, on_a_phone):
     size(pg)
     ui.start(pg)
     expect(on(pg, "kaw-new")).to_be_visible()
+    # The browser's own box never comes up.
+    native = []
+    pg.on("dialog", lambda d: (native.append(d.message), d.dismiss()))
     first_project(pg, api)
     technical_error(pg, api)
     refused_after_creating(pg, api)
     second_in_the_same_sandbox(pg, api)
+    sandboxes_menu(pg, api)
+    waiting_for_room(pg, api)
     if not phone:
         same_name_twice(pg)
         stopped_sandbox(pg, api)
@@ -40,6 +45,7 @@ def run(pg, api, on_a_phone):
         delete_and_restore(pg, api)
         reload_and_other_tabs(pg, api)
     typed_servers(pg, api)
+    assert not native, f"the browser's own box: {native}"
 
 
 def size(pg):
@@ -86,9 +92,71 @@ def to_sandboxes(pg):
         return ui.open_screen(pg)
     if not on(pg, "kaw-new").count():
         open_sidebar(pg)
-        on(pg, "sidebar-more").click()
-        ui.sidebar(pg, "workspaces").click()
+        ui.open_menu(pg)
+        on(pg, "sidebar-sandbox-manage").click()
         expect(on(pg, "kaw-new")).to_be_visible()
+
+
+def sandboxes_menu(pg, api):
+    """Paseo's Hosts menu lists the sandboxes with their state, leads to a card and makes one."""
+    api.reply("POST", "workspaces", {"name": "idle"})
+    api.change(api.workspaces["idle"], "Off")
+    api.workspaces["idle"]["until"] = time.time() - 1
+    if not phone:
+        ui.open_screen(pg)
+    open_sidebar(pg)
+    ui.open_menu(pg)
+    idle = on(pg, "sidebar-sandbox-row-idle")
+    expect(idle).to_contain_text("Stopped", timeout=30000)
+    expect(on(pg, "sidebar-sandbox-row-shop-app")).to_contain_text("Running")
+    expect(on(pg, "sidebar-sandbox-manage")).to_be_visible()
+    expect(pg.get_by_text("Add host").locator("visible=true")).to_have_count(0)
+    look(pg, "sandboxes-menu")
+    idle.click()
+    expect(on(pg, "kaw-shown")).to_contain_text("idle")
+    expect(on(pg, "kaw-workspace-idle")).to_be_in_viewport()
+    look(pg, "sandbox-shown")
+    on_a_phone_too(pg, "sandbox-shown")
+
+    # A new one from the menu, on any page.
+    open_sidebar(pg)
+    ui.open_menu(pg)
+    on(pg, "sidebar-sandbox-new").click()
+    expect(on(pg, "kaw-name")).to_be_visible()
+    look(pg, "sandboxes-menu-new")
+    on(pg, "kaw-cancel").click()
+    expect(on(pg, "kaw-name")).to_have_count(0)
+    del api.workspaces["idle"]
+    api.hosts.pop("idle", None)
+
+
+def waiting_for_room(pg, api):
+    """A quota of the cluster: the page says which, without a spinner, and goes on by itself."""
+    full = "There is no room for another disk: 8 of 8 are used. Delete a kept disk under Sandboxes, or ask the administrator for more."
+    api.full["roomy"] = full
+    open_sheet(pg)
+    on(pg, "new-project-name").fill("roomy")
+    submit(pg)
+    ui.project_page(pg, "The sandbox roomy is waiting for room.")
+    expect(on(pg, "kaw-project-message")).to_have_text(full)
+    expect(pg.get_by_test_id("kaw-project").get_by_role("progressbar")).to_have_count(0)
+    look(pg, "project-waits-for-room")
+    on_a_phone_too(pg, "project-waits-for-room")
+    on(pg, "kaw-project-sandboxes").click()
+    expect(on(pg, "kaw-state-roomy")).to_have_text("Waiting for room", timeout=30000)
+    expect(on(pg, "kaw-message-roomy")).to_have_text(full)
+    look(pg, "sandbox-waits-for-room")
+    del api.full["roomy"]
+    hosts(api, *api.hosts)
+    sid = api.hosts["roomy"]
+    in_sidebar(pg, row(pg, sid, "roomy"))
+    to_sandboxes(pg)
+    ui.act(pg, "delete", "roomy")
+    on(pg, "kaw-confirm").click()
+    expect(on(pg, "kaw-confirm")).to_have_count(0)
+    del api.hosts["roomy"]
+    hosts(api, *api.hosts)
+    expect(on(pg, "kaw-state-roomy")).to_have_count(0, timeout=40000)
 
 
 def hosts(api, *names):
@@ -511,15 +579,40 @@ def one_repository_in_two_sandboxes(pg):
         expect(pg.get_by_test_id(f"new-workspace-host-picker-option-{server_id}")).to_be_visible()
     shot(pg, "new-workspace-two-sandboxes")
     pg.keyboard.press("Escape")
-    asked = ui.remove_confirmation(pg, key)
+    asked = ui.ask_to_remove(pg, key)
     assert re.search(r"It is in 2 sandboxes: (shop-app, spare|spare, shop-app)\.", asked), asked
+    # Only "spare" is left without a project.
+    expect(pg.get_by_text("Delete the sandbox spare too", exact=True)).to_be_visible()
+    expect(pg.get_by_text("Delete the sandbox shop-app too", exact=True)).to_have_count(0)
+    shot(pg, "remove-two-sandboxes")
+    on_a_phone_too(pg, "remove-two-sandboxes")
+    on(pg, "confirm-dialog-cancel").click()
+    expect(on(pg, "confirm-dialog-message")).to_have_count(0)
 
 
 def remove(pg, key):
+    """Removes a project whose sandbox keeps another: nothing is asked about the sandbox."""
     open_sidebar(pg)
-    asked = ui.remove_confirmation(pg, key, accept=True)
+    asked = ui.ask_to_remove(pg, key)
     assert "Its chats don't come back if you add it again." in asked, asked
+    expect(pg.locator('[data-testid^="confirm-dialog-checkbox-"]')).to_have_count(0)
+    look(pg, "remove-project")
+    on_a_phone_too(pg, "remove-project")
+    on(pg, "confirm-dialog-confirm").click()
+    expect(on(pg, "confirm-dialog-message")).to_have_count(0, timeout=30000)
     expect(ui.project(pg, key)).to_have_count(0, timeout=30000)
+
+
+def ask_to_remove_last(pg, api, key, sandbox):
+    """The same dialog offers to delete the sandbox, ticked."""
+    open_sidebar(pg)
+    ui.ask_to_remove(pg, key)
+    box = pg.get_by_test_id("confirm-dialog").get_by_role("checkbox")
+    expect(box).to_have_count(1)
+    expect(box).to_have_attribute("aria-checked", "true")
+    expect(box).to_contain_text(f"Delete the sandbox {sandbox} too")
+    expect(box).to_contain_text('Its files are kept, and you can restore it under "Kept disks".')
+    return box
 
 
 def stock_confirmation(pg, name):
@@ -537,7 +630,7 @@ def stock_confirmation(pg, name):
         project.click(button="right")
         original.locator('[data-testid^="sidebar-project-menu-remove-"]').click()
 
-    assert "don't come back" not in ui.confirmation(original, choose)
+    assert "don't come back" not in ui.browser_confirmation(original, choose)
     original.close()
 
 
@@ -570,14 +663,18 @@ def remove_the_last(pg, api):
     hosts(api, *api.hosts)
     sid = api.hosts["solo"]
     opened(pg, sid)
-    remove(pg, f"host:{sid}:/workspace/solo")
-    expect(pg.get_by_text("Delete the sandbox too?")).to_be_visible(timeout=30000)
-    for button in ("kaw-cancel", "kaw-confirm"):
-        ui.button_shape(pg, button)
-    assert ui.background(on(pg, "kaw-cancel")) != ui.background(on(pg, "kaw-confirm"))
-    look(pg, "last-project")
-    on_a_phone_too(pg, "last-project")
-    on(pg, "kaw-cancel").click()
+    # Unticked: the sandbox stays.
+    key = f"host:{sid}:/workspace/solo"
+    box = ask_to_remove_last(pg, api, key, "solo")
+    look(pg, "remove-last-project")
+    on_a_phone_too(pg, "remove-last-project")
+    box.click()
+    expect(box).to_have_attribute("aria-checked", "false")
+    deletes = len(api.sent("DELETE"))
+    on(pg, "confirm-dialog-confirm").click()
+    expect(on(pg, "confirm-dialog-message")).to_have_count(0, timeout=30000)
+    expect(ui.project(pg, key)).to_have_count(0, timeout=30000)
+    assert len(api.sent("DELETE")) == deletes, api.sent("DELETE")
     to_sandboxes(pg)
     expect(on(pg, "kaw-projects-solo")).to_contain_text("No projects yet", timeout=40000)
 
@@ -586,11 +683,17 @@ def remove_the_last(pg, api):
     choose_sandbox(pg, "solo")
     submit(pg)
     opened(pg, sid)
-    remove(pg, f"host:{sid}:/workspace/again")
-    expect(pg.get_by_text("Delete the sandbox too?")).to_be_visible(timeout=30000)
-    on(pg, "kaw-confirm").click()
+    # Left ticked: it goes too. A refusal stays in the dialog, and it can be tried again.
+    ask_to_remove_last(pg, api, f"host:{sid}:/workspace/again", "solo")
+    api.undeletable = "the cluster is busy"
+    on(pg, "confirm-dialog-confirm").click()
+    expect(on(pg, "confirm-dialog-error")).to_have_text("again is removed. The sandbox solo couldn't be deleted: the cluster is busy")
+    expect(on(pg, "confirm-dialog-confirm")).to_have_text("Try again")
+    expect(on(pg, "confirm-dialog-cancel")).to_have_text("Close")
+    look(pg, "remove-sandbox-refused")
+    on(pg, "confirm-dialog-confirm").click()
     # On a phone the next step loads the page anew, which would cancel the request.
-    expect(pg.get_by_text("Delete the sandbox too?")).to_have_count(0, timeout=30000)
+    expect(on(pg, "confirm-dialog-message")).to_have_count(0, timeout=30000)
     assert api.sent("DELETE")[-1] == ("workspaces/solo", None), api.sent("DELETE")
     to_sandboxes(pg)
     if not phone:  # loading the page can take longer than the deletion
