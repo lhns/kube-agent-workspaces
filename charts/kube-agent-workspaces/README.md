@@ -269,8 +269,8 @@ litellm:
   Only who may write these objects can set them; the user API can't.
 - Every workspace gets a key. A workspace that already runs gets the variables at its next
   start. In it, OpenCode and omp have a provider "LiteLLM" with these models.
-- A model with `harnesses: [claude, codex]` is also offered as "Claude Code · <name>" and
-  "Codex · <name>", entries of their own beside the user's, whose sign-in they don't use. Web
+- A model with `harnesses: [claude, codex]` is also offered as "Claude · Provided: <vendor or name>" and
+  "Codex · Provided: …", entries of their own beside the user's, whose sign-in they don't use. Web
   search is off in them, and so is Claude Code's auto mode from February 16, 2027
   ([ADR 0037](../../docs/adr/0037-anthropic-accounts-get-all-of-claude-code.md)). Try a model there before naming it: these harnesses are made for their
   vendors' models. LiteLLM translates, and drops what the model doesn't support, such as the

@@ -564,7 +564,7 @@ start "${llm[@]}" -e "$offered"
 [ "$(entry "Object.keys(p).filter(k=>k.startsWith('kaw-')).join()")" = kaw-claude-vendor-first,kaw-codex-vendor-first ] ||
   fail "entries: $(entry 'JSON.stringify(p)')"
 list_providers
-grep -q 'Claude Code · vendor/first' <<<"$providers" && grep -q 'Codex · vendor/first' <<<"$providers" ||
+grep -q 'Claude · Provided: vendor/first' <<<"$providers" && grep -q 'Codex · Provided: vendor/first' <<<"$providers" ||
   fail "Paseo doesn't list the entries: $providers"
 # Codex reads the catalog that entry names, and finds the model in it.
 catalog=$(run sh -c 'codex -c "model_catalog_json=\"$HOME/.kaw/codex-models.json\"" debug models') ||
@@ -587,7 +587,7 @@ home=$(account a000000000002 Home)
 owned="KAW_ACCOUNTS=[$(account a000000000001 Work),${home%\}},\"atAnthropic\":true}]"
 start "${llm[@]}" -e 'KAW_LLM_MODELS=[{"name":"vendor/first","maxOutputTokens":1000}]' -e "$owned"
 [ "$(entry "Object.values(p).map(v=>v.label).filter(l=>/Work|Home/.test(l)).join()")" = \
-  'Claude Code · Work,Claude Code · Home,Codex · Work,Codex · Home' ] || fail "entries of accounts: $(entry 'JSON.stringify(p)')"
+  'Claude · Work,Claude · Home,Codex · Work,Codex · Home' ] || fail "entries of accounts: $(entry 'JSON.stringify(p)')"
 [ "$(entry "p['kaw-claude-a000000000002'].env.ANTHROPIC_AUTH_TOKEN")" = placeholder_account_a000000000002 ] ||
   fail "an account's entry has another key"
 [ "$(entry "[p['kaw-claude-vendor-first'],p['kaw-claude-a000000000001'],p['kaw-claude-a000000000002']].map(e=>[e?.disallowedTools,e?.env.CLAUDE_CODE_AUTO_MODE_SERVER]).join()")" = ,,WebSearch,0,, ] ||
@@ -599,7 +599,7 @@ for _ in $(seq 30); do
   sleep 1
 done
 run paseo provider ls >/dev/null 2>&1 || fail "paseo provider ls: $providers"
-for entry_of in 'a000000000001 *Claude Code · Work' 'a000000000002 *Codex · Home'; do
+for entry_of in 'a000000000001 *Claude · Work' 'a000000000002 *Codex · Home'; do
   grep -q "$entry_of" <<<"$providers" || fail "Paseo doesn't list an account's entry: $providers"
 done
 catalog=$(run sh -c 'codex -c "model_catalog_json=\"$HOME/.kaw/codex-models-a000000000001.json\"" debug models') ||
@@ -643,7 +643,7 @@ within 60 "no entry at the start" shows ls '' 'Codex · Work'
 within 60 "omp's models at the start" shows models omp kaw-a000000000001/vendor/own
 opencode=$(run pgrep -of 'opencode serve')
 accounts_are "$(account a000000000001 Office)" "$(account a000000000002 Home)"
-for label in 'Claude Code · Office' 'Claude Code · Home' 'Codex · Home'; do
+for label in 'Claude · Office' 'Claude · Home' 'Codex · Home'; do
   within 30 "Paseo doesn't take '$label' while it runs" shows ls '' "$label"
 done
 for harness in opencode omp; do
@@ -660,7 +660,7 @@ done
 live=$(written)
 start "${following[@]}"
 [ "$(written)" = "$live" ] || fail "a start writes something else than the running sandbox"
-within 60 "no entry after the start" shows ls '' 'Claude Code · Home'
+within 60 "no entry after the start" shows ls '' 'Claude · Home'
 accounts_are
 within 30 "a removed account's entry stays" shows_not ls '' 'kaw-'
 for harness in opencode omp; do

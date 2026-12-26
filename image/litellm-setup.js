@@ -170,6 +170,16 @@ function codexEntry(label, token, catalog) {
   };
 }
 
+// What the administrator's model is called beside the user's accounts: by its vendor, or by its
+// own name where that is no known one's or two would be called the same.
+const vendors = { anthropic: "Anthropic", deepseek: "DeepSeek", openai: "OpenAI" };
+const vendorOf = (m) => vendors[Object.keys(vendors).find((id) => `${m.name.toLowerCase()}-`.startsWith(`${id}-`))];
+function provided(m) {
+  const vendor = vendorOf(m);
+  const alone = models.filter((o) => o.harnesses?.length && vendorOf(o) === vendor).length === 1;
+  return `Provided: ${vendor && alone ? vendor : m.name}`;
+}
+
 function entries() {
   const found = {};
   const listed = (offered) =>
@@ -185,13 +195,13 @@ function entries() {
   const offers = (harness) =>
     models.filter((m) => m.harnesses?.includes(harness)).map((m) => ({ ...m, thinkingOptions: thinking(m.efforts ?? [], undefined) }));
   for (const m of offers("claude")) {
-    add("claude", m.name, [m], claudeEntry(`Claude Code · ${m.name}`, key, m, { haiku: m.name, sonnet: m.name, opus: m.name }));
+    add("claude", m.name, [m], claudeEntry(`Claude · ${provided(m)}`, key, m, { haiku: m.name, sonnet: m.name, opus: m.name }));
   }
   for (const a of accountsFor("claude")) {
     const offered = a.models.map((m) => ({ ...m, context: m.contextWindow, thinkingOptions: thinking(m.efforts, m.defaultEffort) }));
     const role = (kind) => (offered.find((m) => m.name.includes(kind)) ?? offered[0]).name;
     const roles = { haiku: role("haiku"), sonnet: role("sonnet"), opus: role("opus") };
-    add("claude", a.id, offered, claudeEntry(`Claude Code · ${a.label}`, a.key, offered[0], roles, true, a.atAnthropic));
+    add("claude", a.id, offered, claudeEntry(`Claude · ${a.label}`, a.key, offered[0], roles, true, a.atAnthropic));
   }
 
   // One catalog for the administrator's models, one per account: two may name the same model.
@@ -205,7 +215,7 @@ function entries() {
   const codex = offers("codex");
   if (codex.length) {
     const at = catalog("codex-models.json", codex);
-    for (const m of codex) add("codex", m.name, [m], codexEntry(`Codex · ${m.name}`, key, at));
+    for (const m of codex) add("codex", m.name, [m], codexEntry(`Codex · ${provided(m)}`, key, at));
   }
   for (const a of accountsFor("codex")) {
     const offered = a.models.map((m) => {
