@@ -518,7 +518,7 @@ index ff3fb1d..b42bbc0 100644
      const target = createProjectIconTarget({ projectViewKey: project.viewKey, placement: host });
      return target ? [target] : [];
 diff --git a/packages/app/src/screens/new-workspace/project-picker.test.tsx b/packages/app/src/screens/new-workspace/project-picker.test.tsx
-index 11cce84..6939a77 100644
+index 11cce84..4756b47 100644
 --- a/packages/app/src/screens/new-workspace/project-picker.test.tsx
 +++ b/packages/app/src/screens/new-workspace/project-picker.test.tsx
 @@ -76,6 +76,7 @@ function renderPicker(initialProps: PickerProps) {
@@ -537,7 +537,7 @@ index 11cce84..6939a77 100644
            noProject: NO_PROJECT_UNSUPPORTED,
          }),
        {
-@@ -250,3 +252,36 @@ describe("useNewWorkspaceProjectPicker", () => {
+@@ -250,3 +252,38 @@ describe("useNewWorkspaceProjectPicker", () => {
      expect(result.current.selectedProject).toEqual(manualProject);
    });
  });
@@ -546,11 +546,13 @@ index 11cce84..6939a77 100644
 +  it("offers them all, and keeps the one picked when the host follows it", () => {
 +    const shop = hostProject("shop-host", "shop", "Shop");
 +    const notes = hostProject("notes-host", "notes", "Notes");
++    // One list for every render, as the screen's is.
++    const projects = [shop, notes];
 +    const { result, rerender } = renderHook(
 +      ({ serverId }) =>
 +        useNewWorkspaceProjectPicker({
 +          selectedServerId: serverId,
-+          projects: [shop, notes],
++          projects,
 +          routeProject: null,
 +          routeProjectContextViewKey: null,
 +          lastActiveProject: null,
