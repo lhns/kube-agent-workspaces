@@ -5,8 +5,9 @@ Three stand-in Paseos without any project are the sandboxes "shop-app", "spare" 
 git and gh stand in for GitHub (test/plugin-ui.sh). The computer run goes through all flows, the
 phone run clicks through flows 1, 2 and 7 at a phone's size."""
 import re
+import time
 import __main__ as ui
-from playwright.sync_api import expect
+from playwright.sync_api import TimeoutError, expect
 
 SHOP = "https://github.com/someone/online-shop.git"
 on, shot = ui.on, ui.shot
@@ -142,7 +143,18 @@ def add_on_card(pg, sandbox):
 def choose_sandbox(pg, label):
     more_options(pg)
     on(pg, "new-project-sandbox").click()
-    pg.get_by_text(label, exact=True).locator("visible=true").last.click()
+    # The page and the sheet behind the list can say the same: the row is the one that takes a click.
+    found = pg.get_by_text(label, exact=True).locator("visible=true")
+    end = time.time() + 30
+    while time.time() < end:
+        for i in reversed(range(found.count())):
+            try:
+                found.nth(i).click(timeout=1000)
+            except TimeoutError:
+                continue
+            return expect(on(pg, "new-project-sandbox")).to_contain_text(label)
+        pg.wait_for_timeout(200)
+    raise AssertionError(f"no {label} to choose")
 
 
 def paste(pg, url):
