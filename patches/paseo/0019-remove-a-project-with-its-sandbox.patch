@@ -1,0 +1,418 @@
+One dialog removes a project and, if wanted, its sandbox
+
+Base: Paseo v0.22.2, on top of 0018. Reason: removing the last project of a sandbox asked twice. The
+confirmation now has a ticked box per sandbox left without a project, stays while it works and shows
+what failed. The plugin says what can be deleted and does it (`provideSandboxes`).
+Apply with: git apply
+
+diff --git a/packages/app/src/plugins/new-project/host.tsx b/packages/app/src/plugins/new-project/host.tsx
+index fe57ad6..d6ca4d4 100644
+--- a/packages/app/src/plugins/new-project/host.tsx
++++ b/packages/app/src/plugins/new-project/host.tsx
+@@ -8,6 +8,7 @@ import { useHosts } from "@/runtime/host-runtime";
+ import { useAddProjectFlowStore } from "@/stores/add-project-flow-store";
+ import { splitHome } from "../bundled";
+ import { PluginRoot } from "../plugin-root";
++import { usePluginSandboxesStore } from "../sandboxes/store";
+ import { useInstalledPlugins } from "../registry";
+ import type { InstalledPlugin } from "../types";
+ import { useNewProjectStore } from "./store";
+@@ -35,10 +36,19 @@ function NewProjectRoot({
+       useNewProjectStore.getState().set(source ? { source, plugin } : null),
+     [plugin],
+   );
+-  useEffect(() => () => provide(null), [provide]);
++  const provideSandboxes = usePluginSandboxesStore((state) => state.set);
++  useEffect(
++    () => () => {
++      provide(null);
++      provideSandboxes(null);
++    },
++    [provide, provideSandboxes],
++  );
+   const render = useCallback(
+-    (props: PluginHostProps) => <Component {...props} open={open} provide={provide} />,
+-    [Component, open, provide],
++    (props: PluginHostProps) => (
++      <Component {...props} open={open} provide={provide} provideSandboxes={provideSandboxes} />
++    ),
++    [Component, open, provide, provideSandboxes],
+   );
+   return (
+     <PluginRoot plugin={plugin} serverId={plugin.serverId} Surface={Component} render={render} />
+diff --git a/packages/app/src/plugins/sandboxes/store.ts b/packages/app/src/plugins/sandboxes/store.ts
+new file mode 100644
+index 0000000..8ab69d2
+--- /dev/null
++++ b/packages/app/src/plugins/sandboxes/store.ts
+@@ -0,0 +1,13 @@
++import type { PluginSandboxes } from "@getpaseo/plugin/client";
++import { create } from "zustand";
++
++/** Set while our plugin says what sandboxes there are. */
++interface SandboxesState {
++  source: PluginSandboxes | null;
++  set(source: PluginSandboxes | null): void;
++}
++
++export const usePluginSandboxesStore = create<SandboxesState>((set) => ({
++  source: null,
++  set: (source) => set({ source }),
++}));
+diff --git a/packages/app/src/projects/use-remove-project.ts b/packages/app/src/projects/use-remove-project.ts
+index 47b5bd0..e90497c 100644
+--- a/packages/app/src/projects/use-remove-project.ts
++++ b/packages/app/src/projects/use-remove-project.ts
+@@ -1,8 +1,10 @@
+ import { useCallback, useEffect, useRef, useState } from "react";
+ import { useTranslation } from "react-i18next";
+ import type { TFunction } from "i18next";
++import { confirmInApp, type AppConfirmInput } from "@/components/confirm-dialog/store";
+ import { useToast } from "@/contexts/toast-context";
+ import { useSandboxesEntry } from "@/hosts/work-hosts";
++import { usePluginSandboxesStore } from "@/plugins/sandboxes/store";
+ import {
+   getCurrentProjectRemoveReadiness,
+   removeProjectFromHosts,
+@@ -273,7 +275,7 @@ function mergeTargetForcePolicies(
+   return targets;
+ }
+ 
+-function confirmProjectRemoval(
++function projectRemovalQuestion(
+   t: TFunction,
+   input: {
+     projectName: string;
+@@ -282,20 +284,63 @@ function confirmProjectRemoval(
+     warnings: readonly WarnedWorkspace[];
+     note?: string;
+   },
+-): Promise<boolean> {
++): AppConfirmInput {
+   const message = formatProjectRemoveConfirmationMessage(t, {
+     projectName: input.projectName,
+     impact: getCurrentProjectRemoveImpact(input.targets),
+     supportsArchiveWarnings: input.supportsArchiveWarnings,
+     warnings: input.warnings,
+   });
+-  return confirmDialog({
++  return {
+     title: t("sidebar.project.confirmations.removeTitle"),
+     message: input.note ? `${message}\n\n${input.note}` : message,
+     confirmLabel: t("sidebar.project.confirmations.removeConfirm"),
+     cancelLabel: t("sidebar.project.confirmations.cancel"),
+     destructive: true,
+-  });
++  };
++}
++
++/**
++ * Asks, then does it. A dialog in the app stays while it works and shows what failed, and there
++ * confirming again repeats it. False if the user canceled.
++ */
++async function askAndRun(
++  question: AppConfirmInput,
++  run: (checked: string[]) => Promise<ConfirmFailureText | void>,
++  showError: (message: string) => void,
++): Promise<boolean> {
++  const inApp = confirmInApp({ ...question, run });
++  if (inApp) return inApp;
++  if (!(await confirmDialog(question))) return false;
++  const failed = await run([]);
++  if (failed) showError(failed.error);
++  return true;
++}
++
++type ConfirmFailureText = { error: string; confirmLabel?: string; cancelLabel?: string };
++
++/** The sandboxes the removal leaves empty, which the dialog offers to delete with the project. */
++async function deletableSandboxes(emptied: readonly string[]) {
++  const source = usePluginSandboxesStore.getState().source;
++  if (!source || emptied.length === 0) return [];
++  // Without an answer the sandbox just stays.
++  return source.deletable(emptied).catch(() => []);
++}
++
++/** Those still to delete; each one that fails says why. */
++async function deleteSandboxes(sandboxes: { id: string; label: string }[]): Promise<string[]> {
++  const source = usePluginSandboxesStore.getState().source;
++  const failures: string[] = [];
++  for (const sandbox of [...sandboxes]) {
++    try {
++      await source?.delete(sandbox.id);
++      sandboxes.splice(sandboxes.indexOf(sandbox), 1);
++    } catch (error) {
++      const reason = error instanceof Error ? error.message : String(error);
++      failures.push(`The sandbox ${sandbox.label} couldn't be deleted: ${reason}`);
++    }
++  }
++  return failures;
+ }
+ 
+ async function runProjectRemovalFlow(input: {
+@@ -307,6 +352,7 @@ async function runProjectRemovalFlow(input: {
+   showError: (message: string) => void;
+   onRemoved?: () => void;
+   note?: string;
++  emptied?: readonly string[];
+ }): Promise<RemoveProjectOutcome> {
+   const { displayName, hosts, t, isActive, setRemoving, showError, onRemoved, note } = input;
+   if (hosts.some((host) => supportsWorkspaceArchiveWarnings(host.serverId))) {
+@@ -314,71 +360,136 @@ async function runProjectRemovalFlow(input: {
+   }
+ 
+   const inspected = await inspectProjectHostsForRemoval(hosts);
+-  setRemoving(false);
+-  if (!isActive()) return "canceled";
+   if (inspected.kind === "host_disconnected") {
++    setRemoving(false);
++    if (!isActive()) return "canceled";
+     showError(t("sidebar.project.toasts.hostDisconnected"));
+     return "failed";
+   }
++  const sandboxes = await deletableSandboxes(input.emptied ?? []);
++  setRemoving(false);
++  if (!isActive()) return "canceled";
+ 
+-  const confirmed = await confirmProjectRemoval(t, {
+-    projectName: displayName,
+-    targets: hosts,
+-    supportsArchiveWarnings: inspected.anySupportsArchiveWarnings,
+-    warnings: inspected.warnings,
+-    note,
+-  });
+-  if (!confirmed || !isActive()) return "canceled";
+-
+-  setRemoving(true);
+-  const readiness = getCurrentProjectRemoveReadiness({ hosts });
+-  if (readiness.kind === "needs_host_update") {
+-    showError(t("sidebar.project.toasts.updateHostToRemove"));
+-    return "failed";
+-  }
+-
++  let outcome: RemoveProjectOutcome = "canceled";
++  let blockedHosts: readonly ProjectRemoveBlockedHost[] = [];
++  // Chosen in the dialog, until deleted.
++  let doomed: { id: string; label: string }[] = [];
+   const getClient = (serverId: string) => getHostRuntimeStore().getClient(serverId);
+-  let outcome = await removeProjectFromHosts({
+-    targets: mergeTargetForcePolicies(readiness.targets, inspected.targets),
+-    getClient,
+-  });
+ 
+-  if (outcome.kind === "blocked") {
+-    setRemoving(false);
+-    if (!isActive()) return "canceled";
++  // Null if the project is gone, or a host wants to be asked again.
++  const remove = async (targets: ProjectRemoveTarget[]): Promise<string | null> => {
++    const result = await removeProjectFromHosts({ targets, getClient });
++    if (result.kind === "blocked") {
++      blockedHosts = result.blockedHosts;
++      return null;
++    }
++    if (result.kind === "host_disconnected") return t("sidebar.project.toasts.hostDisconnected");
++    if (result.kind === "failed") return result.error ?? t("sidebar.project.toasts.removeFailed");
++    outcome = "removed";
++    if (isActive()) onRemoved?.();
++    return null;
++  };
++  const attempt = async (targets: ProjectRemoveTarget[], checked: string[]) => {
++    setRemoving(true);
++    try {
++      if (outcome !== "removed") {
++        doomed = sandboxes.filter((sandbox) => checked.includes(sandbox.id));
++        const error = await remove(targets);
++        if (error) {
++          outcome = "failed";
++          return { error };
++        }
++        if (blockedHosts.length > 0) return;
++      }
++      const failures = await deleteSandboxes(doomed);
++      if (failures.length > 0) {
++        return {
++          error: [`${displayName} is removed.`, ...failures].join(" "),
++          confirmLabel: "Try again",
++          cancelLabel: "Close",
++        };
++      }
++    } catch (error) {
++      outcome = outcome === "removed" ? outcome : "failed";
++      return {
++        error: error instanceof Error ? error.message : t("sidebar.project.toasts.removeFailed"),
++      };
++    } finally {
++      setRemoving(false);
++    }
++  };
+ 
+-    const retryTargets: ProjectRemoveTarget[] = outcome.blockedHosts.map(
+-      ({ serverId, projectId }) => ({ serverId, projectId, force: true }),
+-    );
+-    const retryConfirmed = await confirmProjectRemoval(t, {
++  const checkboxes = (checked: readonly string[]) =>
++    sandboxes.map((sandbox) => ({
++      id: sandbox.id,
++      label: `Delete the sandbox ${sandbox.label} too`,
++      hint: 'Its files are kept, and you can restore it under "Kept disks".',
++      checked: checked.includes(sandbox.id),
++    }));
++  const question = (
++    targets: readonly ProjectRemoveTarget[],
++    supportsArchiveWarnings: boolean,
++    warnings: readonly WarnedWorkspace[],
++    checked: readonly string[],
++  ): AppConfirmInput => ({
++    ...projectRemovalQuestion(t, {
+       projectName: displayName,
+-      targets: retryTargets,
+-      supportsArchiveWarnings: true,
+-      warnings: mapBlockedHostsToWarnedWorkspaces(outcome.blockedHosts),
++      targets,
++      supportsArchiveWarnings,
++      warnings,
+       note,
+-    });
+-    if (!retryConfirmed || !isActive()) return "canceled";
+-
+-    setRemoving(true);
+-    outcome = await removeProjectFromHosts({ targets: retryTargets, getClient });
+-  }
++    }),
++    // Where our plugin runs, the title names the project.
++    ...(note === undefined ? {} : { title: `Remove ${displayName}?` }),
++    checkboxes: checkboxes(checked),
++    busyLabel: "Removing…",
++  });
+ 
+-  if (outcome.kind === "host_disconnected") {
+-    showError(t("sidebar.project.toasts.hostDisconnected"));
+-    return "failed";
+-  }
+-  if (outcome.kind === "failed") {
+-    showError(outcome.error ?? t("sidebar.project.toasts.removeFailed"));
+-    return "failed";
+-  }
+-  if (outcome.kind === "blocked") {
+-    showError(t("sidebar.project.toasts.removeFailed"));
+-    return "failed";
+-  }
+-  if (isActive()) {
+-    onRemoved?.();
++  let targets: ProjectRemoveTarget[] = [];
++  const confirmed = await askAndRun(
++    question(
++      hosts,
++      inspected.anySupportsArchiveWarnings,
++      inspected.warnings,
++      sandboxes.map((sandbox) => sandbox.id),
++    ),
++    async (checked) => {
++      if (!isActive() && outcome !== "removed") return;
++      const readiness = getCurrentProjectRemoveReadiness({ hosts });
++      if (readiness.kind === "needs_host_update") {
++        outcome = "failed";
++        return { error: t("sidebar.project.toasts.updateHostToRemove") };
++      }
++      targets = mergeTargetForcePolicies(readiness.targets, inspected.targets);
++      return attempt(targets, checked);
++    },
++    showError,
++  );
++  if (!confirmed || !isActive()) return outcome;
++
++  if (blockedHosts.length > 0) {
++    const retryTargets: ProjectRemoveTarget[] = blockedHosts.map(({ serverId, projectId }) => ({
++      serverId,
++      projectId,
++      force: true,
++    }));
++    const warnings = mapBlockedHostsToWarnedWorkspaces(blockedHosts);
++    const chosen = doomed.map((sandbox) => sandbox.id);
++    blockedHosts = [];
++    await askAndRun(
++      question(retryTargets, true, warnings, chosen),
++      async (checked) => {
++        const failed = await attempt(retryTargets, checked);
++        if (!failed && blockedHosts.length > 0) {
++          outcome = "failed";
++          return { error: t("sidebar.project.toasts.removeFailed") };
++        }
++        return failed;
++      },
++      showError,
++    );
+   }
+-  return "removed";
++  return outcome;
+ }
+ 
+ export function useRemoveProject(input: {
+@@ -427,6 +538,7 @@ export function useRemoveProject(input: {
+       try {
+         return await runProjectRemovalFlow({
+           note: removal?.note,
++          emptied: removal?.emptied,
+           displayName,
+           hosts,
+           t,
+diff --git a/packages/plugin/src/client/index.ts b/packages/plugin/src/client/index.ts
+index aa937b8..23e0d7e 100644
+--- a/packages/plugin/src/client/index.ts
++++ b/packages/plugin/src/client/index.ts
+@@ -221,3 +221,4 @@ export type {
+   PluginNewProjectProps,
+   PluginNewProjectSource,
+ } from "./new-project.js";
++export type { PluginSandbox, PluginSandboxes } from "./sandboxes.js";
+diff --git a/packages/plugin/src/client/new-project.ts b/packages/plugin/src/client/new-project.ts
+index b225e1d..cfedc02 100644
+--- a/packages/plugin/src/client/new-project.ts
++++ b/packages/plugin/src/client/new-project.ts
+@@ -1,5 +1,6 @@
+ import type { ComponentType } from "react";
+ import type { PluginHostProps } from "./contracts.js";
++import type { PluginSandboxes } from "./sandboxes.js";
+ 
+ /** What the New project sheet was asked for. */
+ export interface PluginNewProjectInput {
+@@ -49,6 +50,8 @@ export interface PluginNewProjectProps extends PluginHostProps {
+   open(sandbox?: string): void;
+   /** While a source is provided, Paseo's "Add project" sheet creates projects through it. */
+   provide(source: PluginNewProjectSource | null): void;
++  /** What Paseo's own controls show of the sandboxes. */
++  provideSandboxes(sandboxes: PluginSandboxes | null): void;
+ }
+ 
+ /**
+diff --git a/packages/plugin/src/client/sandboxes.ts b/packages/plugin/src/client/sandboxes.ts
+new file mode 100644
+index 0000000..6ab2855
+--- /dev/null
++++ b/packages/plugin/src/client/sandboxes.ts
+@@ -0,0 +1,25 @@
++export interface PluginSandbox {
++  /** Paseo's server ID of the sandbox. */
++  id: string;
++  label: string;
++  /** In words, such as "Stopped". */
++  state: string;
++  tone: "running" | "busy" | "stopped" | "problem";
++}
++
++/** The sandboxes of the user, for what Paseo's own controls show and do with them. */
++export interface PluginSandboxes {
++  sandboxes: readonly PluginSandbox[];
++  /** Looks again, as when a list of them opens. */
++  refresh(): void;
++  /** Its place on the plugin's page. */
++  show(id: string): void;
++  /** Asks for a new one. */
++  create(): void;
++  /** The plugin's page. */
++  manage(): void;
++  /** Of these, the ones that can be deleted now. */
++  deletable(ids: readonly string[]): Promise<{ id: string; label: string }[]>;
++  /** Its files are kept. */
++  delete(id: string): Promise<void>;
++}
