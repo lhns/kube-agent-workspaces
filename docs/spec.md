@@ -16,7 +16,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 - **P1.** Create a project with a name of your choice. It gets a new sandbox, unless you choose one of yours under "More options". It is in the sidebar at once, with a spinner until it is ready.
 - **P2.** Have several projects in one sandbox.
 - **P3.** Remove a project without losing its sandbox. One dialog asks, in Paseo's look; for the last project of a sandbox it has a checkbox "Delete the sandbox too", which is on, as the sandbox can be restored.
-- **P4.** The heading over the list in the sidebar is "Projects" while it is grouped by project. Everywhere else "workspace" stays Paseo's word.
+- **P4.** The heading over the list in the sidebar is "Projects" while it is grouped by project. Then each project has a visible "+" for a new workspace in it, and the one at the top of the sidebar, which is easily taken for a new project, is gone. Everywhere else "workspace" stays Paseo's word.
 
 ## Sandboxes
 
