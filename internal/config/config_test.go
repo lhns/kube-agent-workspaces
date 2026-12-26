@@ -157,6 +157,7 @@ func TestLiteLLMErrors(t *testing.T) {
 	}
 	for name, tc := range map[string]struct{ yaml, want string }{
 		"a harness":        {section("[{name: deepseek/deepseek-v4-pro}, {name: small, maxOutputTokens: 100}]", "[{name: m, harnesses: [omp]}]"), "is not claude or codex"},
+		"an effort":        {section("[{name: deepseek/deepseek-v4-pro}, {name: small, maxOutputTokens: 100}]", "[{name: m, efforts: [ultra]}]"), "is not low, medium"},
 		"no models":        {section("[{name: deepseek/deepseek-v4-pro}, {name: small, maxOutputTokens: 100}]", "[]"), "models are required"},
 		"bad model":        {section("name: small", "name: 'a $(B)'"), "model name"},
 		"model twice":      {section("name: small", "name: deepseek/deepseek-v4-pro"), "twice"},

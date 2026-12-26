@@ -7,7 +7,7 @@ import { Button, Note, type Theme } from "../controls";
 import { useAccounts } from "./data";
 import { RestartNotice } from "./restart";
 
-// After saving: the sandboxes that run get it at their next start.
+// After saving: running sandboxes get it by themselves, but one from an older image needs a restart.
 export function Added({ theme, label, sandbox, onClose }: { theme: Theme; label: string; sandbox: Workspace | undefined; onClose(): void }) {
   // The server notices a moment after the account was added.
   const [waited, setWaited] = useState(false);
@@ -31,9 +31,7 @@ export function Added({ theme, label, sandbox, onClose }: { theme: Theme; label:
           <RestartNotice theme={theme} name={sandbox.name} onClose={onClose} />
         ) : (
           <>
-            <Note theme={theme}>
-              {sandbox && !waited ? "Checking whether this sandbox needs a restart…" : "Sandboxes that are running get it after a restart."}
-            </Note>
+            <Note theme={theme}>Your running sandboxes get it within a few seconds.</Note>
             <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
               <Button testID="kaw-added-done" kind="primary" label="Done" onPress={onClose} />
             </View>

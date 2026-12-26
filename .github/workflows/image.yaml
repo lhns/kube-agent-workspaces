@@ -3,7 +3,7 @@ name: image
 
 on:
   pull_request:
-    paths: &paths [image/**, plugin/client/signin/signin.ts, test/no-avx2-emulated.sh, test/harness-requests/**, test/litellm/filter_alone.py,
+    paths: &paths [image/**, internal/accounts/accounts.go, plugin/client/signin/signin.ts, test/no-avx2-emulated.sh, test/harness-requests/**, test/litellm/filter_alone.py,
       charts/kube-agent-workspaces/files/**, .github/workflows/image.yaml]
   push:
     branches: [main]

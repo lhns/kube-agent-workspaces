@@ -135,7 +135,7 @@ func TestAccountChanges(t *testing.T) {
 	if s := e.spec(t, mine); s.Label != "New" || len(s.Models) != 2 || len(s.Harnesses) != 0 {
 		t.Error(s)
 	}
-	expect(t, e.change("PATCH", "accounts/"+mine, `{"harnesses":["omp"]}`), 400)
+	expect(t, e.change("PATCH", "accounts/"+mine, `{"harnesses":["other"]}`), 400)
 	expect(t, e.change("PATCH", "accounts/"+mine, `{"provider":"openai"}`), 400)
 
 	expect(t, e.change("PUT", "accounts/"+mine+"/key", `{"key":"`+secretKey+`"}`), 200)
@@ -149,7 +149,7 @@ func TestAccountChanges(t *testing.T) {
 	expect(t, e.change("POST", "accounts", `{"provider":"deepseek","key":"`+secretKey+`"}`), 201, `"id":"`+mine+`"`)
 	var made accounts.CreateRequest
 	must(t, json.Unmarshal([]byte(f.bodies[1]), &made))
-	if made.User != names.User("alice") || made.Label != "DeepSeek" || len(made.Models) != 2 || len(made.Harnesses) != 1 {
+	if made.User != names.User("alice") || made.Label != "DeepSeek" || len(made.Models) != 2 || len(made.Harnesses) != 2 {
 		t.Error(made.User, made.Label, made.Models, made.Harnesses)
 	}
 

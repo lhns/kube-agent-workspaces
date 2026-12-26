@@ -41,3 +41,4 @@ One file per decision that is hard to reverse or shapes the rest. An accepted de
 | [0035](0035-git-servers-and-accounts-per-sandbox.md) | Git servers and accounts are chosen per sandbox | Proposed |
 | [0036](0036-kept-disks-are-deleted-after-some-days.md) | Kept disks are deleted after some days | Proposed |
 | [0037](0037-anthropic-accounts-get-all-of-claude-code.md) | Anthropic accounts get all of Claude Code | Proposed |
+| [0038](0038-running-sandboxes-follow-the-accounts.md) | Running sandboxes follow the accounts | Proposed |

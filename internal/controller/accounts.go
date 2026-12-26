@@ -108,7 +108,7 @@ func (a applier) owner(ctx context.Context, ws *v1alpha1.Workspace) (*v1alpha1.U
 
 // offered are the owner's accounts that a workspace gets: valid, offered in a harness and with
 // a secret. It goes by what exists and not by the phase, so that a LiteLLM that doesn't answer
-// restarts no proxy.
+// takes no account away.
 func (a applier) offered(ctx context.Context, ws *v1alpha1.Workspace) ([]v1alpha1.Account, error) {
 	user, err := a.owner(ctx, ws)
 	if user == nil || err != nil {
@@ -142,9 +142,9 @@ func (a applier) offered(ctx context.Context, ws *v1alpha1.Workspace) ([]v1alpha
 	return out, nil
 }
 
-// ensureAccountKeys makes the values of a workspace's keys for the accounts, and stores them
-// before anyone registers them. Values of accounts that are gone are dropped.
-func (a applier) ensureAccountKeys(ctx context.Context, ws *v1alpha1.Workspace, accs []v1alpha1.Account) (map[string][]byte, error) {
+// ensureAccountsKey makes what a workspace's keys of its owner's accounts start with, before
+// there is an account, so that the first one finds the proxy ready (render.AccountKey).
+func (a applier) ensureAccountsKey(ctx context.Context, ws *v1alpha1.Workspace) ([]byte, error) {
 	name := names.LLMAccountsSecret(ws.Name)
 	secret := &corev1.Secret{}
 	err := a.APIReader.Get(ctx, client.ObjectKey{Namespace: ws.Namespace, Name: name}, secret)
@@ -152,21 +152,14 @@ func (a applier) ensureAccountKeys(ctx context.Context, ws *v1alpha1.Workspace, 
 	if err != nil && !missing {
 		return nil, err
 	}
-	// No Secret for one who has no account.
-	if missing && len(accs) == 0 {
-		return nil, nil
-	}
 	if !missing && !metav1.IsControlledBy(secret, ws) {
 		return nil, blockedf("Secret %s exists and does not belong to this sandbox", name)
 	}
-	data := map[string][]byte{}
-	for _, acc := range accs {
-		if v := secret.Data[acc.Name]; len(v) > 0 {
-			data[acc.Name] = v
-		} else {
-			data[acc.Name] = []byte("sk-" + rand.Text())
-		}
+	if value := secret.Data[render.LLMSecretKey]; len(value) > 0 {
+		return value, nil
 	}
+	value := []byte("sk-" + rand.Text())
+	data := map[string][]byte{render.LLMSecretKey: value}
 	if missing {
 		secret = &corev1.Secret{
 			ObjectMeta: metav1.ObjectMeta{
@@ -179,14 +172,12 @@ func (a applier) ensureAccountKeys(ctx context.Context, ws *v1alpha1.Workspace, 
 		if err := a.own(ws, secret); err != nil {
 			return nil, err
 		}
-		return data, a.Create(ctx, secret)
+		return value, a.Create(ctx, secret)
 	}
-	if maps.EqualFunc(data, secret.Data, slices.Equal) {
-		return data, nil
-	}
+	// One from before, with a key per account: LiteLLM's are replaced with it.
 	orig := secret.DeepCopy()
 	secret.Data = data
-	return data, a.Patch(ctx, secret, client.MergeFromWithOptions(orig, client.MergeFromWithOptimisticLock{}))
+	return value, a.Patch(ctx, secret, client.MergeFromWithOptions(orig, client.MergeFromWithOptimisticLock{}))
 }
 
 // addAccounts gives the workspace's proxy and sandbox the owner's accounts.
@@ -198,13 +189,12 @@ func (r *Reconciler) addAccounts(ctx context.Context, ws *v1alpha1.Workspace, w 
 	if err != nil {
 		return err
 	}
-	keys, err := r.ensureAccountKeys(ctx, ws, accs)
-	if err != nil {
+	if w.LLM.AccountsKey, err = r.ensureAccountsKey(ctx, ws); err != nil {
 		return err
 	}
 	for _, acc := range accs {
 		p, _ := accounts.ProviderByID(acc.Spec.Provider) // offered checked it
-		out := render.Account{ID: acc.Name, Label: acc.Spec.Label, Harnesses: acc.Spec.Harnesses, AtAnthropic: p.AtAnthropic(), Key: keys[acc.Name]}
+		out := render.Account{ID: acc.Name, Label: acc.Spec.Label, Harnesses: acc.Spec.Harnesses, AtAnthropic: p.AtAnthropic()}
 		for _, m := range acc.Spec.Models {
 			out.Models = append(out.Models, p.Model(m))
 		}
@@ -214,7 +204,7 @@ func (r *Reconciler) addAccounts(ctx context.Context, ws *v1alpha1.Workspace, w 
 }
 
 // accountsApplied says whether the running pod has the accounts the sandbox would start with
-// now. Without accounts there is nothing to say.
+// now. Without accounts there is nothing to say, nor where the sandbox follows the list itself.
 func accountsApplied(ws *v1alpha1.Workspace, desired *unstructured.Unstructured, pod *corev1.Pod) {
 	var want, have string
 	if desired != nil {
@@ -238,7 +228,7 @@ func accountsApplied(ws *v1alpha1.Workspace, desired *unstructured.Unstructured,
 	// A sandbox from before has no stand-ins for the Git accounts chosen for it.
 	gitMissing := len(ws.Spec.GitAccounts) > 0 && pod != nil && len(pod.Spec.Containers) > 0 &&
 		!slices.ContainsFunc(pod.Spec.Containers[0].Env, func(e corev1.EnvVar) bool { return e.Name == render.EnvGitAccounts })
-	if desired == nil || pod == nil || want == have && !gitMissing {
+	if desired == nil || pod == nil || (want == have || render.TakesAccounts(pod)) && !gitMissing {
 		meta.RemoveStatusCondition(&ws.Status.Conditions, v1alpha1.ConditionAccountsApplied)
 		return
 	}
@@ -283,6 +273,9 @@ func (r *AccountReconciler) Reconcile(ctx context.Context, req reconcile.Request
 	if accounts.IsGit(acc.Spec.Provider) {
 		return r.ready(ctx, acc)
 	}
+	if err := r.offerInOmp(ctx, acc); err != nil {
+		return reconcile.Result{}, client.IgnoreNotFound(err)
+	}
 	base := acc.DeepCopy()
 	message, spend, err := r.sync(ctx, acc)
 	result := reconcile.Result{RequeueAfter: costInterval}
@@ -323,6 +316,30 @@ func (r *AccountReconciler) Reconcile(ctx context.Context, req reconcile.Request
 		return reconcile.Result{RequeueAfter: keyRetry}, nil
 	}
 	return result, client.IgnoreNotFound(err)
+}
+
+// offerInOmp adds omp, once, to an account from before it could be offered there: where it is
+// offered in OpenCode, as a new one would be.
+func (r *AccountReconciler) offerInOmp(ctx context.Context, acc *v1alpha1.Account) error {
+	if acc.Annotations[v1alpha1.AnnotationOmp] != "" {
+		return nil
+	}
+	orig := acc.DeepCopy()
+	metav1.SetMetaDataAnnotation(&acc.ObjectMeta, v1alpha1.AnnotationOmp, "true")
+	p, _ := accounts.ProviderByID(acc.Spec.Provider)
+	if slices.Contains(acc.Spec.Harnesses, accounts.HarnessOpenCode) && slices.Contains(p.Harnesses, accounts.HarnessOmp) &&
+		!slices.Contains(acc.Spec.Harnesses, accounts.HarnessOmp) {
+		acc.Spec.Harnesses = append(slices.Clone(acc.Spec.Harnesses), accounts.HarnessOmp)
+	}
+	// The lock: the user may be changing the list.
+	err := r.Patch(ctx, acc, client.MergeFromWithOptions(orig, client.MergeFromWithOptimisticLock{}))
+	if apierrors.IsInvalid(err) {
+		// The CRD is still the old one. The account works as before, and is tried again.
+		slog.Info("account not offered in omp: apply the chart's CRDs", "account", acc.Name)
+		orig.DeepCopyInto(acc)
+		return nil
+	}
+	return err
 }
 
 func (r *AccountReconciler) ready(ctx context.Context, acc *v1alpha1.Account) (reconcile.Result, error) {

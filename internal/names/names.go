@@ -41,6 +41,9 @@ const (
 	AnnotationKeptDays   = prefix + "kept-days"
 	AnnotationKeptVolume = prefix + "kept-volume"
 	AnnotationKeptGrace  = prefix + "kept-grace"
+	// AnnotationAccounts lists the owner's accounts on a sandbox's pod, which shows it to the
+	// image as a file (ADR 0038).
+	AnnotationAccounts = prefix + "accounts"
 
 	RoleSandbox = "sandbox"
 	RoleProxy   = "proxy"
@@ -192,7 +195,7 @@ func Repository(raw string) (host, dir string, err error) {
 	return u.Hostname(), dir, nil
 }
 
-// AccountSecret holds the secret of an account; LLMAccountsSecret a sandbox's keys of its
-// owner's accounts, one entry per account.
+// AccountSecret holds the secret of an account; LLMAccountsSecret what a sandbox's keys of its
+// owner's accounts start with.
 func AccountSecret(account string) string { return "account-" + account }
 func LLMAccountsSecret(ws string) string  { return ws + "-accounts" }

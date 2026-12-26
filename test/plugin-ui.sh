@@ -209,6 +209,16 @@ account() { # ID LABEL
   echo "{\"id\":\"$1\",\"label\":\"$2\",\"key\":\"made-up\",\"harnesses\":[\"claude\"],\"models\":[{\"name\":\"claude-opus-5-6\",\"contextWindow\":200000,\"maxOutputTokens\":8192},{\"name\":\"claude-haiku-5-5\",\"contextWindow\":200000,\"maxOutputTokens\":8192}]}"
 }
 give_accounts() { # SERVER ACCOUNT...
+  write_accounts "$@"
+  docker restart "$prefix-$1" >/dev/null
+  ready "$1"
+}
+# As image/accounts-live.js does it while the sandbox runs.
+follow_accounts() { # SERVER ACCOUNT...
+  write_accounts "$@"
+  docker exec -u paseo "$prefix-$1" paseo daemon reload >/dev/null
+}
+write_accounts() { # SERVER ACCOUNT...
   local at=$1 list
   shift
   list=$(IFS=,; echo "[$*]")
@@ -216,8 +226,6 @@ give_accounts() { # SERVER ACCOUNT...
   docker exec -u paseo -e LITELLM_BASE_URL=http://litellm.invalid/v1 -e LITELLM_API_KEY=made-up \
     -e 'KAW_LLM_MODELS=[{"name":"deepseek-chat","harnesses":["claude"],"maxOutputTokens":8192,"contextWindow":128000}]' \
     -e "KAW_ACCOUNTS=$list" "$prefix-$at" node /tmp/image/litellm-setup.js
-  docker restart "$prefix-$at" >/dev/null
-  ready "$at"
 }
 serverid() { docker exec -u paseo "$prefix-$1" cat /home/paseo/.paseo/server-id; }
 
@@ -271,8 +279,13 @@ while sleep 1; do
     pause | unpause) docker $file "$prefix-$at" >/dev/null || true ;;
     # The restart the user asked for after adding an account.
     restart) give_accounts "$at" "$(account a000000000001 Work)" "$(account a000000000003 Claude)" ;;
-    accounts=one) give_accounts "$at" "$(account a000000000001 Claude)" ;;
-    accounts=two) give_accounts "$at" "$(account a000000000001 Claude)" "$(account a000000000002 Work)" ;;
+    # Another account while the sandbox runs, by its label, or none.
+    live=*)
+      also=()
+      [ -z "${file#live=}" ] || also=("$(account a000000000004 "${file#live=}")")
+      follow_accounts "$at" "$(account a000000000001 Work)" "$(account a000000000003 Claude)" ${also[@]+"${also[@]}"} ;;
+    accounts=one) follow_accounts "$at" "$(account a000000000001 Claude)" ;;
+    accounts=two) follow_accounts "$at" "$(account a000000000001 Claude)" "$(account a000000000002 Work)" ;;
     # The sandbox's own login of Claude Code, and whether the vendor takes an account's token.
     login-claude) docker exec -u paseo "$prefix-$at" sh -c 'mkdir -p ~/.claude && echo "{}" >~/.claude/.credentials.json' ;;
     logout-claude) docker exec -u paseo "$prefix-$at" sh -c 'rm ~/.claude/.credentials.json' ;;

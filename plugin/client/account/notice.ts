@@ -37,6 +37,11 @@ export interface Failed {
   at: number;
 }
 
+// In a chat whose account was removed, whatever its last turn failed with: it can go on with
+// another one only. OpenCode's error of an older turn says it by itself.
+export const removedNotice: Notice = { title: "This account was removed.", past: "This account was removed.", actions: [], choose: true };
+export const wasRemoved = (error: string) => /^\[System Error\] Model unavailable: kaw-a[0-9a-f]{12}\//.test(error);
+
 const kept = "Your message is kept and can be sent again after you sign in.";
 
 export function signInNotice(target: Target, at: Situation, failed?: Failed): Notice | null {
@@ -49,9 +54,7 @@ export function signInNotice(target: Target, at: Situation, failed?: Failed): No
 
   if (target.kind === "account") {
     const account = at.data.accounts.find((a) => a.id === target.id);
-    if (!account) {
-      return { title: "This account was removed.", past, actions: [], choose: true };
-    }
+    if (!account) return removedNotice;
     if (!failed && account.phase !== "Failed") return null;
     if (failed && at.renewed.has(account.id)) return signedIn();
     const subscription = account.provider === "claude";

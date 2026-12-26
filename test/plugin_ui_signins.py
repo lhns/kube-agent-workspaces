@@ -193,8 +193,13 @@ def accounts_in_picker(pg, api):
     close_picker(pg)
     both(pg, "one-account")
 
-    api.accounts.append(ui.new_account("a000000000002", "claude", "Work", "claude-opus-5-6", "claude-haiku-5-5"))
+    # The sandbox has the new account before the app has read of it: not a removed one.
     touch("notes", "accounts=two")
+    open_agent(pg, "claude")
+    pg.wait_for_timeout(3000)
+    expect(pg.get_by_text("Removed account")).to_have_count(0)
+    close_picker(pg)
+    api.accounts.append(ui.new_account("a000000000002", "claude", "Work", "claude-opus-5-6", "claude-haiku-5-5"))
     open_agent(pg, "claude")
     expect(tid(pg, "model-account-a000000000002")).to_be_visible(timeout=90000)
     tid(pg, "model-account-a000000000002").click()
@@ -236,6 +241,26 @@ def refused(pg, api):
     expect(card).to_contain_text("You're signed in to Claude now.")
     tid(pg, "sign-in-notice-resend").click()
     expect(pg.get_by_text("Done.", exact=True).locator("visible=true")).to_have_count(2, timeout=120000)
+
+
+def removed(pg, api):
+    """The account of the chat is removed, elsewhere: its next message fails, and can go to another."""
+    work = api.accounts.pop()
+    touch("notes", "accounts=one")
+    touch("notes", "refused")
+    say(pg, "third")
+    card = tid(pg, "sign-in-notice")
+    expect(card.last).to_contain_text("This account was removed.", timeout=90000)
+    expect(pg.get_by_text("authentication_failed")).to_have_count(0)
+    both(pg, "card-removed")
+    touch("notes", "accepted")
+    tid(pg, "sign-in-notice-choose").click()
+    expect(tid(pg, "model-account-a000000000001")).to_be_visible()
+    tid(pg, "model-account-a000000000001").click()
+    pg.locator('[data-testid^="model-row-kaw-claude-a000000000001-claude-opus"]').click()
+    tid(pg, "sign-in-notice-resend").click()
+    expect(pg.get_by_text("Done.", exact=True).locator("visible=true")).to_have_count(3, timeout=120000)
+    api.accounts.append(work)
 
 
 def accounts_page(pg, api):
@@ -289,5 +314,6 @@ def run(pg, api):
     login_ends(pg, api)
     accounts_in_picker(pg, api)
     refused(pg, api)
+    removed(pg, api)
     accounts_page(pg, api)
     ui.wanted()

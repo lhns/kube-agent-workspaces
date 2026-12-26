@@ -205,6 +205,9 @@ litellm:
   #     harnesses: [claude, codex]            # also offer it in Claude Code and Codex, as
   #                                           # entries of their own; off unless named, since
   #                                           # few models are proven in them
+  #     efforts: [low, high, max]             # thinking levels to choose there, of low, medium,
+  #                                           # high, xhigh and max; none unless named, since
+  #                                           # LiteLLM drops them for custom_openai/ models
   # Budgets of those without their own, in dollars, such as "20". Both are required.
   # A workspace's lasts its life; a user's is per month.
   workspaceBudget: ""

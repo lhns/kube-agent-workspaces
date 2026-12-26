@@ -1,21 +1,13 @@
-// omp's provider "LiteLLM", from the workspace's variables. Put here at every start.
+// omp's providers of the platform: "LiteLLM" and one per account of the owner, as
+// litellm-setup.js wrote them. Put here at every start.
+import { readFileSync } from "node:fs";
+
 export default function (pi) {
-  const { LITELLM_BASE_URL: baseUrl, KAW_LLM_MODELS: models } = process.env;
-  if (!baseUrl || !models) return;
-  pi.registerProvider("litellm", {
-    name: "LiteLLM",
-    baseUrl,
-    apiKey: "LITELLM_API_KEY",
-    api: "openai-completions",
-    models: JSON.parse(models).map((m) => ({
-      id: m.name,
-      name: m.name,
-      reasoning: false,
-      input: ["text"],
-      // LiteLLM counts the costs.
-      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-      contextWindow: m.contextWindow || 128000,
-      maxTokens: m.maxOutputTokens,
-    })),
-  });
+  let providers;
+  try {
+    providers = JSON.parse(readFileSync(`${process.env.HOME}/.kaw/omp.json`, "utf8"));
+  } catch {
+    return;
+  }
+  for (const [id, provider] of Object.entries(providers)) pi.registerProvider(id, provider);
 }

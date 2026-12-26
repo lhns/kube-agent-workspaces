@@ -269,8 +269,8 @@ litellm:
   Only who may write these objects can set them; the user API can't.
 - Every workspace gets a key. A workspace that already runs gets the variables at its next
   start. In it, OpenCode and omp have a provider "LiteLLM" with these models.
-- A model with `harnesses: [claude, codex]` is also offered as "Claude Code · <name>" and
-  "Codex · <name>", entries of their own beside the user's, whose sign-in they don't use. Web
+- A model with `harnesses: [claude, codex]` is also offered as "Claude · Provided: <vendor or name>" and
+  "Codex · Provided: …", entries of their own beside the user's, whose sign-in they don't use. Web
   search is off in them, and so is Claude Code's auto mode from February 16, 2027
   ([ADR 0037](../../docs/adr/0037-anthropic-accounts-get-all-of-claude-code.md)). Try a model there before naming it: these harnesses are made for their
   vendors' models. LiteLLM translates, and drops what the model doesn't support, such as the
@@ -311,11 +311,16 @@ Anthropic, OpenAI, DeepSeek and OpenRouter.
 
 2. When upgrading, apply the new CRD, which Helm doesn't do:
    `kubectl apply -f crds/workspaces.lhns.github.io_accounts.yaml`.
+   With the old one no account is offered in omp.
 3. Set `accounts.enabled: true`. LiteLLM restarts once.
 4. Optional: set `accounts.signIn.image` to a workspace image of the same release. Users then
    sign in to a Claude subscription in a dialog and copy a code from claude.ai, instead of
    running `claude setup-token` on their own computer, and to GitHub with a code.
 
+- Running sandboxes follow added, changed and removed accounts within seconds
+  ([ADR 0038](../../docs/adr/0038-running-sandboxes-follow-the-accounts.md)). One that was
+  started before the upgrade, or from an older image, needs a restart, and the accounts page
+  says so.
 - The sign-in service is one pod, `<release>-sign-in`, with the vendor's command and the
   `accountsToken` ([ADR 0032](../../docs/adr/0032-a-sign-in-service-makes-account-tokens.md)).
   Only the gateway may reach it; it reaches DNS, the controller's intake and the public

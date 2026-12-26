@@ -58,6 +58,7 @@
 {{- with .maxOutputTokens }}{{ $_ := set $m "maxOutputTokens" (int .) }}{{ end }}
 {{- with .contextWindow }}{{ $_ := set $m "contextWindow" (int .) }}{{ end }}
 {{- with .harnesses }}{{ $_ := set $m "harnesses" . }}{{ end }}
+{{- with .efforts }}{{ $_ := set $m "efforts" . }}{{ end }}
 {{- $models = append $models $m }}
 {{- end }}
 {{- $budgets := dict }}
