@@ -31,16 +31,17 @@ profiles:
   default: {image: img:1, storage: 2Gi}
 home: {publicHost: localhost}
 # For the dialogs of Git accounts, which need only the user API.
-litellm: {service: litellm}
+litellm: {service: litellm, models: [{name: m, maxOutputTokens: 1000}], workspaceBudget: "1", userBudget: "1"}
 accounts: {intake: "http://intake:8082"}
 `))
 	check(err)
 	scheme, err := v1alpha1.Scheme()
 	check(err)
 	const ns = "kaw"
+	yes := true
 	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(
 		&v1alpha1.User{
-			ObjectMeta: metav1.ObjectMeta{Name: names.User("alice"), Namespace: ns},
+			ObjectMeta: metav1.ObjectMeta{Name: names.User("alice"), Namespace: ns, UID: "alice"},
 			Spec:       v1alpha1.UserSpec{Name: "alice"},
 			Status: v1alpha1.UserStatus{
 				Conditions: []metav1.Condition{{Type: v1alpha1.ConditionReady, Status: metav1.ConditionTrue, Reason: "Running"}},
@@ -48,8 +49,10 @@ accounts: {intake: "http://intake:8082"}
 			},
 		},
 		&v1alpha1.Account{
-			ObjectMeta: metav1.ObjectMeta{Name: "a000000000001", Namespace: ns},
-			Spec:       v1alpha1.AccountSpec{User: names.User("alice"), Provider: "github", Server: "https://github.com", Label: "alice"},
+			ObjectMeta: metav1.ObjectMeta{Name: "a000000000001", Namespace: ns, OwnerReferences: []metav1.OwnerReference{
+				{APIVersion: v1alpha1.GroupVersion.String(), Kind: "User", Name: names.User("alice"), UID: "alice", Controller: &yes},
+			}},
+			Spec: v1alpha1.AccountSpec{User: names.User("alice"), Provider: "github", Server: "https://github.com", Label: "alice"},
 		},
 		&v1alpha1.Workspace{
 			// The UID gives its server ID, which test/browser-safety.sh starts the sandbox with.
@@ -61,6 +64,7 @@ accounts: {intake: "http://intake:8082"}
 	h, err := gateway.New(gateway.Options{
 		Namespace: ns, Config: cfg, TrustedCIDRs: []string{"127.0.0.0/8", "::1/128"},
 		Client: c, Users: c, Home: func(string) *url.URL { return target },
+		AccountsToken: "unused",
 	})
 	check(err)
 	s := &http.Server{Addr: *listen, ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(

@@ -273,7 +273,7 @@ def guarded(p):
         # there are no accounts for models.
         pg.route("**/.kaw/api/v1/accounts", lambda r: r.fulfill(json={"enabled": False, "providers": [], "accounts": [], "restartNeeded": []}))
         pg.goto(f"{GATEWAY}/h/{box_id}/workspace/{workspace}", wait_until="domcontentloaded")
-        tid("workspace-new-tab-button").click()
+        tid("workspace-new-tab-button").first.click()
         pg.get_by_test_id("workspace-new-tab-menu-agent").click()
         tid("kaw-composer-signin-codex").click()
         # The stand-in signs nobody in; what counts is that the dialog and the terminal behind it work.
