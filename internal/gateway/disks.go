@@ -23,6 +23,8 @@ type Disk struct {
 	Name      string    `json:"name"`
 	Storage   string    `json:"storage"`
 	CreatedAt time.Time `json:"createdAt"`
+	// DeletesAt is when it is deleted for good; absent if it stays.
+	DeletesAt *time.Time `json:"deletesAt,omitempty"`
 	// Repository is what was cloned onto it.
 	Repository *Repository `json:"repository,omitempty"`
 }
@@ -37,6 +39,10 @@ func disks(u *v1alpha1.User) any {
 	out := []Disk{}
 	for _, d := range u.Status.Disks {
 		disk := Disk{Name: names.Plain(d.Name, u.Spec.Name), Storage: d.Storage, CreatedAt: d.CreatedAt.UTC()}
+		if d.DeletesAt != nil {
+			at := d.DeletesAt.UTC()
+			disk.DeletesAt = &at
+		}
 		if r := d.Repository; r != nil {
 			disk.Repository = &Repository{URL: r.URL, Ref: r.Ref}
 		}
