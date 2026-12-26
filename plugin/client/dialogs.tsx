@@ -379,17 +379,21 @@ function GitServers({
           ))}
         </SettingsCard>
       ) : null}
-      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
-        <View style={{ flex: 1 }}>
-          <Field
+      <Text style={{ color: theme.colors.foregroundMuted, fontSize: theme.fontSize?.base ?? 14 }}>Address</Text>
+      {/* Stretched, the field is as high as the button, whose height differs between computer and phone. */}
+      <View style={{ flexDirection: "row", alignItems: "stretch", gap: 8 }}>
+        <View testID="kaw-git-address" style={{ flex: 1 }}>
+          <TextInput
             key={field}
-            theme={theme}
-            testID="kaw-git-address"
-            label="Address"
+            accessibilityLabel="Address"
+            autoCapitalize="none"
+            autoCorrect={false}
             placeholder="https://codeberg.org"
+            placeholderTextColor={theme.colors.foregroundMuted}
             keyboardType="url"
             onChangeText={onAddress}
             onSubmitEditing={open}
+            style={[inputStyle(theme), { flex: 1, minHeight: 0 }]}
           />
         </View>
         <Button testID="kaw-git-open" label="Open" disabled={!address.trim()} onPress={open} />

@@ -58,6 +58,13 @@ def on_a_phone_too(pg, name, check=None):
     ui.resize(pg, ui.DESKTOP)
 
 
+def lined_up(pg):
+    """The address field and the button beside it: one height, one line."""
+    field = on(pg, "kaw-git-address").locator("input").bounding_box()
+    button = on(pg, "kaw-git-open").bounding_box()
+    assert (round(field["y"]), round(field["height"])) == (round(button["y"]), round(button["height"])), (field, button)
+
+
 def look(pg, name):
     shot(pg, f"clicked-phone-{name}" if phone else name)
 
@@ -354,7 +361,8 @@ def typed_servers(pg, api):
     ui.act(pg, "access", "shop-app")
     expect(on(pg, "kaw-git-server-codeberg.org")).to_be_visible()
     shot(pg, f"{prefix}access-git-servers")
-    on_a_phone_too(pg, "access-git-servers")
+    lined_up(pg)
+    on_a_phone_too(pg, "access-git-servers", lambda: lined_up(pg))
     on(pg, "kaw-git-close-codeberg.org").click()
     on(pg, "kaw-git-address").locator("input").fill("ssh://gitlab.com/someone/x.git")
     on(pg, "kaw-git-open").click()
@@ -687,7 +695,9 @@ def git_accounts(pg, api):
     prefix = "clicked-phone-" if phone else ""
     api.accounts, api.git, api.sign_in = [], [], True
     api.git_account("github", "https://github.com", "octo", pasted=False)
-    ui.open_accounts(pg)
+    # By way of the Sandboxes page, which a phone reaches too.
+    to_sandboxes(pg)
+    on(pg, "kaw-to-accounts").click()
     expect(on(pg, "kaw-git-accounts")).to_contain_text("Your sandboxes use only the accounts you choose for them, and never see the token.")
     on(pg, "kaw-add-git-account").click()
     on(pg, "kaw-git-other").click()
@@ -713,9 +723,13 @@ def git_accounts(pg, api):
     octo, carl, ann = api.git
     expect(on(pg, f"kaw-git-account-{ann['id']}")).to_contain_text("ann on git.example.org")
     expect(on(pg, f"kaw-git-account-{ann['id']}")).to_contain_text("Not used by any sandbox")
+    # The next look at the list, after carl is removed, shows that its sign-in ended.
     ann["signInNeeded"] = True
-    ui.leave_settings(pg)
-    ui.open_accounts(pg)
+    on(pg, f"kaw-git-remove-{carl['id']}").click()
+    expect(pg.get_by_text("The token stays valid until you delete it on plain.example.org.")).to_be_visible()
+    shot(pg, f"{prefix}git-remove")
+    on(pg, "kaw-confirm").click()
+    expect(on(pg, f"kaw-git-account-{carl['id']}")).to_have_count(0)
     expect(on(pg, f"kaw-git-ended-{ann['id']}")).to_have_text("git.example.org ended this sign-in.")
     shot(pg, f"{prefix}git-accounts")
     on_a_phone_too(pg, "git-accounts")
@@ -724,11 +738,6 @@ def git_accounts(pg, api):
     on(pg, "kaw-confirm").click()
     expect(on(pg, "kaw-confirm")).to_have_count(0)
     expect(on(pg, f"kaw-git-ended-{ann['id']}")).to_have_count(0)
-    on(pg, f"kaw-git-remove-{carl['id']}").click()
-    expect(pg.get_by_text("The token stays valid until you delete it on plain.example.org.")).to_be_visible()
-    shot(pg, f"{prefix}git-remove")
-    on(pg, "kaw-confirm").click()
-    expect(on(pg, f"kaw-git-account-{carl['id']}")).to_have_count(0)
 
     # Access: a select per server.
     to_sandboxes(pg)
