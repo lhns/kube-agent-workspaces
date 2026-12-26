@@ -1,8 +1,8 @@
 // The image's files in the home directory, written at every start, and when the owner's accounts
-// change while the sandbox runs (accounts-live.js), so that both give the same: the provider "LiteLLM" for
-// OpenCode and omp out of what the controller passes, since the models change, and omp's notes
-// about the sandbox. They are ours alone; the user's configuration is not touched. Without
-// LiteLLM the provider's files are removed.
+// change while the sandbox runs (accounts-live.js), so that both give the same: the provider
+// "LiteLLM" for OpenCode and omp out of what the controller passes, since the models change, and
+// omp's notes about the sandbox. They are ours alone; the user's configuration is not touched.
+// Without LiteLLM the provider's files are removed.
 // A model the administrator offers in Claude Code or Codex also gets an entry of its own in
 // Paseo's config.json, "kaw-...". The harness's own entry, with the user's sign-in, stays.
 // So does each of the owner's accounts: an entry per account for Claude Code and Codex, and a
