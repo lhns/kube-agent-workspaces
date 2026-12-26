@@ -28,7 +28,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 
 ## Accounts
 
-- **A1.** Add a Claude subscription, a ChatGPT subscription, or an API key with its address. Several per vendor.
+- **A1.** Add a Claude subscription, a ChatGPT subscription, or an API key with its address. Several per vendor. Each vendor is listed once; where it can be used by subscription and by API key, that is chosen in the next step.
 - **A2.** Sign in once for all sandboxes, and again at any time.
 - **A3.** Choose the account where the model is chosen, and only there.
 - **A4.** Accounts are managed in Paseo's settings. "Manage accounts" in the model selector leads there.
