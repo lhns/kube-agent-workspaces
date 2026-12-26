@@ -331,6 +331,9 @@ Anthropic, OpenAI, DeepSeek and OpenRouter.
 - With kube-vnet the controller joins a network for incoming connections, `accounts`. If you
   scrape its metrics, check that they are still reachable.
 - If LiteLLM's database is lost, the controller registers every account again. Costs are lost.
+- Claude Code with a Claude subscription or an Anthropic key can search the web at Anthropic. A
+  search with a key costs $10 per 1,000 and is counted with its models' costs, except with models
+  LiteLLM has no search price for, such as Haiku 4.5. The administrator's models can't search.
 - A user's own accounts are counted on a second LiteLLM user, `<user>.own`, without a budget.
 - A provider's error that quotes a prompt is stored in LiteLLM's database and log.
 - Administrators' models must not have names starting with `u/`, or holding `*`.
