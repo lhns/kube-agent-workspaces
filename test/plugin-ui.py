@@ -3,6 +3,8 @@
 # Usage: plugin-ui.py first|accounts|disabled|upgrade|projects|phone <server IDs of the sandboxes "notes", "shop" and "vault" and of the home server>
 import json, os, re, sys, time, traceback
 from urllib.parse import unquote
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from playwright.sync_api import Error, TimeoutError, expect, sync_playwright
 
 HOME = "http://home:6767"
@@ -15,6 +17,17 @@ ABOUT = "A sandbox is an isolated machine. Its projects share its files, access,
 SIGN_IN_LINK = "https://claude.ai/oauth/authorize?test=1"
 ACCOUNTS = re.compile("/settings/hosts/[^/]+/plugins/kube-agent-workspaces/accounts$")
 expect.set_options(timeout=20000)
+# The browser is far from UTC, so that the day it shows is its own.
+ZONE = "Pacific/Auckland"
+
+
+def deleted_in(days):
+    """An instant that many days ahead, late in the UTC day, as the gateway writes it, and the
+    text the browser is to show for it."""
+    at = (datetime.now(timezone.utc) + timedelta(days=days)).replace(hour=20, minute=0, second=0, microsecond=0)
+    there = at.astimezone(ZoneInfo(ZONE))
+    assert there.date() != at.date()
+    return at.strftime("%Y-%m-%dT%H:%M:%SZ"), f"Deleted for good on {there.day} {there:%B}"
 
 
 class Api:
@@ -24,6 +37,7 @@ class Api:
         self.workspaces, self.requests = {}, []
         self.hosts = None  # by name, where the test hands the stand-ins out
         self.disks, self.refusal = {}, None
+        self.kept_days = 14  # None: kept disks are never deleted
         self.no_disks = False  # a gateway from before kept disks
         self.cost, self.signed_out = True, False
         self.no_server_id = False  # the answer to a creation without the sandbox's server ID
@@ -34,6 +48,8 @@ class Api:
         self.signing = None  # the sign-in under way
         self.starts = 0
         self.revoked = None  # the account whose token the vendor refuses
+        self.full = {}  # by name, why there is no room for it
+        self.undeletable = None  # why the next deletion is refused
         self.closes = None  # a Git server somebody else closes again the next time it is opened
         self.git = None  # the accounts on Git servers; None: a gateway without them
         self.approved = False  # the code was typed on GitHub's page
@@ -53,6 +69,8 @@ class Api:
             w["phase"], w["until"] = ("Running" if w["powerState"] == "On" else "Off"), 0
             w["message"] = ""
         v = {k: w[k] for k in ("name", "repository", "profile", "storage", "grants", "powerState", "phase", "message", "serverID", "createdAt")}
+        if w["name"] in self.full and w["powerState"] == "On":
+            v.update(phase="Starting", message=self.full[w["name"]], waitsForRoom=True)
         if self.cost:
             v["cost"] = {"spend": "0.42", "budget": "5"}
         v["gitServers"] = w.get("gitServers", [])
@@ -225,13 +243,14 @@ class Api:
             return self.check_reply(body["url"])
         if path == "options":
             return 200, {"profiles": [{"name": "default", "storage": "10Gi"}, {"name": "large", "storage": "50Gi"}],
-                         "grants": [{"name": "deepseek", "hosts": ["api.deepseek.com"]}]}
+                         "grants": [{"name": "deepseek", "hosts": ["api.deepseek.com"]}],
+                         **({"keptDiskDays": self.kept_days} if self.kept_days else {})}
         if path == "disks" and self.no_disks:
             return 404, {"error": {"code": "not_found", "message": "there is nothing here"}}
         if path == "disks":
             # A disk goes a few seconds after it was asked to.
             self.disks = {n: d for n, d in self.disks.items() if not d["until"] or time.time() < d["until"]}
-            return 200, {"disks": [{k: d[k] for k in ("name", "storage", "createdAt", "repository") if d.get(k)} for d in self.disks.values()]}
+            return 200, {"disks": [{k: d[k] for k in ("name", "storage", "createdAt", "repository", "deletesAt") if d.get(k)} for d in self.disks.values()]}
         if path.startswith("disks/"):
             if self.refusal:
                 message, self.refusal = self.refusal, None
@@ -261,9 +280,13 @@ class Api:
             self.workspaces[w["name"]] = w
             return 201, {**self.view(w), **({"serverID": ""} if self.no_server_id else {})}
         w = self.workspaces[path.split("/")[1]]
+        if method == "DELETE" and self.undeletable:
+            message, self.undeletable = self.undeletable, None
+            return 409, {"error": {"code": "conflict", "message": message}}
         if method == "DELETE":
             w["gone"] = time.time() + 6
-            self.disks[w["name"]] = {"name": w["name"], "storage": w["storage"], "createdAt": w["createdAt"], "repository": w["repository"], "until": 0}
+            self.disks[w["name"]] = {"name": w["name"], "storage": w["storage"], "createdAt": w["createdAt"], "repository": w["repository"], "until": 0,
+                                     "deletesAt": deleted_in(self.kept_days)[0] if self.kept_days else None}
             return 202, {"volume": w["name"] + "-home"}
         if body.get("storage") == "1Gi":
             return 400, {"error": {"code": "invalid", "message": "storage can only grow"}}
@@ -434,7 +457,7 @@ def on(pg, testid):
 def leave_settings(pg):
     """Paseo's settings have a sidebar of their own."""
     # After a reload neither is there at first.
-    expect(on(pg, "settings-sidebar").or_(sidebar(pg, "workspaces")).first).to_be_visible(timeout=60000)
+    expect(on(pg, "settings-sidebar").or_(sidebar(pg, "new-project" if PATCHED else "workspaces")).first).to_be_visible(timeout=60000)
     if on(pg, "settings-sidebar").count():
         on(pg, "settings-back-to-workspace").click()
         expect(on(pg, "settings-sidebar")).to_have_count(0)
@@ -448,9 +471,22 @@ def open_accounts(pg):
     expect(on(pg, "kaw-accounts-screen")).to_be_visible()
 
 
+def open_menu(pg):
+    """Paseo's Hosts menu, which lists the sandboxes here. A narrow window has it behind "More"."""
+    trigger = on(pg, "sidebar-hosts-trigger")
+    expect(trigger.or_(on(pg, "sidebar-more")).first).to_be_visible(timeout=60000)
+    if not trigger.count():
+        on(pg, "sidebar-more").click()
+    trigger.click()
+
+
 def open_screen(pg):
     leave_settings(pg)
-    pg.get_by_role("button", name="Sandboxes", exact=True).first.click()
+    if PATCHED:
+        open_menu(pg)
+        on(pg, "sidebar-sandbox-manage").click()
+    else:
+        pg.get_by_role("button", name="Sandboxes", exact=True).first.click()
     expect(on(pg, "kaw-new")).to_be_visible()
 
 
@@ -508,10 +544,18 @@ def settings_menu(pg):
     tid("menu-button").first.click(timeout=60000)
     expect(sidebar(pg, "new-project")).to_be_visible()
     shot(pg, "phone-sidebar")
-    tid("sidebar-more").click()
-    expect(sidebar(pg, "workspaces")).to_have_text("Sandboxes")
-    shot(pg, "phone-sidebar-more")
-    sidebar(pg, "workspaces").click()
+    if PATCHED:
+        # A phone has Paseo's menu as an icon in the sidebar's top line.
+        expect(tid("sidebar-hosts-trigger")).to_have_attribute("aria-label", "Sandboxes")
+        tid("sidebar-hosts-trigger").click()
+        expect(tid("sidebar-sandbox-manage")).to_be_visible()
+        shot(pg, "phone-sandboxes-menu")
+        tid("sidebar-sandbox-manage").click()
+    else:
+        tid("sidebar-more").click()
+        expect(sidebar(pg, "workspaces")).to_have_text("Sandboxes")
+        shot(pg, "phone-sidebar-more")
+        sidebar(pg, "workspaces").click()
     expect(tid("kaw-new")).to_be_visible()
     expect(tid("sidebar-more")).to_have_count(0)
     resize(pg, DESKTOP)
@@ -661,20 +705,17 @@ def close_sheet(pg):
 
 
 def sidebar_new_project(pg):
-    """The sidebar's first row opens the sheet, and the sandboxes' icon is in the row at the bottom."""
+    """The sidebar's first row opens the sheet, and Paseo's Hosts menu at the bottom is the
+    sandboxes': there is no second icon."""
     item = sidebar(pg, "new-project")
     expect(item).to_have_attribute("aria-label", "New project")
     assert item.bounding_box()["y"] < 200
-    sandboxes = pg.get_by_test_id("sidebar-footer-bottom-line").locator(f'[data-testid="{sidebar_id("workspaces")}"]').locator("visible=true")
-    box = sandboxes.bounding_box()
-    # An icon: no label, as wide as its neighbours.
-    assert box["width"] < 40 and box["y"] > DESKTOP["height"] - 60, box
-    expect(sandboxes).to_have_attribute("aria-label", "Sandboxes")
-    expect(sandboxes).to_have_attribute("aria-selected", "true")  # its page is open
-    expect(sandboxes).to_have_text("")
-    pg.mouse.move(600, 400)  # it may rest on the icon, from the click that opened the page
-    sandboxes.hover()
-    expect(pg.get_by_test_id(f"{sidebar_id('workspaces')}-tooltip")).to_have_text("Sandboxes")
+    expect(sidebar(pg, "workspaces")).to_have_count(0)
+    menu = on(pg, "sidebar-hosts-trigger")
+    expect(menu).to_have_attribute("aria-label", "Sandboxes")
+    pg.mouse.move(600, 400)  # it may rest on the icon
+    menu.hover()
+    expect(pg.get_by_test_id("sidebar-hosts-trigger-tooltip")).to_have_text("Sandboxes")
     shot(pg, "sidebar-icon")
     pg.mouse.move(600, 400)
     expect(setting_up(pg)).to_have_count(0)
@@ -701,9 +742,9 @@ def new_project(pg):
     expect(on(pg, "host-picker-trigger")).to_have_count(0)
 
 
-def confirmation(pg, choose, accept=False):
-    """Paseo's own confirmation, which on the web is the browser's. choose() brings it up; what it
-    says is returned, and printed for whoever wants to compare."""
+def browser_confirmation(pg, choose, accept=False):
+    """The browser's own box, which Paseo without our plugin asks with. choose() brings it up;
+    what it says is returned."""
     asked = []
 
     def answer(dialog):
@@ -716,23 +757,30 @@ def confirmation(pg, choose, accept=False):
     while not asked and time.time() < end:
         pg.wait_for_timeout(200)
     assert asked, "nothing asked"
-    print("confirmation:", json.dumps(asked[0]))
     return asked[0]
 
 
-def remove_confirmation(pg, key, accept=False):
-    def choose():
-        project(pg, key).click(button="right")
-        pg.get_by_test_id(f"sidebar-project-menu-remove-{key}").click()
-
-    return confirmation(pg, choose, accept)
+def ask_to_remove(pg, key):
+    """Brings up the app's own dialog for removing a project, and returns what it says."""
+    project(pg, key).click(button="right")
+    pg.get_by_test_id(f"sidebar-project-menu-remove-{key}").click()
+    message = on(pg, "confirm-dialog-message")
+    expect(message).to_be_visible()
+    return message.inner_text()
 
 
 def remove_project(pg):
     """Removal stays Paseo's; in a sandbox it says that the chats don't come back."""
     key = "remote:github.com/someone/online-shop"
-    assert "Its chats don't come back if you add it again." in remove_confirmation(pg, key)
+    native = []
+    pg.on("dialog", lambda d: native.append(d.message))
+    assert "Its chats don't come back if you add it again." in ask_to_remove(pg, key)
+    for button in ("confirm-dialog-cancel", "confirm-dialog-confirm"):
+        button_shape(pg, button)
+    on(pg, "confirm-dialog-cancel").click()
+    expect(on(pg, "confirm-dialog-message")).to_have_count(0)
     expect(project(pg, key)).to_be_visible()
+    assert not native, f"the browser's own box: {native}"
 
 
 def accounts(pg, api):
@@ -1008,6 +1056,7 @@ def restore(pg, api):
     expect(tid("kaw-confirm")).to_have_count(0)
 
     tid("kaw-kept-restore-notes").click()
+    expect(tid("kaw-restore-until")).to_have_text(deleted_in(14)[1] + " unless restored before.")
     expect(pg.get_by_text("The sandbox comes back with its files, projects, chats and sign-ins.")).to_be_visible()
     expect(pg.get_by_text("Repository: github.com/someone/private-app").first).to_be_visible()
     tid("kaw-profile").get_by_text("default").click()
@@ -1030,7 +1079,23 @@ def restore(pg, api):
     shot(pg, "restored")
     wanted("notes")
     expect(tid("kaw-projects-notes").locator('[data-testid^="kaw-row-"]').first).to_be_visible(timeout=60000)
-    act(pg, "delete", "notes")
+    # Where disks are kept for ever, the dialog says nothing of days.
+    for days, text in (
+            (None, 'are kept, and you can restore it under "Kept disks". Until you delete them there,'),
+            (14, 'are kept for 14 days, and you can restore it under "Kept disks". Then they are deleted for good.')):
+        api.kept_days = days
+        pg.reload()
+        open_screen(pg)
+        act(pg, "delete", "notes")
+        expect(tid("kaw-delete-kept")).to_contain_text(text)
+        if days:
+            shot(pg, "delete-sandbox")
+            resize(pg, PHONE)
+            shot(pg, "phone-delete-sandbox")
+            resize(pg, DESKTOP)
+        else:
+            tid("kaw-cancel").click()
+            expect(tid("kaw-confirm")).to_have_count(0)
     tid("kaw-confirm").click()
     # Still listed for a while, but not as a sandbox to work with.
     expect(tid("kaw-state-notes")).to_have_text("Deleting…")
@@ -1044,7 +1109,25 @@ def kept_disks(pg, api):
     tid = lambda t: on(pg, t)
     expect(tid("kaw-kept-notes")).to_be_visible()
     expect(tid("kaw-kept-notes")).to_contain_text("github.com/someone/private-app · 30 GB")
+    # The day it goes, in the browser's own zone; from three days before in the warning colour.
+    until = tid("kaw-kept-until-notes")
+    color = lambda: until.evaluate("e => getComputedStyle(e).color")
+    at, text = deleted_in(14)
+    expect(until).to_have_text(text)
+    calm = color()
     shot(pg, "kept")
+    api.disks["notes"]["deletesAt"], text = deleted_in(1)
+    expect(until).to_have_text(text, timeout=40000)
+    assert color() != calm, color()
+    shot(pg, "kept-soon")
+    resize(pg, PHONE)
+    shot(pg, "phone-kept-soon")
+    resize(pg, DESKTOP)
+    # Kept for ever: no day.
+    del api.disks["notes"]["deletesAt"]
+    expect(until).to_have_count(0, timeout=40000)
+    api.disks["notes"]["deletesAt"] = at
+    expect(until).to_be_visible(timeout=40000)
     restore(pg, api)
 
     tid("kaw-kept-delete-notes").click()
@@ -1674,7 +1757,7 @@ ARGS = [f"--unsafely-treat-insecure-origin-as-secure={HOME},http://notes:6767"]
 with sync_playwright() as playwright:
     context = playwright.chromium.launch_persistent_context(
         "/tmp/profile", headless=True, viewport=DESKTOP, service_workers="block",
-        args=ARGS)
+        locale="en-GB", timezone_id=ZONE, args=ARGS)
     api = Api()
     context.route("**/.kaw/api/v1/**", api.handle)
     context.add_init_script(TERMINALS)

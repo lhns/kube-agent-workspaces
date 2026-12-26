@@ -160,6 +160,12 @@ spec:
                       description: CreatedAt is the volume's.
                       format: date-time
                       type: string
+                    deletesAt:
+                      description: |-
+                        DeletesAt is when it is deleted for good; absent if disks are kept for ever. For display
+                        only: the controller goes by the volume's annotations.
+                      format: date-time
+                      type: string
                     name:
                       description: Name is the workspace's.
                       type: string

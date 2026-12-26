@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Workspace } from "../client/api.ts";
-import { addDeleting, costText, defaultOptions, diskKey, dollars, guard, hideHost, isDeleting, keptNameText, missingRepository, newWorkspace, placeOf, plain, pollInterval, pruneDeleting, repositoryPath, repositoryText, sandboxName, sharedText, shownMessage, sizeText, sizeValue, startingMessage, toggle, unlisted, isOpen, lookText, serverOf, typedServer, accountName, foundKey, presetAccount, sandboxChange, searchQuery, httpsAddress, usedByText, withAccount } from "../client/model.ts";
+import { addDeleting, costText, defaultOptions, deletionSoon, deletionText, keptFor, menuSandboxes, diskKey, dollars, guard, hideHost, isDeleting, keptNameText, missingRepository, newWorkspace, placeOf, plain, pollInterval, pruneDeleting, repositoryPath, repositoryText, sandboxName, sharedText, shownMessage, sizeText, sizeValue, startingMessage, toggle, unlisted, isOpen, lookText, serverOf, typedServer, accountName, foundKey, presetAccount, sandboxChange, searchQuery, httpsAddress, usedByText, withAccount } from "../client/model.ts";
 import type { GitAccount } from "../client/api.ts";
 
 const ws = (w: Partial<Workspace>): Workspace => ({
@@ -275,4 +275,31 @@ test("SSH forms of an address become https", () => {
   assert.deepEqual(typedServer("git@git.example.org:ann/tools.git"), { server: "git.example.org" });
   assert.deepEqual(typedServer("ssh://git@codeberg.org:22/a/b"), { server: "codeberg.org" });
   for (const typed of ["git@codeberg.org", "git@10.0.0.1:a", "ssh://codeberg.org"]) assert.ok("error" in typedServer(typed), typed);
+});
+
+test("the sandboxes as the menu lists them", () => {
+  const sandbox = (name: string, phase: Workspace["phase"], waitsForRoom?: boolean) =>
+    ({ name, phase, serverID: `id-${name}`, createdAt: "t", ...(waitsForRoom ? { waitsForRoom } : {}) }) as Workspace;
+  const workspaces = [sandbox("shop", "Off"), sandbox("notes", "Starting", true), sandbox("gone", "Running")];
+  const kept = new Map<string, string>();
+  const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+  addDeleting(storage, workspaces[2]!);
+  assert.deepEqual(menuSandboxes(workspaces, storage), [
+    { id: "id-notes", label: "notes", state: "Waiting for room", tone: "busy" },
+    { id: "id-shop", label: "shop", state: "Stopped", tone: "stopped" },
+  ]);
+});
+
+test("says when a kept disk goes", () => {
+  const now = Date.parse("2026-12-26T12:00:00Z");
+  const day = 86400000;
+  // The day and month as the machine writes them.
+  assert.match(deletionText("2027-01-09T12:00:00Z", now), /^Deleted for good on \D*9\D*$/);
+  assert.match(deletionText("2028-01-09T12:00:00Z", now), /2028/);
+  assert.equal(deletionSoon(new Date(now + 3 * day + 1000).toISOString(), now), false);
+  assert.equal(deletionSoon(new Date(now + 3 * day).toISOString(), now), true);
+  assert.equal(deletionSoon(new Date(now - day).toISOString(), now), true);
+  assert.equal(keptFor(undefined), "");
+  assert.equal(keptFor(1), " for 1 day");
+  assert.equal(keptFor(14), " for 14 days");
 });

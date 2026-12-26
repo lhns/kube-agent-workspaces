@@ -77,7 +77,11 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 | Patch 0006: no `localhost` links | N1 | stays |
 | Patch 0007: no voice buttons where voice is off | against V1, V2 | goes once voice works |
 | Patch 0008: a way out of a deleted sandbox | S2 | stays |
-| Patch 0009: removing the last project deletes the sandbox | P3 | being replaced: one dialog with a checkbox |
+| Kept disks go after 14 days, with the day shown | S5 | new; not yet tried on the cluster |
+| Patch 0009: removing the last project deletes the sandbox | P3 | only works out which sandboxes a removal empties |
+| Patch 0018: Paseo's confirmations are drawn in the app | R6, P3 | new, every confirmation of the web app where the plugin runs; owner to see before and after; not yet tried on the cluster |
+| Patch 0019: one dialog removes a project and, ticked, its sandbox | P3 | new; owner to see before and after; not yet tried on the cluster |
+| Patch 0020: the Hosts menu lists the sandboxes | S2, R1 | new; owner to see before and after; not yet tried on the cluster |
 | Patch 0010: "Done" in Agent settings | M3 | as wide as the sheet; not yet tried on the cluster |
 | Patch 0011: plugins learn the chosen model | only for 0005 | goes with it |
 | Patch 0012: a deleted sandbox leaves the sidebar at once | S2 | stays |
@@ -85,7 +89,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 | "New project" opens the Sandboxes page | R1, P1 | gone: Paseo's own dialog, with a name, a new sandbox unless another is chosen under "More options"; creating tried on the cluster, the dialog itself not |
 | GitHub sign-in in every sandbox | against A6, X2 | gone; a login from before is removed at the sandbox's next start; not yet tried on the cluster |
 | Git accounts: added once, chosen per sandbox, the token in its proxy; search and copy without a sandbox | A6, X2 | new; not yet tried on the cluster or with a real account in the product |
-| "Sandboxes" at the top of the sidebar | S2 | an icon at the bottom for now; being joined with the Hosts menu |
+| "Sandboxes" at the top of the sidebar | S2 | gone: it is the Hosts menu (patch 0020) |
 | A page of our own for accounts | A4 | is "Accounts" in the settings menu (patch 0016); not yet tried on the cluster |
 | Projects being set up, in the sidebar | P1 | stays |
 | Patch 0014: plugins can add projects | P1 | stays; tried on the cluster |
@@ -93,8 +97,8 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 | A typed public Git address works, also in a running sandbox; "Access" lists and closes the opened servers | A5 | new; not yet tried on the cluster |
 | Patch 0017: plugins can use Paseo's button | R3 | new: all our buttons are Paseo's own; not yet tried on the cluster |
 
-| Browser's own boxes for confirming | against R6 | being replaced |
-| Raw text of cluster limits | against R6, S4 | being replaced |
+| Browser's own boxes for confirming | against R6 | replaced by patch 0018; without the plugin and in Paseo's own apps they stay |
+| Limits of the cluster in plain words, retried every 10 s | R6, S4 | new; not yet tried on the cluster |
 
 ## Order
 

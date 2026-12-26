@@ -10,6 +10,28 @@ export const stateLabel: Record<Phase, string> = {
   Error: "Problem",
 };
 
+// What a sandbox is doing, in words.
+export function stateText({ phase, waitsForRoom }: Pick<Workspace, "phase" | "waitsForRoom">): string {
+  return waitsForRoom ? "Waiting for room" : stateLabel[phase];
+}
+
+export interface MenuSandbox {
+  id: string;
+  label: string;
+  state: string;
+  tone: "running" | "busy" | "stopped" | "problem";
+}
+
+const tones = { Off: "stopped", Starting: "busy", Running: "running", Stopping: "busy", Error: "problem" } as const;
+
+// The sandboxes as the menu at the bottom of the sidebar lists them.
+export function menuSandboxes(workspaces: Workspace[], store: Store | undefined): MenuSandbox[] {
+  return workspaces
+    .filter((w) => !isDeleting(store, w))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((w) => ({ id: w.serverID, label: w.name, state: stateText(w), tone: tones[w.phase] }));
+}
+
 // Often while something is on its way, else now and then.
 export function pollInterval(workspaces: Workspace[] | undefined, deleting = false): number {
   const changing = deleting || workspaces?.some(
@@ -46,6 +68,22 @@ export function sizeText(storage: string): string {
 export function sizeValue(input: string): string {
   const text = input.trim().replace(/\s*GB$/i, "").replace(",", ".");
   return /^[0-9]+(\.[0-9]+)?$/.test(text) ? `${text}Gi` : input.trim();
+}
+
+// The day, as the user writes it and where they are. With the year only if it is far off.
+export function deletionText(deletesAt: string, now = Date.now()): string {
+  const at = new Date(deletesAt);
+  const year = at.getTime() - now > 300 * 86400000 ? "numeric" : undefined;
+  return `Deleted for good on ${at.toLocaleDateString(undefined, { day: "numeric", month: "long", year })}`;
+}
+
+export function deletionSoon(deletesAt: string, now = Date.now()): boolean {
+  return Date.parse(deletesAt) - now <= 3 * 86400000;
+}
+
+// " for 14 days", or nothing where disks are kept for ever.
+export function keptFor(days: number | undefined): string {
+  return days ? ` for ${days} ${days === 1 ? "day" : "days"}` : "";
 }
 
 // The same name can be kept again later, as another disk.

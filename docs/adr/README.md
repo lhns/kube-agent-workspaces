@@ -39,3 +39,4 @@ One file per decision that is hard to reverse or shapes the rest. An accepted de
 | [0033](0033-a-sandbox-holds-any-number-of-projects.md) | A sandbox holds any number of projects | Accepted |
 | [0034](0034-the-home-server-adds-projects.md) | The home server adds projects | Proposed |
 | [0035](0035-git-servers-and-accounts-per-sandbox.md) | Git servers and accounts are chosen per sandbox | Proposed |
+| [0036](0036-kept-disks-are-deleted-after-some-days.md) | Kept disks are deleted after some days | Proposed |

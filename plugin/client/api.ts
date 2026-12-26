@@ -27,6 +27,8 @@ export interface Workspace {
   powerState: "On" | "Off";
   phase: Phase;
   message: string;
+  // A quota or the cluster has no room for it yet; the message says which.
+  waitsForRoom?: boolean;
   serverID: string;
   createdAt: string;
   // The last start could not clone the repository.
@@ -39,6 +41,8 @@ export interface Disk {
   name: string;
   storage: string;
   createdAt: string;
+  // When it is deleted for good; absent if it stays.
+  deletesAt?: string;
   repository?: { url: string; ref?: string };
 }
 
@@ -47,6 +51,8 @@ export interface Options {
   grants: { name: string; hosts: string[] }[];
   // A gateway from before doesn't say.
   maxNameLength?: number;
+  // After how many days a kept disk is deleted; absent if disks are kept for ever.
+  keptDiskDays?: number;
 }
 
 // A subscription or API key of the user's, for all their sandboxes. Its key is never sent back.

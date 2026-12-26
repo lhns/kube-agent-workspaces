@@ -3,9 +3,12 @@
 package gateway
 
 import (
+	"html"
 	"io"
 	"net/http"
 	"strings"
+
+	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
 )
 
 const waitingPage = `<!doctype html>
@@ -62,8 +65,17 @@ func isNavigation(r *http.Request) bool {
 	return strings.Contains(r.Header.Get("Accept"), "text/html")
 }
 
-// notReady answers for a home server that does not answer.
-func notReady(w http.ResponseWriter, r *http.Request) {
+// waitsForRoom is what the home server waits for, when the cluster has no room for it: a
+// sentence of the controller's (User status).
+func waitsForRoom(u *v1alpha1.User) string {
+	if u.Status.Phase == v1alpha1.PhaseStarting {
+		return u.Status.Message
+	}
+	return ""
+}
+
+// notReady answers for a home server that does not answer. noRoom is why it can't start yet.
+func notReady(w http.ResponseWriter, r *http.Request, noRoom string) {
 	h := w.Header()
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Content-Type-Options", "nosniff")
@@ -74,5 +86,10 @@ func notReady(w http.ResponseWriter, r *http.Request) {
 	}
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set(cspHeader, policy("", nil, true))
-	_, _ = io.WriteString(w, waitingPage)
+	page := waitingPage
+	if noRoom != "" {
+		page = strings.NewReplacer("Starting your home server", "Your home server is waiting for room",
+			"The first start takes a minute or two.", html.EscapeString(noRoom)).Replace(page)
+	}
+	_, _ = io.WriteString(w, page)
 }

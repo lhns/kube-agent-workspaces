@@ -4,6 +4,7 @@ package gateway
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -43,6 +44,18 @@ func TestDisksAreListedWithoutTheirUID(t *testing.T) {
 		t.Errorf("body %q, want %q", got, want)
 	}
 	expect(t, newEnv(t, nil, userWith()).do("GET", "/.kaw/api/v1/disks", ""), 200, `{"disks":[]}`)
+}
+
+// The day a disk goes, and the number of days, are only said where disks are not kept for ever.
+func TestKeptDaysAndDate(t *testing.T) {
+	d := disk("demo", "1")
+	d.DeletesAt = &metav1.Time{Time: time.Date(2026, 2, 3, 4, 5, 6, 0, time.FixedZone("", 3600))}
+	e := newEnv(t, func(o *Options) { o.Config.KeptDisks.Days = 14 }, userWith(d))
+	expect(t, e.do("GET", "/.kaw/api/v1/disks", ""), 200, `"deletesAt":"2026-02-03T03:05:06Z"`)
+	expect(t, e.do("GET", "/.kaw/api/v1/options", ""), 200, `"keptDiskDays":14`)
+	if body := newEnv(t, nil, userWith()).do("GET", "/.kaw/api/v1/options", "").Body.String(); strings.Contains(body, "keptDiskDays") {
+		t.Error(body)
+	}
 }
 
 func TestDeleteDiskAsksOnce(t *testing.T) {

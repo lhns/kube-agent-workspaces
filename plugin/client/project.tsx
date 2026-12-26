@@ -142,6 +142,18 @@ function Project({ theme, id, sandboxes }: { theme: Theme; id: string; sandboxes
       </>
     );
   }
+  if (state === "waiting" && workspace?.waitsForRoom) {
+    return (
+      <>
+        <Status theme={theme}>{`The sandbox ${sandbox} is waiting for room.`}</Status>
+        <Note theme={theme} center testID="kaw-project-message">
+          {shownMessage(workspace.message)}
+        </Note>
+        <Note theme={theme} center>{`It starts by itself once there is room. ${later}`}</Note>
+        {button("kaw-project-sandboxes", "Go to Sandboxes", sandboxes, "primary")}
+      </>
+    );
+  }
   if (state === "waiting") {
     return (
       <>

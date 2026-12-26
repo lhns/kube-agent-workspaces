@@ -40,7 +40,7 @@ Sidebar, top: New project. Middle: projects. Bottom, beside Usage: Sandboxes (on
 4. Sandbox without a project: New sandbox, appears on the page, nothing in the sidebar.
 5. Private repository: the clone fails, "Sign in to GitHub" in the project's page, then it goes on.
 6. Remove one of several projects: the project goes, the sandbox stays. Its files: see "to check".
-7. Remove the last project: asks "Delete the sandbox too?", both answers possible.
+7. Remove the last project: the same dialog has "Delete the sandbox too", ticked; both answers possible.
 8. Delete a sandbox with projects: the dialog lists the projects that go with it. Restore brings all back.
 9. Same name twice in one sandbox: said in the dialog, before Create.
 10. The same repository in two sandboxes: one project in the sidebar; New workspace asks which sandbox; removing the project says what happens in each.

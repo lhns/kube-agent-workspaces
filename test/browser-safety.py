@@ -243,7 +243,9 @@ def guarded(p):
 
     def plugin():
         pg.goto(GATEWAY + "/", wait_until="domcontentloaded")
+        # Paseo's Hosts menu, which lists the sandboxes here.
         pg.get_by_role("button", name="Sandboxes", exact=True).first.click()
+        pg.get_by_test_id("sidebar-sandbox-manage").click()
         expect(pg.get_by_test_id("kaw-new").locator("visible=true")).to_be_visible()
         expect(pg.get_by_test_id("kaw-add-box").locator("visible=true")).to_be_visible()
 

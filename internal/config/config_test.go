@@ -197,3 +197,18 @@ func TestAccounts(t *testing.T) {
 		}
 	}
 }
+
+func TestKeptDisks(t *testing.T) {
+	const base = "profiles: {default: {image: i}}\n"
+	// Left out, as an old config has it, keeps disks for ever.
+	for yaml, want := range map[string]int{"": 0, "keptDisks: {}": 0, "keptDisks: {days: 0}": 0, "keptDisks: {days: 14}": 14, "keptDisks: {days: 3650}": 3650} {
+		if c, err := Parse([]byte(base + yaml)); err != nil || c.KeptDisks.Days != want {
+			t.Error(yaml, err)
+		}
+	}
+	for _, yaml := range []string{"keptDisks: {days: -1}", "keptDisks: {days: 3651}", "keptDisks: {days: 1.5}", "keptDisks: {days: two}", "keptDisks: {hours: 1}"} {
+		if _, err := Parse([]byte(base + yaml)); err == nil {
+			t.Error("accepted", yaml)
+		}
+	}
+}

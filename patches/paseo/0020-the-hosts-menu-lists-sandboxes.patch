@@ -1,0 +1,475 @@
+The Hosts menu lists the sandboxes
+
+Base: Paseo v0.22.2, on top of 0019. Reason: the sidebar had Paseo's Hosts menu and, beside it, an
+icon of ours for the sandboxes. Where the plugin says which sandboxes there are, the menu is called
+"Sandboxes", lists them with their state, opens their card, and ends in "New sandbox" and "Manage
+sandboxes". New workspace's host chooser then has no "Add host". Without the plugin, Paseo's menu.
+Apply with: git apply
+
+diff --git a/packages/app/src/components/left-sidebar.tsx b/packages/app/src/components/left-sidebar.tsx
+index 9358680..d1aba49 100644
+--- a/packages/app/src/components/left-sidebar.tsx
++++ b/packages/app/src/components/left-sidebar.tsx
+@@ -54,6 +54,7 @@ import {
+ } from "@/components/sidebar/sidebar-footer-icon-button";
+ import { SidebarHelpMenu } from "@/components/sidebar/sidebar-help-menu";
+ import { SidebarHostPicker } from "@/components/sidebar/sidebar-host-picker";
++import { useSandboxesControl } from "@/components/sidebar/sidebar-sandbox-picker";
+ import {
+   SidebarFooterOverflowMenu,
+   type SidebarFooterOverflowEntry,
+@@ -708,10 +709,12 @@ function SidebarFooterHostPicker({
+   const triggerRef = useRef<View | null>(null);
+   const [isOpen, setIsOpen] = useState(false);
+   const handleOpen = useCallback(() => setIsOpen(true), []);
++  const sandboxes = useSandboxesControl();
++  const name = sandboxes?.label ?? label;
+ 
+   return (
+     <SidebarHostPicker
+-      label={label}
++      label={name}
+       open={isOpen}
+       onOpenChange={setIsOpen}
+       anchorRef={triggerRef}
+@@ -723,10 +726,10 @@ function SidebarFooterHostPicker({
+         buttonRef={triggerRef}
+         onPress={handleOpen}
+         testID="sidebar-hosts-trigger"
+-        label={label}
+-        icon={Server}
++        label={name}
++        icon={sandboxes?.icon ?? Server}
+         // Server's two boxes fill more of the square than the other glyphs.
+-        iconSizeAdjustment={-1}
++        iconSizeAdjustment={sandboxes ? 0 : -1}
+       />
+     </SidebarHostPicker>
+   );
+diff --git a/packages/app/src/components/sidebar/phone/index.tsx b/packages/app/src/components/sidebar/phone/index.tsx
+index 9600ce9..6a876d6 100644
+--- a/packages/app/src/components/sidebar/phone/index.tsx
++++ b/packages/app/src/components/sidebar/phone/index.tsx
+@@ -1,3 +1,4 @@
++import Boxes from "lucide-react-native/icons/boxes";
+ import Server from "lucide-react-native/icons/server";
+ import X from "lucide-react-native/icons/x";
+ import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+@@ -11,6 +12,7 @@ import {
+ } from "@/components/icons/paseo-logo";
+ import { SidebarDisplayPreferencesMenu } from "@/components/sidebar/display-preferences/menu";
+ import { SidebarHostPicker } from "@/components/sidebar/sidebar-host-picker";
++import { useSandboxesControl } from "@/components/sidebar/sidebar-sandbox-picker";
+ import {
+   SidebarListBottomInsetsProvider,
+   type SidebarListBottomInsets,
+@@ -38,6 +40,7 @@ export type { PhoneMoreActions };
+ 
+ const NO_BOTTOM_INSETS: SidebarListBottomInsets = { list: 0, toasts: 0 };
+ const ThemedServer = withUnistyles(Server);
++const ThemedBoxes = withUnistyles(Boxes);
+ const ThemedX = withUnistyles(X);
+ 
+ /**
+@@ -120,7 +123,8 @@ function PhoneHostsButton({
+   const [open, setOpen] = useState(false);
+   const triggerRef = useRef<View | null>(null);
+   const glyphSize = useIconButtonChromeGlyphSize("floating", true);
+-  const hostsLabel = t("sidebar.actions.hosts");
++  const sandboxes = useSandboxesControl();
++  const hostsLabel = sandboxes?.label ?? t("sidebar.actions.hosts");
+   const openHosts = useCallback(() => setOpen(true), []);
+ 
+   return (
+@@ -141,7 +145,11 @@ function PhoneHostsButton({
+           onPress={openHosts}
+           testID="sidebar-hosts-trigger"
+         >
+-          <ThemedServer size={glyphSize} uniProps={foregroundIconColorMapping} />
++          {sandboxes ? (
++            <ThemedBoxes size={glyphSize} uniProps={foregroundIconColorMapping} />
++          ) : (
++            <ThemedServer size={glyphSize} uniProps={foregroundIconColorMapping} />
++          )}
+         </ToolbarButton>
+       </View>
+     </SidebarHostPicker>
+diff --git a/packages/app/src/components/sidebar/sidebar-footer-overflow-menu.tsx b/packages/app/src/components/sidebar/sidebar-footer-overflow-menu.tsx
+index 09463cd..fd35d15 100644
+--- a/packages/app/src/components/sidebar/sidebar-footer-overflow-menu.tsx
++++ b/packages/app/src/components/sidebar/sidebar-footer-overflow-menu.tsx
+@@ -1,9 +1,18 @@
+-import { Fragment, useCallback, useMemo, useRef, useState, type ReactElement } from "react";
++import {
++  Fragment,
++  useCallback,
++  useEffect,
++  useMemo,
++  useRef,
++  useState,
++  type ReactElement,
++} from "react";
+ import type { View } from "react-native";
+ import { PluginSidebarItem } from "@/plugins/sidebar-items";
+ import type { PluginSidebarNavItem } from "@/sidebar-nav";
+ import { useTranslation } from "react-i18next";
+ import Archive from "lucide-react-native/icons/archive";
++import Boxes from "lucide-react-native/icons/boxes";
+ import ChevronUp from "lucide-react-native/icons/chevron-up";
+ import CircleHelp from "lucide-react-native/icons/circle-question-mark";
+ import FolderPlus from "lucide-react-native/icons/folder-plus";
+@@ -30,12 +39,15 @@ import { orderHostsLocalFirst } from "@/types/host-connection";
+ import { useOpenSidebarUsage } from "@/usage";
+ import { SidebarFooterMenuTrigger } from "./sidebar-footer-menu-trigger";
+ import { SidebarHelpMenuItems } from "./sidebar-help-menu";
++import { SandboxDot, useSandboxesControl } from "./sidebar-sandbox-picker";
++import { usePluginSandboxesStore } from "@/plugins/sandboxes/store";
+ import { builtinSidebarNavIcon } from "@/sidebar-nav";
+ 
+ const mutedIconMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
+ const ThemedFolderPlus = withUnistyles(FolderPlus);
+ const ThemedUsageIcon = withUnistyles(builtinSidebarNavIcon("usage"));
+ const ThemedServer = withUnistyles(Server);
++const ThemedBoxes = withUnistyles(Boxes);
+ const ThemedSchedulesIcon = withUnistyles(builtinSidebarNavIcon("schedules"));
+ const ThemedArchive = withUnistyles(Archive);
+ const ThemedCircleHelp = withUnistyles(CircleHelp);
+@@ -44,6 +56,7 @@ const ThemedPlus = withUnistyles(Plus);
+ const addProjectLeading = <ThemedFolderPlus size={ICON_SIZE.sm} uniProps={mutedIconMapping} />;
+ const usageLeading = <ThemedUsageIcon size={ICON_SIZE.sm} uniProps={mutedIconMapping} />;
+ const hostsLeading = <ThemedServer size={ICON_SIZE.sm} uniProps={mutedIconMapping} />;
++const sandboxesLeading = <ThemedBoxes size={ICON_SIZE.sm} uniProps={mutedIconMapping} />;
+ const schedulesLeading = <ThemedSchedulesIcon size={ICON_SIZE.sm} uniProps={mutedIconMapping} />;
+ const archivedLeading = <ThemedArchive size={ICON_SIZE.sm} uniProps={mutedIconMapping} />;
+ const helpLeading = <ThemedCircleHelp size={ICON_SIZE.sm} uniProps={mutedIconMapping} />;
+@@ -106,6 +119,8 @@ export function SidebarFooterOverflowMenu({
+   const newAgentKeys = useShortcutKeys("paseo/project.open");
+   const settingsKeys = useShortcutKeys("paseo/settings.toggle");
+   const helpLabel = t("sidebar.help.trigger");
++  const sandboxes = useSandboxesControl();
++  const hostsLabel = sandboxes?.label ?? labels.hosts;
+   const addProjectTrailing = useMemo(
+     () => (newAgentKeys ? <Shortcut chord={newAgentKeys} /> : null),
+     [newAgentKeys],
+@@ -120,8 +135,10 @@ export function SidebarFooterOverflowMenu({
+     if (entries.some((entry) => entry.kind === "action" && entry.action === "hosts")) {
+       result.push({
+         id: HOSTS_PAGE_ID,
+-        title: labels.hosts,
+-        content: (
++        title: hostsLabel,
++        content: sandboxes ? (
++          <SandboxesPage onBeforeNavigate={beforePluginNavigate} />
++        ) : (
+           <HostsPage
+             onAddHost={onAddHost}
+             onManageHosts={onManageHosts}
+@@ -134,7 +151,16 @@ export function SidebarFooterOverflowMenu({
+       result.push({ id: HELP_PAGE_ID, title: helpLabel, content: <SidebarHelpMenuItems /> });
+     }
+     return result;
+-  }, [entries, helpLabel, labels.hosts, onAddHost, onManageHosts, onOpenHostSettings]);
++  }, [
++    beforePluginNavigate,
++    entries,
++    helpLabel,
++    hostsLabel,
++    onAddHost,
++    onManageHosts,
++    onOpenHostSettings,
++    sandboxes,
++  ]);
+ 
+   function renderAction(action: SidebarFooterAction): ReactElement {
+     switch (action) {
+@@ -167,9 +193,9 @@ export function SidebarFooterOverflowMenu({
+             key={action}
+             id={HOSTS_PAGE_ID}
+             testID="sidebar-hosts-trigger"
+-            leading={hostsLeading}
++            leading={sandboxes ? sandboxesLeading : hostsLeading}
+           >
+-            {labels.hosts}
++            {hostsLabel}
+           </DropdownMenuSubTrigger>
+         );
+       case "schedules":
+@@ -264,6 +290,50 @@ export function SidebarFooterOverflowMenu({
+   );
+ }
+ 
++/** The sandbox picker's choices as a menu page. */
++function SandboxesPage({ onBeforeNavigate }: { onBeforeNavigate: () => void }): ReactElement {
++  const source = usePluginSandboxesStore((state) => state.source);
++  // Not on every new source: each look makes one.
++  useEffect(() => usePluginSandboxesStore.getState().source?.refresh(), []);
++  const go = useCallback(
++    (to: () => void) => () => {
++      onBeforeNavigate();
++      to();
++    },
++    [onBeforeNavigate],
++  );
++  return (
++    <>
++      {source?.sandboxes.map((sandbox) => (
++        <DropdownMenuItem
++          key={sandbox.id}
++          testID={`sidebar-sandbox-row-${sandbox.label}`}
++          leading={<SandboxDot tone={sandbox.tone} />}
++          description={sandbox.state}
++          onSelect={go(() => source.show(sandbox.id))}
++        >
++          {sandbox.label}
++        </DropdownMenuItem>
++      ))}
++      {source?.sandboxes.length ? <DropdownMenuSeparator /> : null}
++      <DropdownMenuItem
++        testID="sidebar-sandbox-new"
++        leading={addHostLeading}
++        onSelect={go(() => source?.create())}
++      >
++        New sandbox
++      </DropdownMenuItem>
++      <DropdownMenuItem
++        testID="sidebar-sandbox-manage"
++        leading={settingsLeading}
++        onSelect={go(() => source?.manage())}
++      >
++        Manage sandboxes
++      </DropdownMenuItem>
++    </>
++  );
++}
++
+ /**
+  * The host picker's choices as a menu page: each host opens its settings, then Add host and Manage
+  * hosts, which the picker shows as a cog.
+diff --git a/packages/app/src/components/sidebar/sidebar-host-picker.tsx b/packages/app/src/components/sidebar/sidebar-host-picker.tsx
+index 96ce6f7..7898139 100644
+--- a/packages/app/src/components/sidebar/sidebar-host-picker.tsx
++++ b/packages/app/src/components/sidebar/sidebar-host-picker.tsx
+@@ -1,7 +1,9 @@
+ import { type ReactElement, type ReactNode, type RefObject } from "react";
+ import type { View } from "react-native";
+ import { HostPicker } from "@/components/hosts/host-picker";
++import { usePluginSandboxesStore } from "@/plugins/sandboxes/store";
+ import { useHosts } from "@/runtime/host-runtime";
++import { SidebarSandboxPicker } from "./sidebar-sandbox-picker";
+ 
+ function sidebarHostOptionTestID(serverId: string): string {
+   return `sidebar-host-row-${serverId}`;
+@@ -32,6 +34,20 @@ export function SidebarHostPicker({
+   children?: ReactNode;
+ }): ReactElement {
+   const hosts = useHosts();
++  // Where our plugin says which sandboxes there are, they are what is listed.
++  const sandboxes = usePluginSandboxesStore((state) => state.source);
++  if (sandboxes) {
++    return (
++      <SidebarSandboxPicker
++        source={sandboxes}
++        open={open}
++        onOpenChange={onOpenChange}
++        anchorRef={anchorRef}
++      >
++        {children}
++      </SidebarSandboxPicker>
++    );
++  }
+   return (
+     <HostPicker
+       hosts={hosts}
+diff --git a/packages/app/src/components/sidebar/sidebar-sandbox-picker.tsx b/packages/app/src/components/sidebar/sidebar-sandbox-picker.tsx
+new file mode 100644
+index 0000000..9b7ffa3
+--- /dev/null
++++ b/packages/app/src/components/sidebar/sidebar-sandbox-picker.tsx
+@@ -0,0 +1,157 @@
++import type { PluginSandbox, PluginSandboxes } from "@getpaseo/plugin/client";
++import { useCallback, useEffect, useMemo, type ReactElement, type ReactNode } from "react";
++import { View, type View as ViewType } from "react-native";
++import Boxes from "lucide-react-native/icons/boxes";
++import Plus from "lucide-react-native/icons/plus";
++import Settings from "lucide-react-native/icons/settings";
++import { StyleSheet, withUnistyles } from "react-native-unistyles";
++import { Combobox, ComboboxItem, type ComboboxProps } from "@/components/ui/combobox";
++import { useIsCompactFormFactor } from "@/constants/layout";
++import { usePluginSandboxesStore } from "@/plugins/sandboxes/store";
++import { usePanelStore } from "@/stores/panel-store";
++import { ICON_SIZE, type Theme } from "@/styles/theme";
++
++/** What the Hosts control is called and drawn with where our plugin lists sandboxes there. */
++export function useSandboxesControl() {
++  const source = usePluginSandboxesStore((state) => state.source);
++  return source ? { label: "Sandboxes", icon: Boxes } : null;
++}
++
++export function SandboxDot({ tone }: { tone: PluginSandbox["tone"] }) {
++  return (
++    <View style={styles.dotSlot}>
++      <View style={[styles.dot, styles[tone]]} />
++    </View>
++  );
++}
++
++const ThemedPlus = withUnistyles(Plus);
++const ThemedSettings = withUnistyles(Settings);
++const muted = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
++const newLeading = <ThemedPlus size={ICON_SIZE.sm} uniProps={muted} />;
++const manageLeading = <ThemedSettings size={ICON_SIZE.sm} uniProps={muted} />;
++const NEW_ID = " new";
++const MANAGE_ID = " manage";
++// As the Hosts picker: a search field once the list is long.
++const SEARCHABLE_THRESHOLD = 10;
++
++/** In place of the Hosts picker: the sandboxes with their state, a new one and their page. */
++export function SidebarSandboxPicker({
++  source,
++  open,
++  onOpenChange,
++  anchorRef,
++  children,
++}: {
++  source: PluginSandboxes;
++  open: boolean;
++  onOpenChange: (open: boolean) => void;
++  anchorRef: React.RefObject<ViewType | null>;
++  children?: ReactNode;
++}): ReactElement {
++  const isCompact = useIsCompactFormFactor();
++  // Not on every new source: each look makes one.
++  useEffect(() => {
++    if (open) usePluginSandboxesStore.getState().source?.refresh();
++  }, [open]);
++  const options = useMemo(
++    () => [
++      ...source.sandboxes.map((sandbox) => ({ id: sandbox.id, label: sandbox.label })),
++      { id: NEW_ID, label: "New sandbox" },
++      { id: MANAGE_ID, label: "Manage sandboxes" },
++    ],
++    [source.sandboxes],
++  );
++  const select = useCallback(
++    (id: string) => {
++      onOpenChange(false);
++      if (isCompact) usePanelStore.getState().showMobileAgent();
++      if (id === NEW_ID) source.create();
++      else if (id === MANAGE_ID) source.manage();
++      else source.show(id);
++    },
++    [isCompact, onOpenChange, source],
++  );
++  const renderOption = useCallback<NonNullable<ComboboxProps["renderOption"]>>(
++    ({ option, active, onPress }) => {
++      const sandbox = source.sandboxes.find((s) => s.id === option.id);
++      let leading = sandbox ? <SandboxDot tone={sandbox.tone} /> : manageLeading;
++      if (option.id === NEW_ID) leading = newLeading;
++      const row = (
++        <ComboboxItem
++          label={option.label}
++          description={sandbox?.state}
++          leadingSlot={leading}
++          selected={false}
++          active={active}
++          onPress={onPress}
++          testID={
++            sandbox
++              ? `sidebar-sandbox-row-${sandbox.label}`
++              : `sidebar-sandbox-${option.id.trim()}`
++          }
++        />
++      );
++      // As the Hosts picker sets "Add host" off from the hosts.
++      return option.id === NEW_ID && source.sandboxes.length > 0 ? (
++        <View>
++          <View style={styles.divider} />
++          {row}
++        </View>
++      ) : (
++        row
++      );
++    },
++    [source.sandboxes],
++  );
++  return (
++    <>
++      {children}
++      <Combobox
++        options={options}
++        value=""
++        onSelect={select}
++        renderOption={renderOption}
++        searchable={source.sandboxes.length > SEARCHABLE_THRESHOLD}
++        searchPlaceholder="Search sandboxes..."
++        title="Sandboxes"
++        open={open}
++        onOpenChange={onOpenChange}
++        anchorRef={anchorRef}
++        desktopPlacement="top-start"
++        desktopMinWidth={328}
++      />
++    </>
++  );
++}
++
++const styles = StyleSheet.create((theme) => ({
++  divider: {
++    height: theme.borderWidth[1],
++    backgroundColor: theme.colors.border,
++    marginVertical: theme.spacing[1],
++  },
++  dotSlot: {
++    width: 16,
++    height: 16,
++    alignItems: "center",
++    justifyContent: "center",
++  },
++  dot: {
++    width: 8,
++    height: 8,
++    borderRadius: 4,
++  },
++  running: {
++    backgroundColor: theme.colors.statusSuccess,
++  },
++  busy: {
++    backgroundColor: theme.colors.statusWarning,
++  },
++  stopped: {
++    backgroundColor: theme.colors.foregroundMuted,
++  },
++  problem: {
++    backgroundColor: theme.colors.statusDanger,
++  },
++}));
+diff --git a/packages/app/src/screens/new-workspace/form/index.tsx b/packages/app/src/screens/new-workspace/form/index.tsx
+index 98b16aa..b0f0a43 100644
+--- a/packages/app/src/screens/new-workspace/form/index.tsx
++++ b/packages/app/src/screens/new-workspace/form/index.tsx
+@@ -13,6 +13,7 @@ import { StyleSheet } from "react-native-unistyles";
+ import type { CheckoutWorktree, TerminalProfile } from "@getpaseo/protocol/messages";
+ import { Combobox, type ComboboxOption, type ComboboxProps } from "@/components/ui/combobox";
+ import { HostPicker } from "@/components/hosts/host-picker";
++import { usePluginSandboxesStore } from "@/plugins/sandboxes/store";
+ import { HostStatusIcon } from "@/hosts/host-status-icon";
+ import type { LaunchTarget } from "@/new-workspace-launch/target";
+ import type { HostProjectListItem } from "@/projects/host-projects";
+@@ -445,6 +446,7 @@ export function useNewWorkspaceForm(props: NewWorkspaceFormProps): ReactElement
+   const worktreePicker = useWorktreePicker(isolation, isPending);
+   const refPicker = useRefPicker(base, isPending);
+ 
++  const hasSandboxes = usePluginSandboxesStore((state) => state.source !== null);
+   const selectedHostLabel =
+     host.allHosts.find((h) => h.serverId === host.selectedServerId)?.label ?? "Host";
+   const projectTrigger = useProjectTrigger(project);
+@@ -480,7 +482,8 @@ export function useNewWorkspaceForm(props: NewWorkspaceFormProps): ReactElement
+       onOpenChange={host.onOpenChange}
+       anchorRef={host.anchorRef}
+       restoreFocusRef={restoreFocusRef}
+-      includeAddHost
++      // Sandboxes are what there is to add, and they have a menu of their own.
++      includeAddHost={!hasSandboxes}
+       onAddHost={host.onAddHost}
+       addHostTestID="new-workspace-host-picker-add-host"
+       searchable={false}

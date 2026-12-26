@@ -29,6 +29,10 @@ export function lend(lent: PluginClientContext): void {
   client = lent;
 }
 
+// The Sandboxes page, at the card of this sandbox if one is named.
+export const openSandboxes = (show?: string) =>
+  // `at`: the same card again is another visit.
+  client?.openScreen({ screenId: "workspaces", ...(show ? { params: { show, at: String(Date.now()) } } : {}) });
 export const openAccounts = () => client?.openSettings("accounts");
 export const openProjectPage = (id: string, name: string) => client?.openScreen({ screenId: "project", params: { id, name } });
 

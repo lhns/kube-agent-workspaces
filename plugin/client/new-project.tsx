@@ -1,6 +1,7 @@
 // What our Paseo (patches/paseo/0015) mounts once, apart from any screen: it says where new
 // projects go, which makes Paseo's "Add project" sheet ours, lends it the search over the user's
-// Git accounts, and asks about a sandbox whose last project was removed.
+// Git accounts, and what its Hosts menu and its dialog for removing a project know of sandboxes
+// (./sandboxes).
 import { type PluginHostProps } from "@getpaseo/plugin/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type ComponentType } from "react";
@@ -11,7 +12,8 @@ import { AccountSignIn } from "./account/sign-in";
 import { ApiError, type Change, type GitAccount, type Workspace } from "./api";
 import { message, type Theme } from "./controls";
 import { api, useOptions, useProjectsState, useServer } from "./data";
-import { LastProjectDialog, SandboxFields } from "./dialogs";
+import { SandboxFields } from "./dialogs";
+import { ProvideSandboxes, type Sandboxes } from "./sandboxes";
 import { accountName, accountsOn, defaultOptions, forgeOf, foundKey, heldAccount, httpsAddress, isDeleting, isOpen, lookText, newWorkspace, opensText, presetAccount, sandboxChange, sandboxName, searchQuery, serverOf, sharedText, sshOnlyText, withAccount, type SandboxOptions } from "./model";
 import { hideSandbox, lendOpen, openProjectPage, store } from "./open";
 
@@ -79,16 +81,18 @@ type Asked = { what: "add"; host?: string } | { what: "renew"; account: GitAccou
 export interface NewProjectProps extends PluginHostProps {
   open(sandbox?: string): void;
   provide(source: Source | null): void;
+  // From patches/paseo/0019 on.
+  provideSandboxes?(sandboxes: Sandboxes | null): void;
 }
 
-export function NewProject({ theme, layout, open, provide }: NewProjectProps) {
+export function NewProject({ theme, layout, open, provide, provideSandboxes }: NewProjectProps) {
   lendOpen(open);
   // The API is on the origin of the web app; the desktop and phone apps have none.
   if (layout.platform !== "web") return null;
   return (
     <>
       <Provide theme={theme} provide={provide} />
-      <LastProject theme={theme} />
+      {provideSandboxes ? <ProvideSandboxes theme={theme} provide={provideSandboxes} /> : null}
     </>
   );
 }
@@ -338,40 +342,4 @@ function Provide({ theme, provide }: { theme: Theme; provide: NewProjectProps["p
     );
   }
   return null;
-}
-
-declare const window: {
-  addEventListener(type: string, listener: (event: { detail: { serverIDs: string[]; project: string } }) => void): void;
-  removeEventListener(type: string, listener: (event: never) => void): void;
-};
-
-// Our Paseo says so (patches/paseo/0009) when a removal left a sandbox without a project.
-function LastProject({ theme }: { theme: Theme }) {
-  const state = useServer(projectsState);
-  const [asked, setAsked] = useState<{ workspace: Workspace; project: string }[]>([]);
-  useEffect(() => {
-    const listener = ({ detail }: { detail: { serverIDs: string[]; project: string } }) =>
-      void Promise.all([api.workspaces(), state({})]).then(([workspaces, { pending }]) => {
-        const emptied = workspaces.filter(
-          (w) =>
-            detail.serverIDs.includes(w.serverID) &&
-            // Not while another project is on its way there.
-            !pending.some((p) => p.serverID === w.serverID && p.state !== "done"),
-        );
-        setAsked((list) => [...list, ...emptied.map((workspace) => ({ workspace, project: detail.project }))]);
-        // Without an answer the sandbox just stays.
-      }, () => {});
-    window.addEventListener("kaw-last-project", listener);
-    return () => window.removeEventListener("kaw-last-project", listener);
-  }, [state]);
-  const first = asked[0];
-  return first ? (
-    <LastProjectDialog
-      key={first.workspace.name}
-      theme={theme}
-      workspace={first.workspace}
-      project={first.project}
-      onClose={() => setAsked((list) => list.slice(1))}
-    />
-  ) : null;
 }

@@ -7,7 +7,7 @@ import { useAccounts } from "./account/data";
 import type { Disk, GitAccount, Options, Workspace } from "./api";
 import { Button, inputStyle, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useRefresh, useServer } from "./data";
-import { accountHost, accountsOn, addDeleting, defaultOptions, heldAccount, keptNameText, newWorkspace, repositoryText, sandboxName, sizeText, sizeValue, toggle, typedServer, unlisted, withAccount, type SandboxOptions } from "./model";
+import { accountHost, accountsOn, addDeleting, defaultOptions, deletionText, heldAccount, keptFor, keptNameText, newWorkspace, repositoryText, sandboxName, sizeText, sizeValue, toggle, typedServer, unlisted, withAccount, type SandboxOptions } from "./model";
 import { hideSandbox, store } from "./open";
 
 // What Enter in one of a dialog's fields does.
@@ -232,7 +232,7 @@ export function SandboxFields({
 // sandbox or Cancel forgets it.
 let typed: { name?: string; options: SandboxOptions } = { options: defaultOptions };
 
-export function NewSandboxDialog({ theme, workspaces, disks, onClose }: { theme: Theme; workspaces: Workspace[]; disks: Disk[]; onClose(): void }) {
+export function NewSandboxDialog({ theme, workspaces, disks, onClose, onCreated }: { theme: Theme; workspaces: Workspace[]; disks: Disk[]; onClose(): void; onCreated?(name: string): void }) {
   const options = useOptions();
   const [form, setForm] = useState(typed);
   const set = (change: Partial<typeof typed>) => setForm((f) => (typed = { ...f, ...change }));
@@ -253,6 +253,7 @@ export function NewSandboxDialog({ theme, workspaces, disks, onClose }: { theme:
         const workspace = await api.create(newWorkspace(name, form.options, [], chosen));
         hideSandbox(workspace.serverID, false);
         forget();
+        onCreated?.(name);
       }}
       onCancel={forget}
       onClose={onClose}
@@ -312,6 +313,7 @@ export function RestoreDialog({ theme, disk, onClose }: { theme: Theme; disk: Di
         The sandbox comes back with its files, projects, chats and sign-ins.
       </Note>
       {disk.repository ? <Note theme={theme}>{`Repository: ${repositoryText(disk.repository)}`}</Note> : null}
+      {disk.deletesAt ? <Note theme={theme} testID="kaw-restore-until">{`${deletionText(disk.deletesAt)} unless restored before.`}</Note> : null}
       {options.error ? (
         <Note theme={theme} tone="danger">
           {message(options.error)}
@@ -480,7 +482,7 @@ export function StopDialog({ theme, workspace, onClose }: { theme: Theme; worksp
 }
 
 // Deletes a sandbox, and what was being set up in it.
-function useDeleteSandbox() {
+export function useDeleteSandbox() {
   const refresh = useRefresh();
   const state = useServer(projectsState);
   const forget = useServer(projectsForget);
@@ -497,6 +499,8 @@ function useDeleteSandbox() {
 
 export function DeleteDialog({ theme, workspace, onClose }: { theme: Theme; workspace: Workspace; onClose(): void }) {
   const remove = useDeleteSandbox();
+  const options = useOptions();
+  const days = options.data?.keptDiskDays;
   const state = useServer(projectsState);
   // Asked anew, as they are what goes.
   const projects = useQuery({ queryKey: ["projects-going", workspace.serverID], queryFn: () => state({ fresh: true }), gcTime: 0, retry: false });
@@ -512,7 +516,7 @@ export function DeleteDialog({ theme, workspace, onClose }: { theme: Theme; work
       title={`Delete ${workspace.name}?`}
       action="Delete"
       kind="danger"
-      ready={!projects.isPending}
+      ready={!projects.isPending && !options.isPending}
       onSubmit={() => remove(workspace)}
       onClose={onClose}
     >
@@ -521,30 +525,11 @@ export function DeleteDialog({ theme, workspace, onClose }: { theme: Theme; work
           {`These projects go with it: ${names.join(", ")}.`}
         </Note>
       ) : null}
-      <Note theme={theme} tone="normal">
-        {`Its files, chats and sign-ins are kept, and you can restore it under "Kept disks". Until you delete them there, no new sandbox can be named "${workspace.name}".`}
-      </Note>
-    </Dialog>
-  );
-}
-
-export function LastProjectDialog({ theme, workspace, project, onClose }: { theme: Theme; workspace: Workspace; project: string; onClose(): void }) {
-  const remove = useDeleteSandbox();
-  return (
-    <Dialog
-      theme={theme}
-      title="Delete the sandbox too?"
-      action="Delete sandbox"
-      kind="danger"
-      cancelLabel="Keep it"
-      onSubmit={() => remove(workspace)}
-      onClose={onClose}
-    >
-      <Note theme={theme} tone="normal">
-        {`${project} was the last project in ${workspace.name}.`}
-      </Note>
-      <Note theme={theme} tone="normal">
-        If you keep it, you can add other projects to it. If you delete it, its files are kept, and you can restore it under "Kept disks".
+      <Note theme={theme} tone="normal" testID="kaw-delete-kept">
+        {`Its files, chats and sign-ins are kept${keptFor(days)}, and you can restore it under "Kept disks".${
+          // Without the options it isn't known how long.
+          options.error ? "" : ` ${days ? "Then they are deleted for good. Until then" : "Until you delete them there"}, no new sandbox can be named "${workspace.name}".`
+        }`}
       </Note>
     </Dialog>
   );

@@ -5,6 +5,7 @@ package controller
 import (
 	"context"
 	"errors"
+	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -34,7 +35,13 @@ import (
 type UserReconciler struct {
 	applier
 	Config *config.Config
+	// started is when this process did.
+	started time.Time
+	// now is time.Now, but in tests.
+	now func() time.Time
 }
+
+func (r *UserReconciler) clock() time.Time { return clock(r.now) }
 
 func (r *UserReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	byOwner := handler.EnqueueRequestsFromMapFunc(func(_ context.Context, o client.Object) []reconcile.Request {
@@ -73,17 +80,32 @@ func (r *UserReconciler) Reconcile(ctx context.Context, req reconcile.Request) (
 	problem := ""
 	// Volumes are not watched: the resync notices what else happened to them.
 	result := reconcile.Result{RequeueAfter: resync}
+	waits := ""
+	if err != nil {
+		if msg, ok := quotaMessage(err.Error(), homeHelp); ok {
+			waits, result.RequeueAfter, err = msg, quotaRetry, nil
+		}
+	}
+	if msg, ok := quotaMessage(replicaFailure(dep), homeHelp); ok {
+		waits, result.RequeueAfter = msg, quotaRetry
+		if err := nudge(ctx, r.Client, dep.DeepCopy()); err != nil {
+			return reconcile.Result{}, err
+		}
+	}
 	switch {
 	case errors.As(err, &b):
 		problem, result.RequeueAfter, err = b.msg, retry, nil
 	case err != nil:
 		problem = err.Error() // retried with backoff
 	}
-	disks, diskErr := r.disks(ctx, user)
+	disks, next, diskErr := r.disks(ctx, user)
+	// Tried again if anything failed.
 	if diskErr == nil {
 		user.Status.Disks = disks
+		// A kept disk falls due without an event.
+		result.RequeueAfter = sooner(result.RequeueAfter, next)
 	}
-	return result, errors.Join(err, diskErr, r.updateStatus(ctx, base, user, dep, problem))
+	return result, errors.Join(err, diskErr, r.updateStatus(ctx, base, user, dep, problem, waits))
 }
 
 // workspaces of the owners whose User would have this name.
@@ -173,7 +195,7 @@ func (r *UserReconciler) ensureVolume(ctx context.Context, user *v1alpha1.User, 
 	return nil
 }
 
-func (r *UserReconciler) updateStatus(ctx context.Context, base, user *v1alpha1.User, dep *appsv1.Deployment, problem string) error {
+func (r *UserReconciler) updateStatus(ctx context.Context, base, user *v1alpha1.User, dep *appsv1.Deployment, problem, waits string) error {
 	st := &user.Status
 	st.Phase, st.Message = v1alpha1.PhaseStarting, ""
 	switch {
@@ -181,6 +203,9 @@ func (r *UserReconciler) updateStatus(ctx context.Context, base, user *v1alpha1.
 		st.Phase, st.Message = v1alpha1.PhaseError, problem
 	case deploymentReady(dep):
 		st.Phase = v1alpha1.PhaseRunning
+	default:
+		// The gateway shows it on the page that waits for the home server.
+		st.Message = waits
 	}
 	st.ObservedGeneration = user.Generation
 	if r.Config.LiteLLM == nil {
@@ -190,8 +215,12 @@ func (r *UserReconciler) updateStatus(ctx context.Context, base, user *v1alpha1.
 	if st.Phase == v1alpha1.PhaseRunning {
 		ready = metav1.ConditionTrue
 	}
+	reason := string(st.Phase)
+	if st.Phase == v1alpha1.PhaseStarting && st.Message != "" {
+		reason = reasonNoRoom
+	}
 	meta.SetStatusCondition(&st.Conditions, metav1.Condition{
-		Type: v1alpha1.ConditionReady, Status: ready, Reason: string(st.Phase),
+		Type: v1alpha1.ConditionReady, Status: ready, Reason: reason,
 		Message: st.Message, ObservedGeneration: user.Generation,
 	})
 	if equality.Semantic.DeepEqual(st, &base.Status) {

@@ -42,6 +42,8 @@ type Config struct {
 	Accounts *Accounts `json:"accounts,omitempty"`
 	// UserLimits bound what one user may have. The gateway enforces them.
 	UserLimits UserLimits `json:"userLimits,omitzero"`
+	// KeptDisks says how long the volume of a deleted workspace stays (ADR 0036).
+	KeptDisks KeptDisks `json:"keptDisks,omitzero"`
 	// GitServers are those on private networks or with a CA of their own that users may open
 	// (ADR 0035). Public ones need no entry, and an entry opens nothing by itself.
 	GitServers []GitServer `json:"gitServers,omitempty"`
@@ -65,6 +67,15 @@ type UserLimits struct {
 	// Storage is the total size of the volumes, kept disks included.
 	Storage string `json:"storage,omitempty"`
 }
+
+// KeptDisks are the volumes of deleted workspaces.
+type KeptDisks struct {
+	// Days after which the controller deletes one for good. 0, as when absent, keeps them.
+	Days int `json:"days"`
+}
+
+// maxKeptDays is ten years: more is a mistake, and 0 keeps disks for ever.
+const maxKeptDays = 3650
 
 // LiteLLM is the proxy that holds the provider keys and counts the costs.
 type LiteLLM struct {
@@ -279,6 +290,9 @@ func (c *Config) validate() error {
 		if q, err := resource.ParseQuantity(s); err != nil || q.Sign() <= 0 {
 			fail("userLimits: storage %q is not a size", s)
 		}
+	}
+	if d := c.KeptDisks.Days; d < 0 || d > maxKeptDays {
+		fail("keptDisks: days must be from 1 to %d, or 0 to keep disks for ever, not %d", maxKeptDays, d)
 	}
 	seen := map[string]bool{}
 	for _, g := range c.Grants {
