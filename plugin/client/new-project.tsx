@@ -12,7 +12,7 @@ import { ApiError, type Change, type GitAccount, type Workspace } from "./api";
 import { message, type Theme } from "./controls";
 import { api, useOptions, useProjectsState, useServer } from "./data";
 import { LastProjectDialog, SandboxFields } from "./dialogs";
-import { accountName, accountsOn, defaultOptions, foundKey, heldAccount, httpsAddress, isDeleting, isOpen, lookText, newWorkspace, opensText, presetAccount, sandboxChange, sandboxName, searchQuery, serverOf, sharedText, sshOnlyText, withAccount, type SandboxOptions } from "./model";
+import { accountName, accountsOn, defaultOptions, forgeOf, foundKey, heldAccount, httpsAddress, isDeleting, isOpen, lookText, newWorkspace, opensText, presetAccount, sandboxChange, sandboxName, searchQuery, serverOf, sharedText, sshOnlyText, withAccount, type SandboxOptions } from "./model";
 import { hideSandbox, lendOpen, openProjectPage, store } from "./open";
 
 // The types of our Paseo's plugin SDK, which the published one doesn't have yet.
@@ -51,7 +51,7 @@ export interface Source {
     hint: { text: string; action?: Action } | null;
     run(query: string): Promise<{ repositories: Choice[]; problem: { text: string; action?: Action } | null }>;
   };
-  accounts(url: string): { options: { id: string; label: string }[]; preset: string | null };
+  accounts(url: string): { options: { id: string; label: string; forge?: string }[]; preset: string | null };
   // The https address of an SSH form, which is used in its place.
   https(typed: string): string | null;
   // `ssh`: the address was typed in such a form.
@@ -68,6 +68,7 @@ interface Choice {
   nameWithOwner: string;
   cloneUrl: string;
   cloneProtocol: "https";
+  forge?: string;
   description: string | null;
   updatedAt: string | null;
 }
@@ -173,8 +174,11 @@ function Provide({ theme, provide }: { theme: Theme; provide: NewProjectProps["p
         return {
           repositories: repositories.map((r) => {
             found.set(foundKey(r.cloneUrl), r);
-            const by = accounts.length > 1 ? accounts.find((a) => a.id === r.account) : undefined;
+            const owner = accounts.find((a) => a.id === r.account);
+            const by = accounts.length > 1 ? owner : undefined;
+            const forge = owner && forgeOf(owner);
             return {
+              ...(forge ? { forge } : {}),
               id: r.id,
               nameWithOwner: r.nameWithOwner,
               cloneUrl: r.cloneUrl,
@@ -302,7 +306,10 @@ function Provide({ theme, provide }: { theme: Theme; provide: NewProjectProps["p
       accounts: (url) => {
         const host = serverOf(url) ?? "";
         return {
-          options: accountsOn(accounts, host).map((a) => ({ id: a.id, label: a.login })),
+          options: accountsOn(accounts, host).map((a) => {
+            const forge = forgeOf(a);
+            return { id: a.id, label: a.login, ...(forge ? { forge } : {}) };
+          }),
           preset: presetAccount(accounts, host, found.get(foundKey(url))),
         };
       },

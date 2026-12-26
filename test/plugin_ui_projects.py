@@ -712,7 +712,15 @@ def git_accounts(pg, api):
     to_sandboxes(pg)
     on(pg, "kaw-to-accounts").click()
     expect(on(pg, "kaw-git-accounts")).to_contain_text("Your sandboxes use only the accounts you choose for them, and never see the token.")
+    # Model accounts first, Git accounts below, each with its button and a list or a line.
+    expect(on(pg, "kaw-no-accounts")).to_have_text("No model accounts yet.")
+    assert on(pg, "kaw-model-accounts").bounding_box()["y"] < on(pg, "kaw-git-accounts").bounding_box()["y"]
     on(pg, "kaw-add-git-account").click()
+    # GitHub first, with the button to sign in and the token as the second way.
+    expect(on(pg, "kaw-sign-in")).to_be_visible()
+    assert on(pg, "kaw-sign-in").bounding_box()["y"] < on(pg, "kaw-paste").bounding_box()["y"]
+    shot(pg, f"{prefix}git-add-github")
+    on_a_phone_too(pg, "git-add-github")
     on(pg, "kaw-git-other").click()
     on(pg, "kaw-git-server").locator("input").fill("https://plain.example.org")
     on(pg, "kaw-git-token").locator("input").fill("made-up-token")

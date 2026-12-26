@@ -213,6 +213,12 @@ export function lookText({ host, state, to }: GitCheck): { text: string; refused
   }
 }
 
+// Whose mark an account or its server gets; undefined: git's own icon.
+export function forgeOf(account: Pick<GitAccount, "kind" | "server">): string | undefined {
+  if (account.kind === "git") return undefined;
+  return account.server === "https://codeberg.org" ? "codeberg" : account.kind;
+}
+
 // The server of a Git account, as sandboxes name servers.
 export const accountHost = ({ server }: Pick<GitAccount, "server">) => server.replace(/^https:\/\//, "");
 

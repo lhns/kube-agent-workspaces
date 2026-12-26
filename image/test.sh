@@ -322,6 +322,32 @@ told "opencode with the user's own instructions" opencode run -m litellm/m hi
 run grep -q own-instructions /tmp/requests || fail "opencode lost the user's instructions"
 run rm /home/paseo/.config/opencode/opencode.json
 told omp omp -p --model litellm/m hi
+
+# A command a harness runs has the platform's stand-ins: those of Git accounts (ADR 0035) and of a
+# grant, which are named like secrets. A stand-in model asks each for one command (env-model.js).
+start -e LITELLM_BASE_URL=http://127.0.0.1:8999/v1 -e LITELLM_API_KEY=placeholder -e 'KAW_LLM_MODELS=[{"name":"m","maxOutputTokens":1000}]' \
+  -e GH_TOKEN=placeholder_git -e KAW_GIT_ACCOUNTS=1 -e DUMMY_TOKEN=placeholder-dummy
+docker cp "$here/env-model.js" "$name:/tmp/env-model.js"
+docker exec -d "$name" node /tmp/env-model.js
+run sh -c 'git init -q /tmp/asked'
+calls=0
+# has HARNESS COMMAND...
+has() {
+  local harness=$1 var names
+  shift
+  calls=$((calls + 1))
+  docker exec -w /tmp/asked "$name" timeout 90 "$@" </dev/null >/dev/null 2>&1 || true
+  names=$(run cat "/tmp/env-names-$calls") || fail "$harness ran no command"
+  for var in GH_TOKEN KAW_GIT_ACCOUNTS DUMMY_TOKEN LITELLM_API_KEY; do
+    grep -qx "$var" <<<"$names" || fail "a command of $harness doesn't get $var"
+  done
+  ok "a command of $harness gets the stand-ins"
+}
+has claude env ANTHROPIC_BASE_URL=http://127.0.0.1:8999 ANTHROPIC_API_KEY=placeholder claude -p hi --allowedTools Bash
+has codex codex exec --skip-git-repo-check -c 'sandbox_mode="danger-full-access"' -c model_provider=stand-in -c model_providers.stand-in.name=x \
+  -c model_providers.stand-in.base_url=http://127.0.0.1:8999/v1 -c model_providers.stand-in.request_max_retries=0 hi
+has opencode opencode run -m litellm/m hi
+has omp omp -p --model litellm/m hi
 start
 
 [ "$(run omp config get startup.checkUpdate)" = false ] || fail "omp update check is on"
@@ -631,5 +657,28 @@ left=$(run sh -c 'ls /tmp; pgrep -af "[s]etup-token" || true')
 [ -z "$left" ] || fail "the sign-in left: $left"
 ! docker logs "$name" 2>&1 | grep -q 'oauth/authorize' || fail "the sign-in service logged what the command printed"
 ok "claude setup-token gives the sign-in service a link"
+
+# The same for GitHub with the real gh (ADR 0035), up to the code it shows: that takes the
+# network, as gh asks GitHub for one. Nobody types it, and the sign-in is cancelled.
+docker rm -f "$name" >/dev/null
+docker run -d --name "$name" --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges \
+  --read-only --tmpfs /tmp -e KAW_ACCOUNTS_TOKEN=made-up -e KAW_INTAKE=http://intake.invalid:8082 \
+  --entrypoint /usr/bin/tini "$image" -- /usr/local/bin/node /etc/kaw/account-sign-in.js >/dev/null
+out=$(run timeout 60 node -e '
+const call = async (path, body) => (await fetch("http://127.0.0.1:8083/v1/sign-in" + path,
+  { method: "POST", headers: { Authorization: "Bearer made-up" }, body: JSON.stringify(body) })).json();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => {
+  for (let i = 0; ; i++) try { await call("", {}); break; } catch (e) { if (i > 100) throw e; await sleep(100); }
+  let s = await call("", { user: "u", provider: "github" });
+  for (let i = 0; i < 300 && s.state === "starting"; i++) { await sleep(100); s = await call("/state", { user: "u", id: s.id }); }
+  console.log(s.state + " " + s.link + " " + /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(s.userCode));
+  console.log("end " + (await call("/cancel", { user: "u", id: s.id })).state);
+})();') || fail "the sign-in to GitHub: $out"
+[ "$out" = $'waiting https://github.com/login/device true\nend failed' ] || fail "the sign-in to GitHub: $out"
+sleep 1
+left=$(run sh -c 'ls /tmp; pgrep -af "[g]h auth" || true')
+[ -z "$left" ] || fail "the sign-in left: $left"
+ok "gh auth login gives the sign-in service a code and its page"
 
 echo PASS

@@ -6,12 +6,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { ApiError, type Accounts, type GitAccount } from "../api";
-import { Button, message, Note, useAction, type Theme } from "../controls";
+import { Button, GitIcon, message, Note, Segmented, useAction, type Theme } from "../controls";
 import { api } from "../data";
 import { Dialog, Field } from "../dialogs";
-import { accountHost, accountName, typedServer, usedByText } from "../model";
+import { accountHost, accountName, forgeOf, typedServer, usedByText } from "../model";
 import { store } from "../open";
 import { useRefreshAccounts } from "./data";
+import { Section } from "./section";
 import { pendingSignIn, type PendingSignIn } from "./model";
 import { AccountSignIn } from "./sign-in";
 
@@ -34,15 +35,15 @@ export function GitAccounts({ theme, git }: { theme: Theme; git: NonNullable<Acc
   const sandboxes = useQuery({ queryKey: ["git-used-by"], queryFn: api.workspaces, retry: false, refetchOnMount: "always" }).data ?? [];
   const close = () => setAsked(null);
   return (
-    <View testID="kaw-git-accounts" style={{ gap: 12 }}>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-        <View style={{ flexShrink: 1, flexBasis: 260, flexGrow: 1, gap: 4 }}>
-          <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.lg ?? 16, fontWeight: "600" }}>Git accounts</Text>
-          <Note theme={theme}>Your sandboxes use only the accounts you choose for them, and never see the token.</Note>
-        </View>
-        <Button testID="kaw-add-git-account" label="Add Git account" onPress={() => setAsked({ what: "add" })} />
-      </View>
-      {git.accounts.length ? (
+    <>
+      <Section
+        theme={theme}
+        testID="kaw-git-accounts"
+        title="Git accounts"
+        line="Your sandboxes use only the accounts you choose for them, and never see the token."
+        add={<Button testID="kaw-add-git-account" kind="primary" label="Add Git account" onPress={() => setAsked({ what: "add" })} />}
+        empty={git.accounts.length ? null : { testID: "kaw-no-git-accounts", text: "No Git accounts yet." }}
+      >
         <SettingsCard>
           {git.accounts.map((account) => (
             <View
@@ -51,9 +52,12 @@ export function GitAccounts({ theme, git }: { theme: Theme; git: NonNullable<Acc
               style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, padding: 16 }}
             >
               <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220, gap: 4 }}>
-                <Note theme={theme} tone="normal">
-                  {accountName(account)}
-                </Note>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <GitIcon forge={forgeOf(account)} color={theme.colors.foregroundMuted} />
+                  <Note theme={theme} tone="normal">
+                    {accountName(account)}
+                  </Note>
+                </View>
                 <Note theme={theme}>{usedByText(sandboxes, account.id)}</Note>
                 {account.signInNeeded ? (
                   <Note theme={theme} tone="danger" testID={`kaw-git-ended-${account.id}`}>
@@ -76,12 +80,12 @@ export function GitAccounts({ theme, git }: { theme: Theme; git: NonNullable<Acc
             </View>
           ))}
         </SettingsCard>
-      ) : null}
+      </Section>
       {asked?.what === "add" ? <AddGitAccountDialog theme={theme} signIn={git.signIn} at={here} onClose={close} /> : null}
       {asked?.what === "sign-in" ? <AccountSignIn theme={theme} pending={asked.pending} onClose={close} /> : null}
       {asked?.what === "key" ? <NewTokenDialog theme={theme} account={asked.account} onClose={close} /> : null}
       {asked?.what === "remove" ? <RemoveDialog theme={theme} account={asked.account} sandboxes={usedByText(sandboxes, asked.account.id)} onClose={close} /> : null}
-    </View>
+    </>
   );
 }
 
@@ -225,10 +229,14 @@ export function AddGitAccountDialog({
   return (
     <Modal title="Add Git account" open onOpenChange={(open) => !open && onClose()}>
       <Modal.Content>
-        <View style={{ flexDirection: "row", gap: 8 }}>
-          <Button wide testID="kaw-git-github" kind={github ? "primary" : "secondary"} label="GitHub" onPress={() => setKind("github")} />
-          <Button wide testID="kaw-git-other" kind={github ? "secondary" : "primary"} label="Other server" onPress={() => setKind("git")} />
-        </View>
+        <Segmented<"github" | "git">
+          value={kind}
+          onValueChange={setKind}
+          options={[
+            { value: "github", label: "GitHub", testID: "kaw-git-github", icon: ({ color, size }) => <GitIcon forge="github" color={color} size={size} /> },
+            { value: "git", label: "Other server", testID: "kaw-git-other", icon: ({ color, size }) => <GitIcon color={color} size={size} /> },
+          ]}
+        />
         {github && !pasting ? (
           <>
             <Button testID="kaw-sign-in" kind="primary" label="Sign in to GitHub" onPress={() => setAsked(true)} />

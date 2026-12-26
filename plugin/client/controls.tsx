@@ -1,8 +1,8 @@
 // The few pieces Paseo's UI kit doesn't have, in its theme, and how an action runs.
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import * as ui from "@getpaseo/plugin/client/ui";
-import { useCallback, useRef, useState, type ComponentType } from "react";
-import { Button as PlainButton, Text, type ViewStyle } from "react-native";
+import { useCallback, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { Button as PlainButton, Text, View, type ViewStyle } from "react-native";
 import { guard } from "./model";
 
 export type Theme = PluginScreenProps["theme"];
@@ -55,6 +55,32 @@ export function Button({
       {label}
     </PaseoButton>
   );
+}
+
+// Paseo's segmented control and its forges' marks, lent like the button (patches/paseo/0018).
+interface SegmentedProps<T extends string> {
+  options: { value: T; label: string; testID: string; icon?(props: { color: string; size: number }): ReactNode }[];
+  value: T;
+  onValueChange(value: T): void;
+  fill: boolean;
+}
+const PaseoSegmented = (ui as { SegmentedControl?: <T extends string>(props: SegmentedProps<T>) => ReactNode }).SegmentedControl;
+const PaseoGitIcon = (ui as { GitIcon?: ComponentType<{ forge?: string; size?: number; color?: string }> }).GitIcon;
+
+export function Segmented<T extends string>(props: Omit<SegmentedProps<T>, "fill">) {
+  if (PaseoSegmented) return <PaseoSegmented {...props} fill />;
+  return (
+    <View style={{ flexDirection: "row", gap: 8 }}>
+      {props.options.map((o) => (
+        <Button key={o.value} wide testID={o.testID} kind={o.value === props.value ? "primary" : "secondary"} label={o.label} onPress={() => props.onValueChange(o.value)} />
+      ))}
+    </View>
+  );
+}
+
+// The forge's mark for an account or a server of it, git's icon for any other.
+export function GitIcon({ forge, size = 16, color }: { forge?: string | undefined; size?: number; color: string }) {
+  return PaseoGitIcon ? <PaseoGitIcon {...(forge ? { forge } : {})} size={size} color={color} /> : null;
 }
 
 export function Note({
