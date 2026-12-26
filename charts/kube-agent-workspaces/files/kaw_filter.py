@@ -18,6 +18,7 @@ import secrets
 
 from fastapi import Request
 
+import litellm
 from litellm.proxy import proxy_server
 from litellm.proxy._types import ProxyException, hash_token
 from litellm.proxy.auth.auth_checks import get_key_object
@@ -362,13 +363,24 @@ def unique(pairs):
     return found
 
 
+def search_counted(params):
+    """Whether a search with this deployment is covered by a subscription, which setup tokens
+    belong to, or has a price: the controller's, or in LiteLLM's list."""
+    known = litellm.model_cost.get(params["model"].removeprefix("anthropic/")) or {}
+    price = "search_context_cost_per_query"
+    return bool(params.get("api_key", "").startswith("sk-ant-oat") or params.get(price) or known.get(price))
+
+
 async def own_anthropic(api_key, model):
-    """Whether the key calls an Anthropic account of a user by this name: the controller registers
-    those under "u/", which the chart refuses for the administrator's models."""
+    """Whether the key calls an Anthropic account of a user by this name, and its searches are
+    counted: the controller registers those under "u/", which the chart refuses for the
+    administrator's models."""
     key = await get_key_object(hash_token(api_key), proxy_server.prisma_client, proxy_server.user_api_key_cache)
     name = (key.aliases or {}).get(model, model)
     found = proxy_server.llm_router.registry().deployments(name) if name.startswith("u/") else None
-    return bool(found) and all(m["litellm_params"]["model"].startswith("anthropic/") for m in found)
+    return bool(found) and all(
+        m["litellm_params"]["model"].startswith("anthropic/") and search_counted(m["litellm_params"]) for m in found
+    )
 
 
 async def check(request: Request, api_key, fields, inside, queries):

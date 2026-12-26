@@ -17,7 +17,7 @@ import filter_alone
 
 CLAUDE = ["claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2", "claude-haiku-5-5"]
 # The account's models as the controller registers them; "shared" and "gpt-6.2-sol" are others.
-KAW_FILTER = filter_alone.load({m: "u/x/a1/" + m for m in CLAUDE}, {"u/x/a1/" + m: "anthropic/" + m for m in CLAUDE},
+KAW_FILTER = filter_alone.load({m: "u/x/a1/" + m for m in CLAUDE}, {"u/x/a1/" + m: {"model": "anthropic/" + m, "api_key": "sk-ant-oat01-made-up"} for m in CLAUDE},
                                path=sys.argv[1])
 LOCK = threading.Lock()
 SEEN = collections.Counter()

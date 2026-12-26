@@ -87,7 +87,7 @@ def differences(sent, arrived, at=""):
 
 
 def deploy(name, model, base, prices=None, **extra):
-    params = {"model": model, "api_base": "http://kaw-llm-mock:9000" + base, "api_key": "sk-made-up", "num_retries": 0, "cooldown_time": 0, **extra}
+    params = {"model": model, "api_base": "http://kaw-llm-mock:9000" + base, "api_key": "sk-made-up", "num_retries": 0, "cooldown_time": 0} | extra
     if prices:
         params.update(zip(("input_cost_per_token", "output_cost_per_token", "cache_creation_input_token_cost",
                            "cache_creation_input_token_cost_above_1hr", "cache_read_input_token_cost"), (p / 1e6 for p in prices)))
@@ -161,6 +161,15 @@ for model in CLAUDE:
 for (model, stream), (k, plain, status) in spent.items():
     cost = settled_spend(k, quiet=12) - settled_spend(plain, quiet=1)
     check(status == [200, 200] and abs(cost - 0.02) < 1e-9, "two searches with %s, stream %s: %s, $%s" % (model, stream, status, round(cost, 6)))
+# Covered by a subscription, whatever LiteLLM's list says; with a key only where a search has a price.
+for name, model, secret, wanted in (("plan", "claude-haiku-4-5", "sk-ant-oat01-made-up", 200), ("no-price", "claude-haiku-4-5", "sk-made-up", 400),
+                                    ("free", "claude-never-heard-of", "sk-made-up", 400)):
+    deploy("u/x/a3/" + name, "anthropic/" + model, "", **{"api_key": secret, **({"input_cost_per_token": 0, "output_cost_per_token": 0} if name == "free" else {})})
+    status = request("POST", "/v1/messages", key(**{name: "u/x/a3/" + name}), {**search, "model": name})[0]
+    check(status == wanted, "a search with %s, %s: %s" % (model, name, status))
+# LiteLLM has a list of beta names; the next Claude Code sends one that isn't on it.
+request("POST", "/v1/messages", KEYS["claude-opus-5-6"], {**search, "tools": [], "model": "claude-opus-5-6"}, headers={"anthropic-beta": "kaw-unheard-2030-01-01"})
+check("kaw-unheard-2030-01-01" in ARRIVED[-1]["beta"], "an unknown beta name arrives: " + ARRIVED[-1]["beta"])
 for model in ("shared", "shared-claude"):
     before = len(ARRIVED)
     status, _, text = request("POST", "/v1/messages", KEYS["shared"], {**search, "model": model})

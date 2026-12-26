@@ -7,9 +7,19 @@ import unittest
 
 from filter_alone import MASTER, load, refusal
 
+PLAN, KEY = "sk-ant-oat01-made-up", "sk-ant-api03-made-up"
+PRICED = {"search_context_cost_per_query": {"search_context_size_medium": 0.01}}
 OWN = {"claude-opus-5-6": "u/x/a1/claude-opus-5-6", "deepseek": "u/x/a2/deepseek"}
-FILTER = load(OWN, {"u/x/a1/claude-opus-5-6": "anthropic/claude-opus-5-6", "u/x/a2/deepseek": "deepseek/deepseek-v4-pro",
-                    "claude-shared": "anthropic/claude-opus-5-6", "u/x/a3/mixed": "openai/gpt"})
+FILTER = load(OWN, {
+    "u/x/a1/claude-opus-5-6": {"model": "anthropic/claude-opus-5-6", "api_key": PLAN},
+    "u/x/a2/deepseek": {"model": "deepseek/deepseek-v4-pro", "api_key": "sk-x", **PRICED},
+    "u/x/a3/gpt": {"model": "openai/gpt", "api_key": "sk-x", **PRICED},
+    "u/x/a4/priced": {"model": "anthropic/claude-opus-5-6", "api_key": KEY, **PRICED},
+    "u/x/a4/listed": {"model": "anthropic/claude-listed", "api_key": KEY},
+    "u/x/a4/no-search": {"model": "anthropic/claude-no-search", "api_key": KEY},
+    "u/x/a4/free": {"model": "anthropic/unknown", "api_key": KEY, "input_cost_per_token": 0},
+    "claude-shared": {"model": "anthropic/claude-opus-5-6", "api_key": KEY, **PRICED},
+})
 CACHE = {"type": "ephemeral"}
 SAFEGUARDS = [{"type": "dangerous_tool_use", "classifier_context": {
     "v": 1, "permission_mode": "auto", "platform": "linux", "live_cwd": "/workspace", "home_dir": "/home/paseo",
@@ -89,9 +99,10 @@ class Filter(unittest.TestCase):
             return {"model": model, "max_tokens": 9, "messages": [], "tools": [{**SEARCH, **tool}]}
         self.allowed(search())
         self.allowed(search(allowed_domains=["example.com"]))
-        self.allowed(search(model=OWN["claude-opus-5-6"]))
-        # The administrator's models, other vendors, unknown models, no model.
-        for model in ("claude-shared", "deepseek", "u/x/a3/mixed", "u/x/a9/gone", "", "claude-opus-5-6-x"):
+        for model in (OWN["claude-opus-5-6"], "u/x/a4/priced", "u/x/a4/listed"):
+            self.allowed(search(model=model))
+        # The administrator's models, other vendors, searches that would count as $0, unknown models, no model.
+        for model in ("claude-shared", "deepseek", "u/x/a3/gpt", "u/x/a4/no-search", "u/x/a4/free", "u/x/a9/gone", "", "claude-opus-5-6-x"):
             self.refused(search(model=model), "web search with this model")
         self.refused(turn(model="claude-shared", tools=[*TURN["tools"], SEARCH]), "web search with this model")
         self.refused({k: v for k, v in search().items() if k != "model"}, "web search with this model")

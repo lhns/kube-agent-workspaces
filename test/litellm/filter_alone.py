@@ -38,7 +38,7 @@ class Headers(list):
 
 def load(aliases, deployments, path=FILTER):
     """The filter in a LiteLLM where every key but "sk-unknown" has these aliases, and the models
-    are these: {name: LiteLLM's name of the model}."""
+    are these: {name: its litellm_params}."""
 
     async def get_key_object(hashed_token, prisma_client, user_api_key_cache):
         if hashed_token == "sk-unknown":
@@ -46,10 +46,11 @@ def load(aliases, deployments, path=FILTER):
         return types.SimpleNamespace(aliases=aliases)
 
     registry = types.SimpleNamespace(
-        deployments=lambda name: [{"litellm_params": {"model": deployments[name]}}] if name in deployments else [])
+        deployments=lambda name: [{"litellm_params": deployments[name]}] if name in deployments else [])
     server = types.SimpleNamespace(master_key=MASTER, prisma_client=None, user_api_key_cache=None,
                                    llm_router=types.SimpleNamespace(registry=lambda: registry))
-    modules = {"fastapi": {"Request": Request}, "litellm": {}, "litellm.proxy": {"proxy_server": server},
+    modules = {"fastapi": {"Request": Request}, "litellm": {"model_cost": {"claude-listed": {"search_context_cost_per_query": {"search_context_size_medium": 0.01}},
+                                         "claude-no-search": {"input_cost_per_token": 1e-6}}}, "litellm.proxy": {"proxy_server": server},
                "litellm.proxy._types": {"ProxyException": ProxyException, "hash_token": lambda token: token},
                "litellm.proxy.auth": {}, "litellm.proxy.auth.auth_checks": {"get_key_object": get_key_object}}
     for name, content in modules.items():
