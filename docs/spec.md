@@ -14,12 +14,13 @@ Agreed with the owner on 25 December 2026. Every change to the interface names t
 
 - **P1.** Create a project with a name of your choice. It gets a new sandbox, unless you choose one of yours under "More options". It is in the sidebar at once, with a spinner until it is ready.
 - **P2.** Have several projects in one sandbox.
-- **P3.** Remove a project without losing its sandbox. With the last one, you are asked whether the sandbox goes too.
+- **P3.** Remove a project without losing its sandbox. One dialog asks, in Paseo's look and never the browser's own box; for the last project of a sandbox it has a checkbox "Delete the sandbox too".
 
 ## Sandboxes
 
 - **S1.** Create a sandbox without a project.
-- **S2.** See, start, stop, enlarge, delete and restore sandboxes on one page, reached by a small icon in the row at the bottom of the sidebar.
+- **S2.** See, start, stop, enlarge, delete and restore sandboxes on one page, reached from Paseo's Hosts menu at the bottom of the sidebar, which is called "Sandboxes" here and lists them with their state. There is no second icon.
+- **S4.** When a limit of the cluster keeps a sandbox from starting, the page says which one in plain words and what helps, and it starts by itself once there is room.
 - **S3.** See there which projects each sandbox holds, and what it costs.
 
 ## Accounts
