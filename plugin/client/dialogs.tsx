@@ -467,7 +467,10 @@ export function DeleteDialog({ theme, workspace, onClose }: { theme: Theme; work
         </Note>
       ) : null}
       <Note theme={theme} tone="normal" testID="kaw-delete-kept">
-        {`Its files, chats and sign-ins are kept${keptFor(days)}, and you can restore it under "Kept disks". ${days ? "Then they are deleted for good. Until then" : "Until you delete them there"}, no new sandbox can be named "${workspace.name}".`}
+        {`Its files, chats and sign-ins are kept${keptFor(days)}, and you can restore it under "Kept disks".${
+          // Without the options it isn't known how long.
+          options.error ? "" : ` ${days ? "Then they are deleted for good. Until then" : "Until you delete them there"}, no new sandbox can be named "${workspace.name}".`
+        }`}
       </Note>
     </Dialog>
   );
