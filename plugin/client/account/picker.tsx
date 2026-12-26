@@ -62,7 +62,7 @@ export function ModelAccounts({ theme, host, layout, onAccounts, list }: PickerP
   const sandbox = sandboxes.data?.find((w) => w.serverID === host.id);
   const found = useAccounts(Boolean(sandbox));
   const data = sandbox && found.data?.enabled ? found.data : null;
-  const logins = useOwnLogins(host.id, list, Boolean(data) && sandbox?.phase === "Running");
+  const logins = useOwnLogins(host.id, list, Boolean(data));
   const { ready, slow } = useReadyAccounts(host.id, data?.accounts);
   const restarting = Boolean(useRestarting(sandbox?.name ?? ""));
   const news = useSignInNews();

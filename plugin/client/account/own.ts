@@ -52,7 +52,8 @@ async function claude(serverId: string, list: List): Promise<Found> {
 
 export function useOwnLogins(serverId: string, list: List, enabled: boolean): Partial<Record<OwnAgent, Found>> & { refresh(): void } {
   const client = useQueryClient();
-  const options = { enabled, retry: false, staleTime: 60_000 };
+  // Asked again while the sandbox doesn't answer, as while it starts.
+  const options = { enabled, retry: false, staleTime: 60_000, refetchInterval: (query: { state: { status: string } }) => (query.state.status === "error" ? 5000 : false) };
   const ofClaude = useQuery({ ...options, queryKey: ["kaw-login", serverId, "claude"], queryFn: () => claude(serverId, list) });
   const ofCodex = useQuery({ ...options, queryKey: ["kaw-login", serverId, "codex"], queryFn: async () => codexFound(await list(credentials.codex.directory)) });
   return {

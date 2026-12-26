@@ -99,6 +99,10 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 | Patch 0015: Paseo's "Add project" sheet creates in a sandbox | P1, P2, S1 | new; not yet tried on the cluster |
 | A typed public Git address works, also in a running sandbox; "Access" lists and closes the opened servers | A5 | new; not yet tried on the cluster |
 | Patch 0017: plugins can use Paseo's button | R3 | new: all our buttons are Paseo's own; not yet tried on the cluster |
+| Patch 0022: the selector, its pill and the chat say sign-ins as they are | A7, A8 | new; owner to see before and after; not tried on the cluster or with a real sign-in |
+| Patch 0023: "Projects" as the heading; each project's row has its "+", the one at the top is gone | P4 | new; owner to see before and after; not yet tried on the cluster |
+| "Add account" lists each vendor once, subscription or API key in the next step | A1 | new; not yet tried on the cluster |
+| What an account has used no longer reads like a price | C1 | new; not yet tried on the cluster |
 
 | Browser's own boxes for confirming | against R6 | replaced by patch 0018; without the plugin and in Paseo's own apps they stay |
 | Limits of the cluster in plain words, retried every 10 s | R6, S4 | new; not yet tried on the cluster |
@@ -107,7 +111,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 
 1. Done, waiting for a look on the cluster: model selector as in the original, "Done", accounts in the settings, projects and sandboxes apart ([plan](projects-and-sandboxes.md)), any Git address by typing it.
 2. Published with main.80, waiting for a look on the cluster: one dialog to remove a project, Sandboxes in the Hosts menu, limits in plain words, kept disks that go after 14 days, Git accounts.
-3. Honest sign-ins in the model selector and the chat.
+3. Built, waiting for a look on the cluster: honest sign-ins in the model selector and the chat.
 4. Own setup.
 5. ChatGPT accounts, once the trial with a real one has worked.
 6. Voice.
