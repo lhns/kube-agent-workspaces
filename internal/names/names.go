@@ -32,6 +32,11 @@ const (
 	// a restored workspace has it too.
 	AnnotationRepository = prefix + "repository"
 	AnnotationRef        = prefix + "ref"
+	// AnnotationKeptSince, -Until and -Days are on a volume no workspace uses: since when it is
+	// kept, when it goes, and the setting that date was made with (ADR 0036). RFC 3339, UTC.
+	AnnotationKeptSince = prefix + "kept-since"
+	AnnotationKeptUntil = prefix + "kept-until"
+	AnnotationKeptDays  = prefix + "kept-days"
 
 	RoleSandbox = "sandbox"
 	RoleProxy   = "proxy"
@@ -50,6 +55,10 @@ func CASecret(ws string) string { return ws + "-proxy-ca" }
 
 // DiskDeletion names the request to delete a volume, so that asking twice is one request.
 func DiskDeletion(volumeUID string) string { return "disk-" + volumeUID }
+
+// ExpiredDisk names the controller's own request for a volume kept long enough, so that a
+// user's request for it is never lost in this one.
+func ExpiredDisk(volumeUID string) string { return "expired-" + volumeUID }
 
 // LLMSecret holds the value of the workspace's model key.
 func LLMSecret(ws string) string { return ws + "-llm" }

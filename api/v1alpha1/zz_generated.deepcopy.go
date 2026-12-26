@@ -141,6 +141,10 @@ func (in *Cost) DeepCopy() *Cost {
 func (in *Disk) DeepCopyInto(out *Disk) {
 	*out = *in
 	in.CreatedAt.DeepCopyInto(&out.CreatedAt)
+	if in.DeletesAt != nil {
+		in, out := &in.DeletesAt, &out.DeletesAt
+		*out = (*in).DeepCopy()
+	}
 	if in.Repository != nil {
 		in, out := &in.Repository, &out.Repository
 		*out = new(Repository)

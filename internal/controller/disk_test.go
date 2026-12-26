@@ -61,13 +61,6 @@ func TestKeptDisks(t *testing.T) {
 	if got[0].Storage != "2Gi" || got[0].UID != "v-a" {
 		t.Error(got[0])
 	}
-	var many []corev1.PersistentVolumeClaim
-	for i := range maxDisks + 1 {
-		many = append(many, diskOf(string(rune('a'+i%26))+string(rune('a'+i/26))))
-	}
-	if n := len(keptDisks(alice, many, nil)); n != maxDisks {
-		t.Error("not bounded:", n)
-	}
 }
 
 func TestKeptDisksRememberTheRepository(t *testing.T) {

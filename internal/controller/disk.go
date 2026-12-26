@@ -5,6 +5,7 @@ package controller
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -12,6 +13,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -20,6 +22,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
+	"github.com/lhns/kube-agent-workspaces/internal/config"
 	"github.com/lhns/kube-agent-workspaces/internal/names"
 )
 
@@ -83,7 +86,7 @@ func diskRepository(pvc *corev1.PersistentVolumeClaim) *v1alpha1.Repository {
 	return &v1alpha1.Repository{URL: url, Ref: ref}
 }
 
-// keptDisks are the user's volumes whose workspace is gone.
+// keptDisks are the user's volumes whose workspace is gone, all of them.
 func keptDisks(user string, pvcs []corev1.PersistentVolumeClaim, workspaces []v1alpha1.Workspace) []v1alpha1.Disk {
 	var out []v1alpha1.Disk
 	for _, pvc := range pvcs {
@@ -91,32 +94,51 @@ func keptDisks(user string, pvcs []corev1.PersistentVolumeClaim, workspaces []v1
 			continue
 		}
 		size := pvc.Spec.Resources.Requests[corev1.ResourceStorage]
-		out = append(out, v1alpha1.Disk{
+		disk := v1alpha1.Disk{
 			Name: pvc.Labels[names.LabelName], Storage: size.String(), CreatedAt: pvc.CreationTimestamp, UID: pvc.UID,
 			Repository: diskRepository(&pvc),
-		})
+		}
+		if _, until, _, ok := keptMarks(pvc.Annotations); ok {
+			disk.DeletesAt = &metav1.Time{Time: until}
+		}
+		out = append(out, disk)
 	}
 	slices.SortFunc(out, func(a, b v1alpha1.Disk) int { return cmp.Compare(a.Name, b.Name) })
-	return out[:min(len(out), maxDisks)]
+	return out
 }
 
-// disks lists what status.disks should say.
-func (r *UserReconciler) disks(ctx context.Context, user *v1alpha1.User) ([]v1alpha1.Disk, error) {
+// disks lists what status.disks should say, and dates the kept volumes, all of them, listed or
+// not: next is how long until the first is due, or 0.
+func (r *UserReconciler) disks(ctx context.Context, user *v1alpha1.User) (disks []v1alpha1.Disk, next time.Duration, err error) {
 	// A User under another name must not get that name's disks.
 	if user.Name != names.User(user.Spec.Name) {
-		return nil, nil
+		return nil, 0, nil
 	}
 	// Uncached: the controller doesn't watch volumes.
 	var pvcs corev1.PersistentVolumeClaimList
 	if err := r.APIReader.List(ctx, &pvcs, client.InNamespace(user.Namespace),
 		client.MatchingLabels{names.LabelOwner: user.Name, names.LabelRole: names.RoleSandbox}); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
+	// After the volumes and uncached too: a new volume must not look kept.
 	var workspaces v1alpha1.WorkspaceList
-	if err := r.List(ctx, &workspaces, client.InNamespace(user.Namespace)); err != nil {
-		return nil, err
+	if err := r.APIReader.List(ctx, &workspaces, client.InNamespace(user.Namespace)); err != nil {
+		return nil, 0, err
 	}
-	return keptDisks(user.Name, pvcs.Items, workspaces.Items), nil
+	var errs []error
+	for i := range pvcs.Items {
+		pvc := &pvcs.Items[i]
+		if !isDisk(pvc, user.Name) || pvc.DeletionTimestamp != nil {
+			continue
+		}
+		in, err := r.keep(ctx, pvc, workspaces.Items)
+		errs = append(errs, err)
+		if in > 0 && (next == 0 || in < next) {
+			next = in
+		}
+	}
+	disks = keptDisks(user.Name, pvcs.Items, workspaces.Items)
+	return disks[:min(len(disks), maxDisks)], next, errors.Join(errs...)
 }
 
 var byRequester = handler.EnqueueRequestsFromMapFunc(func(_ context.Context, o client.Object) []reconcile.Request {
@@ -131,6 +153,9 @@ var byRequester = handler.EnqueueRequestsFromMapFunc(func(_ context.Context, o c
 // not trusted: everything is checked against the live objects.
 type DiskReconciler struct {
 	applier
+	Config *config.Config
+	// now is time.Now, but in tests.
+	now func() time.Time
 }
 
 func (r *DiskReconciler) SetupWithManager(mgr ctrl.Manager) error {
@@ -189,7 +214,14 @@ func (r *DiskReconciler) Reconcile(ctx context.Context, req reconcile.Request) (
 	if err := r.APIReader.List(ctx, &pods, client.InNamespace(d.Namespace)); err != nil {
 		return reconcile.Result{}, err
 	}
-	switch refuse, wait := judge(d.Spec, pvc, ws, pods.Items); {
+	refuse, wait := judge(d.Spec, pvc, ws, pods.Items)
+	// The controller's own request, for the volume's age, has more to pass.
+	basis := d.Annotations[names.AnnotationKeptSince]
+	byAge := basis != "" || d.Name == names.ExpiredDisk(string(d.Spec.VolumeUID))
+	if byAge && refuse == "" {
+		refuse = expired(basis, pvc, ws, r.Config.KeptDisks.Days, clock(r.now))
+	}
+	switch {
 	case refuse != "":
 		log.Info("disk stays", "reason", refuse)
 		return done()
@@ -204,7 +236,13 @@ func (r *DiskReconciler) Reconcile(ctx context.Context, req reconcile.Request) (
 	if err != nil {
 		return reconcile.Result{}, client.IgnoreNotFound(err)
 	}
-	log.Info("disk deleted")
+	if byAge {
+		size := pvc.Spec.Resources.Requests[corev1.ResourceStorage]
+		log.Info("disk deleted: it was kept long enough", "size", size.String(),
+			"keptSince", basis, "due", pvc.Annotations[names.AnnotationKeptUntil], "days", r.Config.KeptDisks.Days)
+	} else {
+		log.Info("disk deleted")
+	}
 	// The request goes once the volume is gone, which tells the user's list.
 	return reconcile.Result{RequeueAfter: diskRetry}, nil
 }
