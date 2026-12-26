@@ -57,7 +57,7 @@ export function Button({
   );
 }
 
-// Paseo's segmented control and its forges' marks, lent like the button (patches/paseo/0018).
+// Paseo's segmented control and its forges' marks, lent like the button (patches/paseo/0021).
 interface SegmentedProps<T extends string> {
   options: { value: T; label: string; testID: string; icon?(props: { color: string; size: number }): ReactNode }[];
   value: T;
