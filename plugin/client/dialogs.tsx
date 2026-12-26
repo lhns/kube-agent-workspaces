@@ -3,10 +3,11 @@ import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { Text, View, type TextInputProps } from "react-native";
 import { projectsForget, projectsState } from "../shared/projects";
-import type { Disk, Options, Workspace } from "./api";
+import { useAccounts } from "./account/data";
+import type { Disk, GitAccount, Options, Workspace } from "./api";
 import { Button, inputStyle, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useRefresh, useServer } from "./data";
-import { addDeleting, defaultOptions, deletionText, keptFor, keptNameText, newWorkspace, repositoryText, sandboxName, sizeText, sizeValue, toggle, typedServer, unlisted, type SandboxOptions } from "./model";
+import { accountHost, accountsOn, addDeleting, defaultOptions, deletionText, heldAccount, keptFor, keptNameText, newWorkspace, repositoryText, sandboxName, sizeText, sizeValue, toggle, typedServer, unlisted, withAccount, type SandboxOptions } from "./model";
 import { hideSandbox, store } from "./open";
 
 // What Enter in one of a dialog's fields does.
@@ -151,6 +152,35 @@ function Grants({ options, chosen, onChange }: { options: Options; chosen: strin
   );
 }
 
+// The user's Git accounts, none without accounts here.
+function useGitAccounts(): GitAccount[] {
+  return useAccounts().data?.git?.accounts ?? [];
+}
+
+// Which account a sandbox uses on each server the user has one on: "None" or one of them.
+function GitAccountChoices({ accounts, chosen, onChange }: { accounts: GitAccount[]; chosen: string[]; onChange(accounts: string[]): void }) {
+  const hosts = [...new Set(accounts.map(accountHost))].sort();
+  if (!hosts.length) return null;
+  return (
+    <SettingsCard>
+      {hosts.map((host) => (
+        <SettingsSelect
+          key={host}
+          testID={`kaw-git-account-on-${host}`}
+          label={host}
+          value={heldAccount(accounts, { gitAccounts: chosen }, host)?.id ?? ""}
+          options={[{ label: "None", value: "" }, ...accountsOn(accounts, host).map((a) => ({ label: a.login, value: a.id }))]}
+          onValueChange={(id) => {
+            const account = accounts.find((a) => a.id === id);
+            const others = accountsOn(accounts, host).map((a) => a.id);
+            onChange(account ? withAccount(accounts, chosen, account) : chosen.filter((c) => !others.includes(c)));
+          }}
+        />
+      ))}
+    </SettingsCard>
+  );
+}
+
 // The types a sandbox can be, and the one chosen.
 function useProfile(options: Options | undefined, chosen: string) {
   const profiles = options?.profiles ?? [];
@@ -202,10 +232,12 @@ export function SandboxFields({
 // sandbox or Cancel forgets it.
 let typed: { name?: string; options: SandboxOptions } = { options: defaultOptions };
 
-export function NewSandboxDialog({ theme, workspaces, disks, onClose }: { theme: Theme; workspaces: Workspace[]; disks: Disk[]; onClose(): void }) {
+export function NewSandboxDialog({ theme, workspaces, disks, onClose, onCreated }: { theme: Theme; workspaces: Workspace[]; disks: Disk[]; onClose(): void; onCreated?(name: string): void }) {
   const options = useOptions();
   const [form, setForm] = useState(typed);
   const set = (change: Partial<typeof typed>) => setForm((f) => (typed = { ...f, ...change }));
+  const gitAccounts = useGitAccounts();
+  const [chosen, setChosen] = useState<string[]>([]);
   const forget = () => void (typed = { options: defaultOptions });
   const [offered] = useState(() => sandboxName("", [...workspaces, ...disks]));
   const name = (form.name ?? offered).trim();
@@ -216,11 +248,14 @@ export function NewSandboxDialog({ theme, workspaces, disks, onClose }: { theme:
       theme={theme}
       title="New sandbox"
       action="Create"
+      // With accounts to choose, a phone's sheet doesn't hold it all.
+      long={gitAccounts.length > 0}
       ready={name !== "" && !kept && !taken}
       onSubmit={async () => {
-        const workspace = await api.create(newWorkspace(name, form.options));
+        const workspace = await api.create(newWorkspace(name, form.options, [], chosen));
         hideSandbox(workspace.serverID, false);
         forget();
+        onCreated?.(name);
       }}
       onCancel={forget}
       onClose={onClose}
@@ -245,6 +280,7 @@ export function NewSandboxDialog({ theme, workspaces, disks, onClose }: { theme:
           {message(options.error)}
         </Note>
       ) : null}
+      <GitAccountChoices accounts={gitAccounts} chosen={chosen} onChange={setChosen} />
       {options.data ? <SandboxFields theme={theme} options={options.data} value={form.options} onChange={(options) => set({ options })} /> : null}
     </Dialog>
   );
@@ -255,14 +291,23 @@ export function RestoreDialog({ theme, disk, onClose }: { theme: Theme; disk: Di
   const options = useOptions();
   const [chosen, setChosen] = useState("");
   const [grants, setGrants] = useState<string[]>([]);
+  const gitAccounts = useGitAccounts();
+  const [accounts, setAccounts] = useState<string[]>([]);
   const { profiles, profile } = useProfile(options.data, chosen);
   return (
     <Dialog
       theme={theme}
       title={`Restore ${disk.name}?`}
       action="Restore"
+      long={gitAccounts.length > 0}
       onSubmit={async () => {
-        const workspace = await api.create({ name: disk.name, restore: true, ...(profile ? { profile: profile.name } : {}), ...(grants.length ? { grants } : {}) });
+        const workspace = await api.create({
+          name: disk.name,
+          restore: true,
+          ...(profile ? { profile: profile.name } : {}),
+          ...(grants.length ? { grants } : {}),
+          ...(accounts.length ? { gitAccounts: accounts } : {}),
+        });
         hideSandbox(workspace.serverID, false);
       }}
       onClose={onClose}
@@ -282,6 +327,7 @@ export function RestoreDialog({ theme, disk, onClose }: { theme: Theme; disk: Di
           <Type profiles={profiles} value={profile.name} onChange={setChosen} />
         </SettingsCard>
       ) : null}
+      <GitAccountChoices accounts={gitAccounts} chosen={accounts} onChange={setAccounts} />
       {options.data ? <Grants options={options.data} chosen={grants} onChange={setGrants} /> : null}
     </Dialog>
   );
@@ -338,17 +384,21 @@ function GitServers({
           ))}
         </SettingsCard>
       ) : null}
-      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
-        <View style={{ flex: 1 }}>
-          <Field
+      <Text style={{ color: theme.colors.foregroundMuted, fontSize: theme.fontSize?.base ?? 14 }}>Address</Text>
+      {/* Stretched, the field is as high as the button, whose height differs between computer and phone. */}
+      <View style={{ flexDirection: "row", alignItems: "stretch", gap: 8 }}>
+        <View testID="kaw-git-address" style={{ flex: 1 }}>
+          <TextInput
             key={field}
-            theme={theme}
-            testID="kaw-git-address"
-            label="Address"
+            accessibilityLabel="Address"
+            autoCapitalize="none"
+            autoCorrect={false}
             placeholder="https://codeberg.org"
+            placeholderTextColor={theme.colors.foregroundMuted}
             keyboardType="url"
             onChangeText={onAddress}
             onSubmitEditing={open}
+            style={[inputStyle(theme), { flex: 1, minHeight: 0 }]}
           />
         </View>
         <Button testID="kaw-git-open" label="Open" disabled={!address.trim()} onPress={open} />
@@ -367,6 +417,10 @@ export function AccessDialog({ theme, workspace, options, onClose }: { theme: Th
   const [grants, setGrants] = useState(workspace.grants);
   const [servers, setServers] = useState(workspace.gitServers ?? []);
   const [address, setAddress] = useState("");
+  const gitAccounts = useGitAccounts();
+  // Null until changed: then the list is left as it is.
+  const [accounts, setAccounts] = useState<string[] | null>(null);
+  const chosen = accounts ?? workspace.gitAccounts ?? [];
   const offersGrants = options.grants.length > 0 || workspace.grants.length > 0;
   const save = async () => {
     // What was typed counts, also without "Open".
@@ -378,11 +432,19 @@ export function AccessDialog({ theme, workspace, options, onClose }: { theme: Th
     const change = {
       ...(same(grants, workspace.grants) ? {} : { grants }),
       ...(same(gitServers, workspace.gitServers ?? []) ? {} : { gitServers }),
+      ...(accounts === null || same(accounts, workspace.gitAccounts ?? []) ? {} : { gitAccounts: accounts }),
     };
     if (Object.keys(change).length) await api.patch(workspace.name, change);
   };
   return (
     <Dialog theme={theme} title={`Access of ${workspace.name}`} action="Save" long onSubmit={save} onClose={onClose}>
+      {gitAccounts.length ? (
+        <View testID="kaw-access-accounts" style={{ gap: 8 }}>
+          <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.base ?? 14, fontWeight: "600" }}>Git accounts</Text>
+          <GitAccountChoices accounts={gitAccounts} chosen={chosen} onChange={setAccounts} />
+          <Note theme={theme}>Agents in this sandbox can do on a server all the chosen account can do there.</Note>
+        </View>
+      ) : null}
       <GitServers theme={theme} servers={servers} address={address} onAddress={setAddress} onChange={setServers} />
       {offersGrants ? (
         <>
@@ -423,7 +485,7 @@ export function StopDialog({ theme, workspace, onClose }: { theme: Theme; worksp
 }
 
 // Deletes a sandbox, and what was being set up in it.
-function useDeleteSandbox() {
+export function useDeleteSandbox() {
   const refresh = useRefresh();
   const state = useServer(projectsState);
   const forget = useServer(projectsForget);
@@ -471,29 +533,6 @@ export function DeleteDialog({ theme, workspace, onClose }: { theme: Theme; work
           // Without the options it isn't known how long.
           options.error ? "" : ` ${days ? "Then they are deleted for good. Until then" : "Until you delete them there"}, no new sandbox can be named "${workspace.name}".`
         }`}
-      </Note>
-    </Dialog>
-  );
-}
-
-export function LastProjectDialog({ theme, workspace, project, onClose }: { theme: Theme; workspace: Workspace; project: string; onClose(): void }) {
-  const remove = useDeleteSandbox();
-  const days = useOptions().data?.keptDiskDays;
-  return (
-    <Dialog
-      theme={theme}
-      title="Delete the sandbox too?"
-      action="Delete sandbox"
-      kind="danger"
-      cancelLabel="Keep it"
-      onSubmit={() => remove(workspace)}
-      onClose={onClose}
-    >
-      <Note theme={theme} tone="normal">
-        {`${project} was the last project in ${workspace.name}.`}
-      </Note>
-      <Note theme={theme} tone="normal">
-        {`If you keep it, you can add other projects to it. If you delete it, its files are kept${keptFor(days)}, and you can restore it under "Kept disks".${days ? " Then they are deleted for good." : ""}`}
       </Note>
     </Dialog>
   );

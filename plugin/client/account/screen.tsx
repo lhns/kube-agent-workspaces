@@ -11,9 +11,11 @@ import { Dialog, Field } from "../dialogs";
 import { toggle } from "../model";
 import { store } from "../open";
 import { AddAccountDialog, PasteHint } from "./add";
+import { GitAccounts } from "./git";
 import { useAccounts, useRefreshAccounts, useRestarting } from "./data";
 import { agentList, agentNames, pendingSignIn, spentText, type PendingSignIn } from "./model";
 import { RestartNotice } from "./restart";
+import { Section } from "./section";
 import { AccountSignIn } from "./sign-in";
 
 type What = "rename" | "models" | "agents" | "key" | "delete";
@@ -55,46 +57,40 @@ function List({ theme }: { theme: Theme }) {
   }
   const data = found.data;
   if (!data.enabled) return <Note theme={theme}>Accounts aren't switched on here.</Note>;
-  const add = <Button testID="kaw-add-account" kind="primary" label="Add account" onPress={() => setAsked({ what: "add" })} />;
   return (
     <>
-      {data.accounts.length === 0 ? (
-        <View testID="kaw-no-accounts" style={{ alignItems: "center", gap: 12, paddingVertical: 48 }}>
-          <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.lg ?? 16, fontWeight: "600" }}>Add your first account</Text>
-          <Note theme={theme} center>
-            A subscription or API key, used by all your sandboxes. They never see it.
-          </Note>
-          {add}
-        </View>
-      ) : (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-          <View style={{ flexShrink: 1, flexBasis: 260, flexGrow: 1 }}>
-            <Note theme={theme}>Subscriptions and API keys that all your sandboxes use. They never see them.</Note>
-          </View>
-          {add}
-        </View>
-      )}
-      {data.restartNeeded.length ? (
-        <SettingsCard testID="kaw-restart-needed">
-          {data.restartNeeded.map((name) => (
-            <RestartRow key={name} theme={theme} name={name} onRestart={() => setAsked({ what: "restart", name })} />
-          ))}
-        </SettingsCard>
-      ) : null}
-      {data.accounts.map((account) => (
-        <Card
-          key={account.id}
-          theme={theme}
-          account={account}
-          vendor={data.providers.find((v) => v.id === account.provider)}
-          ask={(what) => setAsked({ what, account })}
-          signIn={
-            data.signIn?.includes(account.provider)
-              ? () => setAsked({ what: "sign-in", pending: { at: here, provider: account.provider, label: account.label, account: account.id } })
-              : undefined
-          }
-        />
-      ))}
+      <Section
+        theme={theme}
+        testID="kaw-model-accounts"
+        title="Model accounts"
+        line="Subscriptions and API keys that all your sandboxes use. They never see them."
+        add={<Button testID="kaw-add-account" kind="primary" label="Add account" onPress={() => setAsked({ what: "add" })} />}
+        empty={data.accounts.length ? null : { testID: "kaw-no-accounts", text: "No model accounts yet." }}
+      >
+        {data.restartNeeded.length ? (
+          <SettingsCard testID="kaw-restart-needed">
+            {data.restartNeeded.map((name) => (
+              <RestartRow key={name} theme={theme} name={name} onRestart={() => setAsked({ what: "restart", name })} />
+            ))}
+          </SettingsCard>
+        ) : null}
+        {data.accounts.map((account) => (
+          <Card
+            key={account.id}
+            theme={theme}
+            account={account}
+            vendor={data.providers.find((v) => v.id === account.provider)}
+            ask={(what) => setAsked({ what, account })}
+            signIn={
+              data.signIn?.includes(account.provider)
+                ? () => setAsked({ what: "sign-in", pending: { at: here, provider: account.provider, label: account.label, account: account.id } })
+                : undefined
+            }
+          />
+        ))}
+      </Section>
+      {/* Accounts on Git servers, apart from those of models. */}
+      {data.git ? <GitAccounts theme={theme} git={data.git} /> : null}
       {asked?.what === "add" ? <AddAccountDialog theme={theme} accounts={data} at={here} onClose={close} /> : null}
       {asked?.what === "sign-in" ? <AccountSignIn theme={theme} pending={asked.pending} onClose={close} /> : null}
       {asked?.what === "restart" ? (

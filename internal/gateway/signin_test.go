@@ -105,7 +105,7 @@ func TestSignInTooManyAccounts(t *testing.T) {
 
 func TestSignInNotConfigured(t *testing.T) {
 	e, f := accountsEnv(t)
-	if rec := e.do("GET", "/.kaw/api/v1/accounts", ""); rec.Code != 200 || strings.Contains(rec.Body.String(), "signIn") {
+	if rec := e.do("GET", "/.kaw/api/v1/accounts", ""); rec.Code != 200 || strings.Contains(rec.Body.String(), `"signIn":[`) {
 		t.Error(rec.Body)
 	}
 	expect(t, e.change("POST", "accounts/sign-in", `{"provider":"claude"}`), 404, "not set up")

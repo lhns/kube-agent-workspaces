@@ -1,0 +1,68 @@
+Plugins can use Paseo's segmented control and forge icons
+
+Base: Paseo v0.22.2, on top of 0017. Reason: where our plugin asks for one of two things it is
+to look like Paseo's tabs, and an account or repository on a Git server is to show that server's
+forge, with git's icon for any other. A plugin draws neither by itself.
+Apply with: git apply
+
+diff --git a/packages/app/src/plugins/react-native/git-icon.tsx b/packages/app/src/plugins/react-native/git-icon.tsx
+new file mode 100644
+index 0000000..a847f88
+--- /dev/null
++++ b/packages/app/src/plugins/react-native/git-icon.tsx
+@@ -0,0 +1,9 @@
++import type { GitIconProps } from "@getpaseo/plugin/client/ui";
++import GitBranch from "lucide-react-native/icons/git-branch";
++import { getForgeIconComponent } from "@/git/forge-icon";
++
++/** A forge's mark for a server of that forge, git's icon for any other. */
++export function GitIcon({ forge, size = 16, color }: GitIconProps) {
++  const Icon = forge ? getForgeIconComponent(forge) : GitBranch;
++  return <Icon size={size} color={color} />;
++}
+diff --git a/packages/app/src/plugins/react-native/ui.ts b/packages/app/src/plugins/react-native/ui.ts
+index 1d57715..c3bc769 100644
+--- a/packages/app/src/plugins/react-native/ui.ts
++++ b/packages/app/src/plugins/react-native/ui.ts
+@@ -9,6 +9,8 @@ export {
+ } from "@/components/settings";
+ 
+ export { Button } from "./button";
++export { GitIcon } from "./git-icon";
++export { SegmentedControl } from "@/components/ui/segmented-control";
+ export { ExternalLink } from "@/components/ui/external-link";
+ 
+ export { SidebarFooterIcon } from "@/plugins/sidebar-items/footer-icon";
+diff --git a/packages/plugin/src/client/ui.ts b/packages/plugin/src/client/ui.ts
+index 017ddb2..a68b31f 100644
+--- a/packages/plugin/src/client/ui.ts
++++ b/packages/plugin/src/client/ui.ts
+@@ -90,6 +90,28 @@ export interface ButtonProps {
+   children?: ReactNode;
+ }
+ export declare const Button: ComponentType<ButtonProps>;
++/** Paseo's segmented control, as its own tabs are. */
++export interface SegmentedControlProps {
++  options: {
++    value: string;
++    label: string;
++    testID?: string;
++    icon?: (props: { color: string; size: number }) => ReactNode;
++  }[];
++  value: string;
++  onValueChange: (value: string) => void;
++  /** The segments share the whole width. */
++  fill?: boolean;
++  testID?: string;
++}
++export declare const SegmentedControl: ComponentType<SegmentedControlProps>;
++export interface GitIconProps {
++  /** "github", "forgejo", "codeberg" and so on; left out for any other git server. */
++  forge?: string;
++  size?: number;
++  color?: string;
++}
++export declare const GitIcon: ComponentType<GitIconProps>;
+ export declare function useToast(): ToastApi;
+ export interface StreamedTextProps extends Omit<TextProps, "children"> {
+   text: string;

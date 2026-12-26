@@ -28,6 +28,11 @@ $as sh -c '
   /usr/local/bin/node /etc/kaw/litellm-setup.js || echo "kaw: the LiteLLM provider was not set up" >&2
 '
 
+# A login from before Git accounts is removed; it must not hold the start up (github-logout.sh).
+if [ "${GH_TOKEN:-}" = placeholder_git ]; then
+  $as sh /etc/kaw/github-logout.sh >/dev/null 2>&1 &
+fi
+
 # The sandbox reaches the internet through a proxy that opens TLS with its own CA, which the
 # controller names in HTTPS_PROXY and SSL_CERT_FILE. git, curl, npm, Go, Ruby and uv follow
 # those; these do not.

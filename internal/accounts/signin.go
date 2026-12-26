@@ -15,9 +15,10 @@ const (
 )
 
 // SignInProviders are those whose account can be signed in to.
-var SignInProviders = []string{"claude"}
+var SignInProviders = []string{"claude", GitHub}
 
-// SignInRequest starts a sign-in: Label for a new account, Account for a new token of one.
+// SignInRequest starts a sign-in: Label for a new account (none for GitHub, whose login names
+// it), Account for a new token of one.
 type SignInRequest struct {
 	User     string `json:"user"`
 	Provider string `json:"provider"`
@@ -49,9 +50,11 @@ const (
 
 // SignInState is how far a sign-in is. It holds nothing the command printed but the link.
 type SignInState struct {
-	ID          string `json:"id"`
-	State       string `json:"state"`
-	Link        string `json:"link,omitempty"`
+	ID    string `json:"id"`
+	State string `json:"state"`
+	Link  string `json:"link,omitempty"`
+	// UserCode is what to type on GitHub's page; only while waiting.
+	UserCode    string `json:"userCode,omitempty"`
 	CodeRefused bool   `json:"codeRefused,omitempty"`
 	Account     string `json:"account,omitempty"` // when done
 	Message     string `json:"message,omitempty"` // when failed

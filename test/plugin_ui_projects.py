@@ -24,15 +24,20 @@ def run(pg, api, on_a_phone):
     size(pg)
     ui.start(pg)
     expect(on(pg, "kaw-new")).to_be_visible()
+    # The browser's own box never comes up.
+    native = []
+    pg.on("dialog", lambda d: (native.append(d.message), d.dismiss()))
     first_project(pg, api)
     technical_error(pg, api)
     refused_after_creating(pg, api)
     second_in_the_same_sandbox(pg, api)
+    sandboxes_menu(pg, api)
+    waiting_for_room(pg, api)
     if not phone:
         same_name_twice(pg)
         stopped_sandbox(pg, api)
         sandbox_without_project(pg, api)
-        private_repository(pg)
+        private_repository(pg, api)
         one_repository_in_two_sandboxes(pg)
         remove_one_of_several(pg, api)
     remove_the_last(pg, api)
@@ -40,6 +45,8 @@ def run(pg, api, on_a_phone):
         delete_and_restore(pg, api)
         reload_and_other_tabs(pg, api)
     typed_servers(pg, api)
+    git_accounts(pg, api)
+    assert not native, f"the browser's own box: {native}"
 
 
 def size(pg):
@@ -55,6 +62,14 @@ def on_a_phone_too(pg, name, check=None):
         check()
     shot(pg, f"phone-{name}")
     ui.resize(pg, ui.DESKTOP)
+
+
+def lined_up(pg):
+    """The address field and the button beside it: one height, one line."""
+    field = on(pg, "kaw-git-address").locator("input").bounding_box()
+    button = on(pg, "kaw-git-open").bounding_box()
+    # Not rounded: two that are a hair apart can round to different pixels.
+    assert all(abs(field[k] - button[k]) < 0.5 for k in ("y", "height")), (field, button)
 
 
 def look(pg, name):
@@ -86,9 +101,75 @@ def to_sandboxes(pg):
         return ui.open_screen(pg)
     if not on(pg, "kaw-new").count():
         open_sidebar(pg)
-        on(pg, "sidebar-more").click()
-        ui.sidebar(pg, "workspaces").click()
+        ui.open_menu(pg)
+        on(pg, "sidebar-sandbox-manage").click()
         expect(on(pg, "kaw-new")).to_be_visible()
+
+
+def sandboxes_menu(pg, api):
+    """Paseo's Hosts menu lists the sandboxes with their state, leads to a card and makes one."""
+    api.reply("POST", "workspaces", {"name": "idle"})
+    api.change(api.workspaces["idle"], "Off")
+    api.workspaces["idle"]["until"] = time.time() - 1
+    if not phone:
+        ui.open_screen(pg)
+    open_sidebar(pg)
+    ui.open_menu(pg)
+    idle = on(pg, "sidebar-sandbox-row-idle")
+    expect(idle).to_contain_text("Stopped", timeout=30000)
+    expect(on(pg, "sidebar-sandbox-row-shop-app")).to_contain_text("Running")
+    expect(on(pg, "sidebar-sandbox-manage")).to_be_visible()
+    expect(pg.get_by_text("Add host").locator("visible=true")).to_have_count(0)
+    look(pg, "sandboxes-menu")
+    idle.click()
+    expect(on(pg, "kaw-shown")).to_contain_text("idle")
+    expect(on(pg, "kaw-workspace-idle")).to_be_in_viewport()
+    look(pg, "sandbox-shown")
+    on_a_phone_too(pg, "sandbox-shown")
+
+    # A new one from the menu, on any page.
+    open_sidebar(pg)
+    ui.open_menu(pg)
+    on(pg, "sidebar-sandbox-new").click()
+    expect(on(pg, "kaw-name")).to_be_visible()
+    look(pg, "sandboxes-menu-new")
+    on(pg, "kaw-cancel").click()
+    expect(on(pg, "kaw-name")).to_have_count(0)
+    del api.workspaces["idle"]
+    api.hosts.pop("idle", None)
+
+
+def waiting_for_room(pg, api):
+    """A quota of the cluster: the page says which, without a spinner, and goes on by itself."""
+    full = "There is no room for another disk: 8 of 8 are used. Delete a kept disk under Sandboxes, or ask the administrator for more."
+    api.full["roomy"] = full
+    open_sheet(pg)
+    on(pg, "new-project-name").fill("roomy")
+    submit(pg)
+    ui.project_page(pg, "The sandbox roomy is waiting for room.")
+    expect(on(pg, "kaw-project-message")).to_have_text(full)
+    expect(pg.get_by_test_id("kaw-project").get_by_role("progressbar")).to_have_count(0)
+    look(pg, "project-waits-for-room")
+    on_a_phone_too(pg, "project-waits-for-room")
+    on(pg, "kaw-project-sandboxes").click()
+    expect(on(pg, "kaw-state-roomy")).to_have_text("Waiting for room", timeout=30000)
+    expect(on(pg, "kaw-message-roomy")).to_have_text(full)
+    look(pg, "sandbox-waits-for-room")
+    del api.full["roomy"]
+    hosts(api, *api.hosts)
+    sid = api.hosts["roomy"]
+    in_sidebar(pg, row(pg, sid, "roomy"))
+    # Gone again, sandbox and all: its stand-in is the next new one's, without this project.
+    key = f"host:{sid}:/workspace/roomy"
+    ask_to_remove_last(pg, api, key, "roomy")
+    on(pg, "confirm-dialog-confirm").click()
+    expect(on(pg, "confirm-dialog-message")).to_have_count(0, timeout=30000)
+    assert api.sent("DELETE")[-1] == ("workspaces/roomy", None), api.sent("DELETE")
+    to_sandboxes(pg)
+    del api.hosts["roomy"]
+    hosts(api, *api.hosts)
+    expect(on(pg, "kaw-state-roomy")).to_have_count(0, timeout=40000)
+    api.disks.pop("roomy", None)
 
 
 def hosts(api, *names):
@@ -148,7 +229,9 @@ def choose_sandbox(pg, label):
     while time.time() < end:
         for i in reversed(range(found.count())):
             try:
-                found.nth(i).click(timeout=1000)
+                # Long enough for a slow run: a click given up on can still land, and the next
+                # one would open the list again.
+                found.nth(i).click(timeout=5000)
             except TimeoutError:
                 continue
             return expect(on(pg, "new-project-sandbox")).to_contain_text(label)
@@ -232,8 +315,8 @@ def second_in_the_same_sandbox(pg, api):
     opened(pg, api.hosts["shop-app"])
     in_sidebar(pg, row(pg, api.hosts["shop-app"], "docs"))
 
-    # A repository and a branch of it, clicked at a phone's size. Nobody is signed in: an address
-    # is pasted.
+    # A repository and a branch of it, clicked at a phone's size. There are no accounts here: an
+    # address is pasted.
     ui.resize(pg, ui.PHONE)
     pg.goto(ui.HOME + "/")
     on(pg, "menu-button").first.click(timeout=60000)
@@ -241,8 +324,8 @@ def second_in_the_same_sandbox(pg, api):
     ui.sheet(pg)
     on(pg, "add-project-flow-tab-git").click()
     on(pg, "add-project-flow-input").fill("shop")
-    expect(pg.get_by_text("Paste an address, or sign in to GitHub in a sandbox to search.")).to_be_visible()
-    shot(pg, "phone-git-signed-out")
+    expect(pg.get_by_text("Paste a Git URL or owner/repo")).to_be_visible()
+    shot(pg, "phone-git-no-search")
     paste(pg, SHOP)
     default_is_new(pg, "online-shop")
     choose_sandbox(pg, "shop-app")
@@ -301,6 +384,15 @@ def typed_servers(pg, api):
     shot(pg, f"{prefix}new-project-private-address")
     address_text(pg, "https://moved.example.org/someone/tools.git", "This address leads to codeberg.org. Use that one.", False)
 
+    # An SSH form stands for its https address: the field keeps what was typed.
+    on(pg, "add-project-flow-input").fill("git@codeberg.org:someone/tools.git")
+    expect(pg.get_by_text("https://codeberg.org/someone/tools.git", exact=True).locator("visible=true").first).to_be_visible()
+    expect(on(pg, "add-project-flow-input")).to_have_value("git@codeberg.org:someone/tools.git")
+    expect(on(pg, "new-project-address")).to_have_text("It is copied from https://codeberg.org/someone/tools.git.")
+    shot(pg, f"{prefix}new-project-ssh-form")
+    on(pg, "add-project-flow-input").fill("ssh://git@down.example.org:2222/someone/tools.git")
+    expect(on(pg, "new-project-address")).to_have_text("down.example.org only seems to offer SSH. Sandboxes connect over https.")
+
     # The one line says what is opened, without "More options", also for a new sandbox.
     paste(pg, "https://codeberg.org/someone/tools.git")
     note = on(pg, "new-project-note")
@@ -353,12 +445,13 @@ def typed_servers(pg, api):
     ui.act(pg, "access", "shop-app")
     expect(on(pg, "kaw-git-server-codeberg.org")).to_be_visible()
     shot(pg, f"{prefix}access-git-servers")
-    on_a_phone_too(pg, "access-git-servers")
+    lined_up(pg)
+    on_a_phone_too(pg, "access-git-servers", lambda: lined_up(pg))
     on(pg, "kaw-git-close-codeberg.org").click()
-    on(pg, "kaw-git-address").locator("input").fill("ssh://gitlab.com/someone/x.git")
+    on(pg, "kaw-git-address").locator("input").fill("http://gitlab.com/someone/x.git")
     on(pg, "kaw-git-open").click()
     expect(on(pg, "kaw-git-error")).to_have_text("Use the address that starts with https://")
-    on(pg, "kaw-git-address").locator("input").fill("https://gitlab.com/someone/x.git")
+    on(pg, "kaw-git-address").locator("input").fill("git@gitlab.com:someone/x.git")
     on(pg, "kaw-git-open").click()
     expect(on(pg, "kaw-git-server-gitlab.com")).to_be_visible()
     on(pg, "kaw-confirm").click()
@@ -444,58 +537,59 @@ def sandbox_without_project(pg, api):
     hosts(api, "shop-app", "spare")
     expect(on(pg, "kaw-state-spare")).to_have_text("Running", timeout=40000)
     expect(on(pg, "kaw-projects-spare")).to_contain_text("No projects yet")
-    rows = ui.rows(pg).count()
-    ui.act(pg, "signin-github", "spare")
-    on(pg, "kaw-confirm").dblclick()
-    expect(on(pg, "kaw-device-code")).to_have_text("ABCD-1234", timeout=30000)
-    ui.touch(ui_host(api.hosts["spare"]), "approve")
-    expect(on(pg, "kaw-signin-status")).to_have_text("You are signed in to GitHub in spare.", timeout=30000)
-    on(pg, "kaw-signin-done").click()
     ui.stays(pg)
-    expect(ui.rows(pg)).to_have_count(rows)
     expect(ui.setting_up(pg)).to_have_count(0)
     shot(pg, "sandboxes-without-project")
 
-    # Now there is a sandbox to search GitHub in.
-    open_sheet(pg, "git")
-    on(pg, "add-project-flow-input").fill("shop")
-    expect(pg.get_by_text("someone/online-shop").locator("visible=true").first).to_be_visible(timeout=30000)
-    shot(pg, "new-project-git-results")
-    choose_sandbox(pg, "New sandbox")
-    expect(on(pg, "add-project-flow-submit")).to_be_in_viewport(ratio=1)
-    shot(pg, "new-project-git-new-sandbox")
-    ui.resize(pg, ui.PHONE)
-    # The sheet is built anew, with the options closed.
-    more_options(pg)
-    expect(on(pg, "kaw-storage")).to_be_visible()
-    expect(on(pg, "add-project-flow-submit")).to_be_in_viewport(ratio=1)
-    shot(pg, "phone-new-project-git-new-sandbox")
-    ui.resize(pg, ui.DESKTOP)
-    ui.close_sheet(pg)
+
+def account_field(pg, chosen):
+    expect(on(pg, "new-project-account")).to_contain_text(chosen)
 
 
-def private_repository(pg):
+def choose_account(pg, label):
+    on(pg, "new-project-account").click()
+    pg.get_by_text(label, exact=True).locator("visible=true").last.click()
+
+
+def private_repository(pg, api):
+    """A private repository and no account: the address says so, and the failed copy offers one,
+    which is added by signing in, given to the sandbox, and the copy goes on by itself."""
+    url = "https://github.com/someone/private-app.git"
+    api.accounts, api.git, api.sign_in = [], [], True
     open_sheet(pg, "git")
-    paste(pg, "https://github.com/someone/private-app.git")
+    expect(on(pg, "add-project-flow")).to_contain_text("Add a Git account to search your repositories, or paste an address.")
+    expect(on(pg, "new-project-search-help")).to_have_text("Add Git account")
+    shot(pg, "new-project-no-account")
+    paste(pg, url)
+    expect(on(pg, "new-project-address")).to_have_text("This repository is private or doesn't exist. Choose an account on github.com.")
+    expect(on(pg, "new-project-address-help")).to_be_visible()
+    shot(pg, "new-project-private-no-account")
     choose_sandbox(pg, "shop-app")
     submit(pg)
-    text = "The code couldn't be copied. If the repository is private, sign in to GitHub in shop-app."
+    text = "The code couldn't be copied. If the repository is private, shop-app needs an account on github.com."
     expect(on(pg, "kaw-project-status")).to_have_text(text, timeout=60000)
     shot(pg, "project-private")
     ui.resize(pg, ui.PHONE)
     shot(pg, "phone-project-private")
     ui.resize(pg, ui.DESKTOP)
-    on(pg, "kaw-project-retry").click()
-    expect(on(pg, "kaw-project-status")).to_have_text(text, timeout=60000)
-    on(pg, "kaw-project-signin").click()
-    on(pg, "kaw-confirm").dblclick()
+    on(pg, "kaw-project-add-account").click()
+    on(pg, "kaw-sign-in").click()
+    expect(pg.get_by_text("Agents in the sandboxes you choose can then read and change every repository")).to_be_visible()
+    shot(pg, "github-intro")
+    on(pg, "kaw-confirm").click()
     expect(on(pg, "kaw-device-code")).to_have_text("ABCD-1234", timeout=30000)
-    ui.touch("notes", "approve")
-    expect(on(pg, "kaw-signin-status")).to_have_text("You are signed in to GitHub in shop-app.", timeout=30000)
-    on(pg, "kaw-signin-done").click()
-    # It goes on by itself.
+    shot(pg, "signin-github")
+    api.approved = True
+    expect(on(pg, "kaw-signin-status")).to_contain_text("Added octo on github.com.", timeout=30000)
+    on(pg, "kaw-added-done").click()
+    expect(on(pg, "kaw-added-done")).to_have_count(0)
+    octo = api.git[0]["id"]
+    on(pg, "kaw-project-use-account").click()
     opened(pg, ui.notes_id)
+    assert api.sent("PATCH")[-1] == ("workspaces/shop-app", {"gitAccounts": [octo]}), api.sent("PATCH")
     expect(ui.project(pg, "remote:github.com/someone/private-app")).to_be_visible()
+    api.sign_in = False
+    api.accounts, api.git = None, None
 
 
 def one_repository_in_two_sandboxes(pg):
@@ -509,17 +603,57 @@ def one_repository_in_two_sandboxes(pg):
     on(pg, "host-picker-trigger").click()
     for server_id in (ui.notes_id, ui.shop_id):
         expect(pg.get_by_test_id(f"new-workspace-host-picker-option-{server_id}")).to_be_visible()
+    # Sandboxes are added from their own menu.
+    expect(pg.get_by_test_id("new-workspace-host-picker-add-host")).to_have_count(0)
     shot(pg, "new-workspace-two-sandboxes")
     pg.keyboard.press("Escape")
-    asked = ui.remove_confirmation(pg, key)
+    asked = ui.ask_to_remove(pg, key)
     assert re.search(r"It is in 2 sandboxes: (shop-app, spare|spare, shop-app)\.", asked), asked
+    # Only "spare" is left without a project.
+    expect(pg.get_by_text("Delete the sandbox spare too", exact=True)).to_be_visible()
+    expect(pg.get_by_text("Delete the sandbox shop-app too", exact=True)).to_have_count(0)
+    message = on(pg, "confirm-dialog-message")
+    expect(message).to_contain_text("The sandbox spare and its files go too.")
+    expect(message).not_to_contain_text("its files stay in both")
+    shot(pg, "remove-two-sandboxes")
+    on_a_phone_too(pg, "remove-two-sandboxes")
+    on(pg, "confirm-dialog-cancel").click()
+    expect(on(pg, "confirm-dialog-message")).to_have_count(0)
 
 
 def remove(pg, key):
+    """Removes a project whose sandbox keeps another: nothing is asked about the sandbox."""
     open_sidebar(pg)
-    asked = ui.remove_confirmation(pg, key, accept=True)
+    asked = ui.ask_to_remove(pg, key)
     assert "Its chats don't come back if you add it again." in asked, asked
+    expect(pg.locator('[data-testid^="confirm-dialog-checkbox-"]')).to_have_count(0)
+    look(pg, "remove-project")
+    on_a_phone_too(pg, "remove-project")
+    on(pg, "confirm-dialog-confirm").click()
+    expect(on(pg, "confirm-dialog-message")).to_have_count(0, timeout=30000)
     expect(ui.project(pg, key)).to_have_count(0, timeout=30000)
+
+
+def ask_to_remove_last(pg, api, key, sandbox):
+    """The same dialog offers to delete the sandbox, ticked."""
+    open_sidebar(pg)
+    ui.ask_to_remove(pg, key)
+    # (Not by the sheet's own ID, which a phone's doesn't pass on.)
+    box = pg.locator('[data-testid^="confirm-dialog-checkbox-"]')
+    expect(box).to_have_count(1)
+    expect(box).to_have_attribute("aria-checked", "true")
+    expect(box).to_contain_text(f"Delete the sandbox {sandbox} too")
+    # What happens to the files changes with the box.
+    message = on(pg, "confirm-dialog-message")
+    expect(message).to_contain_text(
+        'The sandbox and its files go too. You can restore it for 14 days under "Kept disks", then the files are deleted for good.')
+    expect(message).not_to_contain_text("Files on disk will not be changed.")
+    box.click()
+    expect(message).to_contain_text("Files on disk will not be changed.")
+    expect(message).not_to_contain_text("go too")
+    box.click()
+    expect(box).to_have_attribute("aria-checked", "true")
+    return box
 
 
 def stock_confirmation(pg, name):
@@ -537,7 +671,7 @@ def stock_confirmation(pg, name):
         project.click(button="right")
         original.locator('[data-testid^="sidebar-project-menu-remove-"]').click()
 
-    assert "don't come back" not in ui.confirmation(original, choose)
+    assert "don't come back" not in ui.browser_confirmation(original, choose)
     original.close()
 
 
@@ -570,14 +704,18 @@ def remove_the_last(pg, api):
     hosts(api, *api.hosts)
     sid = api.hosts["solo"]
     opened(pg, sid)
-    remove(pg, f"host:{sid}:/workspace/solo")
-    expect(pg.get_by_text("Delete the sandbox too?")).to_be_visible(timeout=30000)
-    for button in ("kaw-cancel", "kaw-confirm"):
-        ui.button_shape(pg, button)
-    assert ui.background(on(pg, "kaw-cancel")) != ui.background(on(pg, "kaw-confirm"))
-    look(pg, "last-project")
-    on_a_phone_too(pg, "last-project")
-    on(pg, "kaw-cancel").click()
+    # Unticked: the sandbox stays.
+    key = f"host:{sid}:/workspace/solo"
+    box = ask_to_remove_last(pg, api, key, "solo")
+    look(pg, "remove-last-project")
+    on_a_phone_too(pg, "remove-last-project")
+    box.click()
+    expect(box).to_have_attribute("aria-checked", "false")
+    deletes = len(api.sent("DELETE"))
+    on(pg, "confirm-dialog-confirm").click()
+    expect(on(pg, "confirm-dialog-message")).to_have_count(0, timeout=30000)
+    expect(ui.project(pg, key)).to_have_count(0, timeout=30000)
+    assert len(api.sent("DELETE")) == deletes, api.sent("DELETE")
     to_sandboxes(pg)
     expect(on(pg, "kaw-projects-solo")).to_contain_text("No projects yet", timeout=40000)
 
@@ -586,11 +724,17 @@ def remove_the_last(pg, api):
     choose_sandbox(pg, "solo")
     submit(pg)
     opened(pg, sid)
-    remove(pg, f"host:{sid}:/workspace/again")
-    expect(pg.get_by_text("Delete the sandbox too?")).to_be_visible(timeout=30000)
-    on(pg, "kaw-confirm").click()
+    # Left ticked: it goes too. A refusal stays in the dialog, and it can be tried again.
+    ask_to_remove_last(pg, api, f"host:{sid}:/workspace/again", "solo")
+    api.undeletable = "the cluster is busy"
+    on(pg, "confirm-dialog-confirm").click()
+    expect(on(pg, "confirm-dialog-error")).to_have_text("again is removed. The sandbox solo couldn't be deleted: The cluster is busy.")
+    expect(on(pg, "confirm-dialog-confirm")).to_have_text("Try again")
+    expect(on(pg, "confirm-dialog-cancel")).to_have_text("Close")
+    look(pg, "remove-sandbox-refused")
+    on(pg, "confirm-dialog-confirm").click()
     # On a phone the next step loads the page anew, which would cancel the request.
-    expect(pg.get_by_text("Delete the sandbox too?")).to_have_count(0, timeout=30000)
+    expect(on(pg, "confirm-dialog-message")).to_have_count(0, timeout=30000)
     assert api.sent("DELETE")[-1] == ("workspaces/solo", None), api.sent("DELETE")
     to_sandboxes(pg)
     if not phone:  # loading the page can take longer than the deletion
@@ -634,6 +778,49 @@ def delete_and_restore(pg, api):
     chat.click(timeout=60000)
     expect(pg.get_by_text("Agent says").locator("visible=true")).to_be_visible(timeout=60000)
     look(pg, "restored-chat")
+    confirm_over_a_sheet(pg, chat)
+
+
+def confirm_over_a_sheet(pg, chat):
+    """A confirmation asked from inside another of Paseo's sheets lies on top of it, and leaves it
+    usable: here, deleting a label in the label manager."""
+    chat.click(button="right")
+    pg.locator('[data-testid^="sidebar-workspace-menu-labels-"]').click()
+    on(pg, "workspace-label-picker-create").click()
+    on(pg, "workspace-label-picker-create-name").locator("input").or_(on(pg, "workspace-label-picker-create-name")).first.fill("later")
+    on(pg, "workspace-label-picker-create-submit").click()
+    pg.keyboard.press("Escape")
+    for size_ in (ui.DESKTOP, ui.PHONE):
+        narrow = size_ == ui.PHONE
+        ui.resize(pg, size_)
+        pg.goto(ui.HOME + "/")
+        if narrow:
+            on(pg, "menu-button").first.click(timeout=60000)
+        # The filter by label is offered once the labels are loaded.
+        expect(pg.get_by_test_id("workspace-label-chip-later").locator("visible=true").first).to_be_visible(timeout=60000)
+        on(pg, "sidebar-display-preferences-menu").click()
+        on(pg, "sidebar-display-label-filter").click()
+        on(pg, "sidebar-label-manage").click()
+        # Labels are a host's.
+        on(pg, "workspace-label-manager-host").click()
+        on(pg, f"workspace-label-manager-host-{RESTORED}").click()
+        label = on(pg, "workspace-label-manager-label-later")
+        expect(label).to_be_visible(timeout=30000)
+        label.hover()
+        on(pg, "workspace-label-manager-edit-later").click()
+        on(pg, "workspace-label-manager-delete").click()
+        expect(on(pg, "confirm-dialog-message")).to_be_visible()
+        shot(pg, f"{'phone-' if narrow else ''}confirm-over-a-sheet")
+        # A click reaches it, so nothing lies over it.
+        on(pg, "confirm-dialog-cancel").click(timeout=10000)
+        expect(on(pg, "confirm-dialog-message")).to_have_count(0)
+        expect(on(pg, "workspace-label-manager-delete")).to_be_visible()
+    on(pg, "workspace-label-manager-delete").click()
+    on(pg, "confirm-dialog-confirm").click()
+    expect(on(pg, "confirm-dialog-message")).to_have_count(0)
+    expect(on(pg, "workspace-label-manager-label-later")).to_have_count(0, timeout=30000)
+    ui.resize(pg, ui.DESKTOP)
+    pg.goto(ui.HOME + "/")
 
 
 def reload_and_other_tabs(pg, api):
@@ -677,3 +864,153 @@ def reload_and_other_tabs(pg, api):
     expect(ui.project(pg, "remote:github.com/someone/slow")).to_be_visible(timeout=60000)
     expect(ui.setting_up(pg)).to_have_count(0)
     shot(pg, "finished-while-away")
+
+
+def git_accounts(pg, api):
+    """Accounts on Git servers: added in the settings, chosen for a sandbox under Access and in
+    New project, where a search finds private repositories without any sandbox."""
+    prefix = "clicked-phone-" if phone else ""
+    api.accounts, api.git, api.sign_in = [], [], True
+    api.git_account("github", "https://github.com", "octo", pasted=False)
+    # By way of the Sandboxes page, which a phone reaches too. Loaded anew: the accounts were
+    # switched on since the page last asked.
+    pg.goto(ui.HOME + "/")
+    to_sandboxes(pg)
+    on(pg, "kaw-to-accounts").click()
+    expect(on(pg, "kaw-git-accounts")).to_contain_text("Your sandboxes use only the accounts you choose for them, and never see the token.")
+    # Model accounts first, Git accounts below, each with its button and a list or a line.
+    expect(on(pg, "kaw-no-accounts")).to_have_text("No model accounts yet.")
+    assert on(pg, "kaw-model-accounts").bounding_box()["y"] < on(pg, "kaw-git-accounts").bounding_box()["y"]
+    on(pg, "kaw-add-git-account").click()
+    # GitHub first, with the button to sign in and the token as the second way.
+    expect(on(pg, "kaw-sign-in")).to_be_visible()
+    assert on(pg, "kaw-sign-in").bounding_box()["y"] < on(pg, "kaw-paste").bounding_box()["y"]
+    shot(pg, f"{prefix}git-add-github")
+    on_a_phone_too(pg, "git-add-github")
+    on(pg, "kaw-git-other").click()
+    on(pg, "kaw-git-server").locator("input").fill("https://plain.example.org")
+    on(pg, "kaw-git-token").locator("input").fill("made-up-token")
+    on(pg, "kaw-confirm").click()
+    expect(on(pg, "kaw-git-needs-name")).to_be_visible()
+    shot(pg, f"{prefix}git-add-other")
+    on_a_phone_too(pg, "git-add-other")
+    on(pg, "kaw-git-username").locator("input").fill("carl")
+    on(pg, "kaw-confirm").click()
+    expect(on(pg, "kaw-added")).to_have_text("Added carl on plain.example.org. Choose it for a sandbox under Access, or in New project.")
+    on(pg, "kaw-added-done").click()
+    on(pg, "kaw-add-git-account").click()
+    on(pg, "kaw-git-other").click()
+    on(pg, "kaw-git-server").locator("input").fill("git.example.org")
+    on(pg, "kaw-git-token").locator("input").fill("bad-token")
+    on(pg, "kaw-confirm").click()
+    expect(on(pg, "kaw-dialog-error")).to_have_text("Git.example.org refused this token.")
+    on(pg, "kaw-git-token").locator("input").fill("made-up-token")
+    on(pg, "kaw-confirm").click()
+    on(pg, "kaw-added-done").click()
+    octo, carl, ann = api.git
+    expect(on(pg, f"kaw-git-account-{ann['id']}")).to_contain_text("ann on git.example.org")
+    expect(on(pg, f"kaw-git-account-{ann['id']}")).to_contain_text("Not used by any sandbox")
+    # The next look at the list, after carl is removed, shows that its sign-in ended.
+    ann["signInNeeded"] = True
+    on(pg, f"kaw-git-remove-{carl['id']}").click()
+    expect(pg.get_by_text("The token stays valid until you delete it on plain.example.org.")).to_be_visible()
+    shot(pg, f"{prefix}git-remove")
+    on(pg, "kaw-confirm").click()
+    expect(on(pg, f"kaw-git-account-{carl['id']}")).to_have_count(0)
+    expect(on(pg, f"kaw-git-ended-{ann['id']}")).to_have_text("git.example.org ended this sign-in.")
+    shot(pg, f"{prefix}git-accounts")
+    on_a_phone_too(pg, "git-accounts")
+    on(pg, f"kaw-git-key-{ann['id']}").click()
+    on(pg, "kaw-git-token").locator("input").fill("made-up-token")
+    on(pg, "kaw-confirm").click()
+    expect(on(pg, "kaw-confirm")).to_have_count(0)
+    expect(on(pg, f"kaw-git-ended-{ann['id']}")).to_have_count(0)
+
+    # Access: a select per server.
+    to_sandboxes(pg)
+    ui.act(pg, "access", "shop-app")
+    on(pg, "kaw-git-account-on-git.example.org").get_by_text("None").click()
+    pg.get_by_text("ann", exact=True).locator("visible=true").last.click()
+    shot(pg, f"{prefix}access-git-accounts")
+    on_a_phone_too(pg, "access-git-accounts")
+    on(pg, "kaw-confirm").click()
+    expect(on(pg, "kaw-confirm")).to_have_count(0)
+    assert ann["id"] in api.sent("PATCH")[-1][1]["gitAccounts"], api.sent("PATCH")
+
+    # So do restoring a kept disk and "New sandbox" in the Hosts menu.
+    api.disks["old"] = {"name": "old", "storage": "1Gi", "createdAt": "2026-01-01T00:00:00Z", "repository": None, "until": 0}
+    on(pg, "kaw-kept-restore-old").click(timeout=60000)
+    expect(on(pg, "kaw-git-account-on-git.example.org")).to_be_visible()
+    buttons_show = lambda: expect(on(pg, "kaw-confirm")).to_be_in_viewport(ratio=1)
+    buttons_show()
+    on(pg, "kaw-cancel").click()
+    expect(on(pg, "kaw-cancel")).to_have_count(0)
+    del api.disks["old"]
+    open_sidebar(pg)
+    ui.open_menu(pg)
+    on(pg, "sidebar-sandbox-new").click()
+    expect(on(pg, "kaw-git-account-on-git.example.org")).to_be_visible()
+    buttons_show()
+    shot(pg, f"{prefix}new-sandbox-git-accounts")
+    on_a_phone_too(pg, "new-sandbox-git-accounts", buttons_show)
+    on(pg, "kaw-cancel").click()
+    expect(on(pg, "kaw-name")).to_have_count(0)
+
+    # New project: what the accounts find, the one that found it chosen in the open.
+    open_sheet(pg, "git")
+    expect(on(pg, "add-project-flow-input")).to_have_attribute("placeholder", "Search your repositories or paste a Git URL")
+    on(pg, "add-project-flow-input").fill("private")
+    result = pg.get_by_text("someone/private-app").locator("visible=true").first
+    expect(result).to_be_visible(timeout=30000)
+    result.click()
+    account_field(pg, "octo")
+    expect(on(pg, "new-project-note")).to_have_text("It gets its own sandbox, called private-app, which can use octo on github.com.")
+    expect(on(pg, "new-project-sandbox")).to_have_count(0)
+    shot(pg, f"{prefix}new-project-git-account")
+    on_a_phone_too(pg, "new-project-git-account")
+    choose_sandbox(pg, "shop-app")
+    expect(on(pg, "new-project-note")).to_contain_text("shop-app can't use octo on github.com yet. All projects in shop-app will be able to.")
+    expect(on(pg, "add-project-flow-submit")).to_have_text("Allow and create")
+    shot(pg, f"{prefix}new-project-allow")
+    on_a_phone_too(pg, "new-project-allow")
+    ui.close_sheet(pg)
+
+    # Another account on the same server: the sandbox switches.
+    api.workspaces["shop-app"]["gitAccounts"] = sorted([ann["id"], octo["id"]])
+    second = api.git_account("github", "https://github.com", "second")
+    open_sheet(pg, "git")
+    on(pg, "add-project-flow-input").fill("private")
+    expect(result).to_be_visible(timeout=30000)
+    result.click()
+    choose_sandbox(pg, "shop-app")
+    account_field(pg, "octo")
+    choose_account(pg, "second")
+    expect(on(pg, "new-project-note")).to_contain_text(
+        "shop-app uses octo on github.com. A sandbox has one account per server, so all projects in shop-app switch to second. To keep both, choose New sandbox.")
+    expect(on(pg, "add-project-flow-submit")).to_have_text("Switch and create")
+    shot(pg, f"{prefix}new-project-switch")
+    ui.close_sheet(pg)
+
+    # A private repository on Forgejo, pasted, into a new sandbox: the only account on that server
+    # is proposed in the open, can be switched off, and the copy works without another step.
+    api.git.remove(second)
+    api.workspaces["shop-app"]["gitAccounts"] = []
+    open_sheet(pg, "git")
+    # The stand-ins are used up: the new sandbox gets shop-app's.
+    api.hosts["secret"] = api.hosts["shop-app"]
+    paste(pg, "https://git.example.org/someone/secret.git")
+    account_field(pg, "ann")
+    expect(on(pg, "new-project-note")).to_have_text("It gets its own sandbox, called secret, which can use ann on git.example.org.")
+    expect(on(pg, "new-project-address")).to_have_count(0)
+    choose_account(pg, "None")
+    account_field(pg, "None")
+    expect(on(pg, "new-project-address")).to_contain_text("Choose an account on git.example.org.")
+    choose_account(pg, "ann")
+    shot(pg, f"{prefix}new-project-pasted-private")
+    on_a_phone_too(pg, "new-project-pasted-private")
+    submit(pg)
+    expect(on(pg, "add-project-flow-title")).to_have_count(0, timeout=30000)
+    posted = api.sent("POST")[-1][1]
+    assert posted["gitAccounts"] == [ann["id"]] and "gitServers" not in posted, posted
+    opened(pg, api.hosts["shop-app"])
+    api.accounts, api.git, api.sign_in = None, None, False

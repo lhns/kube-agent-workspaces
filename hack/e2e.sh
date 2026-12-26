@@ -21,6 +21,10 @@ PASEO=${PASEO:-ghcr.io/getpaseo/paseo:0.22.2} # or a local build of image/
 # plugin/Dockerfile on top, the plugin is checked too.
 HOME_IMAGE=${HOME_IMAGE:-ghcr.io/getpaseo/paseo:0.22.2}
 CLUSTER=${CLUSTER:-kaw-e2e}
+# The server of the Git accounts (ADR 0035): inside the cluster, so it is listed, at an address
+# of the Service range that is fixed for that.
+FORGEJO_IMAGE=codeberg.org/forgejo/forgejo:17
+FORGEJO_IP=10.96.100.100
 MOCK_IMAGE=python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
 PUBLIC=kaw.example.com # what browsers would call the gateway
 NODE=$CLUSTER-control-plane
@@ -154,7 +158,7 @@ docker cp "$WORK/kaw" "$NODE:/usr/local/bin/kaw"
 node chmod 755 /usr/local/bin/kaw
 # Not `kind load`, which fails with some snapshotters; containerd unpacks the image when used.
 docker save "$CLUSTER:dev" | node ctr --namespace=k8s.io images import --no-unpack -
-for image in "$PASEO" "$HOME_IMAGE"; do
+for image in "$PASEO" "$HOME_IMAGE" "$FORGEJO_IMAGE"; do
   if docker image inspect "$image" >/dev/null 2>&1; then
     docker save "$image" | node ctr --namespace=k8s.io images import --no-unpack -
   fi
@@ -181,7 +185,17 @@ k wait --for=condition=Ready pod/front pod/stranger --timeout=5m
 provider_key=sk-provider-$RANDOM$RANDOM
 k create secret generic provider --from-literal=key="$provider_key"
 k create secret generic llm-secrets --from-literal=masterKey="sk-$RANDOM$RANDOM$RANDOM" \
-  --from-literal=saltKey="sk-$RANDOM$RANDOM$RANDOM" --from-literal=postgresPassword="pg$RANDOM$RANDOM$RANDOM"
+  --from-literal=saltKey="sk-$RANDOM$RANDOM$RANDOM" --from-literal=postgresPassword="pg$RANDOM$RANDOM$RANDOM" \
+  --from-literal=accountsToken="accounts-$RANDOM$RANDOM$RANDOM"
+# Forgejo over TLS with a CA of its own, as a server on a private network has.
+forgejo=forgejo.$NS.svc.cluster.local
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj "//CN=kaw e2e CA" \
+  -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign" -keyout "$WORK/git-ca.key" -out "$WORK/git-ca.crt" 2>/dev/null
+openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj "//CN=forgejo" -keyout "$WORK/forgejo.key" -out "$WORK/forgejo.csr" 2>/dev/null
+printf 'subjectAltName=DNS:%s\n' "$forgejo" >"$WORK/san"
+openssl x509 -req -in "$WORK/forgejo.csr" -CA "$WORK/git-ca.crt" -CAkey "$WORK/git-ca.key" -CAcreateserial -days 2 -extfile "$WORK/san" -out "$WORK/forgejo.crt" 2>/dev/null
+for f in forgejo.crt forgejo.key; do docker cp "$WORK/$f" "$NODE:/root/$f"; done
+k create secret generic forgejo-tls --from-file=/root/forgejo.crt --from-file=/root/forgejo.key
 docker cp test/litellm/mock.py "$NODE:/root/mock.py"
 k create configmap mock --from-file=/root/mock.py
 docker exec -i "$NODE" kubectl --kubeconfig /etc/kubernetes/admin.conf -n "$NS" apply -f - <<EOF
@@ -252,6 +266,13 @@ config:
       hosts: [httpbin.org]
       secret: {name: dummy-grant, key: key}
       env: DUMMY_TOKEN
+accounts:
+  enabled: true
+  gitServers:
+    - url: https://$forgejo:3443
+      addresses: [$FORGEJO_IP]
+      ca: |
+$(sed 's/^/        /' "$WORK/git-ca.crt")
 litellm:
   enabled: true
   existingSecret: llm-secrets
@@ -283,20 +304,6 @@ echo
 step "the repository is cloned at the ref"
 [ "$(in_sandbox git -C /workspace/Hello-World rev-parse --abbrev-ref HEAD)" = test ] || fail "wrong branch"
 in_sandbox ls /workspace/Hello-World
-# What kaw-github-login runs after signing in: the script reaches the session container intact.
-in_sandbox sh -c 'rm -rf /workspace/Hello-World && cd /workspace && sh -c "$KAW_CLONE_SCRIPT"'
-[ "$(in_sandbox git -C /workspace/Hello-World rev-parse --abbrev-ref HEAD)" = test ] || fail "second clone"
-
-step "sign-in to GitHub through the proxy"
-if in_sandbox test -x /usr/local/bin/kaw-github-login; then
-  # Nobody can sign in here: it prints the code and the address and waits.
-  out=$(in_sandbox timeout 30 kaw-github-login 2>&1 || true)
-  echo "$out"
-  grep -q 'https://github.com/login/device' <<<"$out" || fail "no sign-in address"
-else
-  echo "NOT PROVEN: $PASEO has no kaw-github-login"
-fi
-
 step "a repository that can't be cloned doesn't keep a sandbox from starting"
 kaw create noclone --owner tester --repo https://example.com/nobody/private.git --size 1Gi --wait
 # An empty folder of the repository's name, which the session user can write in, and no leftover.
@@ -608,6 +615,91 @@ for server in kubernetes.default.svc "kubernetes.default.svc.cluster.local" 10.9
   out=$(change alice POST workspaces '{"name":"e2e-inside","storage":"1Gi","gitServers":["'"$server"'"]}')
   grep -qx 400 <<<"$out" || fail "$server: $out"
 done
+
+step "Git accounts: added through the gateway, chosen for a sandbox, the token in its proxy (ADR 0035)"
+if ! in_sandbox test -x /usr/local/bin/kaw-git-credential; then
+  echo "NOT PROVEN: $PASEO has no login for Git accounts"
+else
+  docker exec -i "$NODE" kubectl --kubeconfig /etc/kubernetes/admin.conf -n "$NS" apply -f - <<EOF
+apiVersion: v1
+kind: Pod
+metadata: {name: forgejo, labels: {app: forgejo}}
+spec:
+  securityContext: {fsGroup: 1000}
+  containers:
+    - name: forgejo
+      image: $FORGEJO_IMAGE
+      env:
+        - {name: FORGEJO__security__INSTALL_LOCK, value: "true"}
+        - {name: FORGEJO__database__DB_TYPE, value: sqlite3}
+        - {name: FORGEJO__server__PROTOCOL, value: https}
+        - {name: FORGEJO__server__HTTP_PORT, value: "3443"}
+        - {name: FORGEJO__server__ROOT_URL, value: "https://$forgejo:3443/"}
+        - {name: FORGEJO__server__CERT_FILE, value: /tls/forgejo.crt}
+        - {name: FORGEJO__server__KEY_FILE, value: /tls/forgejo.key}
+      volumeMounts: [{name: tls, mountPath: /tls}]
+  volumes: [{name: tls, secret: {secretName: forgejo-tls, defaultMode: 0440}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: forgejo}
+spec: {clusterIP: $FORGEJO_IP, selector: {app: forgejo}, ports: [{port: 3443}]}
+---
+# As the chart's README says for a server in the cluster: the policy sees the pod's address.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: proxies-to-forgejo}
+spec:
+  podSelector: {matchLabels: {workspaces.lhns.github.io/role: proxy}}
+  policyTypes: [Egress]
+  egress: [{to: [{podSelector: {matchLabels: {app: forgejo}}}], ports: [{protocol: TCP, port: 3443}]}]
+EOF
+  k wait --for=condition=Ready pod/forgejo --timeout=5m
+  in_forgejo() { k exec forgejo -- "$@"; }
+  forgejo_up() { in_forgejo curl -ksf https://127.0.0.1:3443/api/v1/version; }
+  wait_for 180 "Forgejo answers" forgejo_up
+  sleep 5 # its database is still being set up
+  in_forgejo su git -c "forgejo admin user create --username ann --password made-up-Pw1 --email ann@example.com --must-change-password=false" >/dev/null
+  fj_token=$(in_forgejo su git -c "forgejo admin user generate-access-token --username ann --token-name e2e --scopes write:repository,write:issue,read:user --raw" | tail -1)
+  in_forgejo curl -ksSf -u ann:made-up-Pw1 -H 'Content-Type: application/json' -d '{"name":"priv","private":true,"auto_init":true,"default_branch":"main"}' \
+    https://127.0.0.1:3443/api/v1/user/repos >/dev/null
+
+  # Each answer as the page reads it at that moment.
+  out=$(change alice POST accounts "{\"provider\":\"git\",\"server\":\"https://$forgejo:3443\",\"key\":\"$fj_token\"}")
+  grep -qx 201 <<<"$out" && grep -q '"kind":"forgejo"' <<<"$out" && grep -q '"login":"ann"' <<<"$out" && grep -q "\"server\":\"https://$forgejo:3443\"" <<<"$out" ||
+    fail "adding the account: ${out//$fj_token/TOKEN}"
+  ! grep -qF "$fj_token" <<<"$out" || fail "the token was answered"
+  id=$(sed -n 's/.*"id":"\(a[0-9a-f]*\)".*/\1/p' <<<"$out")
+  list=$(as_user alice "$api/accounts")
+  grep -q "\"git\":{\"signIn\":false,\"accounts\":\[{\"id\":\"$id\"" <<<"$list" || fail "listed: $list"
+  found=$(as_user alice "$api/accounts/git/repositories?query=priv")
+  grep -q "\"account\":\"$id\",\"nameWithOwner\":\"ann/priv\"" <<<"$found" || fail "search: $found"
+  out=$(change alice POST git/check "{\"url\":\"https://$forgejo:3443/ann/priv.git\"}")
+  grep -q '"state":"login"' <<<"$out" || fail "check: $out"
+  out=$(change alice POST workspaces "{\"name\":\"e2e-git\",\"storage\":\"1Gi\",\"repository\":{\"url\":\"https://$forgejo:3443/ann/priv.git\"},\"gitAccounts\":[\"$id\"]}")
+  grep -qx 201 <<<"$out" && grep -q "\"gitAccounts\":\[\"$id\"\]" <<<"$out" && grep -q '"serverID":"srv_' <<<"$out" || fail "create with the account: $out"
+  wait_for 300 "e2e-git Running" ws_is alice e2e-git Running
+  box=$(obj alice e2e-git)
+  in_git() { k exec "$box" -c session-server -- sh -c "$1"; }
+  in_git 'test -f /workspace/priv/README.md' || fail "the private repository wasn't cloned at the start"
+  in_git 'cd /workspace/priv && git commit -q --allow-empty -m e2e && git push -q origin HEAD:main' || fail "push"
+  [ "$(in_git 'cd /workspace/priv && git log -1 --format=%an')" = ann ] || fail "the commit has another name"
+  seen=$(in_git 'env; cat /etc/kaw/git/* ~/.gitconfig 2>/dev/null; ls -R /git 2>/dev/null; true')
+  ! grep -qF "$fj_token" <<<"$seen" || fail "the sandbox sees the token"
+  uid=$(k get pod "$box" -o jsonpath='{.metadata.uid}')
+  fetches() { in_git 'cd /workspace/priv && git fetch -q'; }
+  fetches_not() { ! fetches; }
+  out=$(change alice PATCH workspaces/e2e-git '{"gitAccounts":[]}')
+  grep -q '"gitAccounts":\[\]' <<<"$out" || fail "taking the account away: $out"
+  wait_for 180 "without the account" fetches_not
+  out=$(change alice PATCH workspaces/e2e-git "{\"gitAccounts\":[\"$id\"]}")
+  wait_for 180 "with it again" fetches
+  [ "$(k get pod "$box" -o jsonpath='{.metadata.uid}')" = "$uid" ] || fail "sandbox restarted"
+  grep -qx 202 <<<"$(change alice DELETE "accounts/$id")" || fail "removing the account"
+  wait_for 180 "the removed account is gone from the proxy" fetches_not
+  grep -q '"gitAccounts":\[\]' <<<"$(as_user alice "$api/workspaces/e2e-git")" || fail "the removed account is still listed"
+  grep -qx 202 <<<"$(change alice DELETE workspaces/e2e-git)" || fail "delete e2e-git"
+fi
 
 step "the gateway's Role suffices"
 logs=$(k logs deploy/kaw-kube-agent-workspaces-gateway)

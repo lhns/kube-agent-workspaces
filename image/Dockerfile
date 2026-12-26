@@ -84,13 +84,19 @@ RUN f=/usr/local/bin/paseo-docker-entrypoint \
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s \
   CMD /usr/bin/curl -q -fsS "http://127.0.0.1:${PASEO_LISTEN##*:}/api/health" >/dev/null || exit 1
 
-# The GitHub CLI, which signs users in to GitHub; git uses its login for github.com. Unpacked
-# as root in one layer, so the archive doesn't stay.
+# The GitHub CLI. In a sandbox it has a stand-in for the token of the Git account chosen for it,
+# as git has for other servers (kaw-git-credential); names for commits come from /etc/kaw/git
+# where the platform mounts them (ADR 0035). Unpacked as root in one layer, so the archive
+# doesn't stay.
 RUN curl -fsSL -o /tmp/gh.tar.gz "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_amd64.tar.gz" \
  && echo "${GH_SHA256}  /tmp/gh.tar.gz" | sha256sum -c - \
  && tar -xzf /tmp/gh.tar.gz -C /usr/local/bin --strip-components=2 --no-same-owner "gh_${GH_VERSION}_linux_amd64/bin/gh" \
  && rm /tmp/gh.tar.gz \
- && git config --system credential.https://github.com.helper '!/usr/local/bin/gh auth git-credential'
+ && git config --system credential.https://github.com.helper '!/usr/local/bin/gh auth git-credential' \
+ && git config --system credential.helper '!/usr/local/bin/kaw-git-credential' \
+ && git config --system include.path /etc/kaw/git/config \
+ && git config --system --add url.https://github.com/.insteadOf git@github.com: \
+ && git config --system --add url.https://github.com/.insteadOf ssh://git@github.com/
 
 RUN writable=$(find /opt/harness ! -type l \( ! -user root -o -perm /022 \) -print) \
  && if [ -n "$writable" ]; then echo "not root-only: $writable"; exit 1; fi
@@ -108,9 +114,9 @@ RUN { echo 'developer_instructions = """'; cat /etc/kaw/agent-notes.md; echo '""
 COPY --chmod=0644 paseo-config.json /etc/kaw/paseo-config.json
 COPY --chmod=0644 omp.yml /etc/kaw/omp.yml
 # account-sign-in.js is the chart's sign-in service, which runs this image with another command.
-COPY --chmod=0644 paseo-setup.js litellm-setup.js omp-litellm.js omp-notes.js java-proxy.js account-sign-in.js /etc/kaw/
+COPY --chmod=0644 paseo-setup.js litellm-setup.js omp-litellm.js omp-notes.js java-proxy.js account-sign-in.js github-logout.sh /etc/kaw/
 COPY --chmod=0755 entrypoint.sh /usr/local/bin/kaw-entrypoint
-COPY --chmod=0755 kaw-github-login /usr/local/bin/kaw-github-login
+COPY --chmod=0755 kaw-git-credential /usr/local/bin/kaw-git-credential
 
 # Relay off, and speech off (dictation downloads a model on first start).
 # Harness self-updates off; Codex's switch is in codex-config.toml, omp's in omp.yml.

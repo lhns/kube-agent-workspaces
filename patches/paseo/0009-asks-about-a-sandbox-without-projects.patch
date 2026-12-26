@@ -1,9 +1,9 @@
-Removing a project tells our plugin which sandboxes it leaves without one.
+Removing a project works out which sandboxes it leaves without one.
 
 Base: Paseo v0.22.2, on top of 0008. Reason: "Remove project" left a sandbox behind without saying
-so. Where the plugin runs, the confirmation also says that the chats don't come back, and names the
-sandboxes when the project is in several; after the removal the plugin asks about each sandbox that
-is left without a project.
+so. Where the plugin runs, the confirmation says that the chats don't come back, and names the
+sandboxes when the project is in several. The sandboxes left without a project are what 0019 offers
+to delete in the same dialog.
 Apply with: git apply
 
 diff --git a/packages/app/src/hosts/work-hosts.ts b/packages/app/src/hosts/work-hosts.ts
@@ -148,20 +148,18 @@ index 5a25c1d..5efc927 100644
 +  return { emptied: emptied.map((target) => target.serverId), note: note.join(" ") };
 +}
 diff --git a/packages/app/src/projects/use-remove-project.ts b/packages/app/src/projects/use-remove-project.ts
-index b470324..7c15309 100644
+index b470324..47b5bd0 100644
 --- a/packages/app/src/projects/use-remove-project.ts
 +++ b/packages/app/src/projects/use-remove-project.ts
-@@ -1,7 +1,9 @@
- import { useCallback, useEffect, useRef, useState } from "react";
+@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
  import { useTranslation } from "react-i18next";
  import type { TFunction } from "i18next";
-+import { isWeb } from "@/constants/platform";
  import { useToast } from "@/contexts/toast-context";
 +import { useSandboxesEntry } from "@/hosts/work-hosts";
  import {
    getCurrentProjectRemoveReadiness,
    removeProjectFromHosts,
-@@ -279,16 +281,18 @@ function confirmProjectRemoval(
+@@ -279,16 +280,18 @@ function confirmProjectRemoval(
      targets: readonly ProjectRemoveTarget[];
      supportsArchiveWarnings: boolean;
      warnings: readonly WarnedWorkspace[];
@@ -186,7 +184,7 @@ index b470324..7c15309 100644
      confirmLabel: t("sidebar.project.confirmations.removeConfirm"),
      cancelLabel: t("sidebar.project.confirmations.cancel"),
      destructive: true,
-@@ -303,8 +307,9 @@ async function runProjectRemovalFlow(input: {
+@@ -303,8 +306,9 @@ async function runProjectRemovalFlow(input: {
    setRemoving: (removing: boolean) => void;
    showError: (message: string) => void;
    onRemoved?: () => void;
@@ -197,7 +195,7 @@ index b470324..7c15309 100644
    if (hosts.some((host) => supportsWorkspaceArchiveWarnings(host.serverId))) {
      setRemoving(true);
    }
-@@ -322,6 +327,7 @@ async function runProjectRemovalFlow(input: {
+@@ -322,6 +326,7 @@ async function runProjectRemovalFlow(input: {
      targets: hosts,
      supportsArchiveWarnings: inspected.anySupportsArchiveWarnings,
      warnings: inspected.warnings,
@@ -205,7 +203,7 @@ index b470324..7c15309 100644
    });
    if (!confirmed || !isActive()) return "canceled";
  
-@@ -350,6 +356,7 @@ async function runProjectRemovalFlow(input: {
+@@ -350,6 +355,7 @@ async function runProjectRemovalFlow(input: {
        targets: retryTargets,
        supportsArchiveWarnings: true,
        warnings: mapBlockedHostsToWarnedWorkspaces(outcome.blockedHosts),
@@ -213,7 +211,7 @@ index b470324..7c15309 100644
      });
      if (!retryConfirmed || !isActive()) return "canceled";
  
-@@ -384,6 +391,7 @@ export function useRemoveProject(input: {
+@@ -384,6 +390,7 @@ export function useRemoveProject(input: {
    const { displayName, hosts, targetKey, onRemoved } = input;
    const { t } = useTranslation();
    const toast = useToast();
@@ -221,7 +219,7 @@ index b470324..7c15309 100644
    const [isRemoving, setIsRemoving] = useState(false);
    const isRemovingRef = useRef(false);
    const mountedRef = useRef(true);
-@@ -404,7 +412,8 @@ export function useRemoveProject(input: {
+@@ -404,7 +411,8 @@ export function useRemoveProject(input: {
      if (isRemovingRef.current) {
        return Promise.resolve("busy");
      }
@@ -231,30 +229,15 @@ index b470324..7c15309 100644
      const startedKey = activeTargetKeyRef.current;
      isRemovingRef.current = true;
      const isActive = () => mountedRef.current && activeTargetKeyRef.current === startedKey;
-@@ -417,7 +426,8 @@ export function useRemoveProject(input: {
- 
+@@ -418,6 +426,7 @@ export function useRemoveProject(input: {
      return (async (): Promise<RemoveProjectOutcome> => {
        try {
--        return await runProjectRemovalFlow({
-+        const outcome = await runProjectRemovalFlow({
+         return await runProjectRemovalFlow({
 +          note: removal?.note,
            displayName,
            hosts,
            t,
-@@ -426,6 +436,12 @@ export function useRemoveProject(input: {
-           showError,
-           onRemoved,
-         });
-+        // Our plugin asks whether a sandbox left without a project is to go too.
-+        if (outcome === "removed" && removal?.emptied.length && isWeb) {
-+          const detail = { serverIDs: removal.emptied, project: displayName };
-+          window.dispatchEvent(new CustomEvent("kaw-last-project", { detail }));
-+        }
-+        return outcome;
-       } catch (error) {
-         showError(
-           error instanceof Error ? error.message : t("sidebar.project.toasts.removeFailed"),
-@@ -436,7 +452,7 @@ export function useRemoveProject(input: {
+@@ -436,7 +445,7 @@ export function useRemoveProject(input: {
          setRemoving(false);
        }
      })();

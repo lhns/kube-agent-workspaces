@@ -20,6 +20,7 @@ import (
 	rbacv1 "k8s.io/api/rbac/v1"
 	storagev1 "k8s.io/api/storage/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -27,6 +28,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 	"sigs.k8s.io/yaml"
 
 	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
@@ -105,6 +107,7 @@ func TestMain(m *testing.M) {
 	suite.llm = newFakeLLM()
 	costInterval, keyRetry, sweepInterval = 200*time.Millisecond, 100*time.Millisecond, 200*time.Millisecond
 	resync = time.Second
+	quotaRetry = time.Second
 	mgr, err := NewManager(as, cfg, Options{Namespace: testNS, MetricsAddr: "0", HealthAddr: "0", LLM: suite.llm,
 		IntakeAddr: "127.0.0.1:18082", IntakeToken: intakeToken})
 	check(err)
@@ -551,21 +554,98 @@ func TestStorageOnlyGrows(t *testing.T) {
 	}
 }
 
-// What the API server refuses shows in the status, though it is retried.
-func TestRefusedByQuota(t *testing.T) {
+// volumeQuota allows n volumes. envtest has no quota controller, so the status is written by hand.
+func volumeQuota(t *testing.T, n string) *corev1.ResourceQuota {
+	t.Helper()
 	ctx := need(t)
 	quota := &corev1.ResourceQuota{
-		ObjectMeta: metav1.ObjectMeta{Name: "no-volumes", Namespace: testNS},
-		Spec:       corev1.ResourceQuotaSpec{Hard: corev1.ResourceList{corev1.ResourcePersistentVolumeClaims: resource.MustParse("0")}},
+		ObjectMeta: metav1.ObjectMeta{Name: "volumes", Namespace: testNS},
+		Spec:       corev1.ResourceQuotaSpec{Hard: corev1.ResourceList{corev1.ResourcePersistentVolumeClaims: resource.MustParse(n)}},
 	}
 	check(suite.c.Create(ctx, quota))
-	t.Cleanup(func() { check(suite.c.Delete(context.Background(), quota)) })
-	// envtest has no quota controller to fill in the status.
-	quota.Status = corev1.ResourceQuotaStatus{Hard: quota.Spec.Hard, Used: corev1.ResourceList{corev1.ResourcePersistentVolumeClaims: resource.MustParse("0")}}
+	t.Cleanup(func() { check(client.IgnoreNotFound(suite.c.Delete(context.Background(), quota))) })
+	quota.Status = corev1.ResourceQuotaStatus{Hard: quota.Spec.Hard, Used: quota.Spec.Hard}
 	check(suite.c.Status().Update(ctx, quota))
+	return quota
+}
 
+// pace checks that a refusal is no error, which would be retried with a growing back-off, but is
+// asked again after quotaRetry.
+func pace(t *testing.T, r reconcile.Reconciler, name string) {
+	t.Helper()
+	res, err := r.Reconcile(t.Context(), reconcile.Request{NamespacedName: key(name)})
+	if err != nil || res.RequeueAfter != quotaRetry {
+		t.Errorf("retried after %v, %v", res.RequeueAfter, err)
+	}
+}
+
+// What a quota refuses is said in words, and asked for again until there is room.
+func TestRefusedByQuota(t *testing.T) {
+	ctx := need(t)
+	quota := volumeQuota(t, "0")
 	check(suite.c.Create(ctx, newWS("quota")))
-	waitPhase(t, "quota", v1alpha1.PhaseStarting, "exceeded quota")
+	ws := waitPhase(t, "quota", v1alpha1.PhaseStarting, "There is no room for another disk: 0 of 0 are used. Delete a kept disk")
+	if c := meta.FindStatusCondition(ws.Status.Conditions, v1alpha1.ConditionReady); c == nil || c.Reason != reasonNoRoom {
+		t.Errorf("condition: %+v", c)
+	}
+	cfg, err := config.Parse([]byte(testConfig))
+	check(err)
+	pace(t, &Reconciler{applier: applier{Client: suite.c, APIReader: suite.c}, Config: cfg}, "quota")
+	check(suite.c.Delete(ctx, quota))
+	eventually(t, "volume", func() bool { return suite.c.Get(ctx, key("quota-home"), &corev1.PersistentVolumeClaim{}) == nil })
+}
+
+// Pods a quota refuses show on their Deployment and Sandbox, which are nudged to try again.
+func TestPodsRefusedByQuota(t *testing.T) {
+	ctx := need(t)
+	check(suite.c.Create(ctx, newWS("nopods")))
+	const refusal = `pods "x" is forbidden: exceeded quota: q, requested: pods=1, used: pods=3, limited: pods=3`
+	dep := &appsv1.Deployment{}
+	get(t, "nopods-proxy", dep)
+	sb := sandbox()
+	get(t, "nopods", sb)
+	// As the controllers that make pods report it; envtest runs neither.
+	dep.Status.Conditions = []appsv1.DeploymentCondition{{Type: appsv1.DeploymentReplicaFailure, Status: corev1.ConditionTrue, Message: refusal}}
+	check(suite.c.Status().Update(ctx, dep))
+	waitPhase(t, "nopods", v1alpha1.PhaseStarting, "There is no room to start this sandbox: 3 of 3 pods are running.")
+	eventually(t, "nudged", func() bool {
+		return suite.c.Get(ctx, key("nopods-proxy"), dep) == nil && dep.Annotations[retryAnnotation] != ""
+	})
+	first := dep.Annotations[retryAnnotation]
+	eventually(t, "nudged again", func() bool {
+		return suite.c.Get(ctx, key("nopods-proxy"), dep) == nil && dep.Annotations[retryAnnotation] != first
+	})
+	check(unstructured.SetNestedSlice(sb.Object, []any{map[string]any{
+		"type": "Ready", "status": "False", "reason": "ReconcilerError", "message": "Error seen: " + refusal,
+		"lastTransitionTime": "2026-01-01T00:00:00Z",
+	}}, "status", "conditions"))
+	dep.Status.Conditions = []appsv1.DeploymentCondition{}
+	check(suite.c.Status().Update(ctx, dep))
+	check(suite.c.Status().Update(ctx, sb))
+	eventually(t, "sandbox nudged", func() bool {
+		return suite.c.Get(ctx, key("nopods"), sb) == nil && sb.GetAnnotations()[retryAnnotation] != ""
+	})
+	waitPhase(t, "nopods", v1alpha1.PhaseStarting, "3 of 3 pods are running")
+}
+
+// The home server's volume too.
+func TestHomeRefusedByQuota(t *testing.T) {
+	ctx := need(t)
+	quota := volumeQuota(t, "0")
+	name := names.User("quinn")
+	check(suite.c.Create(ctx, &v1alpha1.User{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: testNS}, Spec: v1alpha1.UserSpec{Name: "quinn"}}))
+	u := waitUser(t, name, v1alpha1.PhaseStarting, "There is no room for another disk: 0 of 0 are used. Ask the administrator for more.")
+	if c := meta.FindStatusCondition(u.Status.Conditions, v1alpha1.ConditionReady); c == nil || c.Reason != reasonNoRoom {
+		t.Errorf("condition: %+v", c)
+	}
+	cfg, err := config.Parse([]byte(testConfig))
+	check(err)
+	pace(t, &UserReconciler{applier: applier{Client: suite.c, APIReader: suite.c}, Config: cfg}, name)
+	check(suite.c.Delete(ctx, quota))
+	eventually(t, "volume", func() bool {
+		return suite.c.Get(ctx, key(names.Home(name)), &corev1.PersistentVolumeClaim{}) == nil
+	})
+	waitUser(t, name, v1alpha1.PhaseStarting, "")
 }
 
 // envtest has no garbage collector: that the children go is left to hack/e2e.sh.

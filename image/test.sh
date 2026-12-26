@@ -107,6 +107,29 @@ ok "git commits with a placeholder author"
 helper=$(run git config --get credential.https://github.com.helper) || fail "git has no credential helper"
 [ "$helper" = '!/usr/local/bin/gh auth git-credential' ] || fail "credential helper is '$helper'"
 ok "git asks gh for github.com"
+
+# The login git gets for other servers: stand-ins, and only where the platform has Git accounts.
+fill() { docker exec -i "$@" "$name" sh -c 'printf "protocol=https\nhost=git.example.org\n\n" | GIT_TERMINAL_PROMPT=0 git credential fill 2>&1'; }
+got=$(fill -e KAW_GIT_ACCOUNTS=1) || fail "no login for another server: $got"
+grep -q '^username=placeholder_user$' <<<"$got" && grep -q '^password=placeholder_git$' <<<"$got" || fail "not the stand-ins: $got"
+! fill >/dev/null || fail "stand-ins without the platform's accounts"
+got=$(docker exec -i -e KAW_GIT_ACCOUNTS=1 -e GH_TOKEN=placeholder_git "$name" sh -c 'printf "protocol=https\nhost=github.com\n\n" | git credential fill') || fail "no login for github.com"
+grep -q '^password=placeholder_git$' <<<"$got" && ! grep -q placeholder_user <<<"$got" || fail "github.com doesn't get gh's: $got"
+# A user's own login goes before the stand-ins with an empty helper line, as gh writes it.
+run sh -c 'git config --global --add credential.https://git.example.org.helper "" && git config --global --add credential.https://git.example.org.helper "!f() { echo username=me; echo password=mine; }; f"'
+got=$(fill -e KAW_GIT_ACCOUNTS=1) || fail "the user's own helper failed"
+grep -q '^password=mine$' <<<"$got" || fail "the user's own login doesn't win: $got"
+run git config --global --remove-section credential.https://git.example.org
+ok "git gets stand-ins for other servers, and the user's own login wins"
+
+# Names for commits of the chosen accounts come from a folder the platform mounts.
+[ "$(run git config --get include.path)" = /etc/kaw/git/config ] || fail "no include for the accounts' names"
+ok "git includes the accounts' names, if there"
+for from in git@github.com:o/r ssh://git@github.com/o/r; do
+  got=$(run git ls-remote --get-url "$from") || fail "git ls-remote --get-url"
+  [ "$got" = https://github.com/o/r ] || fail "$from goes to $got"
+done
+ok "git uses https for GitHub's SSH addresses, as submodules name them"
 # Not signed in, git fails at once rather than asking.
 out=$(run sh -c 'GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote https://github.com/lhns/no-such-repository-kaw 2>&1') &&
   fail "a repository that doesn't exist was read"
@@ -190,37 +213,42 @@ waits_with_link() { # COMMAND ACCOUNT
   run sh -c "pkill -f '$1' || true" 2>/dev/null || true
   ok "$1 prints $link and waits"
 }
-# What follows a sign-in, with a stand-in for a gh that is signed in.
-run mkdir /tmp/gh
-fake_gh() { # WHAT-API-DOES
-  run sh -c 'printf "#!/bin/sh\n[ \"\$1\" != api ] || { %s; }\n" "$1" >/tmp/gh/gh && chmod 755 /tmp/gh/gh' sh "$1"
-}
-login() { run sh -c 'PATH=/tmp/gh:$PATH kaw-github-login'; }
-run git config --global user.name Mine
-fake_gh 'printf "7\\noctocat\\nThe Octocat\\n"'
-login || fail "kaw-github-login with a login"
-[ "$(run git config --global user.name)" = Mine ] || fail "a set user.name was changed"
-[ "$(run git config --global user.email)" = 7+octocat@users.noreply.github.com ] || fail "user.email isn't the noreply address"
-run git config --global --unset user.name
-run git config --global --unset user.email
-fake_gh 'printf "7\\noctocat\\n"'
-login || fail "kaw-github-login for an account without a name"
-[ "$(run git config --global user.name)" = octocat ] || fail "no login as the name"
-run git config --global --unset user.name
-run git config --global --unset user.email
-for broken in 'exit 1' 'echo 7'; do
-  fake_gh "$broken"
-  login || fail "an account that can't be read fails the sign-in"
-  ! run git config --global user.name && ! run git config --global user.email || fail "an identity out of nowhere"
-done
-ok "kaw-github-login sets git's identity where unset"
 waits_with_link "claude auth login" claude
 waits_with_link "codex login --device-auth" codex
-waits_with_link "kaw-github-login" github
-! run grep -q 'Press Enter' /tmp/login || fail "kaw-github-login asks a question"
-ok "kaw-github-login asks nothing"
 # Started again, so that nothing of them is left.
 start
+
+# A login made inside the sandbox before Git accounts is removed at the next start, with the
+# name and address that came with it. GitHub can't be reached here, so it only leaves the disk.
+run sh -c 'mkdir -p ~/.config/gh && printf "github.com:\n    users:\n        octocat:\n            oauth_token: gho_madeUp\n        second:\n            oauth_token: gho_madeUp2\n    git_protocol: https\n    oauth_token: gho_madeUp\n    user: octocat\nghe.example.org:\n    users:\n        other:\n            oauth_token: gho_kept\n    oauth_token: gho_kept\n    user: other\n" > ~/.config/gh/hosts.yml'
+run git config --global user.name "The Octocat"
+run git config --global user.email 7+octocat@users.noreply.github.com
+start -e GH_TOKEN=placeholder_git -e HTTPS_PROXY=http://127.0.0.1:9
+for _ in $(seq 60); do
+  run sh -c '! grep -q gho_madeUp ~/.config/gh/hosts.yml' 2>/dev/null && break
+  sleep 2
+done
+run sh -c '! grep -q gho_madeUp ~/.config/gh/hosts.yml' || fail "the old login stayed"
+run grep -q gho_kept /home/paseo/.config/gh/hosts.yml || fail "a login to another host went too"
+! run git config --global user.name && ! run git config --global user.email || fail "the old login's name stayed"
+ok "an old login to github.com is removed, without GitHub too"
+# The user's own name stays, and without the platform's stand-in nothing is touched.
+run sh -c 'printf "github.com:\n    users:\n        octocat:\n            oauth_token: gho_madeUp\n    oauth_token: gho_madeUp\n    user: octocat\n" > ~/.config/gh/hosts.yml'
+run git config --global user.name Mine
+run git config --global user.email mine@example.org
+start
+sleep 5
+run grep -q gho_madeUp /home/paseo/.config/gh/hosts.yml || fail "a login was removed without the stand-in"
+start -e GH_TOKEN=placeholder_git -e HTTPS_PROXY=http://127.0.0.1:9
+for _ in $(seq 60); do
+  run sh -c '! grep -q gho_madeUp ~/.config/gh/hosts.yml 2>/dev/null' && break
+  sleep 2
+done
+[ "$(run git config --global user.name)" = Mine ] && [ "$(run git config --global user.email)" = mine@example.org ] ||
+  fail "the user's own name was removed"
+run sh -c 'rm -rf ~/.config/gh ~/.gitconfig'
+start
+ok "the user's own name stays"
 
 # The request Paseo sends to `codex app-server` to learn the configured defaults.
 codex_sandbox() { # [docker exec options]
@@ -294,6 +322,32 @@ told "opencode with the user's own instructions" opencode run -m litellm/m hi
 run grep -q own-instructions /tmp/requests || fail "opencode lost the user's instructions"
 run rm /home/paseo/.config/opencode/opencode.json
 told omp omp -p --model litellm/m hi
+
+# A command a harness runs has the platform's stand-ins: those of Git accounts (ADR 0035) and of a
+# grant, which are named like secrets. A stand-in model asks each for one command (env-model.js).
+start -e LITELLM_BASE_URL=http://127.0.0.1:8999/v1 -e LITELLM_API_KEY=placeholder -e 'KAW_LLM_MODELS=[{"name":"m","maxOutputTokens":1000}]' \
+  -e GH_TOKEN=placeholder_git -e KAW_GIT_ACCOUNTS=1 -e DUMMY_TOKEN=placeholder-dummy
+docker cp "$here/env-model.js" "$name:/tmp/env-model.js"
+docker exec -d "$name" node /tmp/env-model.js
+run sh -c 'git init -q /tmp/asked'
+calls=0
+# has HARNESS COMMAND...
+has() {
+  local harness=$1 var names
+  shift
+  calls=$((calls + 1))
+  docker exec -w /tmp/asked "$name" timeout 90 "$@" </dev/null >/dev/null 2>&1 || true
+  names=$(run cat "/tmp/env-names-$calls") || fail "$harness ran no command"
+  for var in GH_TOKEN KAW_GIT_ACCOUNTS DUMMY_TOKEN LITELLM_API_KEY; do
+    grep -qx "$var" <<<"$names" || fail "a command of $harness doesn't get $var"
+  done
+  ok "a command of $harness gets the stand-ins"
+}
+has claude env ANTHROPIC_BASE_URL=http://127.0.0.1:8999 ANTHROPIC_API_KEY=placeholder claude -p hi --allowedTools Bash
+has codex codex exec --skip-git-repo-check -c 'sandbox_mode="danger-full-access"' -c model_provider=stand-in -c model_providers.stand-in.name=x \
+  -c model_providers.stand-in.base_url=http://127.0.0.1:8999/v1 -c model_providers.stand-in.request_max_retries=0 hi
+has opencode opencode run -m litellm/m hi
+has omp omp -p --model litellm/m hi
 start
 
 [ "$(run omp config get startup.checkUpdate)" = false ] || fail "omp update check is on"
@@ -603,5 +657,28 @@ left=$(run sh -c 'ls /tmp; pgrep -af "[s]etup-token" || true')
 [ -z "$left" ] || fail "the sign-in left: $left"
 ! docker logs "$name" 2>&1 | grep -q 'oauth/authorize' || fail "the sign-in service logged what the command printed"
 ok "claude setup-token gives the sign-in service a link"
+
+# The same for GitHub with the real gh (ADR 0035), up to the code it shows: that takes the
+# network, as gh asks GitHub for one. Nobody types it, and the sign-in is cancelled.
+docker rm -f "$name" >/dev/null
+docker run -d --name "$name" --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges \
+  --read-only --tmpfs /tmp -e KAW_ACCOUNTS_TOKEN=made-up -e KAW_INTAKE=http://intake.invalid:8082 \
+  --entrypoint /usr/bin/tini "$image" -- /usr/local/bin/node /etc/kaw/account-sign-in.js >/dev/null
+out=$(run timeout 60 node -e '
+const call = async (path, body) => (await fetch("http://127.0.0.1:8083/v1/sign-in" + path,
+  { method: "POST", headers: { Authorization: "Bearer made-up" }, body: JSON.stringify(body) })).json();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => {
+  for (let i = 0; ; i++) try { await call("", {}); break; } catch (e) { if (i > 100) throw e; await sleep(100); }
+  let s = await call("", { user: "u", provider: "github" });
+  for (let i = 0; i < 300 && s.state === "starting"; i++) { await sleep(100); s = await call("/state", { user: "u", id: s.id }); }
+  console.log(s.state + " " + s.link + " " + /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(s.userCode));
+  console.log("end " + (await call("/cancel", { user: "u", id: s.id })).state);
+})();') || fail "the sign-in to GitHub: $out"
+[ "$out" = $'waiting https://github.com/login/device true\nend failed' ] || fail "the sign-in to GitHub: $out"
+sleep 1
+left=$(run sh -c 'ls /tmp; pgrep -af "[g]h auth" || true')
+[ -z "$left" ] || fail "the sign-in left: $left"
+ok "gh auth login gives the sign-in service a code and its page"
 
 echo PASS

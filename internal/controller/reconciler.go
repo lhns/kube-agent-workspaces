@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -30,6 +31,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
+	"github.com/lhns/kube-agent-workspaces/internal/accounts"
 	"github.com/lhns/kube-agent-workspaces/internal/config"
 	"github.com/lhns/kube-agent-workspaces/internal/names"
 	"github.com/lhns/kube-agent-workspaces/internal/render"
@@ -127,6 +129,8 @@ type observed struct {
 	sandbox    *unstructured.Unstructured
 	// warning is a problem that does not keep the workspace from running.
 	warning string
+	// noRoom: a quota or the cluster has no room for it yet.
+	noRoom bool
 }
 
 func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (reconcile.Result, error) {
@@ -142,6 +146,13 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (reco
 	if apierrors.IsConflict(err) {
 		return reconcile.Result{RequeueAfter: time.Second}, nil
 	}
+	// A quota's refusal is waited out.
+	refused := false
+	if err != nil {
+		if msg, ok := quotaMessage(err.Error(), sandboxHelp); ok {
+			obs.warning, obs.noRoom, refused, err = msg, true, true, nil
+		}
+	}
 	var p pending
 	if errors.As(err, &p) {
 		obs.warning, err = p.msg, nil
@@ -155,6 +166,12 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (reco
 	result := reconcile.Result{RequeueAfter: resync}
 	if b.msg != "" || obs.warning != "" {
 		result.RequeueAfter = retry
+	}
+	if _, ok := quotaMessage(replicaFailure(obs.deployment)+readyMessage(obs.sandbox), sandboxHelp); ok || refused || strings.HasPrefix(obs.warning, growRefused) {
+		result.RequeueAfter = quotaRetry
+		if err := r.nudgePods(ctx, obs, sandboxHelp); err != nil {
+			return reconcile.Result{}, err
+		}
 	}
 	err = r.updateStatus(ctx, ws, obs, b.msg)
 	if apierrors.IsConflict(err) {
@@ -262,6 +279,15 @@ func (r *Reconciler) sync(ctx context.Context, ws *v1alpha1.Workspace) (observed
 	if err := r.addAccounts(ctx, ws, &w); err != nil {
 		return obs, err
 	}
+	if err := r.addGit(ctx, ws, &w); err != nil {
+		return obs, err
+	}
+	// Before the Sandbox, which mounts it.
+	if w.Accounts.StandIns {
+		if _, err := r.apply(ctx, ws, w.GitConfigMap()); err != nil {
+			return obs, err
+		}
+	}
 	cm := w.ConfigMap()
 	if _, err := r.apply(ctx, ws, cm); err != nil {
 		return obs, err
@@ -289,6 +315,33 @@ func (r *Reconciler) sync(ctx context.Context, ws *v1alpha1.Workspace) (observed
 	}
 	obs.sandbox, err = r.apply(ctx, ws, sandbox)
 	return obs, err
+}
+
+// addGit gives the workspace the Git accounts chosen for it, and takes their servers off those
+// that are only opened for reading.
+func (r *Reconciler) addGit(ctx context.Context, ws *v1alpha1.Workspace, w *render.Workspace) error {
+	w.Accounts.StandIns = r.Config.Accounts != nil
+	accs, err := r.gitAccounts(ctx, ws)
+	if err != nil {
+		return err
+	}
+	for _, acc := range accs {
+		// A grant's own GitHub token wins: gh knows one.
+		if _, ok := config.GitHubTokenGrant(w.Grants); ok && acc.Spec.Provider == accounts.GitHub {
+			continue
+		}
+		name, server, err := gitServerOf(r.Config, &acc)
+		if err != nil {
+			continue // gitAccounts checked it
+		}
+		out := render.GitAccount{ID: acc.Name, Kind: acc.Spec.Provider, Server: server}
+		if c := acc.Spec.Commit; c != nil {
+			out.Name, out.Email = c.Name, c.Email
+		}
+		w.Accounts.Accounts = append(w.Accounts.Accounts, out)
+		w.Git = slices.DeleteFunc(w.Git, func(g config.GitServer) bool { return g.Name() == name })
+	}
+	return nil
 }
 
 // ensureNameFree refuses a name whose Service is someone else's: agent-sandbox gives the
@@ -366,6 +419,11 @@ func (r *Reconciler) ensureVolume(ctx context.Context, ws *v1alpha1.Workspace, w
 	orig := pvc.DeepCopy()
 	pvc.Spec.Resources.Requests = corev1.ResourceList{corev1.ResourceStorage: size}
 	err = r.Patch(ctx, pvc, client.MergeFrom(orig))
+	if err != nil {
+		if msg, ok := quotaMessage(err.Error(), sandboxHelp); ok {
+			return growRefused + msg, nil
+		}
+	}
 	if apierrors.IsForbidden(err) || apierrors.IsInvalid(err) {
 		return fmt.Sprintf("volume %s cannot grow: %v", pvc.Name, err), nil
 	}

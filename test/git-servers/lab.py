@@ -5,6 +5,7 @@ lab.py dns     answers the names below, and everything else as this machine reso
 lab.py inside  stands for what must stay out of reach: logs every connection to port 443
 lab.py git     serves /srv/git over HTTPS on 3443 with git http-backend
 """
+import base64
 import http.server
 import os
 import socket
@@ -22,6 +23,10 @@ A = {
     "meta.lab": ["169.254.169.254"], "both.lab": [OTHER, "127.0.0.1"],
 }
 AAAA = {"map6.lab": "::ffff:" + OTHER, "nat64.lab": "64:ff9b::a00:1", "nat64b.lab": "64:ff9b:1::a00:1", "six0.lab": "::", "six1.lab": "::1"}
+
+
+# Names test/git-accounts.sh stands up: "name=address,..." in LAB_NAMES.
+A.update({name: [address] for name, address in (entry.split("=") for entry in os.environ.get("LAB_NAMES", "").split(",") if entry)})
 
 
 def dns():
@@ -69,6 +74,14 @@ def inside():
 class Git(http.server.BaseHTTPRequestHandler):
     def serve(self):
         path, _, query = self.path.partition("?")
+        # With LAB_LOGIN ("user:token"), a server that checks both.
+        want = os.environ.get("LAB_LOGIN")
+        if want and self.headers.get("Authorization") != "Basic " + base64.b64encode(want.encode()).decode():
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Basic realm="git"')
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         print(f"ARRIVED {self.command} {self.headers.get('Host')} {self.path}", flush=True)
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         env = dict(

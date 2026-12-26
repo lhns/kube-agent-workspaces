@@ -157,6 +157,11 @@ func cloneCondition(conditions *[]metav1.Condition, p corev1.Pod, generation int
 	}
 }
 
+func standIn(env any) bool {
+	v, _ := env.(map[string]any)["value"].(string)
+	return v == render.GitPlaceholder
+}
+
 // missingVariables lists the variables of the desired session container that the running pod
 // does not have: a pod's environment is fixed until it is started again.
 func missingVariables(desired *unstructured.Unstructured, pod *corev1.Pod) []string {
@@ -170,7 +175,8 @@ func missingVariables(desired *unstructured.Unstructured, pod *corev1.Pod) []str
 		name, _ := e.(map[string]any)["name"].(string)
 		// The list of hosts is only for the agents to read: not worth asking for a restart. New
 		// accounts have a condition of their own (accounts.go).
-		if name != render.EnvAllowedHosts && name != render.EnvAccounts && !slices.ContainsFunc(pod.Spec.Containers[0].Env, func(v corev1.EnvVar) bool { return v.Name == name }) {
+		// The stand-ins for Git accounts matter once one is chosen (accountsApplied).
+		if name != render.EnvAllowedHosts && name != render.EnvAccounts && name != render.EnvGitAccounts && !(name == "GH_TOKEN" && standIn(e)) && !slices.ContainsFunc(pod.Spec.Containers[0].Env, func(v corev1.EnvVar) bool { return v.Name == name }) {
 			missing = append(missing, name)
 		}
 	}
@@ -217,6 +223,21 @@ func (r *Reconciler) updateStatus(ctx context.Context, ws *v1alpha1.Workspace, o
 	if st.Message == "" {
 		st.Message = obs.warning
 	}
+	// What has no room says that, whatever else its pods report.
+	noSpace := false
+	if st.Phase == v1alpha1.PhaseStarting {
+		refusal, ok := obs.warning, obs.noRoom
+		if !ok {
+			refusal, ok = quotaMessage(replicaFailure(obs.deployment), sandboxHelp)
+		}
+		if !ok {
+			refusal, ok = quotaMessage(in.sandboxMessage, sandboxHelp)
+		}
+		if ok {
+			st.Message = refusal
+		}
+		noSpace = ok || strings.Contains(st.Message, noRoom)
+	}
 	if st.Message == "" && !in.off && in.sandbox != nil {
 		st.Message = initMessage(*in.sandbox)
 	}
@@ -247,8 +268,12 @@ func (r *Reconciler) updateStatus(ctx context.Context, ws *v1alpha1.Workspace, o
 	if st.Phase == v1alpha1.PhaseRunning {
 		ready = metav1.ConditionTrue
 	}
+	reason := string(st.Phase)
+	if noSpace {
+		reason = reasonNoRoom
+	}
 	meta.SetStatusCondition(&st.Conditions, metav1.Condition{
-		Type: v1alpha1.ConditionReady, Status: ready, Reason: string(st.Phase),
+		Type: v1alpha1.ConditionReady, Status: ready, Reason: reason,
 		Message: st.Message, ObservedGeneration: ws.Generation,
 	})
 	// The keys' controller writes cost and its condition, into the same list of conditions.

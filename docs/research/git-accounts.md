@@ -9,6 +9,10 @@ For lines A5 and A6 of `docs/spec.md`, with X2. Base: main at 9c36fbb plus the b
 - `gh auth login --web --no-expiring` (gh of the workspace image) gave a `gho_` token without an expiry: GitHub sends no expiry header, and gh stored no refresh token. Scopes: gist, read:org, repo. Listing and searching repositories answered 200.
 - **So renewing isn't built**, and it is no longer described below. If a sign-in ever yields an expiring token, it is refused with a plain message that points to pasting a token, and a token GitHub no longer accepts shows `Sign in again`. Should GitHub stop giving lasting tokens, renewing has to be built (ADR 0035).
 
+Changed while building (the owner's line A6):
+
+- **A pasted address that no search finds gets the only account on its server**, also where the address says `open`: every project now gets a new sandbox, which has none otherwise. This replaces the two rows on typed addresses in section 10. A search result keeps its rule, and `None` can always be chosen.
+
 ## 1. In short
 
 1. **Any public Git server works by typing an address.** The user's click opens that server for that one sandbox, for reading. Nobody lists it first, and an agent can't open one.

@@ -1,16 +1,19 @@
 // A new project's own page while it is set up.
 import { useHosts, type PluginScreenProps } from "@getpaseo/plugin/client";
-import { Loading, ScrollView } from "@getpaseo/plugin/client/ui";
+import { Loading, ScrollView, SettingsCard, SettingsSelect } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { projectsForget, projectsRetry, type Pending } from "../shared/projects";
-import type { Workspace } from "./api";
+import { useAccounts, useRefreshAccounts } from "./account/data";
+import { AddGitAccountDialog, NewTokenDialog } from "./account/git";
+import { pendingSignIn } from "./account/model";
+import { AccountSignIn } from "./account/sign-in";
+import type { GitAccount, Workspace } from "./api";
 import { Button, message, Note, useAction, type Theme } from "./controls";
 import { api, useOverview, useProjectsState, useRefresh, useServer } from "./data";
-import { isDeleting, isOpen, privateText, serverOf, shownMessage, startingMessage } from "./model";
+import { accountsOn, heldAccount, isDeleting, isOpen, privateText, serverOf, shownMessage, startingMessage, withAccount } from "./model";
 import { compose, place, store } from "./open";
-import { GitHubDialog } from "./repository";
 
 const nothingDeleting: ReadonlySet<string> = new Set();
 
@@ -55,7 +58,8 @@ function Project({ theme, id, sandboxes }: { theme: Theme; id: string; sandboxes
   const retry = useServer(projectsRetry);
   const forget = useServer(projectsForget);
   const { busy, error, run } = useAction();
-  const [signingIn, setSigningIn] = useState(false);
+  const accounts = useAccounts().data?.git;
+  const refreshAccounts = useRefreshAccounts();
   const entry = projects.data?.pending.find((p) => p.id === id);
   const workspace = overview.data?.workspaces.find((w) => w.serverID === entry?.serverID);
   // Why a server couldn't be reached; without an answer the plain text stays.
@@ -138,6 +142,18 @@ function Project({ theme, id, sandboxes }: { theme: Theme; id: string; sandboxes
       </>
     );
   }
+  if (state === "waiting" && workspace?.waitsForRoom) {
+    return (
+      <>
+        <Status theme={theme}>{`The sandbox ${sandbox} is waiting for room.`}</Status>
+        <Note theme={theme} center testID="kaw-project-message">
+          {shownMessage(workspace.message)}
+        </Note>
+        <Note theme={theme} center>{`It starts by itself once there is room. ${later}`}</Note>
+        {button("kaw-project-sandboxes", "Go to Sandboxes", sandboxes, "primary")}
+      </>
+    );
+  }
   if (state === "waiting") {
     return (
       <>
@@ -171,26 +187,47 @@ function Project({ theme, id, sandboxes }: { theme: Theme; id: string; sandboxes
 
   // From the typed address, never from what the sandbox said.
   const host = (entry.url && serverOf(entry.url)) || "";
-  const open = Boolean(workspace && isOpen(workspace, host));
+  const held = workspace && heldAccount(accounts?.accounts ?? [], workspace, host);
+  const open = Boolean(workspace && (held || isOpen(workspace, host)));
   let code = entry.failure?.code ?? "other";
-  // Open already: the 403 came from the server itself, which wants a sign-in.
-  if (code === "blocked" && open) code = host === "github.com" ? "signin" : "private";
+  // Open already: the 403 came from the server itself, which wants a login. "private" is from a
+  // project that failed before Git accounts.
+  if (code === "private" || (code === "blocked" && open)) code = "signin";
+  const needed = accounts ? `${sandbox} needs an account on ${host}` : `the address needs a login`;
   const text = {
-    signin: `The code couldn't be copied. If the repository is private, sign in to GitHub in ${sandbox}.`,
-    private: `${host} asks for a sign-in. Only GitHub can be signed in to from here.`,
+    signin: held
+      ? `${host} didn't accept ${held.login} for this repository.`
+      : `The code couldn't be copied. If the repository is private, ${needed}.`,
     blocked: `${sandbox} may not connect to ${host} yet.`,
     unreachable: reason?.state === "private" ? privateText(host) : `${host} can't be reached.`,
     notfound: "There is no repository at this address, or your account may not see it.",
     exists: `${sandbox} already has a folder named ${entry.folder}, maybe from a project you removed.`,
     timeout: "Copying took longer than 5 minutes and was stopped.",
     other: "The project couldn't be created.",
-  }[code];
+  }[code as Exclude<typeof code, "private">];
   return (
     <>
       <Status theme={theme}>{text}</Status>
       {code === "notfound" && entry.url ? <Note theme={theme} center>{entry.url}</Note> : null}
       {code === "other" && entry.failure?.text ? <Note theme={theme} center>{entry.failure.text}</Note> : null}
-      {code === "signin" ? button("kaw-project-signin", "Sign in to GitHub", () => setSigningIn(true), "primary") : null}
+      {code === "signin" && accounts && workspace && host ? (
+        <AccountWanted
+          theme={theme}
+          accounts={accounts}
+          workspace={workspace}
+          host={host}
+          held={held}
+          busy={busy}
+          allow={(account) =>
+            run(async () => {
+              await api.patch(sandbox, { gitAccounts: withAccount(accounts.accounts, workspace.gitAccounts ?? [], account) });
+              await retry({ id, accessChanged: true });
+              await refresh();
+            })
+          }
+          changed={() => void refreshAccounts()}
+        />
+      ) : null}
       {code === "exists" ? button("kaw-project-use", "Use that folder", () => again("existing"), "primary") : null}
       {code === "blocked"
         ? button(
@@ -215,8 +252,70 @@ function Project({ theme, id, sandboxes }: { theme: Theme; id: string; sandboxes
         }),
       )}
       {failed}
-      {signingIn && workspace ? (
-        <GitHubDialog theme={theme} workspace={workspace} onDone={(complete) => (complete ? again() : undefined)} onClose={() => setSigningIn(false)} />
+    </>
+  );
+}
+
+// What helps where a server wants a login: an account for the sandbox, adding one, or a new token
+// for the one it has.
+function AccountWanted({
+  theme,
+  accounts,
+  workspace,
+  host,
+  held,
+  busy,
+  allow,
+  changed,
+}: {
+  theme: Theme;
+  accounts: { signIn: boolean; accounts: GitAccount[] };
+  workspace: Workspace;
+  host: string;
+  held: GitAccount | undefined;
+  busy: boolean;
+  allow(account: GitAccount): void;
+  changed(): void;
+}) {
+  const at = `project-${workspace.serverID}`;
+  // A sign-in under way when the page went comes back.
+  const [dialog, setDialog] = useState<"add" | "renew" | null>(() => {
+    const left = pendingSignIn(store(), at);
+    return left ? (left.account ? "renew" : "add") : null;
+  });
+  const [chosen, setChosen] = useState("");
+  const there = accountsOn(accounts.accounts, host);
+  const account = there.find((a) => a.id === chosen) ?? there[0];
+  const close = () => {
+    setDialog(null);
+    changed();
+  };
+  const signsIn = Boolean(held && !held.pasted && accounts.signIn);
+  return (
+    <>
+      {held ? (
+        <Button testID="kaw-project-renew" kind="primary" label={signsIn ? "Sign in again" : "New token"} disabled={busy} onPress={() => setDialog("renew")} />
+      ) : account ? (
+        <>
+          {there.length > 1 ? (
+            <View style={{ alignSelf: "stretch" }}>
+              <SettingsCard>
+                <SettingsSelect testID="kaw-project-account" label="Git account" value={account.id} options={there.map((a) => ({ label: a.login, value: a.id }))} onValueChange={setChosen} />
+              </SettingsCard>
+            </View>
+          ) : null}
+          <Button testID="kaw-project-use-account" kind="primary" label="Allow and try again" disabled={busy} onPress={() => allow(account)} />
+        </>
+      ) : (
+        <Button testID="kaw-project-add-account" kind="primary" label="Add Git account" disabled={busy} onPress={() => setDialog("add")} />
+      )}
+      {dialog === "add" ? <AddGitAccountDialog theme={theme} signIn={accounts.signIn} at={at} host={host} onClose={close} /> : null}
+      {dialog === "renew" && held ? (
+        signsIn ? (
+          <AccountSignIn theme={theme} pending={{ at, provider: "github", label: held.login, account: held.id }} onClose={close} />
+        ) : (
+          <NewTokenDialog theme={theme} account={held} onClose={close} />
+        )
       ) : null}
     </>
   );

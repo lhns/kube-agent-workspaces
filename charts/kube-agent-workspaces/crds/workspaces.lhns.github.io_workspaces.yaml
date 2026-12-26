@@ -70,6 +70,16 @@ spec:
                 x-kubernetes-validations:
                 - message: budget must be positive
                   rule: self.matches('[1-9]')
+              gitAccounts:
+                description: |-
+                  GitAccounts are the Git accounts of the owner that the sandbox uses, at most one per
+                  server (ADR 0035).
+                items:
+                  pattern: ^a[0-9a-f]{12}$
+                  type: string
+                maxItems: 8
+                type: array
+                x-kubernetes-list-type: set
               gitServers:
                 description: |-
                   GitServers are hosts opened for reading with git, on port 443, such as codeberg.org; one

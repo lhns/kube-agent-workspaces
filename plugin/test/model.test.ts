@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Workspace } from "../client/api.ts";
-import { addDeleting, costText, defaultOptions, deletionSoon, deletionText, keptFor, diskKey, dollars, guard, hideHost, isDeleting, keptNameText, missingRepository, newWorkspace, onGitHub, placeOf, plain, pollInterval, pruneDeleting, repositoryPath, repositoryText, sandboxName, sharedText, shownMessage, sizeText, sizeValue, startingMessage, toggle, unlisted, isOpen, lookText, serverOf, typedServer } from "../client/model.ts";
+import { addDeleting, costText, defaultOptions, deletionSoon, deletionText, keptFor, menuSandboxes, diskKey, dollars, guard, hideHost, isDeleting, keptNameText, missingRepository, newWorkspace, placeOf, plain, pollInterval, pruneDeleting, repositoryPath, repositoryText, sandboxName, sharedText, shownMessage, sizeText, sizeValue, startingMessage, toggle, unlisted, isOpen, lookText, serverOf, typedServer, accountName, foundKey, presetAccount, sandboxChange, searchQuery, httpsAddress, usedByText, withAccount } from "../client/model.ts";
+import type { GitAccount } from "../client/api.ts";
 
 const ws = (w: Partial<Workspace>): Workspace => ({
   name: "a",
@@ -109,14 +110,9 @@ test("a new sandbox is named after its project", () => {
 });
 
 test("what a sandbox's projects share", () => {
-  assert.match(sharedText(true), /GitHub sign-in and cost limit\.$/);
-  assert.match(sharedText(false), /disk and GitHub sign-in\.$/);
+  assert.match(sharedText(true), /Git accounts and cost limit\.$/);
+  assert.match(sharedText(false), /disk and Git accounts\.$/);
   assert.match(keptNameText("notes"), /"notes" is kept/);
-});
-
-test("only GitHub's repositories need the GitHub sign-in", () => {
-  assert.equal(onGitHub("https://github.com/a/b"), true);
-  for (const url of ["https://gitlab.com/a/b", "https://github.com.example.org/a/b", "https://example.org/github.com/b"]) assert.equal(onGitHub(url), false, url);
 });
 
 test("grants a sandbox holds that are no longer offered", () => {
@@ -187,7 +183,7 @@ test("the server of a typed address, and what a sandbox reaches", () => {
   assert.equal(serverOf("https://codeberg.org@evil.example.org/a"), "evil.example.org");
   for (const url of ["", "codeberg.org/a", "http://codeberg.org/a", "ssh://codeberg.org/a", "git@codeberg.org:a/b"]) assert.equal(serverOf(url), null, url);
   for (const input of ["codeberg.org", "Codeberg.org/a/b", "https://codeberg.org/a/b"]) assert.deepEqual(typedServer(input), { server: "codeberg.org" }, input);
-  for (const input of ["", "git@codeberg.org:a", "http://codeberg.org", "ssh://codeberg.org", "https://token@codeberg.org"]) assert.ok("error" in typedServer(input), input);
+  for (const input of ["", "git@codeberg.org", "http://codeberg.org", "ssh://codeberg.org", "https://token@codeberg.org"]) assert.ok("error" in typedServer(input), input);
   assert.ok(isOpen(ws({}), "github.com"));
   assert.ok(isOpen(ws({ gitServers: ["codeberg.org"] }), "codeberg.org"));
   assert.ok(!isOpen(ws({}), "codeberg.org"));
@@ -202,8 +198,7 @@ test("what is said about a typed address", () => {
   assert.deepEqual(look("moved"), { text: "This address leads to new.example.org. Use that one.", refused: true });
   assert.deepEqual(look("unreachable"), { text: "git.example.org can't be reached.", refused: false });
   assert.equal(look("login")?.refused, false);
-  // GitHub has the sign-in in the sandbox.
-  assert.equal(look("login", "github.com"), null);
+  assert.match(look("login", "github.com")!.text, /Choose an account on github\.com\./);
 });
 
 test("a call to the server half that fails says so in words", async (t) => {
@@ -212,6 +207,87 @@ test("a call to the server half that fails says so in words", async (t) => {
   const refused = new Error('Request failed: [ { "origin": "string" } ]');
   await assert.rejects(plain(async () => Promise.reject(refused))(undefined), { message: "Something went wrong here. Try again." });
   assert.equal(logged.mock.calls[0]!.arguments[1], refused);
+});
+
+const account = (id: string, login: string, server = "https://github.com"): GitAccount => ({
+  id, login, server, kind: server === "https://github.com" ? "github" : "forgejo", pasted: true, signInNeeded: false, createdAt: "",
+});
+const [ann, bo, forge] = [account("a1", "ann"), account("a2", "bo"), account("a3", "ann", "https://git.example.org")];
+const all = [ann, bo, forge];
+
+test("which account a repository gets until one is chosen", () => {
+  const found = (visibility: string, canPush: boolean) => ({ account: "a2", visibility, canPush });
+  // The one that found it, if it is private or can be pushed to; someone else's public one needs none.
+  assert.equal(presetAccount(all, "github.com", found("private", false)), "a2");
+  assert.equal(presetAccount(all, "github.com", found("public", true)), "a2");
+  assert.equal(presetAccount(all, "github.com", found("public", false)), null);
+  // A pasted address no account found: the only account on its server, else the user chooses.
+  assert.equal(presetAccount(all, "git.example.org", undefined), "a3");
+  assert.equal(presetAccount(all, "github.com", undefined), null);
+  assert.equal(presetAccount(all, "codeberg.org", undefined), null);
+});
+
+test("what Create changes for a sandbox", () => {
+  const box = (gitAccounts: string[] = [], gitServers: string[] = []) => ({ name: "dev", gitAccounts, gitServers });
+  assert.deepEqual(sandboxChange(all, box(), "git.example.org", forge), {
+    note: "dev can't use ann on git.example.org yet. All projects in dev will be able to.",
+    action: "Allow and create",
+  });
+  assert.equal(sandboxChange(all, box(["a1"]), "github.com", bo).action, "Switch and create");
+  assert.match(sandboxChange(all, box(["a1"]), "github.com", bo).note, /^dev uses ann on github\.com\..*switch to bo\. To keep both, choose New sandbox\.$/);
+  // Nothing changes: it has the account, or none is asked for and the server is open.
+  for (const [workspace, host, chosen] of [[box(["a1"]), "github.com", ann], [box(["a3"]), "git.example.org", undefined], [box(), "github.com", undefined], [box([], ["codeberg.org"]), "codeberg.org", undefined], [box(), null, undefined]] as const) {
+    assert.deepEqual(sandboxChange(all, workspace, host, chosen), { note: "", action: "Create project" });
+  }
+  assert.equal(sandboxChange(all, box(), "codeberg.org", undefined).note, "Its agents will be able to connect to codeberg.org.");
+  // One per server: the other of the same server goes, those of other servers stay.
+  assert.deepEqual(withAccount(all, ["a1", "a3"], bo), ["a2", "a3"]);
+});
+
+test("accounts in words, and what is searched for", () => {
+  assert.equal(accountName(forge), "ann on git.example.org");
+  assert.equal(usedByText([{ name: "dev", gitAccounts: ["a1"] }, { name: "shop" }], "a1"), "Used by dev");
+  assert.equal(usedByText([], "a1"), "Not used by any sandbox");
+  assert.equal(searchQuery(" tools "), "tools");
+  assert.equal(searchQuery("https://git.example.org/ann/tools.git"), "ann/tools");
+  assert.equal(foundKey("https://Git.example.org/Ann/Tools.git/"), foundKey("https://git.example.org/ann/tools"));
+});
+
+test("SSH forms of an address become https", () => {
+  for (const [typed, url] of [
+    ["git@github.com:ann/tools.git", "https://github.com/ann/tools.git"],
+    ["ann@git.example.org:team/sub/repo", "https://git.example.org/team/sub/repo"],
+    ["git@Git.example.org:/srv/repo.git", "https://git.example.org/srv/repo.git"],
+    ["ssh://git@git.example.org:2222/ann/tools.git", "https://git.example.org/ann/tools.git"],
+    ["ssh://git.example.org/ann/tools/", "https://git.example.org/ann/tools"],
+    ["git://git.kernel.org/pub/scm/git.git", "https://git.kernel.org/pub/scm/git.git"],
+  ]) {
+    assert.equal(httpsAddress(typed!), url, typed);
+  }
+  for (const typed of [
+    "", "/home/ann/repo", "./repo", "C:\\repo", "file:///tmp/repo", "https://git.example.org/a", "git@git.example.org", "git@git.example.org:",
+    "git.example.org:ann/tools", "git@10.0.0.1:ann/tools", "ssh://git@[::1]/ann/tools", "git@localhost:ann/tools", "-oProxyCommand=x@git.example.org:a",
+    "git@-host.example.org:a", "git@git.example.org:-a/b", "ssh://-u@git.example.org/a", "git@git.example.org:a/../b", "git@git.example.org:~ann/repo",
+    "git@git.example.org:a b", "ssh://git.example.org/a?x=1",
+  ]) {
+    assert.equal(httpsAddress(typed), null, typed);
+  }
+  assert.deepEqual(typedServer("git@git.example.org:ann/tools.git"), { server: "git.example.org" });
+  assert.deepEqual(typedServer("ssh://git@codeberg.org:22/a/b"), { server: "codeberg.org" });
+  for (const typed of ["git@codeberg.org", "git@10.0.0.1:a", "ssh://codeberg.org"]) assert.ok("error" in typedServer(typed), typed);
+});
+
+test("the sandboxes as the menu lists them", () => {
+  const sandbox = (name: string, phase: Workspace["phase"], waitsForRoom?: boolean) =>
+    ({ name, phase, serverID: `id-${name}`, createdAt: "t", ...(waitsForRoom ? { waitsForRoom } : {}) }) as Workspace;
+  const workspaces = [sandbox("shop", "Off"), sandbox("notes", "Starting", true), sandbox("gone", "Running")];
+  const kept = new Map<string, string>();
+  const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+  addDeleting(storage, workspaces[2]!);
+  assert.deepEqual(menuSandboxes(workspaces, storage), [
+    { id: "id-notes", label: "notes", state: "Waiting for room", tone: "busy" },
+    { id: "id-shop", label: "shop", state: "Stopped", tone: "stopped" },
+  ]);
 });
 
 test("says when a kept disk goes", () => {

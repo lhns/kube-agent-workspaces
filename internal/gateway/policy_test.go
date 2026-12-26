@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
 )
 
 func hashOf(script string) string {
@@ -243,5 +245,16 @@ func TestPolicyOfTheGatewaysOwnPages(t *testing.T) {
 	rec = e.do("GET", "/", "", "Remote-User", "")
 	if rec.Header().Get("Referrer-Policy") != "same-origin" || rec.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Error(rec.Header())
+	}
+}
+
+// A home server the cluster has no room for says so, as text.
+func TestWaitingPageSaysWhatThereIsNoRoomFor(t *testing.T) {
+	u := homeUser("alice", false)
+	u.Status.Phase, u.Status.Message = v1alpha1.PhaseStarting, "There is no room <for> it."
+	rec := newEnv(t, nil, u).do("GET", "/", "", "Accept", "text/html")
+	expect(t, rec, 200, "Your home server is waiting for room")
+	if body := rec.Body.String(); !strings.Contains(body, "There is no room &lt;for&gt; it.") || strings.Contains(body, "takes a minute") {
+		t.Error(body)
 	}
 }

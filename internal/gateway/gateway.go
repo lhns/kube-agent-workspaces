@@ -124,7 +124,7 @@ func New(o Options) (*Handler, error) {
 				return
 			}
 			slog.Debug("proxy", "path", r.URL.Path, "error", err)
-			notReady(w, r)
+			notReady(w, r, "")
 		},
 		FlushInterval: -1,
 		Transport: &http.Transport{
@@ -242,7 +242,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !meta.IsStatusConditionTrue(u.Status.Conditions, v1alpha1.ConditionReady) {
-		notReady(w, r)
+		notReady(w, r, waitsForRoom(u))
 		return
 	}
 	h.proxy.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), targetKey{}, h.o.Home(u.Name))))

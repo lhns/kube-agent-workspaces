@@ -23,7 +23,7 @@ export function lendModelAccounts(supported: boolean): void {
 export function SignInItem({ theme, host, layout }: PluginComposerItemProps) {
   const provider = useComposer().agent.provider;
   // A new browser's first chat has no model chosen: both are offered then. Else the chosen one's.
-  const offered = accounts.filter((a) => a.id !== "github" && (provider === null || a.id === provider));
+  const offered = accounts.filter((a) => provider === null || a.id === provider);
   // Only the user's sandboxes get the button, which the user API lists.
   const sandboxes = useQuery({
     queryKey: ["sandboxes"],

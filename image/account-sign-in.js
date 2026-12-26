@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // The sign-in service (ADR 0032, docs/research/account-sign-in.md): runs the vendor's own command
 // for a user, gives out its link, takes the code the user pastes, and hands the token to the
-// controller's intake. Protocol: internal/accounts/signin.go. Nothing the command prints is
-// logged or answered but the link.
+// controller's intake. For GitHub (ADR 0035) the command is gh's, which shows a code to type on
+// GitHub's page. Protocol: internal/accounts/signin.go. Nothing the command prints is logged or
+// answered but the link and that code.
 "use strict";
 
-const { spawn } = require("node:child_process");
+const { execFile, spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const http = require("node:http");
@@ -14,6 +15,7 @@ const path = require("node:path");
 
 const defaults = {
   command: "claude setup-token",
+  gh: "gh", // of the image
   intake: "", // URL of the controller's intake
   token: "", // the chart's accountsToken, asked of the gateway and sent to the intake
   tmp: os.tmpdir(), // where each command's HOME is made: memory in the chart
@@ -28,6 +30,9 @@ const defaults = {
 };
 
 const maxOutput = 256 << 10;
+const deviceLink = "https://github.com/login/device";
+const deviceCode = /one-time code: ([A-Z0-9]{4}-[A-Z0-9]{4})(?![A-Za-z0-9-])/;
+const expiring = "GitHub gave a sign-in that would end by itself, which isn't supported here. Paste a token instead.";
 const linkHosts = ["claude.ai", "claude.com", "platform.claude.com"];
 
 // The only place the user is sent. The browser checks it again.
@@ -72,6 +77,55 @@ function refusal(output) {
   return undefined;
 }
 
+// What each provider's sign-in runs, and how its token is found.
+const providers = {
+  claude: {
+    // In a terminal, which script gives it; its output holds link and token.
+    run: (o) => ["script", ["-qfec", `stty cols 1000 rows 50; exec ${o.command}`, "/dev/null"]],
+    env: { TERM: "xterm-256color" },
+    stdio: ["pipe", "pipe", "ignore"],
+    read(session) {
+      session.readClaude();
+    },
+    exited(session) {
+      const token = findToken(session.output, true, session.typed);
+      if (token) session.store(token);
+      else session.fail(failed);
+    },
+  },
+  github: {
+    // Without a terminal and with its input closed gh asks nothing; it prints the code on stderr.
+    run: (o) => [o.gh, ["auth", "login", "--hostname", "github.com", "--git-protocol", "https", "--web", "--no-expiring"]],
+    env: { GH_TELEMETRY: "false", GH_NO_UPDATE_NOTIFIER: "1", GH_PROMPT_DISABLED: "1" },
+    stdio: ["ignore", "pipe", "pipe"],
+    read(session) {
+      const found = session.state === "starting" && deviceCode.exec(session.output);
+      if (found) {
+        session.userCode = found[1];
+        session.ask(deviceLink);
+      }
+    },
+    // The token stays in gh's own files until HOME goes, with this process's end.
+    async exited(session, code) {
+      if (code !== 0) return session.fail(failed);
+      const { home, o } = session;
+      let hosts = "";
+      try {
+        hosts = fs.readFileSync(path.join(home, ".config", "gh", "hosts.yml"), "utf8");
+      } catch {} // then gh can't answer either
+      // Nothing here renews a token (ADR 0035).
+      if (/refresh_token|expir/i.test(hosts)) return session.fail(expiring);
+      const token = await new Promise((resolve) => {
+        execFile(o.gh, ["auth", "token", "--hostname", "github.com"],
+          { env: { ...session.env }, cwd: home, timeout: 10000 },
+          (error, stdout) => resolve(error ? "" : stdout.trim()));
+      });
+      if (/^gho_[A-Za-z0-9_]+$/.test(token) && !session.ended) session.store(token);
+      else session.fail(failed);
+    },
+  },
+};
+
 const validCode = (code) => typeof code === "string" && /^[\x21-\x7e]{1,2048}$/.test(code);
 
 // script gives its command a session of its own, so its group alone is not all of it.
@@ -113,13 +167,18 @@ class SignIn {
     this.start();
   }
 
+  get provider() {
+    return providers[this.request.provider];
+  }
+
   get ended() {
     return this.state === "done" || this.state === "failed";
   }
 
   view() {
-    const { id, state, link, codeRefused, account, message } = this;
-    return { id, state, ...(!this.ended && link ? { link } : {}), codeRefused, account, message };
+    const { id, state, link, userCode, codeRefused, account, message } = this;
+    const waiting = state === "waiting" && userCode ? { userCode } : {};
+    return { id, state, ...(!this.ended && link ? { link } : {}), ...waiting, codeRefused, account, message };
   }
 
   say(state, more = {}) {
@@ -131,33 +190,29 @@ class SignIn {
     this.home = fs.mkdtempSync(path.join(this.o.tmp, "sign-in-"));
     this.gone = new Promise((resolve) => {
       // Its own process group and, of the service's environment, nothing but the PATH.
-      this.child = spawn("script", ["-qfec", `stty cols 1000 rows 50; exec ${this.o.command}`, "/dev/null"], {
-        detached: true,
-        cwd: this.home,
-        env: { PATH: process.env.PATH, HOME: this.home, TERM: "xterm-256color", LANG: "C.UTF-8", DISABLE_UPDATES: "1" },
-        stdio: ["pipe", "pipe", "ignore"],
-      });
-      const closed = (code) => {
-        this.exited(code);
+      this.env = { PATH: process.env.PATH, HOME: this.home, LANG: "C.UTF-8", DISABLE_UPDATES: "1", ...this.provider.env };
+      this.child = spawn(...this.provider.run(this.o), { detached: true, cwd: this.home, env: this.env, stdio: this.provider.stdio });
+      const closed = async (code) => {
+        await this.exited(code);
         fs.rmSync(this.home, { recursive: true, force: true });
         resolve();
       };
       this.child.on("error", () => closed("not started"));
       this.child.on("close", (code, signal) => closed(code ?? signal));
     });
-    this.child.stdin.on("error", () => {}); // it ended while being typed to
-    this.child.stdout.setEncoding("utf8");
-    this.child.stdout.on("data", (text) => this.read(text));
+    this.child.stdin?.on("error", () => {}); // it ended while being typed to
+    for (const out of [this.child.stdout, this.child.stderr]) {
+      out?.setEncoding("utf8");
+      out?.on("data", (text) => this.read(text));
+    }
     this.lifetime = setTimeout(() => this.fail("Signing in took too long. Start again."), this.o.lifetime);
     this.say("starting");
   }
 
-  exited(code) {
+  async exited(code) {
     this.o.log({ msg: "command ended", id: this.id, exit: code });
     if (this.ended || this.storing) return;
-    const token = findToken(this.output, true, this.typed);
-    if (token) this.store(token);
-    else this.fail(failed);
+    await this.provider.exited(this, code);
   }
 
   read(text) {
@@ -168,6 +223,10 @@ class SignIn {
       this.output = this.output.slice(over);
       this.dropped += over;
     }
+    this.provider.read(this);
+  }
+
+  readClaude() {
     const token = findToken(this.output, false, this.typed);
     if (token) return this.store(token);
     const answer = this.output.slice(Math.max(0, this.from - this.dropped));
@@ -254,9 +313,11 @@ class SignIn {
   async hand(token) {
     const { user, provider, label, account } = this.request;
     const again = account !== undefined;
+    // A GitHub account is named after its login, and the settings say how it was added.
+    const signedIn = provider === "github" ? { signedIn: true } : {};
     const [url, body] = again
-      ? ["/v1/accounts/key", { user, account, key: token }]
-      : ["/v1/accounts", { user, provider, label, key: token }];
+      ? ["/v1/accounts/key", { user, account, key: token, ...signedIn }]
+      : ["/v1/accounts", { user, provider, label, key: token, ...signedIn }];
     let message;
     for (let attempt = 0; attempt < 4; attempt++) {
       if (attempt) await sleep(this.o.retryDelay);
@@ -287,6 +348,8 @@ class SignIn {
       this.o.log({ msg: "intake refused", id: this.id, status });
       // 401 is a wrong token: the administrator's to fix.
       message = status !== 401 && typeof answer?.message === "string" ? sentence(answer.message) : failed;
+      // GitHub signs in whoever the browser is signed in as.
+      if (provider === "github" && !again && status === 409) message += " Switch to the other account on GitHub first.";
       if (status === 503 || (again && status >= 500)) continue;
       if (status >= 500) return { message: mayBeAdded };
       return { message };
@@ -309,15 +372,18 @@ function serve(given) {
 
   async function start(body) {
     const { user, provider, label, account } = body;
-    if (typeof user !== "string" || !user || provider !== "claude") throw badRequest;
+    if (typeof user !== "string" || !user || !Object.hasOwn(providers, provider)) throw badRequest;
     const given = [label, account].filter((v) => v !== undefined);
-    if (given.length !== 1 || typeof given[0] !== "string" || !given[0]) throw badRequest;
+    // A new GitHub account has no name to give.
+    const unnamed = provider === "github" && label === undefined && account === undefined;
+    if (!unnamed && (given.length !== 1 || typeof given[0] !== "string" || !given[0])) throw badRequest;
+    if (provider === "github" && label !== undefined) throw badRequest;
     // Again after each wait: another start may have come.
     for (let old = users.get(user); old && !old.ended; old = users.get(user)) await old.end();
     if ([...users.values()].filter((s) => !s.ended).length >= o.max) {
       throw new Refusal(503, "unavailable", "too many people are signing in: try again in a few minutes");
     }
-    const request = account === undefined ? { user, provider, label } : { user, provider, account };
+    const request = account === undefined ? { user, provider, ...(label ? { label } : {}) } : { user, provider, account };
     const session = new SignIn(o, request, () => users.get(user) === session && users.delete(user));
     users.set(user, session);
     return session;
@@ -334,6 +400,8 @@ function serve(given) {
     "/v1/sign-in/state": own,
     "/v1/sign-in/code": (body) => {
       const session = own(body);
+      // GitHub takes its code on its own page.
+      if (session.request.provider !== "claude") throw badRequest;
       if (!validCode(body.code)) throw new Refusal(400, "invalid", "that is not a code: copy it again from the page");
       session.code(body.code);
       return session;

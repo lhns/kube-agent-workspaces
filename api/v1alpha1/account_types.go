@@ -15,15 +15,22 @@ const ConditionAccountsApplied = "AccountsApplied"
 // when it writes the secret, since Secrets are not watched.
 const AnnotationSecretVersion = "workspaces.lhns.github.io/secret-version"
 
-// AccountSpec is one subscription or API key of a user. The secret is not in it: it is in the
-// Secret "account-<name>", which only the controller reads (ADR 0031).
+// AnnotationSignedIn marks a Git account whose token came from signing in, not from pasting.
+const AnnotationSignedIn = "workspaces.lhns.github.io/signed-in"
+
+// ConditionTokenRefused is set on a Git account while its server refuses the token.
+const ConditionTokenRefused = "TokenRefused"
+
+// AccountSpec is one subscription or API key of a user (ADR 0031), or an account on a Git server
+// (ADR 0035). The secret is not in it: it is in the Secret "account-<name>".
+// +kubebuilder:validation:XValidation:rule="self.provider in ['github', 'forgejo', 'git'] ? has(self.server) && !has(self.models) && !has(self.harnesses) : !has(self.server) && !has(self.commit) && has(self.models) && size(self.models) > 0",message="a Git account has a server and no models; another has models and no server"
 type AccountSpec struct {
 	// User is the name of the User object of the owner.
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=63
 	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="user is immutable"
 	User string `json:"user"`
-	// +kubebuilder:validation:Enum=claude;anthropic;openai;deepseek;openrouter
+	// +kubebuilder:validation:Enum=claude;anthropic;openai;deepseek;openrouter;github;forgejo;git
 	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="provider is immutable"
 	Provider string `json:"provider"`
 	// Label is what the user calls it.
@@ -31,18 +38,34 @@ type AccountSpec struct {
 	// +kubebuilder:validation:MaxLength=64
 	Label string `json:"label"`
 	// Models are the vendor's names.
-	// +kubebuilder:validation:MinItems=1
 	// +kubebuilder:validation:MaxItems=10
 	// +kubebuilder:validation:items:MaxLength=128
 	// +kubebuilder:validation:items:Pattern=`^[A-Za-z0-9][A-Za-z0-9._:/-]*$`
 	// +listType=set
-	Models []string `json:"models"`
+	// +optional
+	Models []string `json:"models,omitempty"`
 	// Harnesses offer the account. With none it is stored and not offered.
 	// +kubebuilder:validation:MaxItems=3
 	// +kubebuilder:validation:items:Enum=claude;codex;opencode
 	// +listType=set
 	// +optional
 	Harnesses []string `json:"harnesses,omitempty"`
+	// Server is where a Git account is: "https://HOST[:PORT]".
+	// +kubebuilder:validation:MaxLength=261
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="server is immutable"
+	// +optional
+	Server string `json:"server,omitempty"`
+	// Commit is the name and address commits get where the user set none.
+	// +optional
+	Commit *CommitIdentity `json:"commit,omitempty"`
+}
+
+// CommitIdentity is git's user.name and user.email.
+type CommitIdentity struct {
+	// +kubebuilder:validation:MaxLength=200
+	Name string `json:"name"`
+	// +kubebuilder:validation:MaxLength=320
+	Email string `json:"email"`
 }
 
 // AccountStatus is what the controller observed.

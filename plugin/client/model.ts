@@ -1,6 +1,6 @@
 // What the screen shows, without React, so that it can be tested.
 import { freeName, repositoryName, slug } from "../shared/projects.ts";
-import type { Cost, Disk, GitCheck, NewWorkspace, Options, Phase, Workspace } from "./api";
+import type { Cost, Disk, GitAccount, GitCheck, NewWorkspace, Options, Phase, Workspace } from "./api";
 
 export const stateLabel: Record<Phase, string> = {
   Off: "Stopped",
@@ -9,6 +9,28 @@ export const stateLabel: Record<Phase, string> = {
   Stopping: "Stopping…",
   Error: "Problem",
 };
+
+// What a sandbox is doing, in words.
+export function stateText({ phase, waitsForRoom }: Pick<Workspace, "phase" | "waitsForRoom">): string {
+  return waitsForRoom ? "Waiting for room" : stateLabel[phase];
+}
+
+export interface MenuSandbox {
+  id: string;
+  label: string;
+  state: string;
+  tone: "running" | "busy" | "stopped" | "problem";
+}
+
+const tones = { Off: "stopped", Starting: "busy", Running: "running", Stopping: "busy", Error: "problem" } as const;
+
+// The sandboxes as the menu at the bottom of the sidebar lists them.
+export function menuSandboxes(workspaces: Workspace[], store: Store | undefined): MenuSandbox[] {
+  return workspaces
+    .filter((w) => !isDeleting(store, w))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((w) => ({ id: w.serverID, label: w.name, state: stateText(w), tone: tones[w.phase] }));
+}
 
 // Often while something is on its way, else now and then.
 export function pollInterval(workspaces: Workspace[] | undefined, deleting = false): number {
@@ -112,11 +134,6 @@ export function startingMessage(message: string): string {
   return /^Waiting for the sandbox( to answer)?\.$/.test(said) ? "" : said;
 }
 
-// Whether the GitHub sign-in can copy in a repository that wasn't cloned.
-export function onGitHub(url: string): boolean {
-  return /^https:\/\/github\.com\//i.test(url);
-}
-
 // The name a new sandbox gets from the project it is made for: one the server accepts
 // (internal/names) that no sandbox or kept disk has.
 export function sandboxName(project: string, taken: readonly { name: string }[], longest = 25): string {
@@ -184,9 +201,28 @@ export function serverOf(url: string): string | null {
   }
 }
 
+// The forms that name a repository over SSH or git's own protocol, as the https address that
+// sandboxes use; null for anything else, which is then taken as typed. An SSH port says nothing
+// about https, and a local path, an IP address or a name starting with "-" stays what it is.
+export function httpsAddress(typed: string): string | null {
+  const text = typed.trim();
+  const url = /^(?:ssh:\/\/(?:([^@/\s]+)@)?([^/:\s]+)(?::\d+)?|git:\/\/()([^/:\s]+)(?::\d+)?)\/(\S+)$/i.exec(text);
+  // As git reads "user@host:path"; without a user it couldn't be told from a port.
+  const scp = url ? null : /^([^@/:\s]+)@([^/:\s]+):(\S+)$/.exec(text);
+  const [user, host, path] = url ? [url[1], url[2] ?? url[4], url[5]] : scp ? [scp[1], scp[2], scp[3]] : [];
+  if (!host || !path || (user && !/^[A-Za-z0-9._][A-Za-z0-9._-]*$/.test(user))) return null;
+  const labels = host.toLowerCase().split(".");
+  if (labels.length < 2 || !labels.every((l) => /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(l)) || /^\d/.test(labels.at(-1)!)) return null;
+  const folders = path.replace(/^\/+|\/+$/g, "");
+  if (!folders || /[?#\\]/.test(folders) || folders.split("/").some((f) => /^[-~]|^\.\.?$/.test(f))) return null;
+  return `https://${host.toLowerCase()}/${folders}`;
+}
+
+export const sshOnlyText = (host: string) => `${host} only seems to offer SSH. Sandboxes connect over https.`;
+
 // What was typed to open a server: its name, or the address of something there.
 export function typedServer(input: string): { server: string } | { error: string } {
-  const text = input.trim().toLowerCase();
+  const text = (httpsAddress(input) ?? input).trim().toLowerCase();
   const server = serverOf(text.includes("://") ? text : `https://${text}`);
   return !server || text.includes("@") ? { error: "Use the address that starts with https://" } : { server };
 }
@@ -209,18 +245,98 @@ export function lookText({ host, state, to }: GitCheck): { text: string; refused
     case "unreachable":
       return { text: `${host} can't be reached.`, refused: false };
     case "login":
-      // For GitHub there is the sign-in in the sandbox.
-      return host === "github.com" ? null : { text: "This repository is private or doesn't exist. Only GitHub can be signed in to from here.", refused: false };
+      return { text: `This repository is private or doesn't exist. Choose an account on ${host}.`, refused: false };
     default:
       return null;
   }
 }
 
+// Whose mark an account or its server gets; undefined: git's own icon.
+export function forgeOf(account: Pick<GitAccount, "kind" | "server">): string | undefined {
+  if (account.kind === "git") return undefined;
+  return account.server === "https://codeberg.org" ? "codeberg" : account.kind;
+}
+
+// The server of a Git account, as sandboxes name servers.
+export const accountHost = ({ server }: Pick<GitAccount, "server">) => server.replace(/^https:\/\//, "");
+
+export const accountName = (account: Pick<GitAccount, "server" | "login">) => `${account.login} on ${accountHost(account)}`;
+
+export const accountsOn = (accounts: readonly GitAccount[], host: string) => accounts.filter((a) => accountHost(a) === host);
+
+// The account of this server that the sandbox has, if it has one.
+export function heldAccount(accounts: readonly GitAccount[], { gitAccounts }: Pick<Workspace, "gitAccounts">, host: string): GitAccount | undefined {
+  return accountsOn(accounts, host).find((a) => (gitAccounts ?? []).includes(a.id));
+}
+
+// A sandbox's accounts with this one in place of any other on its server.
+export function withAccount(accounts: readonly GitAccount[], held: readonly string[], account: GitAccount): string[] {
+  const same = accountsOn(accounts, accountHost(account)).map((a) => a.id);
+  return [...held.filter((id) => !same.includes(id)), account.id].sort();
+}
+
+// Which account a repository gets until one is chosen by hand. A search result gets the one that
+// found it, if it is private or may be pushed to. A pasted address that no account found gets the
+// only account there is on its server: a new sandbox has none otherwise.
+export function presetAccount(
+  accounts: readonly GitAccount[],
+  host: string,
+  found: { account: string; visibility: string; canPush: boolean } | undefined,
+): string | null {
+  if (found) return found.canPush || found.visibility !== "public" ? found.account : null;
+  const there = accountsOn(accounts, host);
+  return there.length === 1 ? there[0]!.id : null;
+}
+
+// What Create changes for the sandbox, said under it, and what the button is then called.
+export function sandboxChange(
+  accounts: readonly GitAccount[],
+  workspace: Pick<Workspace, "name" | "gitServers" | "gitAccounts"> & { powerState?: Workspace["powerState"] },
+  host: string | null,
+  chosen: GitAccount | undefined,
+): { note: string; action: string; opens?: boolean } {
+  const unchanged = { note: "", action: "Create project" };
+  if (!host) return unchanged;
+  const held = heldAccount(accounts, workspace, host);
+  if (chosen) {
+    if (held?.id === chosen.id) return unchanged;
+    if (held) {
+      return {
+        note: `${workspace.name} uses ${held.login} on ${host}. A sandbox has one account per server, so all projects in ${workspace.name} switch to ${chosen.login}. To keep both, choose New sandbox.`,
+        action: "Switch and create",
+      };
+    }
+    return { note: `${workspace.name} can't use ${accountName(chosen)} yet. All projects in ${workspace.name} will be able to.`, action: "Allow and create" };
+  }
+  if (held || isOpen(workspace, host)) return unchanged;
+  return { note: opensText(host, workspace.powerState === "Off"), action: "Create project", opens: true };
+}
+
+// What is said where Create opens a typed server for the sandbox.
+export const opensText = (host: string, stopped = false) =>
+  stopped ? `It will be started, and its agents can connect to ${host}.` : `Its agents will be able to connect to ${host}.`;
+
+// What the accounts are searched for: for a typed address, its repository.
+export function searchQuery(typed: string): string {
+  if (!serverOf(typed)) return typed.trim();
+  return new URL(typed.trim()).pathname.replace(/^\/+|\/+$|\.git$/g, "");
+}
+
+// Two ways of writing one repository's address.
+export const foundKey = (url: string) => url.trim().toLowerCase().replace(/\/+$/, "").replace(/\.git$/, "");
+
+// Which sandboxes use an account.
+export function usedByText(workspaces: readonly Pick<Workspace, "name" | "gitAccounts">[], id: string): string {
+  const names = workspaces.filter((w) => w.gitAccounts?.includes(id)).map((w) => w.name);
+  return names.length ? `Used by ${names.join(", ")}` : "Not used by any sandbox";
+}
+
 // Empty fields are left out, so that the server's defaults apply.
-export function newWorkspace(name: string, { profile, storage, grants }: SandboxOptions, gitServers: string[] = []): NewWorkspace {
+export function newWorkspace(name: string, { profile, storage, grants }: SandboxOptions, gitServers: string[] = [], gitAccounts: string[] = []): NewWorkspace {
   return {
     name,
     ...(gitServers.length ? { gitServers } : {}),
+    ...(gitAccounts.length ? { gitAccounts } : {}),
     ...(profile ? { profile } : {}),
     ...(storage.trim() ? { storage: sizeValue(storage) } : {}),
     ...(grants.length ? { grants } : {}),
@@ -229,7 +345,7 @@ export function newWorkspace(name: string, { profile, storage, grants }: Sandbox
 
 // The line under a chosen sandbox: what its projects share.
 export function sharedText(costs: boolean): string {
-  return `Projects in one sandbox share its files, access, disk${costs ? ", GitHub sign-in and cost limit" : " and GitHub sign-in"}.`;
+  return `Projects in one sandbox share its files, access, disk${costs ? ", Git accounts and cost limit" : " and Git accounts"}.`;
 }
 
 export function keptNameText(name: string): string {

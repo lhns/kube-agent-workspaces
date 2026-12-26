@@ -61,8 +61,8 @@ docker cp "$here/test/safety/agent.js" kaw-safety-box:/tmp/agent.js
 docker cp "$here/test/safety/sandbox.sh" kaw-safety-box:/tmp/sandbox.sh
 docker exec -u paseo kaw-safety-box sh -c 'cp /tmp/agent.js ~/agent.js && bash /tmp/sandbox.sh'
 docker exec -u paseo kaw-safety-box node -e 'const fs=require("fs"),f=process.env.HOME+"/.paseo/config.json",c=JSON.parse(fs.readFileSync(f));c.agents={...c.agents,providers:{stub:{extends:"acp",label:"Stub",command:["node","/home/paseo/agent.js"]}}};fs.writeFileSync(f,JSON.stringify(c))'
-# Stands for the image's kaw-github-login, which this image doesn't have.
-docker exec -u root kaw-safety-box sh -c 'printf "#!/bin/sh\necho github-stand-in\n" >/usr/local/bin/kaw-github-login && chmod 755 /usr/local/bin/kaw-github-login'
+# Stands for Codex, which this image doesn't have, to sign in with.
+docker exec -u root kaw-safety-box sh -c 'printf "#!/bin/sh\necho signin-stand-in\nexit 1\n" >/usr/local/bin/codex && chmod 755 /usr/local/bin/codex'
 docker restart kaw-safety-box >/dev/null
 ready box
 json() { python3 -c "import json,sys; d=json.load(sys.stdin); print((d[0] if isinstance(d,list) else d)['$1'])"; }

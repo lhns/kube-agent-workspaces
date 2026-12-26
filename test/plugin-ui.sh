@@ -84,11 +84,11 @@ for script in plugin-ui.py plugin_ui_projects.py; do docker cp "$here/test/$scri
 
 # Stand-ins for the harnesses, which this image doesn't have: each prints what the real command
 # does (plugin/client/signin/fixtures) and waits, Claude for a code with a "#" in it, "good#..."
-# being the right one, the others for the test to approve. Then each says it is signed in.
+# being the right one, Codex for the test to approve. Then each says it is signed in.
 standin() { # SERVER NAME
   docker exec -i -u root "$prefix-$1" sh -c "cat > /usr/local/bin/$2 && chmod 755 /usr/local/bin/$2"
 }
-standins() { # SERVER ON-GITHUB-SUCCESS
+standins() { # SERVER
   standin "$1" claude <<'SH'
 #!/bin/sh
 case "$*" in
@@ -120,32 +120,7 @@ case "$*" in
   *) exit 64 ;;
 esac
 SH
-  standin "$1" gh <<'SH'
-#!/bin/sh
-[ "$*" = "auth status --hostname github.com" ] && { [ -e /tmp/signed-github ]; exit; }
-case "$1 $2" in
-  "repo list" | "search repos")
-    [ -e /tmp/signed-github ] || { echo "To get started with GitHub CLI, please run: gh auth login" >&2; exit 4; }
-    echo '[{"id":"1","name":"online-shop","nameWithOwner":"someone/online-shop","fullName":"someone/online-shop",
-      "description":"The shop","isPrivate":false,"updatedAt":"2026-12-20T00:00:00Z",
-      "url":"https://github.com/someone/online-shop","sshUrl":"git@github.com:someone/online-shop.git"}]' ;;
-  *) exit 1 ;;
-esac
-SH
-  # The image's own command, which clones the repository after signing in (image/test.sh).
-  { cat <<'SH'
-#!/bin/sh
-printf '! First copy your one-time code: ABCD-1234\nOpen this URL to continue in your web browser: https://github.com/login/device\n'
-while [ ! -e /tmp/approve ]; do sleep 1; done
-rm /tmp/approve; touch /tmp/signed-github
-SH
-    echo "$2"; } | standin "$1" kaw-github-login
 }
-# What the image's script does with the repository: into the folder that is there, .git last.
-clone='cd /workspace && git init -q -b main .clone && cd .clone && echo "# Private app" >README.md &&
-  git remote add origin https://github.com/someone/private-app.git && git add . &&
-  git -c user.name=t -c user.email=t@example.com commit -qm start &&
-  mv README.md ../private-app/ && mv .git ../private-app/ && cd .. && rmdir .clone'
 # A sandbox: Paseo's own config from its first start, then what our image adds to it at a later
 # one (image/entrypoint.sh).
 sandbox() { # NAME
@@ -154,9 +129,9 @@ sandbox() { # NAME
   docker cp "$here/image/paseo-config.json" "$prefix-$1:/tmp/paseo-config.json"
   docker exec -u paseo -e KAW_PASEO_SEED=/tmp/paseo-config.json "$prefix-$1" node /tmp/paseo-setup.js
   # Before the restart: Paseo looks for the harnesses when it starts.
-  standins "$1" "$([ "$part" = screens ] && echo "$clone" || echo :)"
-  # GitHub: the repositories the test clones are local ones. "private-app" asks for a sign-in,
-  # "slow" waits for /tmp/go.
+  standins "$1"
+  # git: the repositories the test clones are local ones. "private-app" asks for a login until the
+  # sandbox has an account (/tmp/signed-github), "slow" waits for /tmp/go.
   standin "$1" git <<'SH'
 #!/bin/sh
 real=/usr/bin/git
@@ -182,6 +157,9 @@ case $url in
   */slow.git) while [ ! -e /tmp/go ]; do sleep 1; done; name=slow ;;
   https://codeberg.org/*/tools.git) opened codeberg.org; name=tools ;;
   https://git.example.net/*/library.git) opened git.example.net; name=library ;;
+  https://git.example.org/*/secret.git)
+    [ -e /tmp/signed-forgejo ] || { echo "fatal: could not read Username for 'https://git.example.org': terminal prompts disabled" >&2; exit 128; }
+    name=library ;;
   https://down.example.org/*) echo "fatal: unable to access '$url/': The requested URL returned error: 502" >&2; exit 128 ;;
   *) exec $real "$@" ;;
 esac

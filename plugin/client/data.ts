@@ -66,5 +66,5 @@ export function useOptions() {
 // Waits for the new lists, so that no button shows what was true before.
 export function useRefresh() {
   const client = useQueryClient();
-  return () => Promise.all(["overview", "projects", "new-project"].map((key) => client.invalidateQueries({ queryKey: [key] })));
+  return () => Promise.all(["overview", "projects", "new-project", "sandbox-menu"].map((key) => client.invalidateQueries({ queryKey: [key] })));
 }

@@ -55,9 +55,23 @@ spec:
             type: object
           spec:
             description: |-
-              AccountSpec is one subscription or API key of a user. The secret is not in it: it is in the
-              Secret "account-<name>", which only the controller reads (ADR 0031).
+              AccountSpec is one subscription or API key of a user (ADR 0031), or an account on a Git server
+              (ADR 0035). The secret is not in it: it is in the Secret "account-<name>".
             properties:
+              commit:
+                description: Commit is the name and address commits get where the
+                  user set none.
+                properties:
+                  email:
+                    maxLength: 320
+                    type: string
+                  name:
+                    maxLength: 200
+                    type: string
+                required:
+                - email
+                - name
+                type: object
               harnesses:
                 description: Harnesses offer the account. With none it is stored and
                   not offered.
@@ -82,7 +96,6 @@ spec:
                   pattern: ^[A-Za-z0-9][A-Za-z0-9._:/-]*$
                   type: string
                 maxItems: 10
-                minItems: 1
                 type: array
                 x-kubernetes-list-type: set
               provider:
@@ -92,9 +105,19 @@ spec:
                 - openai
                 - deepseek
                 - openrouter
+                - github
+                - forgejo
+                - git
                 type: string
                 x-kubernetes-validations:
                 - message: provider is immutable
+                  rule: self == oldSelf
+              server:
+                description: 'Server is where a Git account is: "https://HOST[:PORT]".'
+                maxLength: 261
+                type: string
+                x-kubernetes-validations:
+                - message: server is immutable
                   rule: self == oldSelf
               user:
                 description: User is the name of the User object of the owner.
@@ -106,10 +129,15 @@ spec:
                   rule: self == oldSelf
             required:
             - label
-            - models
             - provider
             - user
             type: object
+            x-kubernetes-validations:
+            - message: a Git account has a server and no models; another has models
+                and no server
+              rule: 'self.provider in [''github'', ''forgejo'', ''git''] ? has(self.server)
+                && !has(self.models) && !has(self.harnesses) : !has(self.server) &&
+                !has(self.commit) && has(self.models) && size(self.models) > 0'
           status:
             description: AccountStatus is what the controller observed.
             properties:

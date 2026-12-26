@@ -4,8 +4,6 @@
 export const accounts = [
   { id: "claude", name: "Claude", label: "Claude", command: "claude auth login", status: "claude auth status", seconds: 900 },
   { id: "codex", name: "Codex", label: "Codex (ChatGPT)", command: "codex login --device-auth", status: "codex login status", seconds: 900 },
-  // The workspace image's command, which also clones the repository afterwards: hence the time.
-  { id: "github", name: "GitHub", label: "GitHub", command: "kaw-github-login", status: "gh auth status --hostname github.com", seconds: 1800 },
 ] as const;
 
 export type Account = (typeof accounts)[number];
@@ -13,7 +11,6 @@ export type Account = (typeof accounts)[number];
 // What the user agrees to by signing in, in the sandbox of that name. `costs`: whether model
 // costs are tracked, which a subscription's are not.
 export function signInWarning(account: Account, place: string, costs: boolean): string {
-  if (account.id === "github") return `An agent in ${place} can then read and change every repository this sign-in covers.`;
   const stored = `Your ${account.label} login is stored in ${place}`;
   return costs ? `${stored}, and agents in it could read it. A subscription isn't counted under model costs.` : `${stored}. Agents in it could read it.`;
 }
@@ -45,7 +42,6 @@ sleep 3600
 const links: Record<Account["id"], { hosts: string[]; paths: string[] }> = {
   claude: { hosts: ["claude.ai", "claude.com", "platform.claude.com"], paths: ["/oauth/authorize", "/cai/oauth/authorize"] },
   codex: { hosts: ["auth.openai.com"], paths: ["/codex/device"] },
-  github: { hosts: ["github.com"], paths: ["/login/device"] },
 };
 
 export function allowedLink(text: string, account: Account): string | undefined {
@@ -64,7 +60,6 @@ export interface SignIn {
   link?: string;
   // The one-time code to enter on the vendor's page. Claude gives one to paste back instead.
   code?: string;
-  cloning: boolean;
   end?: { exit: number; status: number };
 }
 
@@ -84,15 +79,14 @@ export function readSignIn(lines: readonly string[], account: Account): SignIn {
     ...(link ? { link } : {}),
     // Two different ones: no telling which is meant.
     ...(codes.size === 1 && code ? { code } : {}),
-    cloning: lines.some((line) => line.startsWith("Cloning ")),
     ...(end ? { end } : {}),
   };
 }
 
 // Whether the sign-in that ended worked. The status alone only says the account is signed in,
-// maybe from before. GitHub's command goes on to copy the repository in, which may fail after it.
-export function succeeded({ end, cloning }: SignIn, account: Account): boolean {
-  return end?.status === 0 && (end.exit === 0 || (account.id === "github" && cloning));
+// maybe from before.
+export function succeeded({ end }: SignIn): boolean {
+  return end?.status === 0 && end.exit === 0;
 }
 
 // The terminal this browser started for an account of a sandbox. Only that one is taken up again:

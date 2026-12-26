@@ -14,7 +14,6 @@ export default function contribute(client: PluginClientContext) {
   client.addScreen({ id: "project", title: (params) => params.name ?? "Project", Component: ProjectScreen });
   client.addSidebarHeaderItem({ id: "new-project", title: "New project", Component: NewProjectItem });
   client.addSidebarHeaderItem({ id: "setting-up", title: "Projects being set up", Component: SettingUpItem });
-  client.addSidebarFooterIcon({ id: "workspaces", title: "Sandboxes", Component: SandboxesItem });
   client.addSettingsScreen({ id: "accounts", title: "Accounts", icon: "CircleUser", Component: AccountsSettings });
   client.addComposerItem({ id: "sign-in", Component: SignInItem });
   // Our Paseo's (patches/paseo/0013); without it the picker and the sign-in control stay.
@@ -29,6 +28,8 @@ export default function contribute(client: PluginClientContext) {
   };
   lendSheet(Boolean(addNewProject));
   addNewProject?.call(client, { id: "new-project", Component: NewProject });
+  // Our Paseo has the sandboxes in its Hosts menu (patches/paseo/0020); another gets an icon.
+  if (!addNewProject) client.addSidebarFooterIcon({ id: "workspaces", title: "Sandboxes", Component: SandboxesItem });
   lend(client);
   return () => {};
 }

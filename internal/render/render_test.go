@@ -85,18 +85,14 @@ func TestSandboxPod(t *testing.T) {
 		}
 	}
 	clone := s.InitContainers[1]
-	for name, c := range map[string]corev1.Container{"clone": clone, "session": s.Containers[0]} {
-		e := envOf(c)
-		if e["KAW_REPO_REF"] != "v$$(HOME)" || e["KAW_REPO_URL"] != "https://github.com/a/b.git" || e["KAW_REPO_DIR"] != "b" {
-			t.Errorf("%s: %v", name, e)
-		}
+	if e := envOf(clone); e["KAW_REPO_REF"] != "v$$(HOME)" || e["KAW_REPO_URL"] != "https://github.com/a/b.git" || e["KAW_REPO_DIR"] != "b" {
+		t.Errorf("clone: %v", e)
 	}
 	if envOf(clone)["GIT_TERMINAL_PROMPT"] != "0" || env["GIT_TERMINAL_PROMPT"] != "" {
 		t.Error("only the start may not ask")
 	}
-	// One script, in the session container for kaw-github-login.
-	if got := strings.ReplaceAll(env["KAW_CLONE_SCRIPT"], "$$", "$"); got != cloneScript || clone.Command[4] != cloneScript {
-		t.Error("another script", got)
+	if clone.Command[4] != cloneScript || env["KAW_CLONE_SCRIPT"] != "" || env["KAW_REPO_URL"] != "" {
+		t.Error("cloning is the init container's alone")
 	}
 	if strings.Contains(strings.Join(clone.Command, " "), "a/b") {
 		t.Error("URL interpolated into the script")
@@ -105,9 +101,6 @@ func TestSandboxPod(t *testing.T) {
 	w := testWorkspace()
 	w.Profile.VendorHosts, w.RepoURL = nil, ""
 	s = w.PodTemplate("10.0.0.9").Spec
-	if _, ok := envOf(s.Containers[0])["KAW_CLONE_SCRIPT"]; ok {
-		t.Error("clone script without a repository")
-	}
 	if !slices.Equal(s.HostAliases[0].Hostnames, []string{"demo-proxy"}) || len(s.InitContainers) != 1 {
 		t.Error("no vendor hosts and no repository")
 	}
@@ -115,7 +108,7 @@ func TestSandboxPod(t *testing.T) {
 
 func TestProxy(t *testing.T) {
 	w := testWorkspace()
-	files := ProxyConfigs(w.Profile, w.Grants, nil, nil)
+	files := ProxyConfigs(w.Profile, w.Grants, nil, nil, nil)
 	for _, want := range []string{"api.deepseek.com", "github.com", "GRANT_OPEN_MODEL", "placeholder-open-model", "192.168.0.0/16"} {
 		if !strings.Contains(files[configFileTLS], want) {
 			t.Errorf("tls config misses %s", want)
@@ -135,7 +128,7 @@ func TestProxy(t *testing.T) {
 		t.Error("require_tls", files[configFileTLS])
 	}
 	// LiteLLM is plain HTTP inside the cluster.
-	if llm := ProxyConfigs(w.Profile, nil, &LLM{Host: "llm.ns.svc"}, nil); strings.Contains(llm[configFileTLS], "require_tls") {
+	if llm := ProxyConfigs(w.Profile, nil, &LLM{Host: "llm.ns.svc"}, nil, nil); strings.Contains(llm[configFileTLS], "require_tls") {
 		t.Error("require_tls on LiteLLM", llm[configFileTLS])
 	}
 
@@ -152,7 +145,7 @@ func TestProxy(t *testing.T) {
 		t.Error("hash ignores the CA")
 	}
 	w.Grants = nil
-	if ConfigHash(files, nil, nil) == ConfigHash(ProxyConfigs(w.Profile, w.Grants, nil, nil), nil, nil) {
+	if ConfigHash(files, nil, nil) == ConfigHash(ProxyConfigs(w.Profile, w.Grants, nil, nil, nil), nil, nil) {
 		t.Error("hash ignores grants")
 	}
 }
@@ -229,14 +222,14 @@ func TestCloneScript(t *testing.T) {
 	}
 	run := func(ref, dir string) error { return script(filepath.ToSlash(origin), ref, dir, "-c", cloneScript) }
 	gone := filepath.ToSlash(filepath.Join(origin, "gone"))
-	// Signing in to GitHub only helps with a repository there.
-	for url, hinted := range map[string]bool{"https://github.com/a/b": true, "https://example.org/github.com/b": false} {
+	// An account only helps where accounts are on.
+	for stand, hinted := range map[string]bool{"1": true, "": false} {
 		c := exec.Command(sh, "-c", initCloneScript, "sh", "exit 1")
 		c.Dir = work
-		c.Env = append(os.Environ(), "KAW_REPO_URL="+url, "KAW_REPO_DIR=hint", "HTTPS_PROXY=")
+		c.Env = append(os.Environ(), "KAW_REPO_URL=https://example.org/a/b", "KAW_REPO_DIR=hint", "HTTPS_PROXY=", "KAW_GIT_ACCOUNTS="+stand)
 		if out, err := c.CombinedOutput(); err != nil || !strings.Contains(string(out), notCloned) ||
-			strings.Contains(string(out), "kaw-github-login") != hinted {
-			t.Errorf("%s: %s %v", url, out, err)
+			strings.Contains(string(out), "choose an account") != hinted {
+			t.Errorf("%q: %s %v", stand, out, err)
 		}
 	}
 	partial := func() {
@@ -350,17 +343,17 @@ func TestAllowedHosts(t *testing.T) {
 	// Go's proxy sends large modules to a bucket host that holds anyone's files: only its
 	// own folder there, and only to read.
 	const rule = "/proxy-golang-org-prod/*"
-	if strings.Contains(ProxyConfigs(w.Profile, nil, nil, nil)[configFileTLS], rule) {
+	if strings.Contains(ProxyConfigs(w.Profile, nil, nil, nil, nil)[configFileTLS], rule) {
 		t.Error("a rule without the Go proxy")
 	}
 	w.Profile.AllowedHosts = []string{"proxy.golang.org"}
-	tls := ProxyConfigs(w.Profile, nil, nil, nil)[configFileTLS]
+	tls := ProxyConfigs(w.Profile, nil, nil, nil, nil)[configFileTLS]
 	for _, want := range []string{rule, "host: storage.googleapis.com", "- CONNECT", "- GET", "- HEAD"} {
 		if !strings.Contains(tls, want) {
 			t.Error("missing", want, tls)
 		}
 	}
-	if strings.Contains(ProxyConfigs(w.Profile, nil, nil, nil)[configFileSNI], rule) {
+	if strings.Contains(ProxyConfigs(w.Profile, nil, nil, nil, nil)[configFileSNI], rule) {
 		t.Error("the SNI proxy has the rule")
 	}
 }

@@ -39,11 +39,16 @@ func (h *Handler) startSignIn(r *http.Request, u *v1alpha1.User) (int, any, erro
 	if err := decodeSecret(r, &req); err != nil {
 		return 0, nil, err
 	}
-	p, ok := accounts.ProviderByID(req.Provider)
-	if !ok || !slices.Contains(accounts.SignInProviders, p.ID) {
+	if !slices.Contains(accounts.SignInProviders, req.Provider) {
 		return 0, nil, invalid("signing in is not possible for this provider")
 	}
-	start := accounts.SignInRequest{User: u.Name, Provider: p.ID}
+	// GitHub's accounts are named after their login.
+	git := accounts.IsGit(req.Provider)
+	if git && req.Label != "" {
+		return 0, nil, invalid("a Git account has no name")
+	}
+	p, _ := accounts.ProviderByID(req.Provider)
+	start := accounts.SignInRequest{User: u.Name, Provider: req.Provider}
 	if req.Account != "" {
 		if req.Label != "" {
 			return 0, nil, invalid("sign in to an account or a new one, not both")
@@ -52,14 +57,16 @@ func (h *Handler) startSignIn(r *http.Request, u *v1alpha1.User) (int, any, erro
 		if err != nil {
 			return 0, nil, err
 		}
-		if acc.Spec.Provider != p.ID {
+		if acc.Spec.Provider != req.Provider {
 			return 0, nil, invalid("this account is of another provider")
 		}
 		start.Account = acc.Name
 	} else {
-		start.Label = cmp.Or(req.Label, p.Label)
-		if err := check(accounts.CheckLabel(start.Label)); err != nil {
-			return 0, nil, err
+		if !git {
+			start.Label = cmp.Or(req.Label, p.Label)
+			if err := check(accounts.CheckLabel(start.Label)); err != nil {
+				return 0, nil, err
+			}
 		}
 		// As the intake counts them: also those being deleted.
 		var list v1alpha1.AccountList

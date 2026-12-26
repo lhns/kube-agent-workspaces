@@ -243,11 +243,13 @@ def guarded(p):
 
     def plugin():
         pg.goto(GATEWAY + "/", wait_until="domcontentloaded")
+        # Paseo's Hosts menu, which lists the sandboxes here.
         pg.get_by_role("button", name="Sandboxes", exact=True).first.click()
+        pg.get_by_test_id("sidebar-sandbox-manage").click()
         expect(pg.get_by_test_id("kaw-new").locator("visible=true")).to_be_visible()
         expect(pg.get_by_test_id("kaw-add-box").locator("visible=true")).to_be_visible()
 
-    def restore_and_github():
+    def dialogs_and_sign_in():
         # Whatever the policy refuses from here on is ours, unless it is what a file or the agent
         # asks of the outside again.
         seen = len(violations)
@@ -257,14 +259,29 @@ def guarded(p):
         tid("kaw-confirm").click()
         expect(tid("kaw-state-old")).to_be_visible()
         tid("kaw-more-box").click()
-        tid("kaw-signin-github-box").click()
-        tid("kaw-confirm").click()
+        tid("kaw-access-box").click()
+        expect(tid("kaw-access-accounts")).to_be_visible()
+        tid("kaw-cancel").click()
+        expect(tid("kaw-access-accounts")).to_have_count(0)
+        tid("kaw-to-accounts").click()
+        tid("kaw-add-git-account").click()
+        tid("kaw-git-other").click()
+        expect(tid("kaw-git-server")).to_be_visible()
+        tid("kaw-cancel").click()
+        expect(tid("kaw-git-server")).to_have_count(0)
+        # The sign-in inside a sandbox, whose terminal nobody sees. It is at the message bar where
+        # there are no accounts for models.
+        pg.route("**/.kaw/api/v1/accounts", lambda r: r.fulfill(json={"enabled": False, "providers": [], "accounts": [], "restartNeeded": []}))
+        pg.goto(f"{GATEWAY}/h/{box_id}/workspace/{workspace}", wait_until="domcontentloaded")
+        tid("workspace-new-tab-button").first.click()
+        pg.get_by_test_id("workspace-new-tab-menu-agent").click()
+        tid("kaw-composer-signin-codex").click()
         # The stand-in signs nobody in; what counts is that the dialog and the terminal behind it work.
         expect(tid("kaw-signin-status")).to_contain_text("That didn't work", timeout=60000)
         with pg.expect_event("load"):
             tid("kaw-signin-terminal").click()
         pg.wait_for_function("() => window.kawShown()", timeout=60000)
-        on_screen("github-stand-in")
+        on_screen("signin-stand-in")
         ours = [v for v in violations[seen:] if "outside" not in v]
         assert not ours, f"the policy refused: {ours}"
 
@@ -272,7 +289,7 @@ def guarded(p):
                        ("HTML preview with meta refresh", html_refresh), ("HTML preview with a script", html_script),
                        ("terminal", terminal), ("Ctrl+V", ctrl_v), ("OSC 52", osc52), ("agent chat", chat),
                        ("file editor", editor), ("diff view", diff), ("plugin page", plugin),
-                       ("Restore and GitHub sign-in", restore_and_github), ("nothing left", quiet)):
+                       ("our dialogs and a sandbox sign-in", dialogs_and_sign_in), ("nothing left", quiet)):
         check(name, step, pg)
 
     # For the reader: what the policy refused. Outside images and previews' scripts are meant.

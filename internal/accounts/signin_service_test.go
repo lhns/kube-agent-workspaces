@@ -539,3 +539,120 @@ func TestSignInRequests(t *testing.T) {
 	s.ask(accounts.PathSignInCancel, accounts.SignInRef{User: "u", ID: st.ID})
 	s.ask(accounts.PathSignInCancel, accounts.SignInRef{User: "v", ID: other.ID})
 }
+
+// ghStandIn does what `gh auth login --web --no-expiring` and `gh auth token` do, as tried with
+// gh 2.108: the code on stderr, the token in HOME. Usage: its MODE and RECORD are written in.
+const ghStandIn = `#!/bin/sh
+if [ "$2" = token ]; then cat "$HOME/token"; exit; fi
+echo "$*" >"$RECORD/args"
+env >"$RECORD/env"
+[ -t 0 ] && exit 9
+printf '\n! First copy your one-time code: ABCD-1234\nOpen this URL to continue in your web browser: https://github.com/login/device\n' >&2
+[ "$MODE" = hang ] && exec sleep 600
+until [ -e "$RECORD/go" ]; do sleep 0.05; done
+[ "$MODE" = fail ] && exit 1
+mkdir -p "$HOME/.config/gh"
+printf 'github.com:\n    oauth_token: gho_madeUpToken123\n' >"$HOME/.config/gh/hosts.yml"
+[ "$MODE" != expiring ] || printf '    oauth_token_expiry: 2030-01-01\n' >>"$HOME/.config/gh/hosts.yml"
+echo gho_madeUpToken123 >"$HOME/token"
+`
+
+func startGitHub(t *testing.T, mode string, answers ...intakeAnswer) *service {
+	t.Helper()
+	dir := t.TempDir()
+	gh := filepath.Join(dir, "gh")
+	script := strings.NewReplacer(`"$MODE"`, `"`+mode+`"`).Replace(ghStandIn)
+	s := startService(t, "", map[string]any{"gh": gh}, answers...)
+	script = strings.ReplaceAll(script, "$RECORD", s.record)
+	if err := os.WriteFile(gh, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func (s *service) gitHub(account string) accounts.SignInState {
+	s.t.Helper()
+	st := s.ask(accounts.PathSignIn, accounts.SignInRequest{User: "u", Provider: "github", Account: account})
+	return s.until(st.ID, accounts.SignInWaiting)
+}
+
+func (s *service) approve() {
+	s.t.Helper()
+	if err := os.WriteFile(filepath.Join(s.record, "go"), nil, 0o600); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+func TestSignInGitHub(t *testing.T) {
+	for name, tc := range map[string]struct{ account, want string }{
+		"new":   {"", `{"user":"u","provider":"github","key":"gho_madeUpToken123","signedIn":true}`},
+		"again": {"a00000000000a", `{"user":"u","account":"a00000000000a","key":"gho_madeUpToken123","signedIn":true}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			answer := created
+			if tc.account != "" {
+				answer = replaced
+			}
+			s := startGitHub(t, "ok", answer)
+			st := s.gitHub(tc.account)
+			if st.UserCode != "ABCD-1234" || st.Link != "https://github.com/login/device" {
+				t.Fatalf("%+v", st)
+			}
+			// GitHub takes the code on its own page.
+			if status, _, _ := s.post(accounts.PathSignInCode, serviceToken, accounts.SignInCode{User: "u", ID: st.ID, Code: "x"}); status != 400 {
+				t.Error("a code was taken", status)
+			}
+			args, _ := os.ReadFile(filepath.Join(s.record, "args"))
+			env, _ := os.ReadFile(filepath.Join(s.record, "env"))
+			if strings.TrimSpace(string(args)) != "auth login --hostname github.com --git-protocol https --web --no-expiring" ||
+				strings.Contains(string(env), "KAW_") || !strings.Contains(string(env), "GH_PROMPT_DISABLED=1") {
+				t.Error("run as", string(args), string(env))
+			}
+			s.approve()
+			done := s.until(st.ID, accounts.SignInDone)
+			if done.UserCode != "" || done.Account != "a00000000000a" {
+				t.Errorf("%+v", done)
+			}
+			if calls := s.intake.sent(); len(calls) != 1 || calls[0].body != tc.want {
+				t.Error("sent to the intake:", calls)
+			}
+			s.gone()
+			if strings.Contains(s.said.String(), "gho_") {
+				t.Error("the token was logged or answered")
+			}
+		})
+	}
+}
+
+func TestSignInGitHubFails(t *testing.T) {
+	for mode, want := range map[string]string{"fail": "didn't work", "expiring": "Paste a token instead"} {
+		t.Run(mode, func(t *testing.T) {
+			s := startGitHub(t, mode)
+			st := s.gitHub("")
+			s.approve()
+			if got := s.until(st.ID, accounts.SignInFailed); !strings.Contains(got.Message, want) {
+				t.Errorf("%+v", got)
+			}
+			if len(s.intake.sent()) != 0 {
+				t.Error("something was stored")
+			}
+			s.gone()
+		})
+	}
+	t.Run("cancel", func(t *testing.T) {
+		s := startGitHub(t, "hang")
+		st := s.gitHub("")
+		if got := s.ask(accounts.PathSignInCancel, accounts.SignInRef{User: "u", ID: st.ID}); got.State != accounts.SignInFailed {
+			t.Errorf("%+v", got)
+		}
+		s.gone()
+	})
+	t.Run("there already", func(t *testing.T) {
+		s := startGitHub(t, "ok", intakeAnswer{status: 409, body: `{"code":"conflict","message":"you have this account already"}`})
+		st := s.gitHub("")
+		s.approve()
+		if got := s.until(st.ID, accounts.SignInFailed); got.Message != "You have this account already. Switch to the other account on GitHub first." {
+			t.Errorf("%+v", got)
+		}
+	})
+}
