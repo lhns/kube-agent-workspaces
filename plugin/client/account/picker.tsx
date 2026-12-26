@@ -11,7 +11,7 @@ import { accounts as signIns } from "../signin/signin";
 import { AddAccountDialog } from "./add";
 import { restart, useAccounts, useRestarting } from "./data";
 import { hasOwnLogin, isAuthError, services, type OwnAgent } from "./login";
-import { addableAgents, defaultName, entryId, OWN, pendingSignIn, placeOfModel, type PendingSignIn, type Place } from "./model";
+import { addableAgents, defaultName, entryId, OWN, pendingSignIn, placeOfModel, unusableHint, type PendingSignIn, type Place } from "./model";
 import { emptyState, providedLabel, signInNotice, waiting, type Failed, type Notice, type Target } from "./notice";
 import { answered, loginFor, sayFailed, saySignedIn, useOwnLogins, useSignInNews, type List } from "./own";
 import { useReadyAccounts } from "./ready";
@@ -30,6 +30,7 @@ export interface PickerAccounts {
   manage: Action;
   pending(agentId: string, present: readonly string[]): PickerAccount[];
   empty(agentId: string): { text: string; hint: string; button: Action } | null;
+  hint(agentId: string): string | null;
   provided(models: readonly string[]): string;
   refresh(): void;
   last(agentId: string): string | undefined;
@@ -141,6 +142,7 @@ export function ModelAccounts({ theme, host, layout, onAccounts, list }: PickerP
         const state = emptyState(agentId, data, loginOf(agentId));
         return state && { text: state.text, hint: state.hint, button: { label: state.button, run: () => signIn(agentId) } };
       },
+      hint: (agentId) => unusableHint(data.accounts, agentId),
       provided: (models) => providedLabel(models, data.providers),
       refresh: () => {
         logins.refresh();

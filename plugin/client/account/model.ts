@@ -2,7 +2,7 @@
 import type { Account, SignInFor, Vendor, Workspace } from "../api";
 import type { Store } from "../signin/signin";
 
-export const agentNames: Record<string, string> = { claude: "Claude", codex: "Codex", opencode: "OpenCode", omp: "omp" };
+export const agentNames: Record<string, string> = { claude: "Claude", codex: "Codex", opencode: "OpenCode", omp: "Oh My Pi" };
 
 // OpenCode and omp hold every account's models in one entry, told apart by what their ids start with.
 const prefixed = ["opencode", "omp"];
@@ -52,9 +52,22 @@ export function placeOfModel(accounts: readonly Account[], providerId: string, m
   return at(agent, account ?? (/^a[0-9a-f]{12}$/.test(rest) ? removed(rest) : SHARED), modelId ?? "");
 }
 
-// The agents a new account can be offered in by any vendor.
+// The agents a new account can be offered in by any vendor. Oh My Pi takes what OpenCode takes.
 export function addableAgents(vendors: readonly Vendor[]): string[] {
-  return [...new Set(vendors.flatMap((v) => v.harnesses))];
+  const agents = [...new Set(vendors.flatMap((v) => v.harnesses))];
+  return agents.includes("opencode") && !agents.includes("omp") ? [...agents, "omp"] : agents;
+}
+
+// The vendors whose accounts can be added from an agent's picker: at OpenCode and Oh My Pi only
+// those that work there, which a subscription of Claude doesn't.
+export function vendorsFor(vendors: readonly Vendor[], agent: string | undefined): Vendor[] {
+  return vendors.filter((v) => !agent || !prefixed.includes(agent) || v.harnesses.includes("opencode"));
+}
+
+// Why an account the user has is not among an agent's.
+export function unusableHint(accounts: readonly Pick<Account, "provider">[], agent: string): string | null {
+  if (agent === "claude" || !accounts.some((a) => a.provider === "claude")) return null;
+  return "Claude subscriptions only work in Claude. Add an API key to use other models here.";
 }
 
 // The vendor whose account an agent asks for first.

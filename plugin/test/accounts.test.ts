@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defaultName, entryId, firstVendor, keepSignIn, pendingSignIn, placeOfModel, restarter, signInFor, spentText } from "../client/account/model.ts";
+import { addableAgents, unusableHint, vendorsFor, defaultName, entryId, firstVendor, keepSignIn, pendingSignIn, placeOfModel, restarter, signInFor, spentText } from "../client/account/model.ts";
 import { createApi, type Account, type Fetch } from "../client/api.ts";
 
 const account = (id: string, label: string, more: Partial<Account> = {}): Account => ({
@@ -130,4 +130,15 @@ test("an unknown sign-in is told apart from a failed request", async () => {
   const reply = (status: number, body: unknown) => ({ status, type: "basic", headers: { get: () => "application/json" }, json: async () => body });
   const fetch: Fetch = async (url) => (url.endsWith("me") ? reply(200, { csrf: "tok" }) : reply(404, { error: { code: "not_found", message: "there is no such sign-in" } }));
   await assert.rejects(createApi(fetch).signInState("s1"), { code: "not_found", message: "There is no such sign-in." });
+});
+
+test("OpenCode and Oh My Pi offer the vendors that work there, and say why a subscription doesn't", () => {
+  const vendor = (id: string, harnesses: string[]) => ({ id, label: id, billing: "vendor", harnesses, defaultHarnesses: harnesses, models: [] });
+  const vendors = [vendor("claude", ["claude"]), vendor("deepseek", ["claude", "codex", "opencode"])];
+  assert.deepEqual(addableAgents(vendors), ["claude", "codex", "opencode", "omp"]);
+  assert.deepEqual(vendorsFor(vendors, "omp").map((v) => v.id), ["deepseek"]);
+  assert.deepEqual(vendorsFor(vendors, "claude").map((v) => v.id), ["claude", "deepseek"]);
+  assert.equal(unusableHint([work], "claude"), null);
+  assert.match(unusableHint([work], "omp")!, /only work in Claude/);
+  assert.equal(unusableHint([], "opencode"), null);
 });

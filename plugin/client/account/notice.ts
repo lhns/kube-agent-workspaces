@@ -103,7 +103,7 @@ export function emptyState(agent: OwnAgent, data: Pick<Accounts, "accounts" | "s
 // model's where there is one.
 export function providedLabel(models: readonly string[], vendors: readonly { id: string; label: string }[]): string {
   const names = [...new Set(models)];
-  const vendor = vendors.find((v) => names.length > 0 && names.every((name) => name.toLowerCase().startsWith(`${v.id}-`)));
+  const vendor = vendors.find((v) => names.length > 0 && names.every((name) => `${name.toLowerCase()}-`.startsWith(`${v.id}-`)));
   const name = vendor?.label ?? (names.length === 1 ? names[0] : undefined);
   return name ? `Provided: ${name}` : "Provided";
 }

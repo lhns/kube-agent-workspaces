@@ -10,7 +10,7 @@ import { Field } from "../dialogs";
 import { store } from "../open";
 import { Added } from "./added";
 import { useRefreshAccounts } from "./data";
-import { defaultName, firstVendor, pendingSignIn, type PendingSignIn } from "./model";
+import { defaultName, firstVendor, vendorsFor, pendingSignIn, type PendingSignIn } from "./model";
 import { AccountSignIn } from "./sign-in";
 import { otherKind, vendorChoices } from "./vendors";
 
@@ -34,9 +34,10 @@ export function AddAccountDialog({
 }) {
   const refresh = useRefreshAccounts();
   const { busy, error, run } = useAction();
-  const choices = vendorChoices(accounts.providers);
+  const offered = vendorsFor(accounts.providers, agent);
+  const choices = vendorChoices(offered);
   // The provider chosen: a vendor, and its way where it has two.
-  const [chosen, setChosen] = useState(() => firstVendor(accounts.providers, agent)?.id ?? "");
+  const [chosen, setChosen] = useState(() => firstVendor(offered, agent)?.id ?? "");
   const [key, setKey] = useState("");
   const [name, setName] = useState<string | null>(null);
   const [tested, setTested] = useState<TestResult | null>(null);

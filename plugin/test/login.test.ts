@@ -113,6 +113,7 @@ test("the empty state only with no account of the user's and no login in the san
 test("the administrator's models are named after their vendor or model", () => {
   const vendors = [{ id: "deepseek", label: "DeepSeek" }];
   assert.equal(providedLabel(["deepseek-chat", "deepseek-reasoner"], vendors), "Provided: DeepSeek");
+  assert.equal(providedLabel(["deepseek"], vendors), "Provided: DeepSeek");
   assert.equal(providedLabel(["qwen"], vendors), "Provided: qwen");
   assert.equal(providedLabel(["qwen", "deepseek-chat"], vendors), "Provided");
 });
