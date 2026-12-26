@@ -139,3 +139,29 @@ func TestMissingVariables(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+// A pod whose list of accounts is behind needs a restart only where nothing follows the list.
+func TestAccountsApplied(t *testing.T) {
+	w := render.Workspace{Name: "demo", LLM: &render.LLM{AccountsKey: []byte("sk-x"), Accounts: []render.Account{{ID: "a000000000001", Label: "New"}}}}
+	desired, err := w.Sandbox(true, "10.0.0.9")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.LLM.Accounts = nil
+	pod := &corev1.Pod{Spec: w.PodTemplate("10.0.0.9").Spec}
+	stale := func(ws *v1alpha1.Workspace) bool {
+		accountsApplied(ws, desired, pod)
+		return meta.IsStatusConditionFalse(ws.Status.Conditions, v1alpha1.ConditionAccountsApplied)
+	}
+	ws := &v1alpha1.Workspace{}
+	if !stale(ws) {
+		t.Error("an older image shows no need of a restart")
+	}
+	pod.Status.InitContainerStatuses = []corev1.ContainerStatus{{Name: "ca-bundle", State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{Message: "live-accounts\n"}}}}
+	if stale(ws) {
+		t.Error("a sandbox that follows the list is to be restarted")
+	}
+	if initMessage(*pod) != "" {
+		t.Error("the user is told", initMessage(*pod))
+	}
+}

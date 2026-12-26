@@ -16,6 +16,7 @@ if [ "$(id -u)" = 0 ]; then
   [ "$(stat -c %u "$HOME")" != 0 ] || chown paseo:paseo "$HOME"
   as="gosu paseo"
 fi
+accounts=$(cat "${KAW_ACCOUNTS_FILE:-/etc/kaw/accounts/accounts.json}" 2>/dev/null) || accounts=
 $as sh -c '
   umask 077
   dir=${PASEO_HOME:-/home/paseo/.paseo}
@@ -27,6 +28,8 @@ $as sh -c '
   # The provider files must not keep a workspace from starting.
   /usr/local/bin/node /etc/kaw/litellm-setup.js || echo "kaw: the LiteLLM provider was not set up" >&2
 '
+
+$as sh /etc/kaw/accounts-live.sh "$accounts" &
 
 # A login from before Git accounts is removed; it must not hold the start up (github-logout.sh).
 if [ "${GH_TOKEN:-}" = placeholder_git ]; then

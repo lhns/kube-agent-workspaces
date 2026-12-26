@@ -581,7 +581,7 @@ ok "Claude Code and Codex have entries only for models that are offered there"
 # Each of the owner's accounts gets entries of its own, told apart by the user's name for it,
 # also when two offer the same model.
 account() {
-  echo "{\"id\":\"$1\",\"label\":\"$2\",\"harnesses\":[\"claude\",\"codex\",\"opencode\"],\"models\":[{\"name\":\"vendor/own\",\"label\":\"Own 1\",\"contextWindow\":64000,\"maxOutputTokens\":1000}],\"key\":\"placeholder_account_$1\"}"
+  echo "{\"id\":\"$1\",\"label\":\"$2\",\"harnesses\":[\"claude\",\"codex\",\"opencode\",\"omp\"],\"models\":[{\"name\":\"vendor/own\",\"label\":\"Own 1\",\"contextWindow\":64000,\"maxOutputTokens\":1000}],\"key\":\"placeholder_account_$1\"}"
 }
 owned="KAW_ACCOUNTS=[$(account a000000000001 Work),$(account a000000000002 Home)]"
 start "${llm[@]}" -e 'KAW_LLM_MODELS=[{"name":"vendor/first","maxOutputTokens":1000}]' -e "$owned"
@@ -604,10 +604,89 @@ catalog=$(run sh -c 'codex -c "model_catalog_json=\"$HOME/.kaw/codex-models-a000
 grep -q '"slug":"vendor/own"' <<<"$catalog" || fail "the model isn't in the account's catalog"
 opencode_lists kaw-a000000000001/vendor/own
 opencode_lists kaw-a000000000002/vendor/own
+for id in a000000000001 a000000000002; do
+  models=$(run omp models "kaw-$id" 2>&1) || fail "omp models: $models"
+  grep -q 'vendor/own' <<<"$models" || fail "omp doesn't list the account's model: $models"
+done
 start "${llm[@]}" -e 'KAW_LLM_MODELS=[{"name":"vendor/first","maxOutputTokens":1000}]'
 [ "$(entry "Object.keys(p).filter(k=>k.startsWith('kaw-')).length")" = 0 ] || fail "entries of removed accounts stayed"
 ! has '/home/paseo/.kaw/codex-models-a000000000001.json' || fail "a removed account's catalog stayed"
 ok "accounts have entries of their own, removed with them"
+
+# The same while the sandbox runs, out of the file the pod shows (ADR 0037).
+list=/home/paseo/accounts.json
+following=(-e "KAW_ACCOUNTS_FILE=$list" -e LITELLM_BASE_URL=http://127.0.0.1:8999/v1 -e LITELLM_API_KEY=placeholder)
+accounts_are() { # ACCOUNT...
+  local IFS=,
+  docker exec -i "$name" sh -c "cat > $list.new && mv $list.new $list" <<<"[$*]"
+}
+# within SECONDS WHAT COMMAND...
+within() {
+  local deadline=$((SECONDS + $1)) what=$2
+  shift 2
+  until "$@"; do
+    [ "$SECONDS" -lt "$deadline" ] || fail "$what"
+    sleep 1
+  done
+}
+shows() { local out; out=$(run paseo provider "$1" ${2:+"$2"} 2>&1) && grep -q "$3" <<<"$out"; }
+shows_not() { local out; out=$(run paseo provider "$1" ${2:+"$2"} 2>&1) && ! grep -q "$3" <<<"$out"; }
+written() { run sh -c 'cat ~/.paseo/config.json ~/.kaw/opencode.json ~/.kaw/omp.json'; }
+accounts_are "$(account a000000000001 Work)"
+start "${following[@]}"
+docker cp "$here/env-model.js" "$name:/tmp/env-model.js"
+docker exec -d "$name" node /tmp/env-model.js
+within 60 "no entry at the start" shows ls '' 'Codex · Work'
+within 60 "omp's models at the start" shows models omp kaw-a000000000001/vendor/own
+opencode=$(run pgrep -of 'opencode serve')
+accounts_are "$(account a000000000001 Office)" "$(account a000000000002 Home)"
+for label in 'Claude Code · Office' 'Claude Code · Home' 'Codex · Home'; do
+  within 30 "Paseo doesn't take '$label' while it runs" shows ls '' "$label"
+done
+for harness in opencode omp; do
+  within 30 "$harness doesn't show the new account" shows models $harness kaw-a000000000002/vendor/own
+done
+[ "$(run pgrep -of 'opencode serve')" = "$opencode" ] || fail "OpenCode's server was started again"
+# Each harness reaches the model with the new account's stand-in.
+for provider in kaw-claude-a000000000002/vendor/own kaw-codex-a000000000002/vendor/own \
+  opencode/kaw-a000000000002/vendor/own omp/kaw-a000000000002/vendor/own; do
+  run rm -f /tmp/env-model.seen
+  docker exec -w /workspace "$name" timeout 90 paseo run --provider "$provider" "hi" >/dev/null 2>&1 || fail "a chat with $provider"
+  run grep -q '^vendor/own Bearer placeholder_account_a000000000002 ' /tmp/env-model.seen || fail "$provider: $(run cat /tmp/env-model.seen)"
+done
+live=$(written)
+start "${following[@]}"
+[ "$(written)" = "$live" ] || fail "a start writes something else than the running sandbox"
+within 60 "no entry after the start" shows ls '' 'Claude Code · Home'
+accounts_are
+within 30 "a removed account's entry stays" shows_not ls '' 'kaw-'
+for harness in opencode omp; do
+  within 30 "$harness keeps a removed account" shows_not models $harness kaw-a
+done
+run rm "$list"
+ok "accounts come and go while the sandbox runs"
+
+# The thinking levels we offer for Claude's models (internal/accounts) are the pinned Claude Code's.
+source=$here/../internal/accounts/accounts.go
+levels=$(sed -n 's/^\tallEfforts *= .*{\(.*\)}$/\1/p' "$source" | tr -d '",')
+claude_models=$(sed -n '/^var claudeModels/,/^}/s/.*Name: "\([^"]*\)".*/\1/p' "$source")
+[ -n "$levels" ] && [ "$(wc -w <<<"$claude_models")" -ge 4 ] || fail "no levels or models in $source"
+start
+docker cp "$here/env-model.js" "$name:/tmp/env-model.js"
+docker exec -d "$name" node /tmp/env-model.js
+ask_claude() { run env ANTHROPIC_BASE_URL=http://127.0.0.1:8999 ANTHROPIC_AUTH_TOKEN=x timeout 60 claude -p "$@" hi 2>&1 </dev/null; }
+warned=$(ask_claude --effort none-such) || fail "claude --effort: $warned"
+grep -qF "Valid values: ${levels// /, }." <<<"$warned" || fail "Claude Code's levels are others than '$levels': $warned"
+for model_name in $claude_models; do
+  # As accounts.go says, "medium" is the default of each.
+  for level in '' $levels; do
+    run rm -f /tmp/env-model.seen
+    ask_claude --model "$model_name" ${level:+--effort "$level"} >/dev/null || fail "claude --model $model_name --effort $level"
+    run grep -q "^$model_name Bearer x ${level:-medium}$" /tmp/env-model.seen ||
+      fail "$model_name with '$level' asks for: $(run cat /tmp/env-model.seen)"
+  done
+done
+ok "the levels of Claude's models are Claude Code's"
 
 start
 for file in $ours; do ! has "$file" || fail "$file stayed"; done

@@ -24,6 +24,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
 	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
 	"github.com/lhns/kube-agent-workspaces/internal/accounts"
@@ -158,6 +159,16 @@ func sandboxAccounts(t *testing.T, ws string) string {
 	return ""
 }
 
+// sandboxList is the list of accounts that the sandbox's pod is to show.
+func sandboxList(t *testing.T, ws string) string {
+	t.Helper()
+	u := &unstructured.Unstructured{}
+	u.SetGroupVersionKind(sandboxGVK)
+	get(t, ws, u)
+	list, _, _ := unstructured.NestedString(u.Object, "spec", "podTemplate", "metadata", "annotations", names.AnnotationAccounts)
+	return list
+}
+
 // noSecret fails if any object but the Secrets, or the log, holds one of the values.
 func noSecret(t *testing.T, values ...string) {
 	t.Helper()
@@ -204,6 +215,9 @@ func TestAccount(t *testing.T) {
 
 	acc := addAccount(t, accounts.CreateRequest{User: user.Name, Provider: "anthropic", Label: "Work $(HOME)", Key: secret,
 		Models: []string{"claude-opus-5-6", "my-own-model"}, Harnesses: []string{"claude", "opencode"}})
+	if acc.Annotations[v1alpha1.AnnotationOmp] == "" {
+		t.Error("omp would be added to what the user chose")
+	}
 	if ref := metav1.GetControllerOf(acc); ref == nil || ref.Kind != "User" || ref.UID != user.UID {
 		t.Error("the account is not owned by its user", ref)
 	}
@@ -243,25 +257,25 @@ func TestAccount(t *testing.T) {
 	}
 	stored := &corev1.Secret{}
 	get(t, "acc-one-accounts", stored)
-	if !metav1.IsControlledBy(stored, ws) || string(stored.Data[acc.Name]) != value {
+	if !metav1.IsControlledBy(stored, ws) || render.AccountKey(stored.Data[render.LLMSecretKey], acc.Name) != value {
 		t.Error("the sandbox's Secret")
 	}
 	placeholder := render.AccountPlaceholder(acc.Name)
-	eventually(t, "proxy rolled", func() bool {
-		cm := &corev1.ConfigMap{}
-		p := &appsv1.Deployment{}
-		return suite.c.Get(ctx, key("acc-one-proxy"), cm) == nil && strings.Contains(cm.Data["tls.yaml"], placeholder) &&
-			suite.c.Get(ctx, key("acc-one-proxy"), p) == nil &&
-			p.Spec.Template.Annotations[names.AnnotationConfigHash] != proxy.Spec.Template.Annotations[names.AnnotationConfigHash] &&
-			slices.ContainsFunc(p.Spec.Template.Spec.Containers[0].Env, func(e corev1.EnvVar) bool {
-				return e.Name == "ACCOUNT_"+strings.ToUpper(acc.Name) && e.ValueFrom.SecretKeyRef.Name == "acc-one-accounts"
-			})
-	})
 	eventually(t, "sandbox env", func() bool { return sandboxAccounts(t, "acc-one") != "" })
 	// $( is escaped, or Kubernetes would expand it.
 	if env := sandboxAccounts(t, "acc-one"); !strings.Contains(env, `"Work $$(HOME)"`) || !strings.Contains(env, placeholder) || strings.Contains(env, value) {
 		t.Error("sandbox env", env)
 	}
+	// The sandbox's pod is to show the list, and the proxy is the one from before the account.
+	if list := sandboxList(t, "acc-one"); !strings.Contains(list, `"Work $(HOME)"`) || !strings.Contains(list, placeholder) || strings.Contains(list, value) {
+		t.Error("the sandbox's list", list)
+	}
+	same := &appsv1.Deployment{}
+	get(t, "acc-one-proxy", same)
+	if same.Generation != proxy.Generation {
+		t.Error("the account replaced the proxy")
+	}
+	// This pod says nothing of following the list, as one of an older image: a restart is needed.
 	eventually(t, "restart needed", func() bool {
 		return suite.c.Get(ctx, key("acc-one"), ws) == nil && meta.IsStatusConditionFalse(ws.Status.Conditions, v1alpha1.ConditionAccountsApplied)
 	})
@@ -283,9 +297,6 @@ func TestAccount(t *testing.T) {
 	}
 	if sandboxAccounts(t, "acc-other") != "" {
 		t.Error("another user's sandbox has the account")
-	}
-	if err := suite.c.Get(ctx, key("acc-other-accounts"), &corev1.Secret{}); !apierrors.IsNotFound(err) {
-		t.Error("another user's sandbox has keys", err)
 	}
 	for _, token := range []string{"", "wrong"} {
 		if status, _ := intake(t, token, accounts.PathKey, accounts.KeyRequest{User: user.Name, Account: acc.Name, Key: second}); status != http.StatusUnauthorized {
@@ -459,8 +470,7 @@ func TestAccountUserDeleted(t *testing.T) {
 	// The sandbox loses the stand-in, and with it the way to use the account's key, which goes
 	// with the account.
 	eventually(t, "not the new user's", func() bool {
-		stored := &corev1.Secret{}
-		return sandboxAccounts(t, "acc-ivan") == "" && suite.c.Get(ctx, key("acc-ivan-accounts"), stored) == nil && len(stored.Data) == 0
+		return sandboxAccounts(t, "acc-ivan") == "" && len(deploymentsOf(acc.Name)) == 0
 	})
 	if status, _ := intake(t, intakeToken, accounts.PathTest, accounts.TestRequest{User: user.Name, Account: acc.Name}); status != http.StatusNotFound {
 		t.Error("the new user reaches the old account", status)
@@ -468,11 +478,7 @@ func TestAccountUserDeleted(t *testing.T) {
 
 	check(suite.c.Delete(ctx, acc))
 	check(suite.c.Delete(ctx, secret))
-	eventually(t, "all gone", func() bool {
-		stored := &corev1.Secret{}
-		return len(deploymentsOf(acc.Name)) == 0 && len(keysOf(acc.Name)) == 0 &&
-			suite.c.Get(ctx, key("acc-ivan-accounts"), stored) == nil && len(stored.Data) == 0
-	})
+	eventually(t, "all gone", func() bool { return len(deploymentsOf(acc.Name)) == 0 && len(keysOf(acc.Name)) == 0 })
 	check(suite.c.Delete(ctx, newWS("acc-ivan")))
 }
 
@@ -521,4 +527,42 @@ func TestAccountLostKey(t *testing.T) {
 		t.Error("the new Secret is not the account's")
 	}
 	check(suite.c.Delete(ctx, acc))
+}
+
+// An account from before omp gets it once, where it is offered in OpenCode; what the user takes
+// away afterwards stays away.
+func TestAccountGetsOmp(t *testing.T) {
+	ctx := need(t)
+	user := newUser(t, "karl")
+	old := func(name string, harnesses ...string) *v1alpha1.Account {
+		acc := &v1alpha1.Account{
+			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: testNS},
+			Spec:       v1alpha1.AccountSpec{User: user.Name, Provider: "deepseek", Label: name, Models: []string{"m"}, Harnesses: harnesses},
+		}
+		check(controllerutil.SetControllerReference(user, acc, suite.c.Scheme()))
+		check(suite.c.Create(ctx, acc))
+		return acc
+	}
+	both, claude := old("a0000000000b1", "opencode"), old("a0000000000b2", "claude")
+	seen := func(a *v1alpha1.Account) bool { return a.Annotations[v1alpha1.AnnotationOmp] != "" }
+	if got := waitAccount(t, both.Name, "looked at", seen); !slices.Equal(got.Spec.Harnesses, []string{"opencode", "omp"}) {
+		t.Error(got.Spec.Harnesses)
+	}
+	if got := waitAccount(t, claude.Name, "looked at", seen); !slices.Equal(got.Spec.Harnesses, []string{"claude"}) {
+		t.Error(got.Spec.Harnesses)
+	}
+	get(t, both.Name, both)
+	orig := both.DeepCopy()
+	both.Spec.Harnesses = []string{"opencode"}
+	check(suite.c.Patch(ctx, both, client.MergeFrom(orig)))
+	waitAccount(t, both.Name, "looked at again", func(a *v1alpha1.Account) bool {
+		c := meta.FindStatusCondition(a.Status.Conditions, v1alpha1.ConditionRegistered)
+		return c != nil && c.ObservedGeneration == a.Generation
+	})
+	get(t, both.Name, both)
+	if slices.Contains(both.Spec.Harnesses, "omp") {
+		t.Error("omp came back")
+	}
+	check(suite.c.Delete(ctx, both))
+	check(suite.c.Delete(ctx, claude))
 }

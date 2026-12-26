@@ -1,11 +1,13 @@
-// The image's files in the home directory, written at every start: the provider "LiteLLM" for
+// The image's files in the home directory, written at every start, and when the owner's accounts
+// change while the sandbox runs (accounts-live.js), so that both give the same: the provider "LiteLLM" for
 // OpenCode and omp out of what the controller passes, since the models change, and omp's notes
 // about the sandbox. They are ours alone; the user's configuration is not touched. Without
 // LiteLLM the provider's files are removed.
 // A model the administrator offers in Claude Code or Codex also gets an entry of its own in
 // Paseo's config.json, "kaw-...". The harness's own entry, with the user's sign-in, stays.
-// So does each of the owner's accounts (KAW_ACCOUNTS): an entry per account for Claude Code and
-// Codex, and a provider for OpenCode, named so that two accounts can be told apart.
+// So does each of the owner's accounts: an entry per account for Claude Code and Codex, and a
+// provider for OpenCode and omp, named so that two accounts can be told apart. Their ids come
+// from the account's, so that a new name moves no chat.
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -23,8 +25,11 @@ function put(file, content) {
 
 const on = Boolean(baseURL && KAW_LLM_MODELS);
 const models = on ? JSON.parse(KAW_LLM_MODELS).map((m) => ({ ...m, context: m.contextWindow || 128000 })) : [];
-// Each with the stand-in that the proxy swaps for the sandbox's key of the account.
-const accounts = baseURL && KAW_ACCOUNTS ? JSON.parse(KAW_ACCOUNTS) : [];
+// Each with the stand-in that the proxy swaps for the sandbox's key of the account. The file
+// follows the accounts; the variable is what a controller from before it passes.
+const accountsFile = process.env.KAW_ACCOUNTS_FILE || "/etc/kaw/accounts/accounts.json";
+const listed = fs.existsSync(accountsFile) ? fs.readFileSync(accountsFile, "utf8") : KAW_ACCOUNTS;
+const accounts = baseURL && listed ? JSON.parse(listed) : [];
 const accountsFor = (harness) => accounts.filter((a) => a.harnesses.includes(harness));
 
 const openCodeProvider = (name, apiKey, offered, extra) => ({
@@ -45,14 +50,44 @@ put(path.join(HOME, ".kaw/opencode.json"), Object.keys(openCode).length ? JSON.s
 // would replace their list.
 const extensions = path.join(PI_CODING_AGENT_DIR || path.join(HOME, ".omp/agent"), "extensions");
 put(path.join(extensions, "kaw-notes.js"), fs.readFileSync(path.join(__dirname, "omp-notes.js")));
-put(path.join(extensions, "kaw-litellm.js"), on ? fs.readFileSync(path.join(__dirname, "omp-litellm.js")) : undefined);
+// The same providers for omp, which its extension reads.
+const ompProvider = (name, apiKey, offered) => ({
+  name,
+  baseUrl: baseURL,
+  apiKey,
+  api: "openai-completions",
+  models: offered.map((m) => ({
+    id: m.name,
+    name: m.label ?? m.name,
+    reasoning: Boolean(m.efforts?.length),
+    ...(m.efforts?.length && { thinking: { efforts: m.efforts, defaultLevel: m.defaultEffort } }),
+    input: ["text"],
+    // LiteLLM counts the costs.
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    contextWindow: m.context ?? m.contextWindow,
+    maxTokens: m.maxOutputTokens,
+  })),
+});
+const omp = {
+  // omp takes the name of a variable for its value. Levels only in Claude Code and Codex.
+  ...(on && { litellm: ompProvider("LiteLLM", "LITELLM_API_KEY", models.map(({ efforts, ...m }) => m)) }),
+  ...Object.fromEntries(accountsFor("omp").map((a) => [`kaw-${a.id}`, ompProvider(a.label, a.key, a.models)])),
+};
+const ompOn = Object.keys(omp).length > 0;
+put(path.join(HOME, ".kaw/omp.json"), ompOn ? JSON.stringify(omp) : undefined);
+put(path.join(extensions, "kaw-litellm.js"), ompOn ? fs.readFileSync(path.join(__dirname, "omp-litellm.js")) : undefined);
 
-// Codex knows nothing of these models. Its catalog entry is one of the pinned Codex's own,
-// changed: without the hosted tools and whatever else only OpenAI's models can do.
-function codexCatalog(offered, own) {
+// The thinking levels of a model as Paseo shows them; undefined leaves them to Paseo.
+const effortLabels = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra High", max: "Max" };
+const thinking = (efforts, chosen) => efforts?.map((id) => ({ id, label: effortLabels[id] ?? id, ...(id === chosen && { isDefault: true }) }));
+
+// Codex's own models, read when first needed.
+let known;
+function codexModels() {
+  if (known) return known;
   // A home of its own: the user's may not be there yet.
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "kaw-codex-"));
-  const bundled = JSON.parse(
+  known = JSON.parse(
     execFileSync("/usr/local/bin/codex", ["debug", "models", "--bundled"], {
       env: { ...process.env, CODEX_HOME: home },
       maxBuffer: 1 << 26,
@@ -60,11 +95,20 @@ function codexCatalog(offered, own) {
     }),
   ).models;
   fs.rmSync(home, { recursive: true, force: true });
+  return known;
+}
+
+// What an account's model can do that Codex knows, such as one of OpenAI's.
+const codexKnows = (name) => codexModels().find((b) => b.slug === name);
+
+// Codex knows nothing of the other models. Their catalog entry is one of the pinned Codex's own,
+// changed: without the hosted tools and whatever else only OpenAI's models can do.
+function codexCatalog(offered, own) {
+  const bundled = codexModels();
   const template = bundled.find((m) => m.use_responses_lite === false) ?? bundled[0];
   return JSON.stringify({
     models: offered.map((m) => ({
-      // A model Codex knows, such as one of an OpenAI account, keeps its own entry.
-      ...((own && bundled.find((b) => b.slug === m.name)) || template),
+      ...((own && codexKnows(m.name)) || template),
       slug: m.name,
       display_name: m.name,
       description: m.name,
@@ -124,8 +168,8 @@ function codexEntry(label, token, catalog) {
 
 function entries() {
   const found = {};
-  const offers = (harness) => models.filter((m) => m.harnesses?.includes(harness));
-  const listed = (offered) => offered.map((m, i) => ({ id: m.name, label: m.label ?? m.name, ...(i === 0 && { isDefault: true }) }));
+  const listed = (offered) =>
+    offered.map((m, i) => ({ id: m.name, label: m.label ?? m.name, ...(i === 0 && { isDefault: true }), ...(m.thinkingOptions && { thinkingOptions: m.thinkingOptions }) }));
   const add = (harness, name, offered, entry) => {
     const base = `kaw-${harness}-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
     let id = base;
@@ -133,11 +177,14 @@ function entries() {
     found[id] = { extends: harness, ...entry, models: listed(offered) };
   };
 
+  // Only what the administrator names: LiteLLM drops the levels for many models.
+  const offers = (harness) =>
+    models.filter((m) => m.harnesses?.includes(harness)).map((m) => ({ ...m, thinkingOptions: thinking(m.efforts ?? [], undefined) }));
   for (const m of offers("claude")) {
     add("claude", m.name, [m], claudeEntry(`Claude Code · ${m.name}`, key, m, { haiku: m.name, sonnet: m.name, opus: m.name }));
   }
   for (const a of accountsFor("claude")) {
-    const offered = a.models.map((m) => ({ ...m, context: m.contextWindow }));
+    const offered = a.models.map((m) => ({ ...m, context: m.contextWindow, thinkingOptions: thinking(m.efforts, m.defaultEffort) }));
     const role = (kind) => (offered.find((m) => m.name.includes(kind)) ?? offered[0]).name;
     const roles = { haiku: role("haiku"), sonnet: role("sonnet"), opus: role("opus") };
     add("claude", a.id, offered, claudeEntry(`Claude Code · ${a.label}`, a.key, offered[0], roles, true));
@@ -157,7 +204,17 @@ function entries() {
     for (const m of codex) add("codex", m.name, [m], codexEntry(`Codex · ${m.name}`, key, at));
   }
   for (const a of accountsFor("codex")) {
-    const offered = a.models.map((m) => ({ ...m, context: m.contextWindow }));
+    const offered = a.models.map((m) => {
+      const own = codexKnows(m.name);
+      // As Paseo names Codex's levels.
+      const levels = own?.supported_reasoning_levels.map(({ effort, description }) => ({
+        id: effort,
+        label: effort,
+        description,
+        ...(effort === own.default_reasoning_level && { isDefault: true }),
+      }));
+      return { ...m, context: m.contextWindow, thinkingOptions: levels ?? thinking(m.efforts, m.defaultEffort) };
+    });
     add("codex", a.id, offered, codexEntry(`Codex · ${a.label}`, a.key, catalog(`codex-models-${a.id}.json`, offered, true)));
   }
   const kaw = path.join(HOME, ".kaw");

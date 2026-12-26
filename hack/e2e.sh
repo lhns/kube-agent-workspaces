@@ -208,14 +208,19 @@ spec:
       image: $MOCK_IMAGE
       command: [python, -u, /mock/mock.py]
       volumeMounts: [{name: mock, mountPath: /mock}]
-  volumes: [{name: mock, configMap: {name: mock}}]
+    # The same as a vendor of users' accounts, whose address is fixed: https://api.deepseek.com.
+    - name: vendor
+      image: $MOCK_IMAGE
+      command: [python, -u, /mock/mock.py, "8443", /tls/forgejo.crt, /tls/forgejo.key]
+      volumeMounts: [{name: mock, mountPath: /mock}, {name: tls, mountPath: /tls}]
+  volumes: [{name: mock, configMap: {name: mock}}, {name: tls, secret: {secretName: forgejo-tls}}]
 ---
 apiVersion: v1
 kind: Service
 metadata: {name: mock}
 spec:
   selector: {app: mock}
-  ports: [{port: 8000}]
+  ports: [{name: http, port: 8000}, {name: vendor, port: 443, targetPort: 8443}]
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -289,6 +294,11 @@ litellm:
       outputCostPerToken: 0.000002
       maxOutputTokens: 1000
 EOF
+
+# LiteLLM takes the mock for the vendor of the accounts. Its certificate is another server's.
+vendor=$(k get service mock -o jsonpath='{.spec.clusterIP}')
+k patch "$litellm" --type strategic -p '{"spec":{"template":{"spec":{"hostAliases":[{"ip":"'"$vendor"'","hostnames":["api.deepseek.com"]}],"containers":[{"name":"litellm","env":[{"name":"SSL_VERIFY","value":"False"}]}]}}}}'
+k rollout status "$litellm" --timeout=10m
 
 step "a workspace reaches Running"
 kaw create demo --owner tester --repo https://github.com/octocat/Hello-World --ref test --grant dummy --size 1Gi --wait
@@ -615,6 +625,91 @@ for server in kubernetes.default.svc "kubernetes.default.svc.cluster.local" 10.9
   out=$(change alice POST workspaces '{"name":"e2e-inside","storage":"1Gi","gitServers":["'"$server"'"]}')
   grep -qx 400 <<<"$out" || fail "$server: $out"
 done
+
+step "accounts reach a running sandbox, without a restart or a new proxy (ADR 0037)"
+if ! in_sandbox test -e /etc/kaw/accounts-live.sh; then
+  echo "NOT PROVEN: $PASEO doesn't follow the accounts"
+else
+  out=$(change alice POST workspaces '{"name":"e2e-live","storage":"1Gi"}')
+  grep -qx 201 <<<"$out" || fail "create: $out"
+  wait_for 300 "e2e-live Running" ws_is alice e2e-live Running
+  live=$(obj alice e2e-live)
+  in_live() { k exec "$live" -c session-server -- sh -c 'export http_proxy="$HTTP_PROXY"; '"$1"; }
+  # timed WHAT COMMAND... waits for it and says how long it took since $since; the spec asks for 10 s.
+  timed() {
+    local what=$1 took
+    shift
+    until "$@" >/dev/null 2>&1; do
+      [ $(($(date +%s) - since)) -lt 60 ] || fail "timeout: $what"
+      sleep 0.3
+    done
+    took=$(($(date +%s%3N) - since_ms))
+    printf '%s after %d.%d s\n' "$what" $((took / 1000)) $((took % 1000 / 100))
+    [ "$took" -le "${KAW_E2E_ACCOUNT_MS:-20000}" ] || fail "$what took too long"
+  }
+  now() { since=$(date +%s) since_ms=$(date +%s%3N); }
+  # call ID MODEL TEXT, with the stand-in the sandbox has for the account.
+  account_call() {
+    in_live 'curl -sN --max-time 200 -w " %{http_code}" -H "Authorization: Bearer placeholder_account_'"$1"'" -H "Content-Type: application/json" \
+      --data '"'"'{"model":"deepseek-v4-pro","stream":true,"messages":[{"role":"user","content":"'"$2"'"}]}'"'"' "$LITELLM_BASE_URL/chat/completions"'
+  }
+  answers() { local out; out=$(account_call "$1" hi) && grep -q 'word3.* 200$' <<<"$(tr '\n' ' ' <<<"$out")"; }
+  refuses() { local out; out=$(account_call "$1" hi) && grep -q ' 401$' <<<"$(tr '\n' ' ' <<<"$out")"; }
+  listed_in() { local out; out=$(in_live "paseo provider $1") && grep -q "$2" <<<"$out"; }
+  unlisted_in() { local out; out=$(in_live "paseo provider $1") && ! grep -q "$2" <<<"$out"; }
+  add_account() {
+    out=$(change alice POST accounts "{\"provider\":\"deepseek\",\"label\":\"$1\",\"key\":\"sk-made-up-$RANDOM$RANDOM\",\"harnesses\":[\"claude\",\"codex\",\"opencode\",\"omp\"]}")
+    grep -qx 201 <<<"$out" || fail "adding an account: $out"
+    id=$(sed -n 's/.*"id":"\(a[0-9a-f]*\)".*/\1/p' <<<"$out")
+  }
+  wait_for 120 "Paseo takes connections" listed_in ls claude
+  sandbox_uid=$(k get pod "$live" -o jsonpath='{.metadata.uid}')
+  proxy_uid=$(k get pod -l "workspaces.lhns.github.io/name=$live,workspaces.lhns.github.io/role=proxy" -o jsonpath='{.items[*].metadata.uid}')
+  [ -n "$proxy_uid" ] || fail "no proxy pod"
+
+  now; add_account First; first=$id
+  timed "entry of a new account" listed_in ls "kaw-codex-$first"
+  timed "a call with it" answers "$first"
+  timed "its models in OpenCode" listed_in "models opencode" "kaw-$first/"
+  timed "its models in omp" listed_in "models omp" "kaw-$first/"
+  # A long answer to each of a chat and a bare call, while the accounts change.
+  account_call "$first" "[long]" >"$WORK/long" &
+  long=$!
+  chat=$(in_live "cd /workspace && paseo run -q --no-wait --provider omp/kaw-$first/deepseek-v4-pro '[long]' 2>/dev/null" | tail -1)
+  sleep 5
+  now; add_account Second; second=$id
+  timed "entry of a second account" listed_in ls "Codex · Second"
+  timed "a call with it" answers "$second"
+  now; grep -qx 200 <<<"$(change alice PATCH "accounts/$second" '{"label":"Renamed"}')" || fail "rename"
+  timed "the new name" listed_in ls "kaw-codex-$second .*Codex · Renamed"
+  now; grep -qx 202 <<<"$(change alice DELETE "accounts/$second")" || fail "remove"
+  timed "the removed account's entry gone" unlisted_in ls "kaw-codex-$second"
+  timed "gone from OpenCode" unlisted_in "models opencode" "kaw-$second/"
+  timed "gone from omp" unlisted_in "models omp" "kaw-$second/"
+  timed "its calls refused" refuses "$second"
+  kill -0 "$long" 2>/dev/null || fail "the long answer ended before the changes did"
+  wait "$long" || fail "the long answer broke off"
+  grep -q word479 "$WORK/long" && grep -q 'DONE' "$WORK/long" || fail "the long answer is not whole"
+  whole() { in_live "paseo logs $chat" | grep -q word479; }
+  wait_for 90 "the chat's long answer is whole" whole
+  in_live "cd /workspace && timeout 100 paseo run -q --provider opencode/kaw-$first/deepseek-v4-pro hi" >/dev/null || fail "a chat in OpenCode with the new account"
+  [ "$(k get pod "$live" -o jsonpath='{.metadata.uid}')" = "$sandbox_uid" ] || fail "sandbox restarted"
+  [ "$(k get pod -l "workspaces.lhns.github.io/name=$live,workspaces.lhns.github.io/role=proxy" -o jsonpath='{.items[*].metadata.uid}')" = "$proxy_uid" ] || fail "the proxy was replaced"
+  grep -q '"restartNeeded":\[\]' <<<"$(as_user alice "$api/accounts")" || fail "a restart is asked for"
+  # What changed while it was off is there after the start.
+  grep -qx 200 <<<"$(change alice PATCH workspaces/e2e-live '{"powerState":"Off"}')" || fail "stop"
+  wait_for 300 "e2e-live Off" ws_is alice e2e-live Off
+  grep -qx 202 <<<"$(change alice DELETE "accounts/$first")" || fail "remove"
+  add_account Third
+  grep -qx 200 <<<"$(change alice PATCH workspaces/e2e-live '{"powerState":"On"}')" || fail "start"
+  wait_for 300 "e2e-live Running" ws_is alice e2e-live Running
+  wait_for 60 "the account added while it was off" listed_in ls "kaw-codex-$id"
+  unlisted_in ls "kaw-codex-$first" || fail "the account removed while it was off"
+  # The chat of the removed account keeps its history.
+  whole || fail "the chat lost its history"
+  grep -qx 202 <<<"$(change alice DELETE "accounts/$id")" || fail "remove"
+  grep -qx 202 <<<"$(change alice DELETE workspaces/e2e-live)" || fail "delete e2e-live"
+fi
 
 step "Git accounts: added through the gateway, chosen for a sandbox, the token in its proxy (ADR 0035)"
 if ! in_sandbox test -x /usr/local/bin/kaw-git-credential; then

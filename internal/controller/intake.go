@@ -239,6 +239,9 @@ func (in *Intake) store(ctx context.Context, userName string, spec v1alpha1.Acco
 	}
 	spec.User = user.Name
 	acc := &v1alpha1.Account{ObjectMeta: metav1.ObjectMeta{Name: newAccountID(), Namespace: in.Namespace}, Spec: spec}
+	if !accounts.IsGit(spec.Provider) {
+		acc.Annotations = map[string]string{v1alpha1.AnnotationOmp: "true"}
+	}
 	if signedIn {
 		setSignedIn(acc, true)
 	}

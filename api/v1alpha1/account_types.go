@@ -18,6 +18,10 @@ const AnnotationSecretVersion = "workspaces.lhns.github.io/secret-version"
 // AnnotationSignedIn marks a Git account whose token came from signing in, not from pasting.
 const AnnotationSignedIn = "workspaces.lhns.github.io/signed-in"
 
+// AnnotationOmp marks an account made or changed since accounts can be offered in omp, so that a
+// harness its user took away stays away. Accounts from before get omp where they have OpenCode.
+const AnnotationOmp = "workspaces.lhns.github.io/omp"
+
 // ConditionTokenRefused is set on a Git account while its server refuses the token.
 const ConditionTokenRefused = "TokenRefused"
 
@@ -45,8 +49,8 @@ type AccountSpec struct {
 	// +optional
 	Models []string `json:"models,omitempty"`
 	// Harnesses offer the account. With none it is stored and not offered.
-	// +kubebuilder:validation:MaxItems=3
-	// +kubebuilder:validation:items:Enum=claude;codex;opencode
+	// +kubebuilder:validation:MaxItems=4
+	// +kubebuilder:validation:items:Enum=claude;codex;opencode;omp
 	// +listType=set
 	// +optional
 	Harnesses []string `json:"harnesses,omitempty"`

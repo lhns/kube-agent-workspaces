@@ -430,8 +430,8 @@ func TestGrantChangeRollsProxy(t *testing.T) {
 			}
 			hash := d.Spec.Template.Annotations[names.AnnotationConfigHash]
 			defer func() { before = hash }()
-			// The model key is one of the variables.
-			return hash != before && len(d.Spec.Template.Spec.Containers[0].Env) == secrets+1
+			// The model key and that of the accounts are among the variables.
+			return hash != before && len(d.Spec.Template.Spec.Containers[0].Env) == secrets+2
 		}
 	}
 
