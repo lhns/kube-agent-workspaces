@@ -25,6 +25,8 @@ export interface Workspace {
   powerState: "On" | "Off";
   phase: Phase;
   message: string;
+  // A quota or the cluster has no room for it yet; the message says which.
+  waitsForRoom?: boolean;
   serverID: string;
   createdAt: string;
   // The last start could not clone the repository.

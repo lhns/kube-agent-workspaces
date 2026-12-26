@@ -202,7 +202,7 @@ export function SandboxFields({
 // sandbox or Cancel forgets it.
 let typed: { name?: string; options: SandboxOptions } = { options: defaultOptions };
 
-export function NewSandboxDialog({ theme, workspaces, disks, onClose }: { theme: Theme; workspaces: Workspace[]; disks: Disk[]; onClose(): void }) {
+export function NewSandboxDialog({ theme, workspaces, disks, onClose, onCreated }: { theme: Theme; workspaces: Workspace[]; disks: Disk[]; onClose(): void; onCreated?(name: string): void }) {
   const options = useOptions();
   const [form, setForm] = useState(typed);
   const set = (change: Partial<typeof typed>) => setForm((f) => (typed = { ...f, ...change }));
@@ -221,6 +221,7 @@ export function NewSandboxDialog({ theme, workspaces, disks, onClose }: { theme:
         const workspace = await api.create(newWorkspace(name, form.options));
         hideSandbox(workspace.serverID, false);
         forget();
+        onCreated?.(name);
       }}
       onCancel={forget}
       onClose={onClose}
@@ -422,7 +423,7 @@ export function StopDialog({ theme, workspace, onClose }: { theme: Theme; worksp
 }
 
 // Deletes a sandbox, and what was being set up in it.
-function useDeleteSandbox() {
+export function useDeleteSandbox() {
   const refresh = useRefresh();
   const state = useServer(projectsState);
   const forget = useServer(projectsForget);
@@ -465,28 +466,6 @@ export function DeleteDialog({ theme, workspace, onClose }: { theme: Theme; work
       ) : null}
       <Note theme={theme} tone="normal">
         {`Its files, chats and sign-ins are kept, and you can restore it under "Kept disks". Until you delete them there, no new sandbox can be named "${workspace.name}".`}
-      </Note>
-    </Dialog>
-  );
-}
-
-export function LastProjectDialog({ theme, workspace, project, onClose }: { theme: Theme; workspace: Workspace; project: string; onClose(): void }) {
-  const remove = useDeleteSandbox();
-  return (
-    <Dialog
-      theme={theme}
-      title="Delete the sandbox too?"
-      action="Delete sandbox"
-      kind="danger"
-      cancelLabel="Keep it"
-      onSubmit={() => remove(workspace)}
-      onClose={onClose}
-    >
-      <Note theme={theme} tone="normal">
-        {`${project} was the last project in ${workspace.name}.`}
-      </Note>
-      <Note theme={theme} tone="normal">
-        If you keep it, you can add other projects to it. If you delete it, its files are kept, and you can restore it under "Kept disks".
       </Note>
     </Dialog>
   );

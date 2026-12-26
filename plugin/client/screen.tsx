@@ -1,6 +1,6 @@
 import { useHosts, type PluginScreenProps } from "@getpaseo/plugin/client";
 import { Loading, ScrollView, SettingsCard } from "@getpaseo/plugin/client/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import type { Stored } from "../shared/projects";
 import { useAccounts } from "./account/data";
@@ -8,7 +8,7 @@ import { ApiError, type Disk, type Options, type Workspace } from "./api";
 import { Button, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useOverview, useProjectsState, useRefresh } from "./data";
 import { AccessDialog, DeleteDialog, DeleteKeptDialog, DiskDialog, NewSandboxDialog, RestoreDialog, StopDialog } from "./dialogs";
-import { shownMessage, costText, diskKey, isDeleting, pruneDeleting, repositoryText, sizeText, stateLabel } from "./model";
+import { shownMessage, costText, diskKey, isDeleting, pruneDeleting, repositoryText, sizeText, stateText } from "./model";
 import { hasSheet, openAccounts, openNewProject, store } from "./open";
 import { ProjectRows } from "./project-rows";
 import { GitHubDialog, github, missingText, useRepository } from "./repository";
@@ -21,7 +21,7 @@ type Asked =
   | { what: "kept" | "restore"; disk: Disk }
   | null;
 
-export function WorkspacesScreen({ theme, layout, navigation }: PluginScreenProps) {
+export function WorkspacesScreen({ theme, layout, navigation, params }: PluginScreenProps) {
   const page = { flex: 1, backgroundColor: theme.colors.surface0 };
   // The API is on the origin of the web app; the desktop and phone apps have none.
   if (layout.platform !== "web") {
@@ -34,13 +34,13 @@ export function WorkspacesScreen({ theme, layout, navigation }: PluginScreenProp
   return (
     <ScrollView style={page} contentContainerStyle={{ padding: layout.compact ? 12 : 24, alignItems: "center" }} testID="kaw-screen">
       <View style={{ width: "100%", maxWidth: 720, gap: 16 }}>
-        <Workspaces theme={theme} navigation={navigation} />
+        <Workspaces theme={theme} navigation={navigation} show={params.show} at={params.at} />
       </View>
     </ScrollView>
   );
 }
 
-function Workspaces({ theme, navigation }: { theme: Theme; navigation: Navigation }) {
+function Workspaces({ theme, navigation, show, at }: { theme: Theme; navigation: Navigation; show: string | undefined; at: string | undefined }) {
   // Disks asked to be deleted: they stay listed until they are gone.
   const [deleting, setDeleting] = useState<ReadonlySet<string>>(new Set());
   const overview = useOverview(deleting);
@@ -124,15 +124,16 @@ function Workspaces({ theme, navigation }: { theme: Theme; navigation: Navigatio
             </View>
           </SettingsCard>
         ) : (
-          <Card
-            key={workspace.name}
-            theme={theme}
-            workspace={workspace}
-            options={options.data}
-            projects={projects}
-            navigation={navigation}
-            ask={(what) => setAsked({ what, workspace })}
-          />
+          <Shown key={workspace.name} theme={theme} at={show === workspace.name ? at : undefined}>
+            <Card
+              theme={theme}
+              workspace={workspace}
+              options={options.data}
+              projects={projects}
+              navigation={navigation}
+              ask={(what) => setAsked({ what, workspace })}
+            />
+          </Shown>
         ),
       )}
       {kept.length ? (
@@ -155,6 +156,26 @@ function Workspaces({ theme, navigation }: { theme: Theme; navigation: Navigatio
       {asked?.what === "stop" ? <StopDialog theme={theme} workspace={asked.workspace} onClose={close} /> : null}
       {asked?.what === "delete" ? <DeleteDialog theme={theme} workspace={asked.workspace} onClose={close} /> : null}
     </>
+  );
+}
+
+// The card the Hosts menu leads to: brought into view and marked for a moment. `at`: when it was
+// asked for, or undefined for every other card.
+function Shown({ theme, at, children }: { theme: Theme; at: string | undefined; children: ReactNode }) {
+  const view = useRef<View>(null);
+  const [marked, setMarked] = useState(false);
+  useEffect(() => {
+    if (!at) return;
+    // In the web app the view is its element.
+    (view.current as unknown as { scrollIntoView?(options: object): void } | null)?.scrollIntoView?.({ block: "nearest" });
+    setMarked(true);
+    const timer = setTimeout(() => setMarked(false), 2000);
+    return () => clearTimeout(timer);
+  }, [at]);
+  return (
+    <View ref={view} testID={marked ? "kaw-shown" : undefined} style={{ borderWidth: 2, margin: -2, borderRadius: 10, borderColor: marked ? theme.colors.accent : "transparent" }}>
+      {children}
+    </View>
   );
 }
 
@@ -181,7 +202,7 @@ function Card({
   const running = phase === "Running" && workspace.powerState === "On";
   const [more, setMore] = useState(false);
   const id = (what: string) => `kaw-${what}-${name}`;
-  const stateColor = {
+  const stateColor = workspace.waitsForRoom ? theme.colors.statusWarning : {
     Running: theme.colors.statusSuccess,
     Starting: theme.colors.statusWarning,
     Stopping: theme.colors.statusWarning,
@@ -201,7 +222,7 @@ function Card({
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.lg ?? 16, fontWeight: "600" }}>{name}</Text>
           <Text testID={id("state")} style={{ color: stateColor, fontSize: theme.fontSize?.base ?? 14, fontWeight: "500" }}>
-            {stateLabel[phase]}
+            {stateText(workspace)}
           </Text>
         </View>
         <ProjectRows

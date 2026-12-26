@@ -1,4 +1,5 @@
-// Ours in Paseo's sidebar: a new project, the projects being set up, and the sandboxes' icon.
+// Ours in Paseo's sidebar: a new project, the projects being set up, and, in a Paseo that isn't
+// ours, the sandboxes' icon.
 import type { PluginSidebarItemProps } from "@getpaseo/plugin/client";
 import { SidebarFooterIcon, SidebarRow } from "@getpaseo/plugin/client/ui";
 import { ActivityIndicator } from "react-native";

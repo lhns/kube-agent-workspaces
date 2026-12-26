@@ -10,6 +10,28 @@ export const stateLabel: Record<Phase, string> = {
   Error: "Problem",
 };
 
+// What a sandbox is doing, in words.
+export function stateText({ phase, waitsForRoom }: Pick<Workspace, "phase" | "waitsForRoom">): string {
+  return waitsForRoom ? "Waiting for room" : stateLabel[phase];
+}
+
+export interface MenuSandbox {
+  id: string;
+  label: string;
+  state: string;
+  tone: "running" | "busy" | "stopped" | "problem";
+}
+
+const tones = { Off: "stopped", Starting: "busy", Running: "running", Stopping: "busy", Error: "problem" } as const;
+
+// The sandboxes as the menu at the bottom of the sidebar lists them.
+export function menuSandboxes(workspaces: Workspace[], store: Store | undefined): MenuSandbox[] {
+  return workspaces
+    .filter((w) => !isDeleting(store, w))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((w) => ({ id: w.serverID, label: w.name, state: stateText(w), tone: tones[w.phase] }));
+}
+
 // Often while something is on its way, else now and then.
 export function pollInterval(workspaces: Workspace[] | undefined, deleting = false): number {
   const changing = deleting || workspaces?.some(

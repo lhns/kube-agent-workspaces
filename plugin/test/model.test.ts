@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Workspace } from "../client/api.ts";
-import { addDeleting, costText, defaultOptions, diskKey, dollars, guard, hideHost, isDeleting, keptNameText, missingRepository, newWorkspace, onGitHub, placeOf, plain, pollInterval, pruneDeleting, repositoryPath, repositoryText, sandboxName, sharedText, shownMessage, sizeText, sizeValue, startingMessage, toggle, unlisted, isOpen, lookText, serverOf, typedServer } from "../client/model.ts";
+import { addDeleting, costText, defaultOptions, diskKey, dollars, guard, hideHost, isDeleting, keptNameText, missingRepository, newWorkspace, onGitHub, placeOf, plain, pollInterval, pruneDeleting, repositoryPath, repositoryText, sandboxName, sharedText, shownMessage, sizeText, sizeValue, startingMessage, toggle, unlisted, isOpen, lookText, serverOf, typedServer, menuSandboxes } from "../client/model.ts";
 
 const ws = (w: Partial<Workspace>): Workspace => ({
   name: "a",
@@ -212,4 +212,17 @@ test("a call to the server half that fails says so in words", async (t) => {
   const refused = new Error('Request failed: [ { "origin": "string" } ]');
   await assert.rejects(plain(async () => Promise.reject(refused))(undefined), { message: "Something went wrong here. Try again." });
   assert.equal(logged.mock.calls[0]!.arguments[1], refused);
+});
+
+test("the sandboxes as the menu lists them", () => {
+  const sandbox = (name: string, phase: Workspace["phase"], waitsForRoom?: boolean) =>
+    ({ name, phase, serverID: `id-${name}`, createdAt: "t", ...(waitsForRoom ? { waitsForRoom } : {}) }) as Workspace;
+  const workspaces = [sandbox("shop", "Off"), sandbox("notes", "Starting", true), sandbox("gone", "Running")];
+  const kept = new Map<string, string>();
+  const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+  addDeleting(storage, workspaces[2]!);
+  assert.deepEqual(menuSandboxes(workspaces, storage), [
+    { id: "id-notes", label: "notes", state: "Waiting for room", tone: "busy" },
+    { id: "id-shop", label: "shop", state: "Stopped", tone: "stopped" },
+  ]);
 });
