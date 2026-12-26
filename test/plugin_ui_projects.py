@@ -805,7 +805,7 @@ def git_accounts(pg, api):
     open_sheet(pg, "git")
     # The stand-ins are used up: the new sandbox gets shop-app's.
     api.hosts["secret"] = api.hosts["shop-app"]
-    paste(pg, "https://git.example.org/ann/secret.git")
+    paste(pg, "https://git.example.org/someone/secret.git")
     account_field(pg, "ann")
     expect(on(pg, "new-project-note")).to_have_text("It gets its own sandbox, called secret, which can use ann on git.example.org.")
     expect(on(pg, "new-project-address")).to_have_count(0)
