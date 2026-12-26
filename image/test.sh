@@ -635,12 +635,17 @@ within() {
 shows() { local out; out=$(run paseo provider "$1" ${2:+"$2"} 2>&1) && grep -q "$3" <<<"$out"; }
 shows_not() { local out; out=$(run paseo provider "$1" ${2:+"$2"} 2>&1) && ! grep -q "$3" <<<"$out"; }
 written() { run sh -c 'cat ~/.paseo/config.json ~/.kaw/opencode.json ~/.kaw/omp.json'; }
-accounts_are "$(account a000000000001 Work)"
+accounts_are
 start "${following[@]}"
 docker cp "$here/env-model.js" "$name:/tmp/env-model.js"
 docker exec -d "$name" node /tmp/env-model.js
-within 60 "no entry at the start" shows ls '' 'Codex · Work'
-within 60 "omp's models at the start" shows models omp kaw-a000000000001/vendor/own
+within 60 "Paseo's providers" shows ls '' 'opencode .*available'
+# The first account, for harnesses that started without any.
+accounts_are "$(account a000000000001 Work)"
+within 30 "no entry of the first account" shows ls '' 'Codex · Work'
+for harness in opencode omp; do
+  within 30 "$harness doesn't show the first account" shows models $harness kaw-a000000000001/vendor/own
+done
 opencode=$(run pgrep -of 'opencode serve')
 accounts_are "$(account a000000000001 Office)" "$(account a000000000002 Home)"
 for label in 'Claude · Office' 'Claude · Home' 'Codex · Home'; do

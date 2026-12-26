@@ -321,7 +321,7 @@ Spec line A9, decided in [ADR 0038](../adr/0038-running-sandboxes-follow-the-acc
 | | How | A running answer |
 |---|---|---|
 | Claude Code, Codex | Paseo's `daemon.config.reload` reads `config.json` again, removed entries included; each chat has a process of its own | goes on, also when its account is renamed or removed |
-| OpenCode 2.6.6 | its server reads the file named by `OPENCODE_CONFIG` again by itself; only Paseo's list of models has to be refreshed | goes on, same process |
+| OpenCode 2.6.6 | its server reads the file named by `OPENCODE_CONFIG` again by itself, if it was there at its start; only Paseo's list of models has to be refreshed | goes on, same process |
 | omp 19.8.8 | reads its extension at every start of a chat; Paseo's list has to be refreshed | goes on; a chat that is open keeps its list |
 
 **How the list gets there**
@@ -332,9 +332,11 @@ Spec line A9, decided in [ADR 0038](../adr/0038-running-sandboxes-follow-the-acc
 | Mounted ConfigMap | 62 s |
 | The home server or the controller talking to the sandbox | not measured: Codex's catalogs and OpenCode's file are in the sandbox, so something there has to write them anyway, and only the home server may reach a sandbox |
 
+From the changed file to the app, in the sandbox image with the real iron-proxy and LiteLLM 1.114.2: Claude Code and Codex 2 to 6 s, OpenCode 2 to 8 s, omp 4 to 14 s, on a computer busy with other tests. A call with the new account worked as soon as its entry was there; after the removal LiteLLM answered 401 at once, and bare calls and chats in Codex, OpenCode and omp that were answering went on to their end.
+
 iron-proxy's `/v1/reload` works for a changed file, but its new content would come by the same slow mount. It isn't needed: the proxy replaces a part of the header, so `placeholder_account` in `placeholder_account_<id>` becomes the start of the key.
 
-**After an account is removed**, its chats keep their history. The next message fails with what the app has to put into words: LiteLLM's 401 for Claude Code and Codex (`Unable to find token in cache`), `references unavailable provider 'kaw-…'` once the chat's process has ended, and `Model unavailable: kaw-…` in OpenCode.
+**After an account is removed**, its chats keep their history. The next message fails with what the app has to put into words: LiteLLM's 401 for Claude Code, Codex and omp (`Authentication Error, Invalid API key provided.`), `references unavailable provider 'kaw-…'` once the chat's process has ended, and `Model unavailable: kaw-…` in OpenCode.
 
 **Thinking levels**
 

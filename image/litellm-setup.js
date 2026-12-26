@@ -45,7 +45,8 @@ const openCode = {
   ...Object.fromEntries(accountsFor("opencode").map((a) => [`kaw-${a.id}`, openCodeProvider(a.label.replace(/[{}]/g, ""), a.key, a.models)])),
 };
 // The image's OPENCODE_CONFIG names this file; OpenCode adds it to the user's own.
-put(path.join(HOME, ".kaw/opencode.json"), Object.keys(openCode).length ? JSON.stringify({ providers: openCode }) : undefined);
+// Also without a provider yet: it follows only a file that is there when it starts.
+put(path.join(HOME, ".kaw/opencode.json"), baseURL ? JSON.stringify({ providers: openCode }) : undefined);
 // omp finds extensions in its directory, next to the user's. A settings overlay naming them
 // would replace their list.
 const extensions = path.join(PI_CODING_AGENT_DIR || path.join(HOME, ".omp/agent"), "extensions");
