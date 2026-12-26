@@ -556,22 +556,46 @@ grep -qx 202 <<<"$(change alice DELETE workspaces/e2e-back)" || fail "delete the
 
 step "gateway: a disk kept long enough is deleted"
 back=$(obj alice e2e-back)-home
+young=$(obj bob e2e-bob)-home
 a=workspaces.lhns.github.io
-# annotation NAME prints it from the volume.
-annotation() { k get pvc "$back" -o "jsonpath={.metadata.annotations.workspaces\.lhns\.github\.io/$1}"; }
-dated() { [ -n "$(annotation kept-until)" ]; }
-wait_for 120 "the volume is dated" dated
+# annotation VOLUME NAME
+annotation() { k get pvc "$1" -o "jsonpath={.metadata.annotations.workspaces\\.lhns\\.github\\.io/$2}"; }
+dated() { [ -n "$(annotation "$1" kept-until)" ]; }
+for volume in "$back" "$young" demo2-home; do
+  wait_for 120 "$volume is dated" dated "$volume"
+done
 wait_for 60 "e2e-back listed with its day" eval 'grep -q "\"name\":\"e2e-back\"[^}]*\"deletesAt\"" <<<"$(disks_of alice)"'
-# As if it had been kept for 15 days. Volumes aren't watched: a change of the User makes the
-# controller look now rather than in a few minutes.
-k annotate pvc "$back" --overwrite "$a/kept-since=$(date -u -d '15 days ago' +%FT%TZ)" \
-  "$a/kept-until=$(date -u -d '1 day ago' +%FT%TZ)" "$a/kept-days=14"
-k annotate user "$(home_of alice)" --overwrite e2e/look="$SECONDS"
-wait_for 180 "volume gone" gone pvc "$back"
+# backdate VOLUME DAYS writes on it what says it was kept since so long and is to go now. The date
+# is after the controller's start, so that it gets no day more for a time without one.
+backdate() {
+  k annotate pvc "$1" --overwrite "$a/kept-since=$(date -u -d "$2 days ago" +%FT%TZ)" "$a/kept-until=$(date -u +%FT%TZ)" \
+    "$a/kept-days=14" "$a/kept-volume=$(k get pvc "$1" -o jsonpath='{.metadata.uid}')" >/dev/null
+}
+# Restored: in use again, so marks on it say nothing.
+grep -qx 201 <<<"$(change alice POST workspaces '{"name":"demo2","restore":true}')" || fail "restore demo2"
+wait_for 300 "demo2 restored" ws_is alice demo2 Running
+backdate demo2-home 15
+backdate "$young" 13 # a day short of 14
+was=$(annotation "$young" kept-until)
+backdate "$back" 15
+# Volumes aren't watched: a change of the User makes the controller look now.
+for user in alice bob; do
+  k annotate user "$(home_of "$user")" --overwrite e2e/look="$SECONDS" >/dev/null
+done
+wait_for 180 "the due volume gone" gone pvc "$back"
 wait_for 60 "request done" no_requests
 ! listed alice e2e-back || fail "still listed"
-k get pvc "$(obj bob e2e-bob)-home" "$(obj bob e2e-alice)-home" demo2-home >/dev/null || fail "another volume went"
+# Both were looked at, and stay.
+moved() { [ "$(annotation "$young" kept-until)" != "$was" ]; }
+wait_for 180 "the date of the one not due put right" moved
+cleared() { [ -z "$(annotation demo2-home kept-since)" ]; }
+wait_for 180 "no marks on the restored one" cleared
+for volume in "$young" demo2-home; do
+  [ "$(k get pvc "$volume" -o jsonpath='{.metadata.uid}{" "}{.metadata.deletionTimestamp}' | wc -w)" = 1 ] || fail "$volume went"
+done
+listed bob e2e-bob || fail "bob's disk went"
 grep -q "disk deleted: it was kept long enough" <<<"$(k logs deploy/kaw-kube-agent-workspaces)" || fail "not logged"
+kaw delete demo2
 
 # The gateway only asks (ADR 0020).
 gateway_sa=system:serviceaccount:$NS:kaw-kube-agent-workspaces-gateway
