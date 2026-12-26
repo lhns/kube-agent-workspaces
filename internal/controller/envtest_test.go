@@ -28,6 +28,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 	"sigs.k8s.io/yaml"
 
 	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
@@ -566,6 +567,16 @@ func volumeQuota(t *testing.T, n string) *corev1.ResourceQuota {
 	return quota
 }
 
+// pace checks that a refusal is no error, which would be retried with a growing back-off, but is
+// asked again after quotaRetry.
+func pace(t *testing.T, r reconcile.Reconciler, name string) {
+	t.Helper()
+	res, err := r.Reconcile(t.Context(), reconcile.Request{NamespacedName: key(name)})
+	if err != nil || res.RequeueAfter != quotaRetry {
+		t.Errorf("retried after %v, %v", res.RequeueAfter, err)
+	}
+}
+
 // What a quota refuses is said in words, and asked for again until there is room.
 func TestRefusedByQuota(t *testing.T) {
 	ctx := need(t)
@@ -575,8 +586,9 @@ func TestRefusedByQuota(t *testing.T) {
 	if c := meta.FindStatusCondition(ws.Status.Conditions, v1alpha1.ConditionReady); c == nil || c.Reason != reasonNoRoom {
 		t.Errorf("condition: %+v", c)
 	}
-	// Far sooner than a back-off grown over the refusals would have it.
-	time.Sleep(5 * time.Second)
+	cfg, err := config.Parse([]byte(testConfig))
+	check(err)
+	pace(t, &Reconciler{applier: applier{Client: suite.c, APIReader: suite.c}, Config: cfg}, "quota")
 	check(suite.c.Delete(ctx, quota))
 	eventually(t, "volume", func() bool { return suite.c.Get(ctx, key("quota-home"), &corev1.PersistentVolumeClaim{}) == nil })
 }
@@ -624,6 +636,9 @@ func TestHomeRefusedByQuota(t *testing.T) {
 	if c := meta.FindStatusCondition(u.Status.Conditions, v1alpha1.ConditionReady); c == nil || c.Reason != reasonNoRoom {
 		t.Errorf("condition: %+v", c)
 	}
+	cfg, err := config.Parse([]byte(testConfig))
+	check(err)
+	pace(t, &UserReconciler{applier: applier{Client: suite.c, APIReader: suite.c}, Config: cfg}, name)
 	check(suite.c.Delete(ctx, quota))
 	eventually(t, "volume", func() bool {
 		return suite.c.Get(ctx, key(names.Home(name)), &corev1.PersistentVolumeClaim{}) == nil

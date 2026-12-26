@@ -275,10 +275,11 @@ Opened by `New sandbox` on the Sandboxes page.
 
 One dialog in the app's look (patches 0018 and 0019), never the browser's own box. Where our plugin runs, every `confirmDialog` of the web app is drawn this way; without it, and in the desktop and phone apps, Paseo's is unchanged.
 
-- Title `Remove NAME?`. Then Paseo's own text with its warnings (worktrees, running agents, unsaved work), and `Its chats don't come back if you add it again.` Where the project is in several sandboxes also: `It is in 2 sandboxes: one, two. It is removed from both, and its files stay in both.` (`all of them` from three on.)
-- For each sandbox it is the last project of: a checkbox `Delete the sandbox SANDBOX too`, **ticked** (owner, 26 Dec), with `Its files are kept, and you can restore it under "Kept disks".` No checkbox while another project is pending there.
+- Title `Remove NAME?`, which stands for the first line of Paseo's text (`Remove "NAME"?`). Then the rest of Paseo's text with its warnings (worktrees, running agents, unsaved work), and `Its chats don't come back if you add it again.` Where the project is in several sandboxes also: `It is in 2 sandboxes: one, two. It is removed from both, and its files stay in both.` (`all of them` from three on.)
+- For each sandbox it is the last project of: a checkbox `Delete the sandbox SANDBOX too`, **ticked** (owner, 26 Dec). No checkbox while another project is pending there.
+- The text follows the boxes. With one ticked, Paseo's last sentence (that files aren't changed) and `and its files stay in both` are left out, and it ends in `The sandbox and its files go too. You can restore it for 14 days under "Kept disks", then the files are deleted for good.` The names are said where there are several. Where disks are kept for ever: `You can restore it under "Kept disks".`
 - `Cancel`, `Remove` (red). While it works the button says `Removing…` and the dialog stays. What fails is shown in it.
-- The project is removed first, then the ticked sandboxes, as "Delete" on their card does. If only that fails: `NAME is removed. The sandbox SANDBOX couldn't be deleted: REASON`, with `Close` and `Try again`, which deletes only.
+- The project is removed first, then the ticked sandboxes, as "Delete" on their card does. If only that fails: `NAME is removed. The sandbox SANDBOX couldn't be deleted: REASON`, with `Close` and `Try again`, which deletes only what is still ticked.
 - A host that asks again (changes found while removing) gets the same dialog once more.
 - If one of the sandboxes is off, Paseo removes nothing and says that the host isn't connected.
 

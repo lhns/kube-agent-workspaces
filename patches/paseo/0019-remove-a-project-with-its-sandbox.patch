@@ -59,11 +59,94 @@ index 0000000..8ab69d2
 +  source: null,
 +  set: (source) => set({ source }),
 +}));
+diff --git a/packages/app/src/projects/sandboxes-going.test.ts b/packages/app/src/projects/sandboxes-going.test.ts
+new file mode 100644
+index 0000000..a75afd9
+--- /dev/null
++++ b/packages/app/src/projects/sandboxes-going.test.ts
+@@ -0,0 +1,37 @@
++import { expect, it } from "vitest";
++import { withSandboxesGoing } from "./sandboxes-going";
++
++const does = "This will remove the project from Paseo. Files on disk will not be changed.";
++const plain = `Remove "a"?\n\n${does}`;
++const sandbox = (label: string, keptDays?: number) => ({ id: label, label, keptDays });
++
++it("says what happens to the files of the sandboxes that go", () => {
++  expect(withSandboxesGoing(does, plain, [], false)).toBe(does);
++  expect(withSandboxesGoing(does, plain, [sandbox("one", 1)], false)).toBe(
++    'This will remove the project from Paseo.\n\nThe sandbox and its files go too. You can restore it for 1 day under "Kept disks", then the files are deleted for good.',
++  );
++  // Kept for ever: no deadline.
++  expect(withSandboxesGoing(does, plain, [sandbox("one")], false)).toBe(
++    'This will remove the project from Paseo.\n\nThe sandbox and its files go too. You can restore it under "Kept disks".',
++  );
++  const both = "It is removed from both, and its files stay in both. Its chats don't come back.";
++  expect(
++    withSandboxesGoing(`${does}\n\n${both}`, plain, [sandbox("one"), sandbox("two")], true),
++  ).toBe(
++    'This will remove the project from Paseo.\n\nIt is removed from both. Its chats don\'t come back.\n\nThe sandboxes one, two and their files go too. You can restore them under "Kept disks".',
++  );
++});
++
++it("takes back only what says that files stay", () => {
++  const worktrees =
++    "This will archive 2 workspaces, close terminals, and remove Paseo worktrees. Your project folder will not be changed.";
++  const asked = `Remove "a"?\n\n${worktrees}`;
++  const warned = `${worktrees}\n\nmain: unpushed commits.`;
++  expect(withSandboxesGoing(warned, asked, [sandbox("one")], false)).toBe(
++    'This will archive 2 workspaces, close terminals, and remove Paseo worktrees.\n\nmain: unpushed commits.\n\nThe sandbox and its files go too. You can restore it under "Kept disks".',
++  );
++  // The warnings can be all there is: they stay whole.
++  expect(withSandboxesGoing("main: unpushed commits.", plain, [sandbox("one")], false)).toBe(
++    'main: unpushed commits.\n\nThe sandbox and its files go too. You can restore it under "Kept disks".',
++  );
++});
+diff --git a/packages/app/src/projects/sandboxes-going.ts b/packages/app/src/projects/sandboxes-going.ts
+new file mode 100644
+index 0000000..85b5934
+--- /dev/null
++++ b/packages/app/src/projects/sandboxes-going.ts
+@@ -0,0 +1,34 @@
++import type { PluginDeletableSandbox } from "@getpaseo/plugin/client";
++
++/**
++ * The question where sandboxes go with the project: Paseo's last sentence, that the files aren't
++ * changed, and ours that they stay, give way to what then happens to them.
++ */
++export function withSandboxesGoing(
++  message: string,
++  // Paseo's text without warnings: its question, and what removing does.
++  plain: string,
++  going: readonly PluginDeletableSandbox[],
++  // Whether the project is in other sandboxes too, so that the ones going need their names.
++  named: boolean,
++): string {
++  if (going.length === 0) return message;
++  const does = plain.slice(plain.indexOf("\n\n") + 2);
++  const kept = does.replace(/\s*[^.。]+[.。]$/, "");
++  const names = going.map((sandbox) => sandbox.label).join(", ");
++  const one = going.length === 1;
++  let subject = one ? "The sandbox and its files go too." : "";
++  if (named || !one) {
++    subject = one
++      ? `The sandbox ${names} and its files go too.`
++      : `The sandboxes ${names} and their files go too.`;
++  }
++  const them = one ? "it" : "them";
++  const days = going[0].keptDays;
++  const restore = days
++    ? `You can restore ${them} for ${days} ${days === 1 ? "day" : "days"} under "Kept disks", then the files are deleted for good.`
++    : `You can restore ${them} under "Kept disks".`;
++  // The warnings can be all Paseo says, and then nothing of the files is to be taken back.
++  const body = message.includes(does) ? message.replace(does, kept) : message;
++  return `${body.replace(/, and its files stay in [^.]*/, "")}\n\n${subject} ${restore}`;
++}
 diff --git a/packages/app/src/projects/use-remove-project.ts b/packages/app/src/projects/use-remove-project.ts
-index 47b5bd0..ba133ac 100644
+index 47b5bd0..9a587c6 100644
 --- a/packages/app/src/projects/use-remove-project.ts
 +++ b/packages/app/src/projects/use-remove-project.ts
-@@ -1,8 +1,11 @@
+@@ -1,14 +1,18 @@
  import { useCallback, useEffect, useRef, useState } from "react";
  import { useTranslation } from "react-i18next";
 +import type { PluginDeletableSandbox } from "@getpaseo/plugin/client";
@@ -75,7 +158,14 @@ index 47b5bd0..ba133ac 100644
  import {
    getCurrentProjectRemoveReadiness,
    removeProjectFromHosts,
-@@ -273,7 +276,7 @@ function mergeTargetForcePolicies(
+   type ProjectRemoveBlockedHost,
+   type ProjectRemoveTarget,
+ } from "@/projects/project-remove";
++import { withSandboxesGoing } from "@/projects/sandboxes-going";
+ import { getHostRuntimeStore } from "@/runtime/host-runtime";
+ import { useSessionStore } from "@/stores/session-store";
+ import { confirmDialog } from "@/utils/confirm-dialog";
+@@ -273,7 +277,7 @@ function mergeTargetForcePolicies(
    return targets;
  }
  
@@ -84,7 +174,7 @@ index 47b5bd0..ba133ac 100644
    t: TFunction,
    input: {
      projectName: string;
-@@ -282,20 +285,103 @@ function confirmProjectRemoval(
+@@ -282,20 +286,73 @@ function confirmProjectRemoval(
      warnings: readonly WarnedWorkspace[];
      note?: string;
    },
@@ -143,47 +233,17 @@ index 47b5bd0..ba133ac 100644
 +  return source.deletable(emptied).catch(() => []);
 +}
 +
-+/**
-+ * The question where sandboxes go with the project: Paseo's last sentence, that the files aren't
-+ * changed, and ours that they stay, give way to what then happens to them.
-+ */
-+export function withSandboxesGoing(
-+  message: string,
-+  // Paseo's text without warnings: its question, and what removing does.
-+  plain: string,
-+  going: readonly PluginDeletableSandbox[],
-+  // Whether the project is in other sandboxes too, so that the ones going need their names.
-+  named: boolean,
-+): string {
-+  if (going.length === 0) return message;
-+  const does = plain.slice(plain.indexOf("\n\n") + 2);
-+  const kept = does.replace(/\s*[^.。]+[.。]$/, "");
-+  const names = going.map((sandbox) => sandbox.label).join(", ");
-+  const one = going.length === 1;
-+  let subject = one ? "The sandbox and its files go too." : "";
-+  if (named || !one) {
-+    subject = one
-+      ? `The sandbox ${names} and its files go too.`
-+      : `The sandboxes ${names} and their files go too.`;
-+  }
-+  const them = one ? "it" : "them";
-+  const days = going[0].keptDays;
-+  const restore = days
-+    ? `You can restore ${them} for ${days} ${days === 1 ? "day" : "days"} under "Kept disks", then the files are deleted for good.`
-+    : `You can restore ${them} under "Kept disks".`;
-+  // The warnings can be all Paseo says, and then nothing of the files is to be taken back.
-+  const body = message.includes(does) ? message.replace(does, kept) : message;
-+  return `${body.replace(/, and its files stay in [^.]*/, "")}\n\n${subject} ${restore}`;
-+}
-+
-+/** Those still to delete; each one that fails says why. */
-+async function deleteSandboxes(sandboxes: PluginDeletableSandbox[]): Promise<string[]> {
++/** Deletes them, noting which went; each one that fails says why. */
++async function deleteSandboxes(
++  sandboxes: readonly PluginDeletableSandbox[],
++  deleted: Set<string>,
++): Promise<string[]> {
 +  const source = usePluginSandboxesStore.getState().source;
 +  const failures: string[] = [];
-+  for (const sandbox of [...sandboxes]) {
++  for (const sandbox of sandboxes) {
 +    try {
 +      await source?.delete(sandbox.id);
-+      sandboxes.splice(sandboxes.indexOf(sandbox), 1);
++      deleted.add(sandbox.id);
 +    } catch (error) {
 +      const reason = error instanceof Error ? error.message : String(error);
 +      failures.push(`The sandbox ${sandbox.label} couldn't be deleted: ${reason}`);
@@ -193,7 +253,7 @@ index 47b5bd0..ba133ac 100644
  }
  
  async function runProjectRemovalFlow(input: {
-@@ -307,6 +393,7 @@ async function runProjectRemovalFlow(input: {
+@@ -307,6 +364,7 @@ async function runProjectRemovalFlow(input: {
    showError: (message: string) => void;
    onRemoved?: () => void;
    note?: string;
@@ -201,7 +261,7 @@ index 47b5bd0..ba133ac 100644
  }): Promise<RemoveProjectOutcome> {
    const { displayName, hosts, t, isActive, setRemoving, showError, onRemoved, note } = input;
    if (hosts.some((host) => supportsWorkspaceArchiveWarnings(host.serverId))) {
-@@ -314,71 +401,144 @@ async function runProjectRemovalFlow(input: {
+@@ -314,71 +372,146 @@ async function runProjectRemovalFlow(input: {
    }
  
    const inspected = await inspectProjectHostsForRemoval(hosts);
@@ -235,8 +295,9 @@ index 47b5bd0..ba133ac 100644
 -
 +  let outcome: RemoveProjectOutcome = "canceled";
 +  let blockedHosts: readonly ProjectRemoveBlockedHost[] = [];
-+  // Chosen in the dialog, until deleted.
++  // Ticked in the dialog, and still to delete.
 +  let doomed: PluginDeletableSandbox[] = [];
++  const deleted = new Set<string>();
    const getClient = (serverId: string) => getHostRuntimeStore().getClient(serverId);
 -  let outcome = await removeProjectFromHosts({
 -    targets: mergeTargetForcePolicies(readiness.targets, inspected.targets),
@@ -262,8 +323,9 @@ index 47b5bd0..ba133ac 100644
 +  const attempt = async (targets: ProjectRemoveTarget[], checked: string[]) => {
 +    setRemoving(true);
 +    try {
++      // Also on a second try, as the boxes are then.
++      doomed = sandboxes.filter((s) => checked.includes(s.id) && !deleted.has(s.id));
 +      if (outcome !== "removed") {
-+        doomed = sandboxes.filter((sandbox) => checked.includes(sandbox.id));
 +        const error = await remove(targets);
 +        if (error) {
 +          outcome = "failed";
@@ -271,7 +333,7 @@ index 47b5bd0..ba133ac 100644
 +        }
 +        if (blockedHosts.length > 0) return;
 +      }
-+      const failures = await deleteSandboxes(doomed);
++      const failures = await deleteSandboxes(doomed, deleted);
 +      if (failures.length > 0) {
 +        return {
 +          error: [`${displayName} is removed.`, ...failures].join(" "),
@@ -399,7 +461,7 @@ index 47b5bd0..ba133ac 100644
  }
  
  export function useRemoveProject(input: {
-@@ -427,6 +587,7 @@ export function useRemoveProject(input: {
+@@ -427,6 +560,7 @@ export function useRemoveProject(input: {
        try {
          return await runProjectRemovalFlow({
            note: removal?.note,

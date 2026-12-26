@@ -220,7 +220,7 @@ def choose_sandbox(pg, label):
     while time.time() < end:
         for i in reversed(range(found.count())):
             try:
-                found.nth(i).click(timeout=1000)
+                found.nth(i).click(timeout=5000)
             except TimeoutError:
                 continue
             return expect(on(pg, "new-project-sandbox")).to_contain_text(label)
@@ -581,6 +581,8 @@ def one_repository_in_two_sandboxes(pg):
     on(pg, "host-picker-trigger").click()
     for server_id in (ui.notes_id, ui.shop_id):
         expect(pg.get_by_test_id(f"new-workspace-host-picker-option-{server_id}")).to_be_visible()
+    # Sandboxes are added from their own menu.
+    expect(pg.get_by_test_id("new-workspace-host-picker-add-host")).to_have_count(0)
     shot(pg, "new-workspace-two-sandboxes")
     pg.keyboard.press("Escape")
     asked = ui.ask_to_remove(pg, key)
@@ -754,6 +756,45 @@ def delete_and_restore(pg, api):
     chat.click(timeout=60000)
     expect(pg.get_by_text("Agent says").locator("visible=true")).to_be_visible(timeout=60000)
     look(pg, "restored-chat")
+    confirm_over_a_sheet(pg, chat)
+
+
+def confirm_over_a_sheet(pg, chat):
+    """A confirmation asked from inside another of Paseo's sheets lies on top of it, and leaves it
+    usable: here, deleting a label in the label manager."""
+    chat.click(button="right")
+    pg.locator('[data-testid^="sidebar-workspace-menu-labels-"]').click()
+    on(pg, "workspace-label-picker-create").click()
+    on(pg, "workspace-label-picker-create-name").locator("input").or_(on(pg, "workspace-label-picker-create-name")).first.fill("later")
+    on(pg, "workspace-label-picker-create-submit").click()
+    pg.keyboard.press("Escape")
+    for size_ in (ui.DESKTOP, ui.PHONE):
+        narrow = size_ == ui.PHONE
+        ui.resize(pg, size_)
+        pg.goto(ui.HOME + "/")
+        if narrow:
+            on(pg, "menu-button").first.click(timeout=60000)
+        on(pg, "sidebar-display-preferences-menu").click()
+        on(pg, "sidebar-display-show").click()
+        on(pg, "sidebar-display-label-filter").click()
+        on(pg, "sidebar-label-manage").click()
+        label = on(pg, "workspace-label-manager-label-later")
+        expect(label).to_be_visible(timeout=30000)
+        label.hover()
+        on(pg, "workspace-label-manager-edit-later").click()
+        on(pg, "workspace-label-manager-delete").click()
+        expect(on(pg, "confirm-dialog-message")).to_be_visible()
+        shot(pg, f"{'phone-' if narrow else ''}confirm-over-a-sheet")
+        # A click reaches it, so nothing lies over it.
+        on(pg, "confirm-dialog-cancel").click(timeout=10000)
+        expect(on(pg, "confirm-dialog-message")).to_have_count(0)
+        expect(on(pg, "workspace-label-manager-delete")).to_be_visible()
+    on(pg, "workspace-label-manager-delete").click()
+    on(pg, "confirm-dialog-confirm").click()
+    expect(on(pg, "confirm-dialog-message")).to_have_count(0)
+    expect(on(pg, "workspace-label-manager-label-later")).to_have_count(0, timeout=30000)
+    ui.resize(pg, ui.DESKTOP)
+    pg.goto(ui.HOME + "/")
 
 
 def reload_and_other_tabs(pg, api):
