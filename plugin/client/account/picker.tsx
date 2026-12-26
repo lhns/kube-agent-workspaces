@@ -153,10 +153,17 @@ export function ModelAccounts({ theme, host, layout, onAccounts, list }: PickerP
       notice(providerId, modelId, failed) {
         const place = placeOfModel(data.accounts, providerId, modelId);
         const agent = place?.agent.id;
-        if (!place || !agent || !hasOwnLogin(agent) || place.account.provided) return null;
+        if (!place || !agent || !hasOwnLogin(agent)) return null;
+        // Of an older turn it only says what happened, whatever the chat is on now.
+        if (failed && !failed.latest) {
+          const past = `${services[agent]} wasn't signed in.`;
+          return isAuthError(agent, failed.error) ? { title: past, past, actions: [] } : null;
+        }
+        // The administrator's models are not the user's to sign in to.
+        if (place.account.provided) return null;
         const target: Target = place.account.id === OWN.id ? { agent, kind: "own" } : { agent, kind: "account", id: place.account.id };
         const key = target.kind === "own" ? own(agent) : target.id;
-        if (failed && failed.latest && isAuthError(agent, failed.error)) sayFailed(key, failed.at);
+        if (failed && isAuthError(agent, failed.error)) sayFailed(key, failed.at);
         const renewed = new Set(target.kind === "account" && failed && answered(key, failed.at) ? [key] : []);
         const said = signInNotice(
           target,

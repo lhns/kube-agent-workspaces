@@ -80,7 +80,7 @@ index 031492d..851231f 100644
          selectedProvider={account.agentId}
          serverId={serverId}
 diff --git a/packages/app/src/components/model-account-bar.tsx b/packages/app/src/components/model-account-bar.tsx
-index f47f418..4a81a96 100644
+index f47f418..db6e50b 100644
 --- a/packages/app/src/components/model-account-bar.tsx
 +++ b/packages/app/src/components/model-account-bar.tsx
 @@ -1,6 +1,7 @@
@@ -190,7 +190,7 @@ index f47f418..4a81a96 100644
 +    <View style={styles.instead} testID="model-accounts-instead">
 +      <Text style={styles.insteadText}>{row.empty?.text ?? row.note}</Text>
 +      {button ? (
-+        <Button size="sm" onPress={press} testID="model-account-action">
++        <Button size="sm" variant="default" onPress={press} testID="model-account-action">
 +          {button.label}
 +        </Button>
        ) : null}

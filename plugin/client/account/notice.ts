@@ -43,20 +43,21 @@ export function signInNotice(target: Target, at: Situation, failed?: Failed): No
   const { agent } = target;
   const service = services[agent];
   if (failed && !isAuthError(agent, failed.error)) return null;
+  // An older failed turn: the chat may be on another account since, so it says no more.
   const past = `${service} wasn't signed in.`;
   const signedIn = (account?: string): Notice => ({ title: `You're signed in to ${service} now.`, past, actions: [], choose: false, resend: account ? { account } : {} });
 
   if (target.kind === "account") {
     const account = at.data.accounts.find((a) => a.id === target.id);
     if (!account) {
-      return { title: "This account was deleted.", past: "This account was deleted.", actions: [], choose: true };
+      return { title: "This account was deleted.", past, actions: [], choose: true };
     }
     if (!failed && account.phase !== "Failed") return null;
     if (failed && at.renewed.has(account.id)) return signedIn();
     const subscription = account.provider === "claude";
     const title = `${service} no longer accepts the ${subscription ? "sign-in" : "key"} of ${account.label}.`;
     const action = subscription && at.data.signIn?.includes(account.provider) ? "renew" : "key";
-    return { title, past: title, actions: [{ kind: action, account }], choose: true };
+    return { title, past, actions: [{ kind: action, account }], choose: true };
   }
 
   if (!failed && at.login !== "out") return null;
