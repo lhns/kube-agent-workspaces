@@ -166,7 +166,7 @@ func TestRestoreAndDeletionExclude(t *testing.T) {
 		if _, err := r.ensureVolume(t.Context(), ws, rendered(ws)); err != nil {
 			t.Fatal(err)
 		}
-		deleter := &DiskReconciler{applier{Client: c, APIReader: seen{c, before}}}
+		deleter := &DiskReconciler{applier: applier{Client: c, APIReader: seen{c, before}}, Config: &config.Config{}}
 		result, err := deleter.Reconcile(t.Context(), reconcile.Request{NamespacedName: client.ObjectKeyFromObject(d)})
 		if err != nil || result.RequeueAfter == 0 {
 			t.Fatal(result, err)
@@ -177,7 +177,7 @@ func TestRestoreAndDeletionExclude(t *testing.T) {
 	})
 	t.Run("deleted first", func(t *testing.T) {
 		c, before, d := setup(t)
-		deleter := &DiskReconciler{applier{Client: c, APIReader: c}}
+		deleter := &DiskReconciler{applier: applier{Client: c, APIReader: c}, Config: &config.Config{}}
 		if _, err := deleter.Reconcile(t.Context(), reconcile.Request{NamespacedName: client.ObjectKeyFromObject(d)}); err != nil {
 			t.Fatal(err)
 		}

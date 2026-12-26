@@ -5,6 +5,7 @@ package controller
 import (
 	"context"
 	"errors"
+	"time"
 
 	"k8s.io/client-go/rest"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -55,6 +56,8 @@ func NewManager(restCfg *rest.Config, cfg *config.Config, o Options) (ctrl.Manag
 		return nil, err
 	}
 	a := applier{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader()}
+	// A kept disk whose date passed before this is not deleted at once (ADR 0036).
+	started := time.Now()
 	if err := (&Reconciler{applier: a, Config: cfg}).SetupWithManager(mgr); err != nil {
 		return nil, err
 	}
@@ -81,10 +84,10 @@ func NewManager(restCfg *rest.Config, cfg *config.Config, o Options) (ctrl.Manag
 			return nil, err
 		}
 	}
-	if err := (&DiskReconciler{applier: a}).SetupWithManager(mgr); err != nil {
+	if err := (&DiskReconciler{applier: a, Config: cfg, started: started}).SetupWithManager(mgr); err != nil {
 		return nil, err
 	}
-	return mgr, (&UserReconciler{applier: a, Config: cfg}).SetupWithManager(mgr)
+	return mgr, (&UserReconciler{applier: a, Config: cfg, started: started}).SetupWithManager(mgr)
 }
 
 // Run blocks until ctx ends.

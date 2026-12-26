@@ -77,6 +77,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 | Patch 0006: no `localhost` links | N1 | stays |
 | Patch 0007: no voice buttons where voice is off | against V1, V2 | goes once voice works |
 | Patch 0008: a way out of a deleted sandbox | S2 | stays |
+| Kept disks go after 14 days, with the day shown | S5 | new; not yet tried on the cluster |
 | Patch 0009: removing the last project deletes the sandbox | P3 | being replaced: one dialog with a checkbox |
 | Patch 0010: "Done" in Agent settings | M3 | as wide as the sheet; not yet tried on the cluster |
 | Patch 0011: plugins learn the chosen model | only for 0005 | goes with it |

@@ -59,6 +59,8 @@ litellm:
   models: [{name: deepseek/deepseek-v4-pro}]
   workspaceBudget: "5"
   userBudget: "20"
+keptDisks:
+  days: 14
 accounts:
   intake: http://127.0.0.1:18082
 `

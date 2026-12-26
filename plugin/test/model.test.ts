@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Workspace } from "../client/api.ts";
-import { addDeleting, costText, defaultOptions, diskKey, dollars, guard, hideHost, isDeleting, keptNameText, missingRepository, newWorkspace, onGitHub, placeOf, plain, pollInterval, pruneDeleting, repositoryPath, repositoryText, sandboxName, sharedText, shownMessage, sizeText, sizeValue, startingMessage, toggle, unlisted, isOpen, lookText, serverOf, typedServer } from "../client/model.ts";
+import { addDeleting, costText, defaultOptions, deletionSoon, deletionText, keptFor, diskKey, dollars, guard, hideHost, isDeleting, keptNameText, missingRepository, newWorkspace, onGitHub, placeOf, plain, pollInterval, pruneDeleting, repositoryPath, repositoryText, sandboxName, sharedText, shownMessage, sizeText, sizeValue, startingMessage, toggle, unlisted, isOpen, lookText, serverOf, typedServer } from "../client/model.ts";
 
 const ws = (w: Partial<Workspace>): Workspace => ({
   name: "a",
@@ -212,4 +212,18 @@ test("a call to the server half that fails says so in words", async (t) => {
   const refused = new Error('Request failed: [ { "origin": "string" } ]');
   await assert.rejects(plain(async () => Promise.reject(refused))(undefined), { message: "Something went wrong here. Try again." });
   assert.equal(logged.mock.calls[0]!.arguments[1], refused);
+});
+
+test("says when a kept disk goes", () => {
+  const now = Date.parse("2026-12-26T12:00:00Z");
+  const day = 86400000;
+  // The day and month as the machine writes them.
+  assert.match(deletionText("2027-01-09T12:00:00Z", now), /^Deleted for good on \D*9\D*$/);
+  assert.match(deletionText("2028-01-09T12:00:00Z", now), /2028/);
+  assert.equal(deletionSoon(new Date(now + 3 * day + 1000).toISOString(), now), false);
+  assert.equal(deletionSoon(new Date(now + 3 * day).toISOString(), now), true);
+  assert.equal(deletionSoon(new Date(now - day).toISOString(), now), true);
+  assert.equal(keptFor(undefined), "");
+  assert.equal(keptFor(1), " for 1 day");
+  assert.equal(keptFor(14), " for 14 days");
 });

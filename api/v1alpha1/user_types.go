@@ -54,6 +54,10 @@ type Disk struct {
 	CreatedAt metav1.Time `json:"createdAt"`
 	// UID is the volume's: a DiskDeletion names it.
 	UID types.UID `json:"uid"`
+	// DeletesAt is when it is deleted for good; absent if disks are kept for ever. For display
+	// only: the controller goes by the volume's annotations.
+	// +optional
+	DeletesAt *metav1.Time `json:"deletesAt,omitempty"`
 	// Repository is what its workspace had cloned, for a restore.
 	// +optional
 	Repository *Repository `json:"repository,omitempty"`

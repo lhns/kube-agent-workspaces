@@ -5,6 +5,7 @@ package controller
 import (
 	"context"
 	"errors"
+	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -34,7 +35,13 @@ import (
 type UserReconciler struct {
 	applier
 	Config *config.Config
+	// started is when this process did.
+	started time.Time
+	// now is time.Now, but in tests.
+	now func() time.Time
 }
+
+func (r *UserReconciler) clock() time.Time { return clock(r.now) }
 
 func (r *UserReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	byOwner := handler.EnqueueRequestsFromMapFunc(func(_ context.Context, o client.Object) []reconcile.Request {
@@ -79,9 +86,12 @@ func (r *UserReconciler) Reconcile(ctx context.Context, req reconcile.Request) (
 	case err != nil:
 		problem = err.Error() // retried with backoff
 	}
-	disks, diskErr := r.disks(ctx, user)
+	disks, next, diskErr := r.disks(ctx, user)
+	// Tried again if anything failed.
 	if diskErr == nil {
 		user.Status.Disks = disks
+		// A kept disk falls due without an event.
+		result.RequeueAfter = sooner(result.RequeueAfter, next)
 	}
 	return result, errors.Join(err, diskErr, r.updateStatus(ctx, base, user, dep, problem))
 }

@@ -48,6 +48,22 @@ export function sizeValue(input: string): string {
   return /^[0-9]+(\.[0-9]+)?$/.test(text) ? `${text}Gi` : input.trim();
 }
 
+// The day, as the user writes it and where they are. With the year only if it is far off.
+export function deletionText(deletesAt: string, now = Date.now()): string {
+  const at = new Date(deletesAt);
+  const year = at.getTime() - now > 300 * 86400000 ? "numeric" : undefined;
+  return `Deleted for good on ${at.toLocaleDateString(undefined, { day: "numeric", month: "long", year })}`;
+}
+
+export function deletionSoon(deletesAt: string, now = Date.now()): boolean {
+  return Date.parse(deletesAt) - now <= 3 * 86400000;
+}
+
+// " for 14 days", or nothing where disks are kept for ever.
+export function keptFor(days: number | undefined): string {
+  return days ? ` for ${days} ${days === 1 ? "day" : "days"}` : "";
+}
+
 // The same name can be kept again later, as another disk.
 export function diskKey(disk: Disk): string {
   return `${disk.name} ${disk.createdAt}`;
