@@ -19,7 +19,7 @@ rules:
   - {apiGroups: [workspaces.lhns.github.io], resources: [accounts], verbs: [create, delete, get, list, patch, watch]}
   - {apiGroups: [workspaces.lhns.github.io], resources: [accounts/status, users/status, workspaces/status], verbs: [get, patch]}
   {{- end }}
-  - {apiGroups: [workspaces.lhns.github.io], resources: [diskdeletions], verbs: [delete, get, list, watch]}
+  - {apiGroups: [workspaces.lhns.github.io], resources: [diskdeletions], verbs: [create, delete, get, list, watch]}
   - {apiGroups: [workspaces.lhns.github.io], resources: [users], verbs: [create, get, list, watch]}
   {{- if not (include "kaw.accounts" .) }}
   - {apiGroups: [workspaces.lhns.github.io], resources: [users/status, workspaces/status], verbs: [get, patch]}

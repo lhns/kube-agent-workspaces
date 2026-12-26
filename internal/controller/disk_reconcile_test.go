@@ -13,6 +13,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
+	"github.com/lhns/kube-agent-workspaces/internal/config"
 	"github.com/lhns/kube-agent-workspaces/internal/names"
 )
 
@@ -48,7 +49,7 @@ func TestDiskReconcile(t *testing.T) {
 				Spec:       v1alpha1.DiskDeletionSpec{User: names.User("alice"), Workspace: "a", VolumeUID: c.uid},
 			}
 			cl := fake.NewClientBuilder().WithScheme(scheme).WithObjects(append(c.extra, &pvc, d)...).Build()
-			r := &DiskReconciler{applier{Client: cl, APIReader: cl}}
+			r := &DiskReconciler{applier: applier{Client: cl, APIReader: cl}, Config: &config.Config{}}
 			req := reconcile.Request{NamespacedName: client.ObjectKeyFromObject(d)}
 			result, err := r.Reconcile(t.Context(), req)
 			if err != nil {

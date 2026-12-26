@@ -56,6 +56,11 @@ config:
     affinity: null
     # kube-vnet network through which the gateway reaches the home servers.
     gatewayNetwork: gateway
+  # The volume of a deleted sandbox is kept, so that it can be restored, and deleted for good
+  # after this many days (ADR 0036). 0, or the whole key left out, keeps volumes for ever.
+  # The count starts when the controller first sees a volume without its workspace.
+  keptDisks:
+    days: 14
   # The most one user may have through the gateway; absent is no limit. Running sandboxes stay
   # when a limit is lowered. With limits the gateway must have one replica.
   userLimits: {}

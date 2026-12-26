@@ -113,6 +113,7 @@ rules:
   resources:
   - diskdeletions
   verbs:
+  - create
   - delete
   - get
   - list

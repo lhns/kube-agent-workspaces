@@ -66,11 +66,11 @@ export function Note({
 }: {
   theme: Theme;
   children: string;
-  tone?: "muted" | "normal" | "danger";
+  tone?: "muted" | "normal" | "warning" | "danger";
   testID?: string;
   center?: boolean;
 }) {
-  const color = { muted: theme.colors.foregroundMuted, normal: theme.colors.foreground, danger: theme.colors.statusDanger }[tone];
+  const color = { muted: theme.colors.foregroundMuted, normal: theme.colors.foreground, warning: theme.colors.statusWarning, danger: theme.colors.statusDanger }[tone];
   return (
     <Text testID={testID} style={{ color, fontSize: theme.fontSize?.base ?? 14, lineHeight: 20, textAlign: center ? "center" : "auto" }}>
       {children}

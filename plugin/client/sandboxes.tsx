@@ -7,7 +7,7 @@ import type { Disk, Workspace } from "./api";
 import type { Theme } from "./controls";
 import { api, useServer } from "./data";
 import { NewSandboxDialog, useDeleteSandbox } from "./dialogs";
-import { menuSandboxes, type MenuSandbox } from "./model";
+import { keptFor, menuSandboxes, type MenuSandbox } from "./model";
 import { openSandboxes, store } from "./open";
 
 // The types of our Paseo's plugin SDK, which the published one doesn't have yet.
@@ -17,7 +17,7 @@ export interface Sandboxes {
   show(id: string): void;
   create(): void;
   manage(): void;
-  deletable(ids: readonly string[]): Promise<{ id: string; label: string; keptDays?: number }[]>;
+  deletable(ids: readonly string[]): Promise<{ id: string; label: string; kept: string }[]>;
   delete(id: string): Promise<void>;
 }
 
@@ -48,8 +48,7 @@ export function ProvideSandboxes({ theme, provide }: { theme: Theme; provide(san
           // Without them it isn't known how long a disk is kept.
           api.options().catch(() => undefined),
         ]);
-        // A gateway that deletes kept disks says after how many days.
-        const keptDays = (options as { keptDiskDays?: number } | undefined)?.keptDiskDays;
+        const kept = keptFor(options?.keptDiskDays);
         return workspaces
           .filter(
             (w) =>
@@ -57,7 +56,7 @@ export function ProvideSandboxes({ theme, provide }: { theme: Theme; provide(san
               // Not while another project is on its way there.
               !pending.some((p) => p.serverID === w.serverID && p.state !== "done"),
           )
-          .map((w) => ({ id: w.serverID, label: w.name, ...(keptDays ? { keptDays } : {}) }));
+          .map((w) => ({ id: w.serverID, label: w.name, kept }));
       },
       delete: async (id) => {
         const workspace = await find(id);

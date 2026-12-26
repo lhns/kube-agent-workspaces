@@ -6,6 +6,7 @@
 package controller
 
 import (
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -199,4 +200,77 @@ func TestRestoreDisk(t *testing.T) {
 	if err := suite.c.Get(ctx, key("never-home"), pvc); !apierrors.IsNotFound(err) {
 		t.Error("a volume was made", err)
 	}
+}
+
+// A kept disk is dated, and deleted when its date has passed, by the controller's own request.
+func TestKeptDiskExpires(t *testing.T) {
+	ctx := need(t)
+	owner := names.User("tess")
+	mine := func(w *v1alpha1.Workspace) { w.Spec.Owner = "tess" }
+	ws := newWS("expire", mine)
+	check(suite.c.Create(ctx, ws))
+	pvc := &corev1.PersistentVolumeClaim{}
+	get(t, "expire-home", pvc)
+	uid := pvc.UID
+	eventually(t, "the owner's User", func() bool { return suite.c.Get(ctx, key(owner), &v1alpha1.User{}) == nil })
+	read := func() map[string]string {
+		if suite.c.Get(ctx, key("expire-home"), pvc) != nil {
+			return nil
+		}
+		return pvc.Annotations
+	}
+	dated := func() bool {
+		m, ok := keptMarks(read(), uid)
+		return ok && m.days == 14 && m.until.After(time.Now().Add(13*day))
+	}
+	check(suite.c.Delete(ctx, ws))
+	eventually(t, "volume dated", dated)
+	eventually(t, "the date on the User", func() bool {
+		u := &v1alpha1.User{}
+		return suite.c.Get(ctx, key(owner), u) == nil && slices.ContainsFunc(u.Status.Disks, func(d v1alpha1.Disk) bool {
+			return d.Name == "expire" && d.DeletesAt != nil
+		})
+	})
+
+	// Restored: the count goes, and starts anew with the next deletion.
+	again := newWS("expire", mine, func(w *v1alpha1.Workspace) { w.Spec.RestoreVolumeUID = uid })
+	check(suite.c.Create(ctx, again))
+	eventually(t, "no count on a volume in use", func() bool {
+		return suite.c.Get(ctx, key("expire-home"), pvc) == nil && pvc.Labels[names.LabelUID] == string(again.UID) &&
+			pvc.Annotations[names.AnnotationKeptSince] == ""
+	})
+	check(suite.c.Delete(ctx, again))
+	eventually(t, "dated again", dated)
+
+	// As if it had been kept for 15 days and no controller had run when its date passed: a day
+	// more.
+	backdate := func(until time.Time) {
+		check(suite.c.Get(ctx, key("expire-home"), pvc))
+		orig := pvc.DeepCopy()
+		maps.Copy(pvc.Annotations, redate(nil, uid, 14, time.Now().Add(-15*day), time.Time{}))
+		pvc.Annotations[names.AnnotationKeptUntil] = until.UTC().Format(time.RFC3339)
+		check(suite.c.Patch(ctx, pvc, client.MergeFrom(orig)))
+	}
+	backdate(time.Now().Add(-day))
+	eventually(t, "a day more", func() bool {
+		m, ok := keptMarks(read(), uid)
+		return ok && !m.grace.IsZero() && m.until.After(time.Now().Add(23*time.Hour))
+	})
+	if pvc.DeletionTimestamp != nil {
+		t.Fatal("deleted at once")
+	}
+	// The date passes while the controller runs.
+	backdate(time.Now())
+	eventually(t, "volume being deleted", func() bool {
+		return suite.c.Get(ctx, key("expire-home"), pvc) == nil && pvc.DeletionTimestamp != nil
+	})
+	if pvc.UID != uid {
+		t.Fatal("another volume")
+	}
+	orig := pvc.DeepCopy()
+	pvc.Finalizers = nil
+	check(suite.c.Patch(ctx, pvc, client.MergeFrom(orig)))
+	eventually(t, "request done", func() bool {
+		return apierrors.IsNotFound(suite.c.Get(ctx, key(names.ExpiredDisk(string(uid))), &v1alpha1.DiskDeletion{}))
+	})
 }

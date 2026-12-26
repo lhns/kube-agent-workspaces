@@ -264,7 +264,12 @@ func (h *Handler) options(groups []string) any {
 			grants = append(grants, grant{g.Name, g.Hosts})
 		}
 	}
-	return map[string]any{"profiles": profiles, "grants": grants, "maxNameLength": names.MaxName(h.o.Namespace)}
+	out := map[string]any{"profiles": profiles, "grants": grants, "maxNameLength": names.MaxName(h.o.Namespace)}
+	// Absent: disks are kept for ever.
+	if days := h.o.Config.KeptDisks.Days; days > 0 {
+		out["keptDiskDays"] = days
+	}
+	return out
 }
 
 func (h *Handler) list(r *http.Request, user string) (int, any, error) {

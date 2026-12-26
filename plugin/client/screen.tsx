@@ -8,7 +8,7 @@ import { ApiError, type Disk, type Options, type Workspace } from "./api";
 import { Button, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useOverview, useProjectsState, useRefresh } from "./data";
 import { AccessDialog, DeleteDialog, DeleteKeptDialog, DiskDialog, NewSandboxDialog, RestoreDialog, StopDialog } from "./dialogs";
-import { shownMessage, costText, diskKey, isDeleting, pruneDeleting, repositoryText, sizeText, stateText } from "./model";
+import { shownMessage, costText, deletionSoon, deletionText, diskKey, isDeleting, pruneDeleting, repositoryText, sizeText, stateText } from "./model";
 import { hasSheet, openAccounts, openNewProject, store } from "./open";
 import { ProjectRows } from "./project-rows";
 import { GitHubDialog, github, missingText, useRepository } from "./repository";
@@ -308,6 +308,11 @@ function KeptDisks({
                 {disk.name}
               </Note>
               <Note theme={theme}>{[disk.repository ? repositoryText(disk.repository) : "", sizeText(disk.storage)].filter(Boolean).join(" · ")}</Note>
+              {disk.deletesAt && !deleting.has(diskKey(disk)) ? (
+                <Note theme={theme} tone={deletionSoon(disk.deletesAt) ? "warning" : "muted"} testID={`kaw-kept-until-${disk.name}`}>
+                  {deletionText(disk.deletesAt)}
+                </Note>
+              ) : null}
             </View>
             {deleting.has(diskKey(disk)) ? (
               <Note theme={theme} testID={`kaw-kept-deleting-${disk.name}`}>

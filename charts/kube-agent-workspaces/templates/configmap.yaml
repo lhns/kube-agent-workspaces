@@ -5,6 +5,13 @@
 {{- end }}
 {{- $_ := set $config.home "publicHost" (required "gateway.enabled needs gateway.publicHost" .Values.gateway.publicHost) }}
 {{- end }}
+{{- with $config.keptDisks }}
+{{- if hasKey . "days" }}
+{{- if not (and (regexMatch "^[0-9]{1,4}$" (toString .days)) (le (int .days) 3650)) }}
+{{- fail (printf "config.keptDisks.days must be from 1 to 3650, or 0 to keep disks for ever, not %v" .days) }}
+{{- end }}
+{{- end }}
+{{- end }}
 {{- $_ := unset $config "accounts" }}
 {{- /* Independent of accounts.enabled: opening a server needs no account (ADR 0035). */}}
 {{- $_ := unset $config "gitServers" }}

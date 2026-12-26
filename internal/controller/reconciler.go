@@ -36,7 +36,8 @@ import (
 	"github.com/lhns/kube-agent-workspaces/internal/render"
 )
 
-// The only deletes are of kept volumes a user asked to delete (disk.go) and of those requests:
+// The only deletes are of kept volumes that a user asked to delete or that were kept long enough
+// (disk.go, kept.go) and of the requests for that:
 // children go with the Workspace's owner references and volumes stay.
 // Secrets are only the CA's and the model key's, so they are neither listed nor watched.
 //
@@ -47,7 +48,7 @@ import (
 // +kubebuilder:rbac:groups="",resources=services;configmaps;serviceaccounts,verbs=get;list;watch;create;patch
 // +kubebuilder:rbac:groups="",resources=secrets,verbs=get;create
 // +kubebuilder:rbac:groups="",resources=persistentvolumeclaims,verbs=get;list;create;patch;delete
-// +kubebuilder:rbac:groups=workspaces.lhns.github.io,resources=diskdeletions,verbs=get;list;watch;delete
+// +kubebuilder:rbac:groups=workspaces.lhns.github.io,resources=diskdeletions,verbs=get;list;watch;create;delete
 // +kubebuilder:rbac:groups="",resources=pods,verbs=get;list;watch
 // Leader election reports with an event who leads.
 // +kubebuilder:rbac:groups="",resources=events,verbs=create;patch
@@ -402,7 +403,7 @@ func (r *Reconciler) restore(ctx context.Context, ws *v1alpha1.Workspace, w rend
 	case !isDisk(pvc, w.Owner):
 		return blockedf("volume %s is not a disk of this user", pvc.Name)
 	case pvc.DeletionTimestamp != nil:
-		return blockedf("the disk to restore is being deleted")
+		return blockedf("the disk to restore is being deleted and can't be brought back: delete this sandbox")
 	}
 	var pods corev1.PodList
 	if err := r.APIReader.List(ctx, &pods, client.InNamespace(ws.Namespace)); err != nil {
@@ -411,11 +412,17 @@ func (r *Reconciler) restore(ctx context.Context, ws *v1alpha1.Workspace, w rend
 	if pod := mountedBy(pods.Items, pvc.Name); pod != nil {
 		return pending{fmt.Sprintf("pod %s still has the disk mounted", pod.Name)}
 	}
+	// With the takeover, so that the old count is never left on a used volume.
+	uncounted := map[string]any{}
+	for _, k := range keptAnnotations {
+		uncounted[k] = nil
+	}
 	// UID and resourceVersion bind the patch to what was checked: a deletion that was asked
 	// for at the same time and this cannot both happen.
 	patch, err := json.Marshal(map[string]any{"metadata": map[string]any{
 		"uid": pvc.UID, "resourceVersion": pvc.ResourceVersion,
-		"labels": map[string]string{names.LabelUID: string(ws.UID)},
+		"labels":      map[string]string{names.LabelUID: string(ws.UID)},
+		"annotations": uncounted,
 	}})
 	if err != nil {
 		return err
@@ -438,6 +445,10 @@ func (r *Reconciler) markVolume(ctx context.Context, ws *v1alpha1.Workspace) err
 	}
 	orig := pvc.DeepCopy()
 	pvc.Labels[names.LabelOwner] = names.User(ws.Spec.Owner)
+	// In use: no time counts.
+	for _, k := range keptAnnotations {
+		delete(pvc.Annotations, k)
+	}
 	if repo := ws.Spec.Repository; repo != nil {
 		if pvc.Annotations == nil {
 			pvc.Annotations = map[string]string{}

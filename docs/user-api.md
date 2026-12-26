@@ -11,7 +11,7 @@ Served by the gateway under `/.kaw/api/v1/`, JSON only. The caller is the signed
 | `GET workspaces/{name}` | one Workspace |
 | `PATCH workspaces/{name}` | `{"powerState"?, "storage"?, "grants"?, "gitServers"?}` |
 | `DELETE workspaces/{name}` | 202 with `{"volume"}`, the volume that stays |
-| `GET disks` | `{"disks": [{"name", "storage", "createdAt", "repository"?: {"url", "ref"?}}]}`, the caller's kept disks |
+| `GET disks` | `{"disks": [{"name", "storage", "createdAt", "deletesAt"?, "repository"?: {"url", "ref"?}}]}`, the caller's kept disks |
 | `DELETE disks/{name}` | 202; the disk is deleted shortly after, for good |
 | `POST git/check` | `{"url"}`, answers `{"host", "state", "to"?}`; see [Git servers](#git-servers) |
 | `GET accounts` | `{"enabled", "providers", "accounts": [Account], "restartNeeded": [name], "signIn"?: [provider]}`, only the caller's; never a secret |
@@ -126,6 +126,7 @@ Instead of pasting a token, where `GET accounts` names the provider in `signIn`
 - Errors are `{"error": {"code", "message"}}` with codes `invalid`, `not_found`, `conflict`, `forbidden`, `unavailable`. Another user's sandbox is `not_found`.
 - Names are each user's own: two users can have a sandbox of the same name, and nobody learns of another's ([ADR 0026](adr/0026-names-per-user.md)). A new name is a DNS label starting with a letter, at most 25 characters (fewer in a namespace of more than 20), not ending in `-proxy` or starting with `home-`. A name the caller's sandbox has is `conflict`.
 - The `Workspace` object is called `<name>-<six hex digits of the owner>`; `kubectl` and `kaw` use that. The volume in the answer to `DELETE` is named after the object. Objects from before, without the digits, keep working, and so do their disks.
+- `deletesAt` of a kept disk is when it is deleted for good, in UTC. It is absent where disks are kept for ever. It can move later, and closer only if the administrator lowers the number of days, then never to less than a day away. Restoring the disk stops it; a later deletion of the sandbox counts from the start. `GET options` has `keptDiskDays`, the number of days, absent where disks are kept for ever.
 - A kept disk is the volume of a deleted sandbox; `name` is the sandbox's. Until it is deleted, no new sandbox can use the name. It is listed until it is gone, which can take as long as the sandbox's pod takes to stop. Volumes from before their owner was recorded, whose sandbox was already gone, are not listed: an administrator removes them.
 - `DELETE disks/{name}` for a disk that is not the caller's is `not_found`; for the disk of one of the caller's sandboxes, also one still being restored, `conflict`.
 - A sandbox without a `repository` starts with an empty `/workspace`: projects are added in Paseo.
