@@ -52,10 +52,10 @@ index eb5d415..153b84d 100644
 +export { styles as addProjectStyles };
 diff --git a/packages/app/src/add-project-flow/new-project-sheet.tsx b/packages/app/src/add-project-flow/new-project-sheet.tsx
 new file mode 100644
-index 0000000..505468e
+index 0000000..b54658a
 --- /dev/null
 +++ b/packages/app/src/add-project-flow/new-project-sheet.tsx
-@@ -0,0 +1,831 @@
+@@ -0,0 +1,833 @@
 +import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 +import { Text, View } from "react-native";
 +import { StyleSheet, withUnistyles } from "react-native-unistyles";
@@ -529,7 +529,6 @@ index 0000000..505468e
 +        <GitFields
 +          pick={pick}
 +          address={look && !(look.login && git.account) ? look : null}
-+          account={git}
 +          name={repositoryName}
 +          placeholder={checkout}
 +          onNameChange={setRepositoryName}
@@ -541,6 +540,9 @@ index 0000000..505468e
 +      <Text style={styles.note} testID="new-project-note">
 +        {note}
 +      </Text>
++      {tab === "git" && git.options.length > 0 ? (
++        <AccountField {...git} disabled={submitting} />
++      ) : null}
 +      <MoreOptions
 +        open={moreOpen}
 +        onToggle={toggleMore}
@@ -562,7 +564,6 @@ index 0000000..505468e
 +function GitFields({
 +  pick,
 +  address,
-+  account,
 +  name,
 +  placeholder,
 +  onNameChange,
@@ -573,7 +574,6 @@ index 0000000..505468e
 +  pick: ReturnType<typeof useRepositoryPick>;
 +  /** What there is to say about the typed address. */
 +  address: { text: string; action?: PluginNewProjectAction } | null;
-+  account: ReturnType<typeof useAccountChoice>;
 +  name: string;
 +  placeholder: string;
 +  onNameChange: (name: string) => void;
@@ -621,7 +621,6 @@ index 0000000..505468e
 +        </Text>
 +      ) : null}
 +      {address?.action ? <Help action={address.action} testID="new-project-address-help" /> : null}
-+      {account.options.length > 0 ? <AccountField {...account} disabled={disabled} /> : null}
 +      <Field label="Name (optional)">
 +        <FormTextInput
 +          key="git-name"
@@ -646,7 +645,10 @@ index 0000000..505468e
 +  );
 +}
 +
-+/** Which account copies the repository, in the open: it decides what the sandbox can do. */
++/**
++ * Which account copies the repository, right below the line about the sandbox and in the open: it
++ * decides what the sandbox can do.
++ */
 +function AccountField({
 +  options,
 +  account,
