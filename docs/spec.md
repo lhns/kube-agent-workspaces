@@ -23,6 +23,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 - **S2.** See, start, stop, enlarge, delete and restore sandboxes on one page, reached from Paseo's Hosts menu at the bottom of the sidebar, which is called "Sandboxes" here and lists them with their state. There is no second icon.
 - **S3.** See there which projects each sandbox holds, and what it costs.
 - **S4.** When a limit of the cluster keeps a sandbox from starting, the page says which one in plain words and what helps, and it starts by itself once there is room.
+- **S5.** The disk of a deleted sandbox is kept for 14 days, so that it can be restored, and then deleted for good. The day is shown beside it and said when deleting. The administrator can set another number of days, or keep them for ever.
 
 ## Accounts
 
@@ -97,7 +98,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 ## Order
 
 1. Done, waiting for a look on the cluster: model selector as in the original, "Done", accounts in the settings, projects and sandboxes apart ([plan](projects-and-sandboxes.md)), any Git address by typing it.
-2. One dialog to remove a project, Sandboxes in the Hosts menu, limits in plain words.
+2. One dialog to remove a project, Sandboxes in the Hosts menu, limits in plain words, kept disks that go after 14 days.
 3. Git accounts.
 4. Own setup.
 5. ChatGPT accounts, once the trial with a real one has worked.
