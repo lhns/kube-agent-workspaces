@@ -1379,6 +1379,27 @@ def first(pg, api):
     expect(tid("kaw-error")).to_have_text("Your sign-in has ended. Reload the page to sign in again.", timeout=40000)
 
 
+def account_comes_and_goes(pg, api, label, row, look):
+    """An account that a running sandbox gets, and loses again: the selector shows it without a
+    reload of the page. look() opens the selector where row() is."""
+    pg.evaluate("window.kawSamePage = true")
+    pg.keyboard.press("Escape")
+    api.accounts.append(new_account("a000000000004", "claude", label, "claude-opus-5-6"))
+    touch("notes", f"live={label}")
+    look()
+    expect(row().first).to_be_visible(timeout=10000)
+    shot(pg, f"picker-live-{label.lower()}")
+    pg.keyboard.press("Escape")
+    pg.keyboard.press("Escape")
+    api.accounts.pop()
+    touch("notes", "live=")
+    look()
+    expect(row()).to_have_count(0, timeout=10000)
+    pg.keyboard.press("Escape")
+    pg.keyboard.press("Escape")
+    assert pg.evaluate("window.kawSamePage"), "the page was loaded again"
+
+
 def by_account(pg, api):
     """With accounts: one selector for agent, account and model, a dialog to add an account and
     the Accounts page. test/plugin-ui.sh gives "notes" a shared model and the account "Work"."""
@@ -1483,6 +1504,7 @@ def by_account(pg, api):
     selector.click()
     expect(tid("model-account-a000000000003")).to_be_visible(timeout=60000)
     shot(pg, "picker-after-restart")
+    account_comes_and_goes(pg, api, "Travel", lambda: tid("model-account-a000000000004"), selector.click)
 
     # A chat with messages: switching says what it costs.
     pg.keyboard.press("Escape")
@@ -1506,6 +1528,15 @@ def by_account(pg, api):
     tid("agent-controls-account").click()
     expect(pg.get_by_text("+ Add account")).to_be_visible()
     shot(pg, "phone-account-page")
+    pg.keyboard.press("Escape")
+    pg.keyboard.press("Escape")
+
+    def account_page():
+        selector.click()
+        tid("agent-controls-account").click()
+
+    account_comes_and_goes(pg, api, "Holiday", lambda: pg.get_by_text("Holiday", exact=True).locator("visible=true"), account_page)
+    account_page()
     pg.get_by_text("Shared", exact=True).last.click()
     expect(tid("agent-controls-account")).to_contain_text("Shared")
     tid("agent-controls-model").click()

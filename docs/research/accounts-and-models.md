@@ -75,7 +75,7 @@ I confirm your proposal, with one change: with LiteLLM on, subscriptions go thro
 | Signed in again, key replaced, token refreshed | LiteLLM only; no proxy restart |
 | Account added or removed | the user's proxies restart once; a running answer can break off |
 
-Later, iron-proxy's `/v1/reload` can avoid that restart.
+Since then an account no longer touches the proxy at all, see section 14.
 
 ## 4. The filter comes first
 
@@ -227,9 +227,7 @@ LiteLLM becomes a single point of failure: one replica, 1.8 to 4.3 minutes to st
 - Another model of the same entry: direct.
 - Another harness or account: Paseo supports it by starting a new session. That gets at most the last 80 history entries, limited in length, not the full context.
 
-**Getting entries into running sandboxes**
-- The `host-sync` container writes Claude and Codex entries with `config.patch`. They apply without a restart.
-- OpenCode and omp read their models at sandbox start. Write OpenCode's as a Paseo entry with `OPENCODE_CONFIG_CONTENT` too. omp follows at the next start.
+**Getting entries into running sandboxes**: built another way, see section 14.
 
 **API**
 

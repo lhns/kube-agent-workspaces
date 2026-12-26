@@ -310,11 +310,16 @@ Anthropic, OpenAI, DeepSeek and OpenRouter.
 
 2. When upgrading, apply the new CRD, which Helm doesn't do:
    `kubectl apply -f crds/workspaces.lhns.github.io_accounts.yaml`.
+   With the old one, adding an account fails and none is offered in omp.
 3. Set `accounts.enabled: true`. LiteLLM restarts once.
 4. Optional: set `accounts.signIn.image` to a workspace image of the same release. Users then
    sign in to a Claude subscription in a dialog and copy a code from claude.ai, instead of
    running `claude setup-token` on their own computer, and to GitHub with a code.
 
+- Running sandboxes follow added, changed and removed accounts within seconds
+  ([ADR 0037](../../docs/adr/0037-running-sandboxes-follow-the-accounts.md)). One that was
+  started before the upgrade, or from an older image, needs a restart, and the accounts page
+  says so.
 - The sign-in service is one pod, `<release>-sign-in`, with the vendor's command and the
   `accountsToken` ([ADR 0032](../../docs/adr/0032-a-sign-in-service-makes-account-tokens.md)).
   Only the gateway may reach it; it reaches DNS, the controller's intake and the public

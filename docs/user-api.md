@@ -115,9 +115,9 @@ A subscription or API key that all the caller's sandboxes use through LiteLLM, w
   | `id` | What `key` is | Allowed harnesses (default) |
   |---|---|---|
   | `claude` | what `claude setup-token` prints, `sk-ant-oat…` (refused for every other provider) | `claude` |
-  | `anthropic` | an API key | `claude`, `codex`, `opencode` (`claude`, `opencode`) |
-  | `openai` | an API key | `claude`, `codex`, `opencode` (`codex`, `opencode`) |
-  | `deepseek`, `openrouter` | an API key | `claude`, `codex`, `opencode` (`opencode`) |
+  | `anthropic` | an API key | `claude`, `codex`, `opencode`, `omp` (`claude`, `opencode`, `omp`) |
+  | `openai` | an API key | `claude`, `codex`, `opencode`, `omp` (`codex`, `opencode`, `omp`) |
+  | `deepseek`, `openrouter` | an API key | `claude`, `codex`, `opencode`, `omp` (`opencode`, `omp`) |
 
 - `label` is 1 to 64 characters, the provider's label if left out. `models` are 1 to 10 of the
   vendor's names, the suggested ones if left out. `harnesses: []` stores an account without
@@ -135,10 +135,10 @@ A subscription or API key that all the caller's sandboxes use through LiteLLM, w
   `message` to show. A test is one tiny request that the vendor bills. More than 5 a minute is
   429 with the code `forbidden`. Adding an account does not test it. Without `model`, the
   provider's cheapest one is called.
-- `restartNeeded` names running sandboxes that get the accounts, or their changes, at their next
-  stop and start; a `Workspace` says it with `restartNeeded: true`. Adding or removing an
-  account restarts the proxies of the caller's sandboxes once, which can break off an answer. A
-  replaced key applies at once.
+- Running sandboxes follow the accounts within seconds, and running answers go on
+  ([ADR 0037](adr/0037-running-sandboxes-follow-the-accounts.md)). `restartNeeded` names those
+  that can't, as their image is older: they get the changes at their next stop and start; a
+  `Workspace` says it with `restartNeeded: true`. A replaced key applies at once.
 - Errors about a body never repeat it: they say `bad request body` or what a field must be.
 
 ### Signing in
