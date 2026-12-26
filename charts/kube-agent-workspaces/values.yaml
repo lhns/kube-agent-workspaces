@@ -157,6 +157,17 @@ accounts:
   # One of its own helps with encrypted Secrets in Git, such as SOPS: a key can't be added to an
   # encrypted file without the private key, but a new Secret can be made.
   existingSecret: ""
+  # Git servers on a private network, or with a CA of their own (ADR 0035). Public ones need no
+  # entry: a user opens them for a sandbox by typing their address. This lists what users may
+  # open, it opens nothing by itself. It works without "enabled".
+  gitServers: []
+  #   - url: https://git.example.org       # https, host and optional port, no path
+  #     # Where the name leads if that is a private address, or if the port isn't 443: exactly
+  #     # these addresses are allowed, on that port only.
+  #     addresses: [192.168.1.20]
+  #     # If the certificate isn't from a public CA: the CA in PEM.
+  #     ca: |
+  #       -----BEGIN CERTIFICATE-----
   # Users sign in to a Claude subscription in a dialog instead of pasting a token (ADR 0032):
   # one more pod runs the vendor's own command. Off without an image.
   signIn:

@@ -6,6 +6,34 @@
 {{- $_ := set $config.home "publicHost" (required "gateway.enabled needs gateway.publicHost" .Values.gateway.publicHost) }}
 {{- end }}
 {{- $_ := unset $config "accounts" }}
+{{- /* Independent of accounts.enabled: opening a server needs no account (ADR 0035). */}}
+{{- $_ := unset $config "gitServers" }}
+{{- $seen := dict }}
+{{- range $s := .Values.accounts.gitServers }}
+{{- $url := toString (required "every entry of accounts.gitServers needs a url" $s.url) }}
+{{- if not (regexMatch "^https://([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\\.)+[A-Za-z]([A-Za-z0-9-]*[A-Za-z0-9])?(:[0-9]{1,5})?$" $url) }}
+{{- fail (printf "accounts.gitServers: url must be https://HOST[:PORT], not %q" $url) }}
+{{- end }}
+{{- $name := $url | lower | trimPrefix "https://" | trimSuffix ":443" }}
+{{- if regexMatch "^github\\.com(:|$)" $name }}
+{{- fail "accounts.gitServers: github.com can't be listed" }}
+{{- end }}
+{{- if hasKey $seen $name }}
+{{- fail (printf "accounts.gitServers: %q is listed twice" $url) }}
+{{- end }}
+{{- $_ := set $seen $name true }}
+{{- range $a := $s.addresses }}
+{{- if not (regexMatch "^(([0-9]{1,3}\\.){3}[0-9]{1,3}|[0-9A-Fa-f]*:[0-9A-Fa-f:]*)$" (toString $a)) }}
+{{- fail (printf "accounts.gitServers: %q is not a single IP address" (toString $a)) }}
+{{- end }}
+{{- end }}
+{{- if and (regexMatch ":" $name) (not $s.addresses) }}
+{{- fail (printf "accounts.gitServers: %q is on another port than 443, so it needs addresses" $url) }}
+{{- end }}
+{{- end }}
+{{- with .Values.accounts.gitServers }}
+{{- $_ := set $config "gitServers" . }}
+{{- end }}
 {{- if include "kaw.accounts" . }}
 {{- $accounts := dict "intake" (printf "http://%s:8082" (include "kaw.intake.name" .)) }}
 {{- if include "kaw.signin" . }}

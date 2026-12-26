@@ -77,7 +77,7 @@ func NewManager(restCfg *rest.Config, cfg *config.Config, o Options) (ctrl.Manag
 		if err := (&AccountReconciler{applier: a, Namespace: o.Namespace, LLM: o.LLM}).SetupWithManager(mgr); err != nil {
 			return nil, err
 		}
-		if err := mgr.Add(&Intake{applier: a, Namespace: o.Namespace, LLM: o.LLM, Token: o.IntakeToken, Addr: o.IntakeAddr}); err != nil {
+		if err := mgr.Add(&Intake{applier: a, Namespace: o.Namespace, LLM: o.LLM, Config: cfg, Token: o.IntakeToken, Addr: o.IntakeAddr}); err != nil {
 			return nil, err
 		}
 	}

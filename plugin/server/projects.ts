@@ -49,6 +49,8 @@ export interface Projects {
 
 const PARENT = "/workspace";
 const MINUTE = 60_000;
+// How long a change of what a sandbox may reach gets to arrive.
+const SETTLING = 2 * MINUTE;
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const shown = (p: Project) => p.projectCustomName ?? p.projectDisplayName;
@@ -72,7 +74,8 @@ export function prune({ pending, known }: Stored, listed: Set<string>, now: numb
   };
 }
 
-export function createProjects({ file, now = Date.now, every = 2000 }: { file: string; now?: () => number; every?: number }) {
+// `pause`: between two tries while a sandbox's new proxy isn't there yet.
+export function createProjects({ file, now = Date.now, every = 2000, pause = 5000 }: { file: string; now?: () => number; every?: number; pause?: number }) {
   let data: Stored = { version: 1, pending: [], known: {} };
   // Lent by whoever calls; there is none after a restart until a browser asks.
   let paseo: Paseo | undefined;
@@ -166,7 +169,11 @@ export function createProjects({ file, now = Date.now, every = 2000 }: { file: s
       let project = await there();
       // Somebody else's: not to be renamed, and not what was asked for.
       if (project && !entry.started && kind !== "existing") return await fail("", "directory_exists");
-      if (!project) {
+      // The home server has no way to see that the new proxy is there, so after a change of access
+      // it tries until it is.
+      const since = entry.firstTry ?? now();
+      if (entry.accessChanged) await set(id, { firstTry: since });
+      while (!project) {
         await set(id, { started: true });
         let result: Result;
         try {
@@ -181,7 +188,13 @@ export function createProjects({ file, now = Date.now, every = 2000 }: { file: s
         }
         // The answer can get lost while the clone finishes.
         project = result.project ?? (await there().catch(() => undefined));
-        if (!project) return await fail(result.error ?? "", result.errorCode);
+        if (project) break;
+        const why = failure(result.error ?? "", url, result.errorCode);
+        if (!entry.accessChanged || why.code === "exists" || now() - since >= SETTLING) return await fail(result.error ?? "", result.errorCode);
+        await new Promise((resolve) => setTimeout(resolve, pause));
+        // Taken off the list, or the sandbox is gone or stopped: the next round sees to it.
+        if (stopped || !data.pending.some((p) => p.id === id)) return;
+        if (!(await online(serverID))) return await set(id, { state: "waiting" });
       }
       // Also for a project found there: the restart may have come before the branch.
       let noBranch = false;
@@ -284,17 +297,19 @@ export function createProjects({ file, now = Date.now, every = 2000 }: { file: s
       const id = randomUUID();
       data.pending.push({
         id, serverID, sandbox, kind, name, folder, url: kind === "folder" ? undefined : url, branch,
-        createdAt: now(), listed: false, state: "waiting",
+        accessChanged: input.accessChanged || undefined, createdAt: now(), listed: false, state: "waiting",
       });
       await save();
       start();
       return { ok: true, id };
     },
 
-    async retry(lent: Paseo, id: string, kind?: Pending["kind"]): Promise<void> {
+    async retry(lent: Paseo, id: string, kind?: Pending["kind"], accessChanged?: boolean): Promise<void> {
       await lend(lent);
       const entry = data.pending.find((p) => p.id === id);
-      if (entry?.state === "failed") await set(id, { state: "waiting", failure: undefined, ...(kind ? { kind } : {}) });
+      if (entry?.state === "failed") {
+        await set(id, { state: "waiting", failure: undefined, firstTry: undefined, accessChanged, ...(kind ? { kind } : {}) });
+      }
       start();
     },
 

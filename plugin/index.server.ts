@@ -29,7 +29,7 @@ export default function contribute(server: PluginServerContext) {
   const projects = createProjects({ file: join(process.env.PASEO_HOME || join(homedir(), ".paseo"), "kaw-projects.json") });
   server.handle(projectsState, ({ fresh }, { paseo }) => projects.state(paseo, fresh));
   server.handle(projectsAdd, (input, { paseo }) => projects.add(paseo, input));
-  server.handle(projectsRetry, async ({ id, kind }, { paseo }) => (await projects.retry(paseo, id, kind), {}));
+  server.handle(projectsRetry, async ({ id, kind, accessChanged }, { paseo }) => (await projects.retry(paseo, id, kind, accessChanged), {}));
   server.handle(projectsForget, async ({ id }, { paseo }) => (await projects.forget(paseo, id), {}));
   return () => {
     projects.stop();

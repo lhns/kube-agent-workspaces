@@ -5,11 +5,11 @@ import { type PluginHostProps } from "@getpaseo/plugin/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type ComponentType } from "react";
 import { checkProject, placeFor, projectsAdd, projectsState, repositoryName } from "../shared/projects";
-import type { Workspace } from "./api";
+import { ApiError, type Change, type Workspace } from "./api";
 import { message, type Theme } from "./controls";
 import { api, useOptions, useProjectsState, useServer } from "./data";
 import { LastProjectDialog, SandboxFields } from "./dialogs";
-import { defaultOptions, isDeleting, newWorkspace, sandboxName, sharedText, type SandboxOptions } from "./model";
+import { defaultOptions, isDeleting, isOpen, lookText, newWorkspace, sandboxName, serverOf, sharedText, type SandboxOptions } from "./model";
 import { hideSandbox, lendOpen, openProjectPage, store } from "./open";
 
 // The types of our Paseo's plugin SDK, which the published one doesn't have yet.
@@ -32,7 +32,8 @@ export interface Source {
   opened(): void;
   newName(project: string): string;
   NewOptions: ComponentType<OptionsProps>;
-  note(sandbox: string): string;
+  note(sandbox: string | null, url?: string): string;
+  look(url: string): Promise<{ text: string; refused: boolean } | null>;
   check(input: Input): string | null;
   submit(input: Input): Promise<{ error: string; sandbox?: string } | null>;
 }
@@ -53,6 +54,20 @@ export function NewProject({ theme, layout, open, provide }: NewProjectProps) {
     </>
   );
 }
+
+async function look(url: string) {
+  // Not half an address.
+  if (checkProject({ kind: "clone", name: "", url })) return null;
+  try {
+    return lookText(await api.checkGit(url.trim()));
+  } catch (error) {
+    // An address the server refuses says why. Anything else: creating will tell.
+    return error instanceof ApiError && error.code === "invalid" ? { text: error.message, refused: true } : null;
+  }
+}
+
+// Addresses the sheet was told it can't create from: it asks for their note all the same.
+const refused = new Set<string>();
 
 function NewOptions({ theme, value, onChange }: OptionsProps) {
   const options = useOptions();
@@ -105,18 +120,29 @@ function Provide({ provide }: { provide: NewProjectProps["provide"] }) {
     // Creates the sandbox, or starts it, and hands the project to the server half.
     const submit = async (input: Input) => {
       let workspace: Workspace | undefined;
+      const server = input.url === undefined ? null : serverOf(input.url);
+      let accessChanged = false;
       const created = input.sandbox === null;
       try {
         if (created) {
           // Asked anew: a name may have been taken meanwhile.
           const [workspaces, disks] = await Promise.all([api.workspaces(), api.disks().catch(() => [])]);
           const name = sandboxName(projectName(input), [...workspaces, ...disks], data?.longest);
-          workspace = await api.create(newWorkspace(name, (input.options as SandboxOptions | undefined) ?? defaultOptions));
+          // Its proxy has the server from the start.
+          workspace = await api.create(newWorkspace(name, (input.options as SandboxOptions | undefined) ?? defaultOptions, server ? [server] : []));
           hideSandbox(workspace.serverID, false);
         } else {
           workspace = (await api.workspaces()).find((w) => w.serverID === input.sandbox);
           if (!workspace) return { error: "That sandbox is gone." };
-          if (workspace.powerState !== "On") await api.patch(workspace.name, { powerState: "On" });
+          const change: Change = {};
+          if (workspace.powerState !== "On") change.powerState = "On";
+          // The user's click opens the typed server for this sandbox.
+          if (server && !isOpen(workspace, server)) change.gitServers = [...(workspace.gitServers ?? []), server];
+          if (Object.keys(change).length) {
+            const changed = await api.patch(workspace.name, change);
+            // Not where the host is reached anyway: nothing is replaced for it then.
+            accessChanged = Boolean(change.gitServers && changed.gitServers?.includes(server!));
+          }
         }
       } catch (error) {
         return { error: message(error) };
@@ -130,6 +156,7 @@ function Provide({ provide }: { provide: NewProjectProps["provide"] }) {
           name: input.name,
           ...(input.url === undefined ? {} : { url: input.url }),
           ...(input.branch ? { branch: input.branch } : {}),
+          ...(accessChanged ? { accessChanged } : {}),
         });
         if (added.ok) {
           void queries.invalidateQueries({ queryKey: ["projects"] });
@@ -153,7 +180,22 @@ function Provide({ provide }: { provide: NewProjectProps["provide"] }) {
       opened: () => void refetch(),
       newName,
       NewOptions,
-      note: (id) => (find(id)?.powerState === "Off" ? "It is stopped and will be started. " : "") + sharedText(data?.costs ?? false),
+      note: (id, url) => {
+        const workspace = id === null ? undefined : find(id);
+        // Nothing is opened for what can't be created.
+        const server = url && !refused.has(url) ? serverOf(url) : null;
+        const opens = server && !isOpen(workspace ?? {}, server);
+        const stopped = workspace?.powerState === "Off";
+        if (opens) return stopped ? `It will be started, and its agents can connect to ${server}.` : `Its agents will be able to connect to ${server}.`;
+        if (!workspace) return "";
+        return (stopped ? "It is stopped and will be started. " : "") + sharedText(data?.costs ?? false);
+      },
+      look: async (url) => {
+        const said = await look(url);
+        if (said?.refused) refused.add(url);
+        else refused.delete(url);
+        return said;
+      },
       check,
       submit,
     };

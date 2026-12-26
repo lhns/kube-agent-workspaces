@@ -39,6 +39,7 @@ def run(pg, api, on_a_phone):
     if not phone:
         delete_and_restore(pg, api)
         reload_and_other_tabs(pg, api)
+    typed_servers(pg, api)
 
 
 def size(pg):
@@ -274,6 +275,96 @@ def same_name_twice(pg):
     expect(on(pg, "new-project-sandbox")).to_contain_text("shop-app")
     shot(pg, "new-project-name-taken")
     ui.close_sheet(pg)
+
+
+def address_text(pg, url, text, creatable):
+    """What the sheet says under the field about a typed address."""
+    paste(pg, url)
+    expect(on(pg, "new-project-address")).to_have_text(text)
+    button = on(pg, "add-project-flow-submit")
+    expect(button).to_be_enabled() if creatable else expect(button).to_be_disabled()
+
+
+def typed_servers(pg, api):
+    """Any public server works by typing its address (ADR 0035): no account, and nobody listed it."""
+    prefix = "clicked-phone-" if phone else ""
+    open_sheet(pg, "git")
+    address_text(
+        pg,
+        "https://private.example.org/someone/tools.git",
+        "private.example.org leads to a private address here, and sandboxes may not connect to those. "
+        "If this is your own server, the administrator can allow it: accounts.gitServers in the chart.",
+        False,
+    )
+    # Nothing is said to open for it.
+    default_is_new(pg, "tools")
+    shot(pg, f"{prefix}new-project-private-address")
+    address_text(pg, "https://moved.example.org/someone/tools.git", "This address leads to codeberg.org. Use that one.", False)
+
+    # The one line says what is opened, without "More options", also for a new sandbox.
+    paste(pg, "https://codeberg.org/someone/tools.git")
+    note = on(pg, "new-project-note")
+    expect(note).to_have_text("It gets its own sandbox, called tools. Its agents will be able to connect to codeberg.org.")
+    expect(on(pg, "new-project-more")).to_have_text("More options")
+    expect(on(pg, "new-project-address")).to_have_count(0)
+    shot(pg, f"{prefix}new-project-typed-server")
+    on_a_phone_too(pg, "new-project-typed-server")
+
+    # Into a sandbox that runs: it goes on by itself while the sandbox's proxy is replaced.
+    choose_sandbox(pg, "shop-app")
+    on(pg, "new-project-more").click()
+    expect(note).to_have_text("It goes into the sandbox shop-app. Its agents will be able to connect to codeberg.org.")
+    shot(pg, f"{prefix}new-project-typed-server-existing")
+    on_a_phone_too(pg, "new-project-typed-server-existing")
+    submit(pg)
+    sid = api.hosts["shop-app"]
+    opened(pg, sid)
+    assert api.sent("PATCH")[-1] == ("workspaces/shop-app", {"gitServers": ["codeberg.org"]}), api.sent("PATCH")
+    in_sidebar(pg, ui.project(pg, "remote:codeberg.org/someone/tools"))
+
+    # Closed again by somebody else before the copy began: the page offers to open it.
+    api.closes = "git.example.net"
+    open_sheet(pg, "git")
+    paste(pg, "https://git.example.net/someone/library.git")
+    choose_sandbox(pg, "shop-app")
+    submit(pg)
+    expect(on(pg, "kaw-project-status")).to_have_text("shop-app may not connect to git.example.net yet.", timeout=60000)
+    allow = on(pg, "kaw-project-allow")
+    expect(allow).to_have_text("Open git.example.net and try again")
+    shot(pg, f"{prefix}project-blocked")
+    on_a_phone_too(pg, "project-blocked")
+    allow.click()
+    opened(pg, sid)
+    in_sidebar(pg, ui.project(pg, "remote:git.example.net/someone/library"))
+
+    # A server that is open and doesn't answer.
+    api.workspaces["shop-app"]["gitServers"] = sorted([*api.workspaces["shop-app"]["gitServers"], "down.example.org"])
+    open_sheet(pg, "git")
+    paste(pg, "https://down.example.org/someone/tools2.git")
+    expect(on(pg, "new-project-address")).to_have_text("down.example.org can't be reached.")
+    choose_sandbox(pg, "shop-app")
+    submit(pg)
+    expect(on(pg, "kaw-project-status")).to_have_text("down.example.org can't be reached.", timeout=60000)
+    shot(pg, f"{prefix}project-unreachable")
+    on(pg, "kaw-project-remove").click()
+
+    # Access lists what was opened, closes it and opens another by its address.
+    to_sandboxes(pg)
+    ui.act(pg, "access", "shop-app")
+    expect(on(pg, "kaw-git-server-codeberg.org")).to_be_visible()
+    shot(pg, f"{prefix}access-git-servers")
+    on_a_phone_too(pg, "access-git-servers")
+    on(pg, "kaw-git-close-codeberg.org").click()
+    on(pg, "kaw-git-address").locator("input").fill("ssh://gitlab.com/someone/x.git")
+    on(pg, "kaw-git-open").click()
+    expect(on(pg, "kaw-git-error")).to_have_text("Use the address that starts with https://")
+    on(pg, "kaw-git-address").locator("input").fill("https://gitlab.com/someone/x.git")
+    on(pg, "kaw-git-open").click()
+    expect(on(pg, "kaw-git-server-gitlab.com")).to_be_visible()
+    on(pg, "kaw-confirm").click()
+    expect(on(pg, "kaw-confirm")).to_have_count(0)
+    method, (path, body) = "PATCH", api.sent("PATCH")[-1]
+    assert path == "workspaces/shop-app" and body == {"gitServers": ["down.example.org", "git.example.net", "gitlab.com"]}, (method, path, body)
 
 
 def technical_error(pg, api):

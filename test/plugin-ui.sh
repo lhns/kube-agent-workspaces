@@ -161,7 +161,18 @@ sandbox() { # NAME
 #!/bin/sh
 real=/usr/bin/git
 url=
-for arg; do case "$arg" in https://github.com/someone/*) url=$arg ;; esac; done
+for arg; do case "$arg" in https://*/someone/*) url=$arg ;; esac; done
+# A server that was opened, as behind the proxy: refused until then, and twice more after, as
+# the sandbox's new proxy takes a moment.
+opened() {
+  if [ -e "/tmp/opened-$1" ]; then
+    n=$(cat "/tmp/tries-$1" 2>/dev/null || echo 0)
+    echo $((n + 1)) >"/tmp/tries-$1"
+    [ "$n" -lt 2 ] || return 0
+  fi
+  echo "fatal: unable to access '$url/': CONNECT tunnel failed, response 403" >&2
+  exit 128
+}
 case " $* " in *" clone "*) ;; *) exec $real "$@" ;; esac
 case $url in
   */online-shop.git) name=online-shop ;;
@@ -169,6 +180,9 @@ case $url in
     [ -e /tmp/signed-github ] || { echo "fatal: could not read Username for 'https://github.com': terminal prompts disabled" >&2; exit 128; }
     name=private-app ;;
   */slow.git) while [ ! -e /tmp/go ]; do sleep 1; done; name=slow ;;
+  https://codeberg.org/*/tools.git) opened codeberg.org; name=tools ;;
+  https://git.example.net/*/library.git) opened git.example.net; name=library ;;
+  https://down.example.org/*) echo "fatal: unable to access '$url/': The requested URL returned error: 502" >&2; exit 128 ;;
   *) exec $real "$@" ;;
 esac
 for dest; do :; done
@@ -177,7 +191,7 @@ for arg; do [ "$arg" = "$url" ] && arg=/tmp/repos/$name; set -- "$@" "$arg"; don
 shift $n
 $real "$@" && $real -C "$dest" remote set-url origin "$url"
 SH
-  docker exec -u paseo "$prefix-$1" sh -c 'for name in online-shop private-app slow; do
+  docker exec -u paseo "$prefix-$1" sh -c 'for name in online-shop private-app slow tools library; do
     mkdir -p /tmp/repos/$name && cd /tmp/repos/$name && git init -q -b main && echo "# $name" >README.md &&
     git add . && git -c user.name=t -c user.email=t@example.com commit -qm start && git branch next || exit 1
   done'

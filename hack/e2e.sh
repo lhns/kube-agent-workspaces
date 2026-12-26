@@ -387,6 +387,25 @@ k rollout status deploy/demo-proxy --timeout=180s
 wait_for 180 "phase Running" phase_is Running
 [ "$(k get pod demo -o jsonpath='{.metadata.uid}')" = "$uid" ] || fail "sandbox restarted"
 
+step "a Git server a user opened: for reading, and its git paths only (ADR 0035)"
+public=https://codeberg.org/forgejo/governance.git
+closed() { [[ $(code "$1") == @(000|403) ]]; }
+closed "$public/info/refs?service=git-upload-pack" || fail "codeberg.org is open before anyone opened it"
+uid=$(k get pod demo -o jsonpath='{.metadata.uid}')
+k patch ws demo --type merge -p '{"spec":{"gitServers":["codeberg.org"]}}'
+reachable() { [ "$(code "$public/info/refs?service=git-upload-pack")" = 200 ]; }
+wait_for 180 "the server is opened" reachable
+k rollout status deploy/demo-proxy --timeout=180s
+in_sandbox git clone -q --depth 1 "$public" /tmp/opened || fail "clone from the opened server"
+for url in "$public/git-receive-pack" https://codeberg.org/api/v1/repos/search https://codeberg.org/forgejo/governance "$public/info/lfs/objects/batch"; do
+  [ "$(code -X POST "$url")" = 403 ] || fail "open beyond reading: $url"
+done
+closed https://gitlab.com/a/b.git/info/refs || fail "another server"
+[ "$(k get pod demo -o jsonpath='{.metadata.uid}')" = "$uid" ] || fail "sandbox restarted"
+k patch ws demo --type merge -p '{"spec":{"gitServers":[]}}'
+shut() { closed "$public/info/refs?service=git-upload-pack"; }
+wait_for 180 "closed again" shut
+
 step "gateway: who gets in"
 [ "$(k exec front -- curl -s -o /dev/null -w '%{http_code}' -H "Host: $PUBLIC" "$api/me")" = 401 ] || fail "no user"
 [ "$(k exec front -- curl -s -o /dev/null -w '%{http_code}' -H 'Remote-User: alice' -H 'Remote-Groups: users' "$api/me")" = 403 ] || fail "group"
@@ -539,6 +558,12 @@ grep -qx 202 <<<"$(change alice DELETE workspaces/e2e-back)" || fail "delete the
 gateway_sa=system:serviceaccount:$NS:kaw-kube-agent-workspaces-gateway
 for verb in get list delete; do
   [ "$(k auth can-i "$verb" persistentvolumeclaims --as="$gateway_sa" || true)" = no ] || fail "the gateway may $verb volumes"
+done
+
+step "gateway: no name inside the cluster can be opened"
+for server in kubernetes.default.svc "kubernetes.default.svc.cluster.local" 10.96.0.1 localhost "$PUBLIC"; do
+  out=$(change alice POST workspaces '{"name":"e2e-inside","storage":"1Gi","gitServers":["'"$server"'"]}')
+  grep -qx 400 <<<"$out" || fail "$server: $out"
 done
 
 step "the gateway's Role suffices"

@@ -70,6 +70,18 @@ spec:
                 x-kubernetes-validations:
                 - message: budget must be positive
                   rule: self.matches('[1-9]')
+              gitServers:
+                description: |-
+                  GitServers are hosts opened for reading with git, on port 443, such as codeberg.org; one
+                  that the administrator lists on another port has that port. Only the user API sets it
+                  (ADR 0035).
+                items:
+                  maxLength: 259
+                  pattern: ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]([a-z0-9-]*[a-z0-9])?(:[0-9]{1,5})?$
+                  type: string
+                maxItems: 20
+                type: array
+                x-kubernetes-list-type: set
               grants:
                 description: Grants are names of entries in the controller's configuration.
                 items:

@@ -344,10 +344,6 @@ func TestUnknownGrantAndProfile(t *testing.T) {
 	}
 	check(suite.c.Create(ctx, newWS("noprofile", func(w *v1alpha1.Workspace) { w.Spec.Profile = "huge" })))
 	waitPhase(t, "noprofile", v1alpha1.PhaseError, `unknown profile "huge"`)
-	check(suite.c.Create(ctx, newWS("badhost", func(w *v1alpha1.Workspace) {
-		w.Spec.Repository = &v1alpha1.Repository{URL: "https://gitlab.com/a/b"}
-	})))
-	waitPhase(t, "badhost", v1alpha1.PhaseError, "gitlab.com is not allowed")
 }
 
 // A grant that no longer resolves must not stay in use.

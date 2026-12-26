@@ -1,6 +1,6 @@
 // What the screen shows, without React, so that it can be tested.
 import { freeName, repositoryName, slug } from "../shared/projects.ts";
-import type { Cost, Disk, NewWorkspace, Options, Phase, Workspace } from "./api";
+import type { Cost, Disk, GitCheck, NewWorkspace, Options, Phase, Workspace } from "./api";
 
 export const stateLabel: Record<Phase, string> = {
   Off: "Stopped",
@@ -158,10 +158,53 @@ export function pruneDeleting(store: Store | undefined, workspaces: Workspace[])
   if (list.length) saveDeleting(store, list.filter((key) => workspaces.some((w) => sandboxKey(w) === key)));
 }
 
+// The server of a repository's address, as sandboxes name it, or null.
+export function serverOf(url: string): string | null {
+  try {
+    const { protocol, host } = new URL(url.trim());
+    return protocol === "https:" && host ? host : null;
+  } catch {
+    return null;
+  }
+}
+
+// What was typed to open a server: its name, or the address of something there.
+export function typedServer(input: string): { server: string } | { error: string } {
+  const text = input.trim().toLowerCase();
+  const server = serverOf(text.includes("://") ? text : `https://${text}`);
+  return !server || text.includes("@") ? { error: "Use the address that starts with https://" } : { server };
+}
+
+// Whether a sandbox reaches a server's repositories. Every profile of ours has GitHub.
+export function isOpen({ gitServers }: Pick<Workspace, "gitServers">, server: string): boolean {
+  return server === "github.com" || (gitServers ?? []).includes(server);
+}
+
+export const privateText = (host: string) =>
+  `${host} leads to a private address here, and sandboxes may not connect to those. If this is your own server, the administrator can allow it: accounts.gitServers in the chart.`;
+
+// What the New project sheet says about a typed address; `refused`: it can't be created from.
+export function lookText({ host, state, to }: GitCheck): { text: string; refused: boolean } | null {
+  switch (state) {
+    case "private":
+      return { text: privateText(host), refused: true };
+    case "moved":
+      return { text: `This address leads to ${to}. Use that one.`, refused: true };
+    case "unreachable":
+      return { text: `${host} can't be reached.`, refused: false };
+    case "login":
+      // For GitHub there is the sign-in in the sandbox.
+      return host === "github.com" ? null : { text: "This repository is private or doesn't exist. Only GitHub can be signed in to from here.", refused: false };
+    default:
+      return null;
+  }
+}
+
 // Empty fields are left out, so that the server's defaults apply.
-export function newWorkspace(name: string, { profile, storage, grants }: SandboxOptions): NewWorkspace {
+export function newWorkspace(name: string, { profile, storage, grants }: SandboxOptions, gitServers: string[] = []): NewWorkspace {
   return {
     name,
+    ...(gitServers.length ? { gitServers } : {}),
     ...(profile ? { profile } : {}),
     ...(storage.trim() ? { storage: sizeValue(storage) } : {}),
     ...(grants.length ? { grants } : {}),

@@ -3,7 +3,7 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 
-export const failureCode = z.enum(["signin", "private", "blocked", "notfound", "exists", "timeout", "other"]);
+export const failureCode = z.enum(["signin", "private", "blocked", "unreachable", "notfound", "exists", "timeout", "other"]);
 export type FailureCode = z.infer<typeof failureCode>;
 
 const kind = z.enum(["folder", "clone", "existing"]);
@@ -25,6 +25,9 @@ export const pendingProject = z.object({
   state: z.enum(["waiting", "working", "failed", "done"]),
   // Whether it was asked for in the sandbox: what is there then is this one.
   started: z.boolean().optional(),
+  // What the sandbox may reach was changed for it: its new proxy may not be there yet.
+  accessChanged: z.boolean().optional(),
+  firstTry: z.number().optional(),
   failure: z.object({ code: failureCode, text: z.string() }).optional(),
   projectId: z.string().optional(),
   // Done, but the branch wasn't there.
@@ -57,6 +60,7 @@ const added = z.object({
   name: z.string(),
   url: z.string().optional(),
   branch: z.string().optional(),
+  accessChanged: z.boolean().optional(),
 });
 export type Added = z.infer<typeof added>;
 
@@ -73,7 +77,7 @@ export const projectsAdd = defineRpc({
 export const projectsRetry = defineRpc({
   name: "projects.retry",
   // "existing" takes the folder that is there.
-  input: z.object({ id: z.string(), kind: kind.optional() }),
+  input: z.object({ id: z.string(), kind: kind.optional(), accessChanged: z.boolean().optional() }),
   output: z.object({}),
 });
 export const projectsForget = defineRpc({ name: "projects.forget", input: z.object({ id: z.string() }), output: z.object({}) });

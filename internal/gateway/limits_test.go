@@ -82,13 +82,13 @@ func TestMissingRepositoryIsShown(t *testing.T) {
 func TestRestoreOnlyOfOnesOwnDisk(t *testing.T) {
 	bob := homeUser("bob", true)
 	bob.Status.Disks = []v1alpha1.Disk{disk("theirs", "2")}
-	e := newEnv(t, nil, userWith(repoDisk("elsewhere", "1", "https://example.org/a/b")), bob,
+	e := newEnv(t, nil, userWith(repoDisk("elsewhere", "1", "https://example.internal/a/b")), bob,
 		workspace("running", "alice"), workspace("others", "bob"))
 	expect(t, e.change("POST", "workspaces", `{"name":"theirs","restore":true}`), 404, "no such disk")
 	expect(t, e.change("POST", "workspaces", `{"name":"others","restore":true}`), 404, "no such disk")
 	expect(t, e.change("POST", "workspaces", `{"name":"running","restore":true}`), 409, codeConflict)
 	// The disk's repository needs what a new one would.
-	expect(t, e.change("POST", "workspaces", `{"name":"elsewhere","restore":true}`), 400, "not allowed")
+	expect(t, e.change("POST", "workspaces", `{"name":"elsewhere","restore":true}`), 400, "private network")
 }
 
 const grouped = `

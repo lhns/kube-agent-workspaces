@@ -11,7 +11,31 @@ const (
 	PathCreate = "/v1/accounts"      // POST CreateRequest, answers CreateResponse
 	PathKey    = "/v1/accounts/key"  // POST KeyRequest
 	PathTest   = "/v1/accounts/test" // POST TestRequest, answers TestResponse
+	// PathGitCheck looks at a typed repository, which only the controller does (ADR 0035).
+	PathGitCheck = "/v1/git/check" // POST GitCheckRequest, answers GitCheckResponse
 )
+
+// GitCheckRequest names a repository by its https address.
+type GitCheckRequest struct {
+	URL string `json:"url"`
+}
+
+// The states of a typed address. They say no more, so that nothing can be looked around with.
+const (
+	GitOpen        = "open"        // readable without a login
+	GitLogin       = "login"       // private, or not there: servers don't say which
+	GitPrivate     = "private"     // the name leads to a private address that isn't listed
+	GitMoved       = "moved"       // redirects to another server
+	GitUnreachable = "unreachable" // no answer, or anything else
+)
+
+// GitCheckResponse is the result of a look.
+type GitCheckResponse struct {
+	Host  string `json:"host"`
+	State string `json:"state"`
+	// To is the other server's name, with GitMoved.
+	To string `json:"to,omitempty"`
+}
 
 // CreateRequest makes an account. User is the name of the User object.
 type CreateRequest struct {

@@ -1,13 +1,14 @@
 // A new project's own page while it is set up.
 import { useHosts, type PluginScreenProps } from "@getpaseo/plugin/client";
 import { Loading, ScrollView } from "@getpaseo/plugin/client/ui";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { projectsForget, projectsRetry, type Pending } from "../shared/projects";
 import type { Workspace } from "./api";
 import { Button, message, Note, useAction, type Theme } from "./controls";
 import { api, useOverview, useProjectsState, useRefresh, useServer } from "./data";
-import { isDeleting, shownMessage, startingMessage } from "./model";
+import { isDeleting, isOpen, privateText, serverOf, shownMessage, startingMessage } from "./model";
 import { compose, place, store } from "./open";
 import { GitHubDialog } from "./repository";
 
@@ -57,6 +58,13 @@ function Project({ theme, id, sandboxes }: { theme: Theme; id: string; sandboxes
   const [signingIn, setSigningIn] = useState(false);
   const entry = projects.data?.pending.find((p) => p.id === id);
   const workspace = overview.data?.workspaces.find((w) => w.serverID === entry?.serverID);
+  // Why a server couldn't be reached; without an answer the plain text stays.
+  const reason = useQuery({
+    queryKey: ["git-check", entry?.url],
+    queryFn: () => api.checkGit(entry!.url!),
+    enabled: entry?.state === "failed" && entry.failure?.code === "unreachable" && Boolean(entry.url),
+    retry: false,
+  }).data;
 
   const button = (testID: string, label: string, onPress: () => void, kind: "primary" | "secondary" = "secondary") => (
     <Button testID={testID} kind={kind} label={label} disabled={busy} onPress={onPress} />
@@ -161,12 +169,17 @@ function Project({ theme, id, sandboxes }: { theme: Theme; id: string; sandboxes
   }
   if (state === "done") return <Done theme={theme} entry={entry} />;
 
-  const code = entry.failure?.code ?? "other";
-  const host = entry.url ? new URL(entry.url).host : "";
+  // From the typed address, never from what the sandbox said.
+  const host = (entry.url && serverOf(entry.url)) || "";
+  const open = Boolean(workspace && isOpen(workspace, host));
+  let code = entry.failure?.code ?? "other";
+  // Open already: the 403 came from the server itself, which wants a sign-in.
+  if (code === "blocked" && open) code = host === "github.com" ? "signin" : "private";
   const text = {
     signin: `The code couldn't be copied. If the repository is private, sign in to GitHub in ${sandbox}.`,
     private: `${host} asks for a sign-in. Only GitHub can be signed in to from here.`,
-    blocked: `The sandbox ${sandbox} can't reach ${host}. Its access decides which addresses it can reach.`,
+    blocked: `${sandbox} may not connect to ${host} yet.`,
+    unreachable: reason?.state === "private" ? privateText(host) : `${host} can't be reached.`,
     notfound: "There is no repository at this address, or your account may not see it.",
     exists: `${sandbox} already has a folder named ${entry.folder}, maybe from a project you removed.`,
     timeout: "Copying took longer than 5 minutes and was stopped.",
@@ -178,10 +191,22 @@ function Project({ theme, id, sandboxes }: { theme: Theme; id: string; sandboxes
       {code === "notfound" && entry.url ? <Note theme={theme} center>{entry.url}</Note> : null}
       {code === "other" && entry.failure?.text ? <Note theme={theme} center>{entry.failure.text}</Note> : null}
       {code === "signin" ? button("kaw-project-signin", "Sign in to GitHub", () => setSigningIn(true), "primary") : null}
-      {code === "exists"
-        ? button("kaw-project-use", "Use that folder", () => again("existing"), "primary")
-        : button("kaw-project-retry", "Try again", () => again(), code === "signin" ? "secondary" : "primary")}
-      {code === "blocked" ? leave : null}
+      {code === "exists" ? button("kaw-project-use", "Use that folder", () => again("existing"), "primary") : null}
+      {code === "blocked"
+        ? button(
+            "kaw-project-allow",
+            `Open ${host} and try again`,
+            () =>
+              run(async () => {
+                if (!workspace) return;
+                await api.patch(sandbox, { gitServers: [...(workspace.gitServers ?? []), host] });
+                await retry({ id, accessChanged: true });
+                await refresh();
+              }),
+            "primary",
+          )
+        : null}
+      {code === "exists" || code === "blocked" ? null : button("kaw-project-retry", "Try again", () => again(), code === "signin" ? "secondary" : "primary")}
       {button("kaw-project-remove", "Remove from list", () =>
         run(async () => {
           await forget({ id });

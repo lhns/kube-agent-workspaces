@@ -124,6 +124,54 @@ this chart has both. An installation with its own `allowedHosts` must add `api.g
 `github.com`), and use a workspace image with `gh`. Running sandboxes get all of it at their next
 start; until then their status asks for it.
 
+## Git servers
+
+A user types a repository's address in New project, and the sandbox may then clone and fetch from
+that server ([ADR 0035](../../docs/adr/0035-git-servers-and-accounts-per-sandbox.md)). Nothing has
+to be set for public servers. Private networks stay closed: the proxies and the controller refuse
+private, loopback and link-local addresses, whatever a name leads to.
+
+A server on a private network, or with a CA of its own, has to be listed. The entry opens nothing by
+itself, and works without `accounts.enabled`:
+
+```yaml
+accounts:
+  gitServers:
+    - url: https://git.example.org       # https, host and optional port, no path
+      # Where the name leads if that is a private address, or if the port isn't 443: exactly
+      # these addresses are allowed, on that port only.
+      addresses: [192.168.1.20]
+      # If the certificate isn't from a public CA: the CA in PEM.
+      ca: |
+        -----BEGIN CERTIFICATE-----
+        ...
+```
+
+- A public name that your network's DNS answers with a private address counts as private and needs
+  an entry. The page says so when the address is typed (with accounts enabled), or when copying
+  fails.
+- A proxy whose sandbox has a server with a `ca` open trusts that CA for every host.
+- **A server in the same cluster.** If the name leads to a Service or an ingress, a policy by
+  address may not match, since many clusters check the pod's address after translation. Then add a
+  policy of your own, as policies add up:
+
+  ```yaml
+  apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata: {name: proxies-to-forgejo}   # in the chart's namespace
+  spec:
+    podSelector: {matchLabels: {workspaces.lhns.github.io/role: proxy}}
+    policyTypes: [Egress]
+    egress:
+      - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: forgejo}}}]
+        ports: [{protocol: TCP, port: 3000}]   # the pod's port
+  ```
+- The guards take for granted that the cluster's pods and Services have private addresses.
+- An agent can send data to every server a user opened for its sandbox, hidden in the addresses it
+  reads there.
+- The controller only answers the New project sheet's check of an address where `accounts.enabled`
+  is on.
+
 ## What agents can do in a sandbox
 
 With our workspace image and the chart's default profile

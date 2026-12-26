@@ -73,9 +73,9 @@ type Handler struct {
 	proxy   *httputil.ReverseProxy
 	// locks holds a mutex per user, see lock.
 	locks sync.Map
-	// tests are the times of each user's account tests, see mayTest.
-	testsMu sync.Mutex
-	tests   map[string][]time.Time
+	// recent are the times of what each user did lately, see may.
+	recentMu sync.Mutex
+	recent   map[string][]time.Time
 }
 
 type targetKey struct{}
