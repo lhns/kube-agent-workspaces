@@ -143,7 +143,9 @@ class Api:
             found += [{"id": f"{account['id']}-{name}", "account": account["id"], "nameWithOwner": name, "description": "",
                        "visibility": visibility, "updatedAt": "2026-12-20T00:00:00Z", "cloneUrl": f"https://{host}/{name}.git",
                        "canPush": push} for name, visibility, push in names if query in name]
-        return 200, {"repositories": found, "problems": problems}
+        # One row for what two accounts find, the older one's, as the controller has it.
+        first = {r["cloneUrl"]: r for r in reversed(found)}
+        return 200, {"repositories": list(reversed(first.values())), "problems": problems}
 
     def use_accounts(self, w, ids):
         """A sandbox that gets the GitHub account can clone the private repository: test/plugin-ui.sh's
