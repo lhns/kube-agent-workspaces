@@ -10,6 +10,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 - **R4.** When one of Paseo's own controls changes, the owner sees pictures of before and after, before the merge.
 - **R5.** A line counts as done when a browser test has clicked through it on a computer and a phone, and it was tried on the cluster.
 - **R6.** The browser's own boxes never appear, and no raw technical text reaches the user: a plain sentence says what is wrong and what helps.
+- **R7.** The same thing has the same name and the same icon everywhere: an account's agent looks like that agent, with the account's name, in the selector, tabs, sidebar and settings. A name isn't repeated where it says nothing new, such as a sandbox called like its project.
 
 ## Projects
 
@@ -68,6 +69,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 ## Not shown, because it can't work here
 
 - **N1.** The home server as a place for work, and links to `localhost`.
+- **N2.** Paseo's hint "Set up worktree scripts".
 
 ## Our changes, checked against this
 
