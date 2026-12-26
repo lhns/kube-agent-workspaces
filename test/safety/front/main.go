@@ -30,6 +30,9 @@ func main() {
 profiles:
   default: {image: img:1, storage: 2Gi}
 home: {publicHost: localhost}
+# For the dialogs of Git accounts, which need only the user API.
+litellm: {service: litellm}
+accounts: {intake: "http://intake:8082"}
 `))
 	check(err)
 	scheme, err := v1alpha1.Scheme()
@@ -43,6 +46,10 @@ home: {publicHost: localhost}
 				Conditions: []metav1.Condition{{Type: v1alpha1.ConditionReady, Status: metav1.ConditionTrue, Reason: "Running"}},
 				Disks:      []v1alpha1.Disk{{Name: "old", Storage: "1Gi", UID: "disk-old"}},
 			},
+		},
+		&v1alpha1.Account{
+			ObjectMeta: metav1.ObjectMeta{Name: "a000000000001", Namespace: ns},
+			Spec:       v1alpha1.AccountSpec{User: names.User("alice"), Provider: "github", Server: "https://github.com", Label: "alice"},
 		},
 		&v1alpha1.Workspace{
 			// The UID gives its server ID, which test/browser-safety.sh starts the sandbox with.
