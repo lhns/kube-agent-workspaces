@@ -217,6 +217,21 @@ func (r *Reconciler) updateStatus(ctx context.Context, ws *v1alpha1.Workspace, o
 	if st.Message == "" {
 		st.Message = obs.warning
 	}
+	// What has no room says that, whatever else its pods report.
+	noSpace := false
+	if st.Phase == v1alpha1.PhaseStarting {
+		refusal, ok := obs.warning, obs.noRoom
+		if !ok {
+			refusal, ok = quotaMessage(replicaFailure(obs.deployment), sandboxHelp)
+		}
+		if !ok {
+			refusal, ok = quotaMessage(in.sandboxMessage, sandboxHelp)
+		}
+		if ok {
+			st.Message = refusal
+		}
+		noSpace = ok || strings.Contains(st.Message, noRoom)
+	}
 	if st.Message == "" && !in.off && in.sandbox != nil {
 		st.Message = initMessage(*in.sandbox)
 	}
@@ -247,8 +262,12 @@ func (r *Reconciler) updateStatus(ctx context.Context, ws *v1alpha1.Workspace, o
 	if st.Phase == v1alpha1.PhaseRunning {
 		ready = metav1.ConditionTrue
 	}
+	reason := string(st.Phase)
+	if noSpace {
+		reason = reasonNoRoom
+	}
 	meta.SetStatusCondition(&st.Conditions, metav1.Condition{
-		Type: v1alpha1.ConditionReady, Status: ready, Reason: string(st.Phase),
+		Type: v1alpha1.ConditionReady, Status: ready, Reason: reason,
 		Message: st.Message, ObservedGeneration: ws.Generation,
 	})
 	// The keys' controller writes cost and its condition, into the same list of conditions.

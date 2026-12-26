@@ -89,6 +89,8 @@ type Workspace struct {
 	RepositoryMissing bool `json:"repositoryMissing,omitempty"`
 	// RestartNeeded: the running sandbox gets the owner's accounts at its next start.
 	RestartNeeded bool `json:"restartNeeded,omitempty"`
+	// WaitsForRoom: a quota or the cluster has no room for it yet; the message says which.
+	WaitsForRoom bool `json:"waitsForRoom,omitempty"`
 	// Cost is shown, never taken: budgets are the administrator's, so requests have no field for one.
 	Cost *v1alpha1.Cost `json:"cost,omitempty"`
 }
@@ -118,11 +120,19 @@ type patchRequest struct {
 	GitServers *[]string            `json:"gitServers"`
 }
 
+func waitsForRoomReason(conditions []metav1.Condition) bool {
+	c := meta.FindStatusCondition(conditions, v1alpha1.ConditionReady)
+	// As internal/controller sets it.
+	return c != nil && c.Reason == "NoRoom"
+}
+
 func (h *Handler) view(ws *v1alpha1.Workspace) Workspace {
 	v := Workspace{
 		Name: names.Plain(ws.Name, ws.Spec.Owner), Profile: ws.Spec.Profile, Storage: ws.Spec.Storage, Grants: ws.Spec.Grants,
 		GitServers: ws.Spec.GitServers,
 		PowerState: ws.Spec.PowerState, Phase: ws.Status.Phase, Message: ws.Status.Message,
+		// The controller's reason: there is no room for it yet.
+		WaitsForRoom: waitsForRoomReason(ws.Status.Conditions),
 		// Not from the status, which is still empty in the answer to a creation.
 		ServerID: names.ServerID(string(ws.UID)), CreatedAt: ws.CreationTimestamp.UTC(), Cost: ws.Status.Cost,
 	}

@@ -25,7 +25,7 @@ Served by the gateway under `/.kaw/api/v1/`, JSON only. The caller is the signed
 | `POST accounts/sign-in/code` | `{"id", "code"}`, answers a SignIn |
 | `POST accounts/sign-in/cancel` | `{"id"}`, answers a SignIn |
 
-`Workspace`: `{"name", "repository", "profile", "storage", "grants", "gitServers", "powerState", "phase", "message", "serverID", "createdAt", "repositoryMissing"?, "restartNeeded"?, "cost"?: {"spend", "budget"}}`.
+`Workspace`: `{"name", "repository", "profile", "storage", "grants", "gitServers", "powerState", "phase", "message", "serverID", "createdAt", "repositoryMissing"?, "restartNeeded"?, "waitsForRoom"?, "cost"?: {"spend", "budget"}}`. `waitsForRoom`: a quota or the cluster has no room for it yet; `message` says which, and it is tried again by itself.
 
 ## Git servers
 

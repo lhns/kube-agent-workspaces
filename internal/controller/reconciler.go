@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -126,6 +127,8 @@ type observed struct {
 	sandbox    *unstructured.Unstructured
 	// warning is a problem that does not keep the workspace from running.
 	warning string
+	// noRoom: a quota or the cluster has no room for it yet.
+	noRoom bool
 }
 
 func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (reconcile.Result, error) {
@@ -141,6 +144,13 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (reco
 	if apierrors.IsConflict(err) {
 		return reconcile.Result{RequeueAfter: time.Second}, nil
 	}
+	// A quota's refusal is waited out.
+	refused := false
+	if err != nil {
+		if msg, ok := quotaMessage(err.Error(), sandboxHelp); ok {
+			obs.warning, obs.noRoom, refused, err = msg, true, true, nil
+		}
+	}
 	var p pending
 	if errors.As(err, &p) {
 		obs.warning, err = p.msg, nil
@@ -154,6 +164,12 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (reco
 	result := reconcile.Result{RequeueAfter: resync}
 	if b.msg != "" || obs.warning != "" {
 		result.RequeueAfter = retry
+	}
+	if _, ok := quotaMessage(replicaFailure(obs.deployment)+readyMessage(obs.sandbox), sandboxHelp); ok || refused || strings.HasPrefix(obs.warning, growRefused) {
+		result.RequeueAfter = quotaRetry
+		if err := r.nudgePods(ctx, obs, sandboxHelp); err != nil {
+			return reconcile.Result{}, err
+		}
 	}
 	err = r.updateStatus(ctx, ws, obs, b.msg)
 	if apierrors.IsConflict(err) {
@@ -365,6 +381,11 @@ func (r *Reconciler) ensureVolume(ctx context.Context, ws *v1alpha1.Workspace, w
 	orig := pvc.DeepCopy()
 	pvc.Spec.Resources.Requests = corev1.ResourceList{corev1.ResourceStorage: size}
 	err = r.Patch(ctx, pvc, client.MergeFrom(orig))
+	if err != nil {
+		if msg, ok := quotaMessage(err.Error(), sandboxHelp); ok {
+			return growRefused + msg, nil
+		}
+	}
 	if apierrors.IsForbidden(err) || apierrors.IsInvalid(err) {
 		return fmt.Sprintf("volume %s cannot grow: %v", pvc.Name, err), nil
 	}
