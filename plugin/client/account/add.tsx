@@ -4,7 +4,7 @@ import { Modal, SettingsCard, SettingsSelect, TextInput } from "@getpaseo/plugin
 import { useState } from "react";
 import { Text, View } from "react-native";
 import type { Accounts, TestResult, Workspace } from "../api";
-import { Button, inputStyle, Note, useAction, type Theme } from "../controls";
+import { Button, inputStyle, Note, Segmented, useAction, type Theme } from "../controls";
 import { api } from "../data";
 import { Field } from "../dialogs";
 import { store } from "../open";
@@ -12,6 +12,7 @@ import { Added } from "./added";
 import { useRefreshAccounts } from "./data";
 import { defaultName, firstVendor, pendingSignIn, type PendingSignIn } from "./model";
 import { AccountSignIn } from "./sign-in";
+import { otherKind, vendorChoices } from "./vendors";
 
 export function AddAccountDialog({
   theme,
@@ -33,6 +34,8 @@ export function AddAccountDialog({
 }) {
   const refresh = useRefreshAccounts();
   const { busy, error, run } = useAction();
+  const choices = vendorChoices(accounts.providers);
+  // The provider chosen: a vendor, and its way where it has two.
   const [chosen, setChosen] = useState(() => firstVendor(accounts.providers, agent)?.id ?? "");
   const [key, setKey] = useState("");
   const [name, setName] = useState<string | null>(null);
@@ -45,11 +48,19 @@ export function AddAccountDialog({
     return left && !left.account ? left : undefined;
   });
   const vendor = accounts.providers.find((v) => v.id === chosen);
-  const label = name ?? (vendor ? defaultName(vendor, accounts.accounts) : "");
-  const ready = Boolean(vendor && key.trim() && label.trim());
+  const choice = choices.find((c) => c.ways.some((w) => w.provider.id === chosen));
+  const label = name ?? (choice ? defaultName(choice, accounts.accounts) : "");
+  const other = otherKind(chosen, key);
+  const ready = Boolean(vendor && key.trim() && label.trim() && !other);
   const subscription = vendor?.id === "claude";
   const signsIn = Boolean(vendor && accounts.signIn?.includes(vendor.id)) && !pasting;
 
+  // With `keep`, the field with what was pasted stays, also where signing in comes first.
+  const choose = (provider: string, keep = false) => {
+    setChosen(provider);
+    setPasting(keep);
+    setTested(null);
+  };
   const test = () =>
     run(async () => {
       setTested(null);
@@ -78,14 +89,17 @@ export function AddAccountDialog({
           <SettingsSelect
             testID="kaw-vendor"
             label="Vendor"
-            value={chosen}
-            options={accounts.providers.map((v) => ({ label: v.label, value: v.id }))}
+            value={choice?.id ?? ""}
+            options={choices.map((c) => ({ label: c.label, value: c.id }))}
             onValueChange={(value) => {
-              setChosen(value);
-              setTested(null);
+              choose(choices.find((c) => c.id === value)!.ways[0]!.provider.id);
+              setKey("");
             }}
           />
         </SettingsCard>
+        {choice && choice.ways.length > 1 ? (
+          <Segmented value={chosen} onValueChange={(id) => choose(id)} options={choice.ways.map((w) => ({ value: w.provider.id, label: w.label, testID: `kaw-way-${w.provider.id}` }))} />
+        ) : null}
         {signsIn ? (
           <>
             <Field theme={theme} testID="kaw-account-name" label="Name" value={label} onChangeText={setName} />
@@ -104,6 +118,7 @@ export function AddAccountDialog({
           <>
             <View testID="kaw-key" style={{ gap: 8 }}>
               <PasteHint theme={theme} subscription={subscription} />
+              {choice && choice.ways.length > 1 && !subscription ? <Note theme={theme}>{`It is billed by use, in ${vendor?.label}'s console.`}</Note> : null}
               <TextInput
                 accessibilityLabel={subscription ? "Token" : "API key"}
                 secureTextEntry
@@ -119,6 +134,15 @@ export function AddAccountDialog({
                 style={inputStyle(theme)}
               />
             </View>
+            {other ? (
+              <View style={{ gap: 8, alignItems: "flex-start" }}>
+                <Note theme={theme} tone="danger" testID="kaw-other-kind">
+                  {other.text}
+                </Note>
+                {/* What was pasted stays. */}
+                <Button testID="kaw-switch-kind" label={other.button} onPress={() => choose(other.provider, true)} />
+              </View>
+            ) : null}
             <Field theme={theme} testID="kaw-account-name" label="Name" value={label} onChangeText={setName} />
             {tested ? (
               <Note theme={theme} tone={tested.result === "ok" ? "normal" : "danger"} testID="kaw-tested">

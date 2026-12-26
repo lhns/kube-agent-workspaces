@@ -1,0 +1,1550 @@
+The model picker, its pill and the chat say sign-ins as they are
+
+Base: Paseo v0.22.2, on top of 0021. Reason: the picker named the sandbox's own login "Signed in
+here" whether there was one or not, and a chat without a sign-in showed the vendor's raw error.
+The plugin now says which logins are there: a missing one is neither offered nor chosen for a new
+chat, an agent without any account shows one button in place of its models, and a turn that failed
+for want of a sign-in shows a card with it and sends the message again with one click. Only hosts
+reached through the home server, as with 0013.
+Apply with: git apply
+
+diff --git a/packages/app/src/agent-stream/view.tsx b/packages/app/src/agent-stream/view.tsx
+index 13e78bb..68fcc9d 100644
+--- a/packages/app/src/agent-stream/view.tsx
++++ b/packages/app/src/agent-stream/view.tsx
+@@ -1,4 +1,5 @@
+ import { ChatFind, ChatFindExpansion } from "@/agent-stream/chat-find";
++import { ChatSignInNotice } from "@/components/sign-in-notice";
+ import { permissionRequestTitle } from "@/agent-stream/permission-title";
+ import { LoadingSpinner } from "@/components/ui/loading-spinner";
+ import React, {
+@@ -835,7 +836,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
+ 
+     const renderAssistantMessageItem = useCallback(
+       (layoutItem: StreamLayoutItem, item: Extract<StreamItem, { kind: "assistant_message" }>) => {
+-        return (
++        const message = (
+           <AssistantFileLinkResolverProvider
+             client={client}
+             serverId={resolvedServerId}
+@@ -861,6 +862,20 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
+             </ChatFindExpansion>
+           </AssistantFileLinkResolverProvider>
+         );
++        // A turn that failed, which our plugin may say better.
++        return item.text.startsWith("[System Error] ") ? (
++          <ChatSignInNotice
++            serverId={resolvedServerId}
++            agentId={agentId}
++            error={item.text}
++            at={item.timestamp.getTime()}
++            itemId={item.id}
++          >
++            {message}
++          </ChatSignInNotice>
++        ) : (
++          message
++        );
+       },
+       [agentId, client, handleInlinePathPress, resolvedServerId, toast, workspace, workspaceRoot],
+     );
+diff --git a/packages/app/src/components/combined-model-selector.tsx b/packages/app/src/components/combined-model-selector.tsx
+index 031492d..851231f 100644
+--- a/packages/app/src/components/combined-model-selector.tsx
++++ b/packages/app/src/components/combined-model-selector.tsx
+@@ -15,6 +15,7 @@ import { ModelProviderGlyph, useSelectedModelLabels } from "@/components/model-b
+ import { DesktopModelPicker, type ModelPickerActions } from "@/components/model-browser-panes";
+ import { ModelTriggerAccount } from "@/components/model-trigger-account";
+ import { useSelectedAccount } from "@/components/use-model-accounts";
++import { useModelPickerRequest } from "@/plugins/model-accounts/request";
+ import {
+   getSheetSearchFooterStyle,
+   handleMobileModelPageKeyDown,
+@@ -143,6 +144,9 @@ function DesktopCombinedModelSelector({
+     onEditProfile,
+   });
+ 
++  // "Choose another account" in the chat.
++  useModelPickerRequest(serverId, !disabled, () => handleOpenChange(true));
++
+   useKeyboardToggle({
+     action: toggleAction,
+     disabled,
+@@ -159,7 +163,7 @@ function DesktopCombinedModelSelector({
+         isOpen={isOpen}
+         disabled={disabled}
+         onPress={handleTriggerPress}
+-        labels={labels}
++        labels={account.modelLabel ? { ...labels, triggerLabel: account.modelLabel } : labels}
+         accountName={account.name}
+         selectedProvider={account.agentId}
+         serverId={serverId}
+diff --git a/packages/app/src/components/model-account-bar.tsx b/packages/app/src/components/model-account-bar.tsx
+index f47f418..1ead286 100644
+--- a/packages/app/src/components/model-account-bar.tsx
++++ b/packages/app/src/components/model-account-bar.tsx
+@@ -1,6 +1,7 @@
+ import { useCallback } from "react";
+ import { Pressable, Text, View, type PressableStateCallbackType } from "react-native";
+ import { StyleSheet } from "react-native-unistyles";
++import { Button } from "@/components/ui/button";
+ import type { PluginModelAccounts } from "@getpaseo/plugin/client";
+ import {
+   MODEL_PICKER_ADD_ACCOUNT,
+@@ -13,20 +14,12 @@ export function ModelAccountBar({
+   add,
+   onChoose,
+   onAdd,
+-  onClose,
+ }: {
+   row: ModelPickerAccountRow;
+   add: PluginModelAccounts["add"];
+   onChoose: (agentId: string, accountId: string) => void;
+   onAdd: (agentId: string) => void;
+-  onClose: () => void;
+ }) {
+-  const shown = row.items.find((account) => account.id === row.shownId);
+-  const action = shown?.action;
+-  const handleAction = useCallback(() => {
+-    onClose();
+-    action?.run();
+-  }, [action, onClose]);
+   return (
+     <View style={styles.bar} testID="model-accounts">
+       {row.items.map((account) => (
+@@ -40,16 +33,6 @@ export function ModelAccountBar({
+           onPress={onChoose}
+         />
+       ))}
+-      {action ? (
+-        <Pressable
+-          accessibilityRole="button"
+-          onPress={handleAction}
+-          style={styles.link}
+-          testID="model-account-action"
+-        >
+-          <Text style={styles.linkText}>{action.label}</Text>
+-        </Pressable>
+-      ) : null}
+       {row.canAdd && add ? (
+         <Chip
+           agentId={row.agentId}
+@@ -64,6 +47,33 @@ export function ModelAccountBar({
+   );
+ }
+ 
++/** What stands where the models would: why there are none, and the way to some. */
++export function ModelAccountInstead({
++  row,
++  onClose,
++}: {
++  row: Pick<ModelPickerAccountRow, "empty" | "note" | "action">;
++  onClose: () => void;
++}) {
++  const button = row.empty?.button ?? row.action;
++  const run = button?.run;
++  const press = useCallback(() => {
++    onClose();
++    run?.();
++  }, [run, onClose]);
++  return (
++    <View style={styles.instead} testID="model-accounts-instead">
++      <Text style={styles.insteadText}>{row.empty?.text ?? row.note}</Text>
++      {button ? (
++        <Button size="sm" onPress={press} testID="model-account-action">
++          {button.label}
++        </Button>
++      ) : null}
++      {row.empty ? <Text style={styles.insteadHint}>{row.empty.hint}</Text> : null}
++    </View>
++  );
++}
++
+ function Chip({
+   agentId,
+   id,
+@@ -142,13 +152,20 @@ const styles = StyleSheet.create((theme) => ({
+     color: theme.colors.foreground,
+     fontWeight: theme.fontWeight.medium,
+   },
+-  link: {
+-    paddingHorizontal: theme.spacing[2],
+-    paddingVertical: theme.spacing[1],
++  instead: {
++    alignItems: "center",
++    gap: theme.spacing[3],
++    paddingHorizontal: theme.spacing[4],
++    paddingVertical: theme.spacing[6],
+   },
+-  linkText: {
+-    fontSize: theme.fontSize.sm,
++  insteadText: {
++    fontSize: theme.fontSize.base,
+     color: theme.colors.foreground,
+-    textDecorationLine: "underline",
++    textAlign: "center",
++  },
++  insteadHint: {
++    fontSize: theme.fontSize.sm,
++    color: theme.colors.foregroundMuted,
++    textAlign: "center",
+   },
+ }));
+diff --git a/packages/app/src/components/model-accounts.test.ts b/packages/app/src/components/model-accounts.test.ts
+index d7a9927..bfc86cd 100644
+--- a/packages/app/src/components/model-accounts.test.ts
++++ b/packages/app/src/components/model-accounts.test.ts
+@@ -5,6 +5,10 @@ import {
+   accountName,
+   firstUsableAccount,
+   groupModelAccounts,
++  listedAccounts,
++  replacementFor,
++  shownAccount,
++  signedOutLabels,
+   pickAccountModel,
+   selectedAccount,
+   toAccountProvider,
+@@ -250,3 +254,104 @@ describe("the picker with accounts", () => {
+     expect(projectModelPicker(input(), state).accounts).toBeNull();
+   });
+ });
++
++describe("sign-ins that are missing", () => {
++  const empty = {
++    text: "No Claude account yet.",
++    hint: "Once.",
++    button: { label: "Sign in", run() {} },
++  };
++  const absent = {
++    ...own,
++    label: "This sandbox",
++    name: "Not signed in",
++    absent: true,
++    note: "Not signed in.",
++  };
++  const signedOut = (more: Partial<PluginModelAccounts> = {}): PluginModelAccounts => ({
++    ...accounts,
++    of(providerId, modelId) {
++      const place = accounts.of(providerId, modelId);
++      return place?.account.id === "own" ? { ...place, account: absent } : place;
++    },
++    ...more,
++  });
++  const chosen = (from: ReturnType<typeof groupModelAccounts>, provider: string, model: string) => {
++    const agent = from.agents.get("claude")!;
++    const account = agent.accounts.find((a) => a.id === (provider === "claude" ? "own" : "work"))!;
++    return { agent, account, model };
++  };
++
++  it("lists a signed-out login only where the chosen model is its", () => {
++    const from = groupModelAccounts(providers, signedOut());
++    const { agent, account } = chosen(from, "claude", "opus");
++    expect(listedAccounts(from, agent, account).map((a) => a.id)).toContain("own");
++    expect(listedAccounts(from, agent, undefined).map((a) => a.id)).toEqual(["shared", "work"]);
++    // A search doesn't offer its models, and nothing is switched to it.
++    const rows = from.providers[0]!.modelSelection;
++    expect(rows.kind === "models" && rows.rows.map((r) => r.provider)).not.toContain("claude");
++    expect(
++      pickAccountModel(
++        from,
++        { agentId: "claude", accountId: "own" },
++        { provider: "work", model: "haiku" },
++      ),
++    ).toBeNull();
++    expect(accountName(from, "claude", "opus")).toBe("Not signed in");
++  });
++
++  it("moves a new chat to the account used last, else the user's first, else the provided models", () => {
++    const from = groupModelAccounts(providers, signedOut());
++    const current = { provider: "claude", model: "sonnet" };
++    expect(replacementFor(from, current, () => undefined)).toEqual({
++      provider: "shared-a",
++      modelId: "a",
++    });
++    expect(replacementFor(from, current, () => "work")).toEqual({
++      provider: "work",
++      modelId: "sonnet",
++    });
++    expect(replacementFor(from, { provider: "work", model: "haiku" }, () => undefined)).toBeNull();
++    const nothing = groupModelAccounts([providers[0]!], signedOut());
++    expect(replacementFor(nothing, current, () => undefined)).toBeNull();
++  });
++
++  it("says to sign in where the user has no account, and shows no other account then", () => {
++    const from = groupModelAccounts(
++      providers,
++      signedOut({ empty: (id) => (id === "claude" ? empty : null) }),
++    );
++    const { account } = chosen(from, "claude", "opus");
++    const selected = { agentId: "claude", account };
++    expect(shownAccount(from, "claude", null, selected)).toBeNull();
++    expect(shownAccount(from, "claude", "shared", selected)?.id).toBe("shared");
++    expect(signedOutLabels(from, "claude", "opus")).toEqual({
++      model: "Claude Code",
++      account: "Sign in",
++    });
++    expect(signedOutLabels(from, "shared-a", "a")).toBeNull();
++  });
++
++  it("names the provided models and lists accounts that have none yet", () => {
++    const from = groupModelAccounts(providers, {
++      ...accounts,
++      of(providerId, modelId) {
++        const place = accounts.of(providerId, modelId);
++        return place?.account.id === "shared"
++          ? { ...place, account: { ...shared, provided: true } }
++          : place;
++      },
++      provided: (models) => `Provided: ${models.length}`,
++      pending: (agentId, present) =>
++        agentId === "claude" && !present.includes("new")
++          ? [{ id: "new", label: "New", order: 3, note: "Getting New ready…" }]
++          : [],
++    });
++    expect(from.agents.get("claude")!.accounts.map((a) => a.label)).toEqual([
++      "Signed in here",
++      "Provided: 2",
++      "Work",
++      "New",
++    ]);
++  });
++});
+diff --git a/packages/app/src/components/model-accounts.ts b/packages/app/src/components/model-accounts.ts
+index 16359d8..e6aa211 100644
+--- a/packages/app/src/components/model-accounts.ts
++++ b/packages/app/src/components/model-accounts.ts
+@@ -1,4 +1,8 @@
+-import type { PluginModelAccount, PluginModelAccounts } from "@getpaseo/plugin/client";
++import type {
++  PluginModelAccount,
++  PluginModelAccounts,
++  PluginModelAccountsEmpty,
++} from "@getpaseo/plugin/client";
+ import type {
+   ProviderSelectionModelRow,
+   ProviderSelectorProvider,
+@@ -36,6 +40,8 @@ export interface GroupedModels {
+   agents: ReadonlyMap<string, ModelAgent>;
+   agentOfProvider: ReadonlyMap<string, string>;
+   addable: ReadonlySet<string>;
++  /** By agent: what to show instead of models. */
++  empty: ReadonlyMap<string, PluginModelAccountsEmpty>;
+ }
+ 
+ export function groupModelAccounts(
+@@ -107,9 +113,24 @@ export function groupModelAccounts(
+     }
+   }
+ 
++  const empty = new Map<string, PluginModelAccountsEmpty>();
+   for (const agent of agents.values()) {
++    const present = agent.accounts.map((a) => a.id);
++    for (const account of accounts.pending?.(agent.id, present) ?? []) {
++      agent.accounts.push({
++        ...account,
++        models: [],
++        providerId: agent.id,
++        state: { kind: "ready" },
++      });
++    }
++    const nothing = accounts.empty?.(agent.id);
++    if (nothing) empty.set(agent.id, nothing);
+     agent.accounts.sort((a, b) => a.order - b.order);
+     for (const account of agent.accounts) {
++      if (account.provided && accounts.provided) {
++        account.label = accounts.provided(account.models.map((model) => model.name));
++      }
+       // Search shows the agent and the account.
+       const providerLabel = `${agent.label} · ${account.label}`;
+       account.models = account.models.map(({ row, name }) => ({
+@@ -126,13 +147,15 @@ export function groupModelAccounts(
+     agents,
+     agentOfProvider,
+     addable: new Set(accounts.add?.agentIds ?? []),
++    empty,
+   };
+ }
+ 
+ function toAgentProvider(agent: ModelAgent): ProviderSelectorProvider {
+-  const rows = agent.accounts.flatMap((account) => account.models.map((model) => model.row));
+-  const [first] = agent.accounts;
+-  const usable = agent.accounts.some((account) => account.state.kind === "ready");
++  const offered = agent.accounts.filter((account) => !account.absent);
++  const rows = offered.flatMap((account) => account.models.map((model) => model.row));
++  const [first] = offered;
++  const usable = offered.some((account) => account.state.kind === "ready");
+   return {
+     id: agent.id,
+     label: agent.label,
+@@ -147,7 +170,8 @@ export function toAccountProvider(
+   account: ModelAccountView,
+   selectedProvider: string,
+ ): ProviderSelectorProvider {
+-  const rows = account.models.map((model) => model.row);
++  // With a note, that stands where the models would.
++  const rows = account.note ? [] : account.models.map((model) => model.row);
+   const own = rows.some((row) => row.provider === selectedProvider);
+   return {
+     id: own ? selectedProvider : account.providerId,
+@@ -178,9 +202,69 @@ export function selectedAccount(
+   return account ? { agent, account } : null;
+ }
+ 
+-/** The account to use when an agent is chosen: the first that has a model to offer. */
+-export function firstUsableAccount(agent: ModelAgent): ModelAccountView | undefined {
+-  return agent.accounts.find((account) => !account.note && account.models.length > 0);
++const usable = (account: ModelAccountView) =>
++  !account.note && !account.absent && account.models.length > 0;
++
++/**
++ * The account to use when an agent is chosen: the one used last, else the first of the user's
++ * that has a model to offer, which the provided models come after.
++ */
++export function firstUsableAccount(agent: ModelAgent, last?: string): ModelAccountView | undefined {
++  return (
++    agent.accounts.find((account) => account.id === last && usable(account)) ??
++    agent.accounts.find(usable)
++  );
++}
++
++/** The accounts the account row lists: an absent one only where it is chosen. */
++export function listedAccounts(
++  grouped: GroupedModels,
++  agent: ModelAgent,
++  selected: ModelAccountView | undefined,
++): ModelAccountView[] {
++  return agent.accounts.filter(
++    (account) =>
++      !account.unnamed &&
++      // Where signing in takes the place of the models, it says what the note would.
++      (!account.absent || (account === selected && !grouped.empty.has(agent.id))),
++  );
++}
++
++/**
++ * The account shown for an agent: the one looked at, else the chosen model's where it can be
++ * used. With neither, and nothing of the user's own, none: signing in takes the place.
++ */
++export function shownAccount(
++  grouped: GroupedModels,
++  agentId: string,
++  looked: string | null | undefined,
++  selected: { agentId: string; account: ModelAccountView } | null,
++): ModelAccountView | null {
++  const agent = grouped.agents.get(agentId);
++  if (!agent) return null;
++  const chosen = selected?.agentId === agentId ? selected.account : undefined;
++  const found = agent.accounts.find((account) => account.id === looked);
++  if (found) return found;
++  if (chosen && !chosen.absent) return chosen;
++  if (grouped.empty.has(agentId)) return null;
++  return chosen ?? firstUsableAccount(agent) ?? agent.accounts[0] ?? null;
++}
++
++/**
++ * What a new chat moves to when its chosen model can't be used: a usable account of the same
++ * agent. Null: it stays.
++ */
++export function replacementFor(
++  grouped: GroupedModels,
++  current: { provider: string; model: string },
++  last: (agentId: string) => string | undefined,
++): { provider: string; modelId: string } | null {
++  const selected = selectedAccount(grouped, current.provider, current.model);
++  if (!selected?.account.absent) return null;
++  const next = firstUsableAccount(selected.agent, last(selected.agent.id));
++  return next
++    ? pickAccountModel(grouped, { agentId: selected.agent.id, accountId: next.id }, current)
++    : null;
+ }
+ 
+ /** What choosing an account selects: the same model if it has it, else its default. */
+@@ -193,7 +277,7 @@ export function pickAccountModel(
+     .get(target.agentId)
+     ?.accounts.find((a) => a.id === target.accountId);
+   // One with a note can't be used: it is shown, and nothing is switched to it.
+-  if (!account || account.note) return null;
++  if (!account || account.note || account.absent) return null;
+   const selected = selectedAccount(grouped, current.provider, current.model);
+   const name = selected?.account.models.find(
+     (m) => m.row.provider === current.provider && m.row.modelId === current.model,
+@@ -212,5 +296,23 @@ export function accountName(
+   selectedModel: string,
+ ): string | null {
+   const selected = selectedAccount(grouped, selectedProvider, selectedModel);
+-  return selected && selected.agent.accounts.length > 1 ? selected.account.label : null;
++  if (!selected || selected.account.unnamed) return null;
++  if (selected.account.name) return selected.account.name;
++  return listedAccounts(grouped, selected.agent, selected.account).length > 1
++    ? selected.account.label
++    : null;
++}
++
++/**
++ * What the closed picker says where nothing is usable: the agent and the invitation to sign in,
++ * in place of a model and an account. Null otherwise.
++ */
++export function signedOutLabels(
++  grouped: GroupedModels,
++  selectedProvider: string,
++  selectedModel: string,
++): { model: string; account: string } | null {
++  const selected = selectedAccount(grouped, selectedProvider, selectedModel);
++  if (!selected?.account.absent || !grouped.empty.has(selected.agent.id)) return null;
++  return { model: selected.agent.label, account: "Sign in" };
+ }
+diff --git a/packages/app/src/components/model-browser-panes-view.ts b/packages/app/src/components/model-browser-panes-view.ts
+index 5c943a9..724669d 100644
+--- a/packages/app/src/components/model-browser-panes-view.ts
++++ b/packages/app/src/components/model-browser-panes-view.ts
+@@ -1,3 +1,4 @@
++import type { PluginModelAccountsEmpty } from "@getpaseo/plugin/client";
+ import { compareMatchScores, type MatchScore } from "@getpaseo/protocol/search/text-match";
+ import { getNextActiveIndex } from "@/components/ui/combobox-keyboard";
+ import {
+@@ -9,7 +10,9 @@ import {
+   type NavigableProfileRow,
+ } from "@/components/model-browser-view";
+ import {
++  listedAccounts,
+   selectedAccount,
++  shownAccount,
+   type GroupedModels,
+   type ModelAccountView,
+ } from "@/components/model-accounts";
+@@ -150,7 +153,12 @@ export type ModelPickerPane<TProfile extends NavigableProfileRow = NavigableProf
+ export interface ModelPickerAccountRow {
+   agentId: string;
+   items: readonly ModelAccountView[];
++  /** Empty where no account is shown. */
+   shownId: string;
++  /** In place of the models: what to do where the user has no way to any, or with this account. */
++  empty: PluginModelAccountsEmpty | null;
++  note: string | null;
++  action: { label: string; run(): void } | null;
+   /** Highlighted by the keys; `MODEL_PICKER_ADD_ACCOUNT` is the last choice. */
+   cursor: string | null;
+   canAdd: boolean;
+@@ -180,6 +188,9 @@ export function modelPickerFoldKey(providerId: string): string {
+   return `fold:${providerId}`;
+ }
+ 
++/** As many rows as what stands in place of the models takes. */
++const EMPTY_ROWS = 5;
++
+ /** Two panes only when there are several providers to switch between; a single provider keeps a
+  * compact single-pane list (with any matching profiles in a section above its models). */
+ export function resolveModelPickerLayout(input: ModelPickerInput): ModelPickerLayout {
+@@ -195,6 +206,9 @@ export function resolveModelPickerHeight(input: ModelPickerInput): number {
+   const provider = input.providers[0];
+   // Several accounts were several providers, each with a list of its own.
+   const accounts = input.grouped?.agents.get(provider?.id ?? "")?.accounts;
++  if (input.grouped?.empty.has(provider?.id ?? "")) {
++    return SINGLE_PANE_CHROME_HEIGHT + EMPTY_ROWS * LIST_ROW_HEIGHT;
++  }
+   if (accounts && accounts.length > 1) return TWO_PANE_HEIGHT;
+   const providerRows = provider ? countAllRows(provider) : 0;
+   let profileRows = 0;
+@@ -488,16 +502,24 @@ function buildAccountRow(
+   const agent = grouped?.agents.get(railKey);
+   if (!grouped || !agent) return null;
+   const canAdd = grouped.addable.has(agent.id);
+-  if (agent.accounts.length < 2 && !canAdd && !agent.accounts[0]?.note) return null;
+   const selected = selectedAccount(grouped, input.selectedProvider, input.selectedModel);
+-  const shown =
+-    agent.accounts.find((account) => account.id === state.accountId) ??
+-    (selected?.agent.id === agent.id ? selected.account : agent.accounts[0]!);
++  const chosen = selected && { agentId: selected.agent.id, account: selected.account };
++  const shown = shownAccount(grouped, agent.id, state.accountId, chosen);
++  const items = listedAccounts(
++    grouped,
++    agent,
++    chosen?.agentId === agent.id ? chosen.account : undefined,
++  );
++  const empty = shown ? null : (grouped.empty.get(agent.id) ?? null);
++  if (items.length < 2 && !canAdd && !shown?.note && !empty) return null;
+   return {
+     agentId: agent.id,
+-    items: agent.accounts,
+-    shownId: shown.id,
+-    cursor: state.cursor ?? shown.id,
++    items,
++    shownId: shown?.id ?? "",
++    empty,
++    note: shown?.note ?? null,
++    action: shown?.action ?? null,
++    cursor: state.cursor ?? shown?.id ?? items[0]?.id ?? MODEL_PICKER_ADD_ACCOUNT,
+     canAdd,
+   };
+ }
+@@ -635,8 +657,19 @@ function shownProvider(
+ ): ProviderSelectorProvider {
+   const agent = input.grouped?.agents.get(entry.id);
+   if (!agent) return entry;
+-  const account =
+-    agent.accounts.find((candidate) => candidate.id === accounts?.shownId) ?? agent.accounts[0]!;
++  const selected = selectedAccount(input.grouped!, input.selectedProvider, input.selectedModel);
++  const account = accounts
++    ? agent.accounts.find((candidate) => candidate.id === accounts.shownId)
++    : shownAccount(
++        input.grouped!,
++        agent.id,
++        null,
++        selected && { agentId: selected.agent.id, account: selected.account },
++      );
++  // No account, or one that says why it has no models.
++  if (!account || account.note) {
++    return { id: entry.id, label: entry.label, modelSelection: { kind: "models", rows: [] } };
++  }
+   const rows = account.models.map((model) => model.row);
+   return {
+     // The account's own entry: what is retried and configured.
+diff --git a/packages/app/src/components/model-browser-panes.tsx b/packages/app/src/components/model-browser-panes.tsx
+index 822e139..250f91a 100644
+--- a/packages/app/src/components/model-browser-panes.tsx
++++ b/packages/app/src/components/model-browser-panes.tsx
+@@ -58,7 +58,7 @@ import {
+   type ModelPickerRailItem,
+ } from "@/components/model-browser-panes-view";
+ import { groupProfilesByProviderModel } from "@/components/model-browser-view";
+-import { ModelAccountBar } from "@/components/model-account-bar";
++import { ModelAccountBar, ModelAccountInstead } from "@/components/model-account-bar";
+ import { pickAccountModel } from "@/components/model-accounts";
+ import { useGroupedModels } from "@/components/use-model-accounts";
+ import { Button } from "@/components/ui/button";
+@@ -143,6 +143,12 @@ export function DesktopModelPicker({
+   ...actions
+ }: DesktopModelPickerProps) {
+   const byAccount = useGroupedModels(serverId, providers);
++  // Once per opening: what may have changed meanwhile, such as a sign-in in a terminal.
++  const refresh = useRef(byAccount?.accounts.refresh);
++  refresh.current = byAccount?.accounts.refresh;
++  useEffect(() => {
++    if (open) refresh.current?.();
++  }, [open]);
+   const input = useMemo<ModelPickerInput<AgentProfilePickerRow>>(
+     () => ({
+       providers: byAccount?.grouped.providers ?? providers,
+@@ -364,7 +370,6 @@ function ModelPickerBody({
+       add={byAccount?.add}
+       onChoose={chooseAccount}
+       onAdd={addAccount}
+-      onClose={onClose}
+     />
+   ) : null;
+   const manage = byAccount?.manage;
+@@ -372,7 +377,7 @@ function ModelPickerBody({
+     onClose();
+     manage?.run();
+   }, [manage, onClose]);
+-  const paneExtras = { accountBar, manage, onManage: handleManage };
++  const paneExtras = { accountBar, manage, onManage: handleManage, onCloseAll: onClose };
+ 
+   const isSearching = projection.pane.kind === "search" || projection.pane.kind === "noMatches";
+   let body: ReactNode;
+@@ -659,7 +664,9 @@ function ListPane({
+   accountBar,
+   manage,
+   onManage,
++  onCloseAll,
+ }: {
++  onCloseAll: () => void;
+   accountBar: ReactNode;
+   manage?: { label: string };
+   onManage: () => void;
+@@ -675,7 +682,7 @@ function ListPane({
+ }) {
+   const { pane, activeKey, accounts } = projection;
+   const entries = useListEntries(pane);
+-  const note = accounts?.items.find((account) => account.id === accounts.shownId)?.note;
++  const instead = accounts && (accounts.empty || accounts.note);
+   const profiledLookup = useMemo(
+     () => groupProfilesByProviderModel(input.profiles ?? []),
+     [input.profiles],
+@@ -758,8 +765,8 @@ function ListPane({
+         onManage={onManage}
+       />
+       {accountBar}
+-      {note ? <Text style={styles.accountNote}>{note}</Text> : null}
+-      {note ? null : entries.length > 0 ? (
++      {instead ? <ModelAccountInstead row={accounts} onClose={onCloseAll} /> : null}
++      {instead ? null : entries.length > 0 ? (
+         <PaneFlatList
+           key={paneListKey}
+           entries={entries}
+@@ -1128,12 +1135,6 @@ const styles = StyleSheet.create((theme) => ({
+   scroll: {
+     flex: 1,
+   },
+-  accountNote: {
+-    paddingHorizontal: theme.spacing[3],
+-    paddingVertical: theme.spacing[2],
+-    fontSize: theme.fontSize.sm,
+-    color: theme.colors.foregroundMuted,
+-  },
+   listContent: {
+     paddingBottom: theme.spacing[2],
+   },
+diff --git a/packages/app/src/components/sign-in-notice.tsx b/packages/app/src/components/sign-in-notice.tsx
+new file mode 100644
+index 0000000..d3eb143
+--- /dev/null
++++ b/packages/app/src/components/sign-in-notice.tsx
+@@ -0,0 +1,183 @@
++import { useCallback, useMemo, useState } from "react";
++import { View } from "react-native";
++import { StyleSheet } from "react-native-unistyles";
++import type { PluginSignInNotice } from "@getpaseo/plugin/client";
++import { AppearanceText as Text } from "@/appearance/text";
++import { Button } from "@/components/ui/button";
++import { resendMessage } from "@/composer/resend";
++import { useStagedProviderSwitchStore } from "@/composer/provider-switch/store";
++import { openModelPicker } from "@/plugins/model-accounts/request";
++import { useModelAccounts } from "@/plugins/model-accounts/store";
++import { useSessionStore } from "@/stores/session-store";
++import type { UserMessageItem } from "@/types/stream";
++import { toErrorMessage } from "@/utils/error-messages";
++
++/**
++ * In the chat, in place of the error of a turn that failed for want of a sign-in; the error
++ * itself where our plugin has nothing to say about it.
++ */
++export function ChatSignInNotice({
++  serverId,
++  agentId,
++  error,
++  at,
++  itemId,
++  children,
++}: {
++  serverId: string;
++  agentId: string;
++  error: string;
++  at: number;
++  itemId: string;
++  children: React.ReactNode;
++}) {
++  const accounts = useModelAccounts(serverId);
++  const agent = useSessionStore((state) => state.sessions[serverId]?.agents.get(agentId));
++  const tail = useSessionStore((state) => state.sessions[serverId]?.agentStreamTail.get(agentId));
++  const head = useSessionStore((state) => state.sessions[serverId]?.agentStreamHead.get(agentId));
++  // The message that failed, and whether nothing was sent since.
++  const { message, latest } = useMemo(() => {
++    const items = [...(tail ?? []), ...(head ?? [])];
++    const index = items.findIndex((item) => item.id === itemId);
++    const sent = items.slice(0, index).findLast((item) => item.kind === "user_message");
++    return {
++      message: sent as UserMessageItem | undefined,
++      latest: index >= 0 && !items.slice(index).some((item) => item.kind === "user_message"),
++    };
++  }, [head, itemId, tail]);
++  const staged = useStagedProviderSwitchStore((state) =>
++    state.stagedByKey.get(`${serverId}:${agentId}`),
++  );
++  const model = agent?.model ?? null;
++  const notice = agent && accounts?.notice?.(agent.provider, model, { error, at, latest });
++  if (!notice) return children;
++  // Another account was chosen for the next message, one that works.
++  const chosen =
++    staged &&
++    staged.provider !== agent.provider &&
++    !accounts?.notice?.(staged.provider, staged.model);
++  return (
++    <SignInNotice
++      serverId={serverId}
++      agentId={agentId}
++      notice={chosen ? { ...notice, actions: [], resend: { label: "Send again" } } : notice}
++      message={latest ? message : undefined}
++      older={!latest}
++    />
++  );
++}
++
++export function SignInNotice({
++  serverId,
++  agentId,
++  notice,
++  message,
++  older = false,
++}: {
++  serverId: string;
++  agentId: string;
++  notice: PluginSignInNotice;
++  /** What "Send again" sends. */
++  message?: UserMessageItem;
++  /** Of an earlier turn: it only says what happened. */
++  older?: boolean;
++}) {
++  const [sending, setSending] = useState(false);
++  const [problem, setProblem] = useState<string | null>(null);
++  const { resend } = notice;
++  const send = useCallback(async () => {
++    if (!message || !resend) return;
++    setSending(true);
++    setProblem(null);
++    try {
++      if (resend.switchTo) {
++        const agent = useSessionStore.getState().sessions[serverId]?.agents.get(agentId);
++        useStagedProviderSwitchStore.getState().stage(serverId, agentId, {
++          provider: resend.switchTo.provider,
++          model: resend.switchTo.model,
++          modeId: agent?.currentModeId ?? null,
++          thinkingOptionId: agent?.thinkingOptionId ?? null,
++          providerOptions: {},
++        });
++      }
++      // Stays disabled once it is sent: the message is in the chat then, and this is older.
++      await resendMessage(serverId, agentId, message);
++    } catch (error) {
++      setProblem(toErrorMessage(error));
++      setSending(false);
++    }
++  }, [agentId, message, resend, serverId]);
++  const choose = useCallback(() => openModelPicker(serverId), [serverId]);
++
++  if (older) {
++    return (
++      <View style={styles.older} testID="sign-in-notice">
++        <Text style={styles.hint}>{notice.past}</Text>
++      </View>
++    );
++  }
++  return (
++    <View style={styles.card} testID="sign-in-notice" accessibilityLiveRegion="polite">
++      <Text style={styles.title}>{notice.title}</Text>
++      {notice.hint ? <Text style={styles.hint}>{notice.hint}</Text> : null}
++      {problem ? <Text style={styles.problem}>{problem}</Text> : null}
++      <View style={styles.buttons}>
++        {notice.actions.map((action, index) => (
++          <Button
++            key={action.id}
++            size="sm"
++            variant={index === 0 ? "default" : "secondary"}
++            onPress={action.run}
++            testID={`sign-in-notice-${action.id}`}
++          >
++            {action.label}
++          </Button>
++        ))}
++        {resend && message ? (
++          <Button size="sm" onPress={send} disabled={sending} testID="sign-in-notice-resend">
++            {resend.label}
++          </Button>
++        ) : null}
++        {notice.choose ? (
++          <Button size="sm" variant="secondary" onPress={choose} testID="sign-in-notice-choose">
++            {notice.choose}
++          </Button>
++        ) : null}
++      </View>
++    </View>
++  );
++}
++
++const styles = StyleSheet.create((theme) => ({
++  card: {
++    gap: theme.spacing[2],
++    marginVertical: theme.spacing[2],
++    padding: theme.spacing[4],
++    borderWidth: 1,
++    borderColor: theme.colors.border,
++    borderRadius: theme.borderRadius.lg,
++    backgroundColor: theme.colors.surface1,
++  },
++  older: {
++    paddingVertical: theme.spacing[2],
++  },
++  title: {
++    fontSize: theme.fontSize.base,
++    fontWeight: theme.fontWeight.medium,
++    color: theme.colors.foreground,
++  },
++  hint: {
++    fontSize: theme.fontSize.sm,
++    color: theme.colors.foregroundMuted,
++  },
++  problem: {
++    fontSize: theme.fontSize.sm,
++    color: theme.colors.statusDanger,
++  },
++  buttons: {
++    flexDirection: "row",
++    flexWrap: "wrap",
++    gap: theme.spacing[2],
++    marginTop: theme.spacing[1],
++  },
++}));
+diff --git a/packages/app/src/components/use-model-accounts.ts b/packages/app/src/components/use-model-accounts.ts
+index cf4b60d..88ad814 100644
+--- a/packages/app/src/components/use-model-accounts.ts
++++ b/packages/app/src/components/use-model-accounts.ts
+@@ -1,7 +1,13 @@
+-import { useMemo } from "react";
++import { useEffect, useMemo, useRef } from "react";
+ import type { ProviderSelectorProvider } from "@/provider-selection/provider-selection";
+ import { useModelAccounts } from "@/plugins/model-accounts/store";
+-import { accountName, groupModelAccounts, selectedAccount } from "./model-accounts";
++import {
++  accountName,
++  groupModelAccounts,
++  replacementFor,
++  selectedAccount,
++  signedOutLabels,
++} from "./model-accounts";
+ 
+ /** The picker's providers by agent and account, for a host that has accounts. */
+ export function useGroupedModels(
+@@ -21,15 +27,47 @@ export function useSelectedAccount(
+   providers: readonly ProviderSelectorProvider[],
+   selectedProvider: string,
+   selectedModel: string,
+-): { name: string | null; agentId: string } {
++): { name: string | null; agentId: string; modelLabel: string | null } {
+   const byAccount = useGroupedModels(serverId, providers);
+   return useMemo(() => {
+-    if (!byAccount) return { name: null, agentId: selectedProvider };
++    if (!byAccount) return { name: null, agentId: selectedProvider, modelLabel: null };
+     const { grouped } = byAccount;
++    const signedOut = signedOutLabels(grouped, selectedProvider, selectedModel);
+     return {
+-      name: accountName(grouped, selectedProvider, selectedModel),
++      name: signedOut?.account ?? accountName(grouped, selectedProvider, selectedModel),
++      modelLabel: signedOut?.model ?? null,
+       agentId:
+         selectedAccount(grouped, selectedProvider, selectedModel)?.agent.id ?? selectedProvider,
+     };
+   }, [byAccount, selectedModel, selectedProvider]);
+ }
++
++/**
++ * A new chat never starts on a sign-in that is known to be missing: it moves to the account used
++ * last, another of the user's or the provided models. Where none is left, it stays and says so.
++ */
++export function useUsableModel(
++  serverId: string | null,
++  providers: readonly ProviderSelectorProvider[],
++  selectedProvider: string,
++  selectedModel: string,
++  select: (provider: string, modelId: string) => void,
++): void {
++  const byAccount = useGroupedModels(serverId, providers);
++  const selectRef = useRef(select);
++  selectRef.current = select;
++  useEffect(() => {
++    if (!byAccount || !selectedProvider) return;
++    const { accounts, grouped } = byAccount;
++    const current = { provider: selectedProvider, model: selectedModel };
++    const next = replacementFor(grouped, current, (agent) => accounts.last?.(agent));
++    if (next) {
++      selectRef.current(next.provider, next.modelId);
++      return;
++    }
++    const selected = selectedAccount(grouped, selectedProvider, selectedModel);
++    if (selected && !selected.account.absent && !selected.account.provided) {
++      accounts.used?.(selected.agent.id, selected.account.id);
++    }
++  }, [byAccount, selectedModel, selectedProvider]);
++}
+diff --git a/packages/app/src/composer/actions.ts b/packages/app/src/composer/actions.ts
+index 4b161c9..38fe7bb 100644
+--- a/packages/app/src/composer/actions.ts
++++ b/packages/app/src/composer/actions.ts
+@@ -217,6 +217,8 @@ export interface DispatchComposerAgentMessageInput {
+   waitForAgentArchiveSettled?: () => Promise<void>;
+   onProviderSwitchCommitted?: (agent: AgentSnapshotPayload | undefined) => void | Promise<void>;
+   onProviderSwitchQueued?: () => void;
++  /** What an earlier message held, as the host got it, to send it again. */
++  wire?: { images: AttachmentMetadata[]; attachments: AgentAttachment[] };
+ }
+ 
+ function buildPendingProviderSwitch(
+@@ -254,9 +256,11 @@ function isQueuedDeliveryResult(result: unknown): boolean {
+ export async function dispatchComposerAgentMessage(
+   input: DispatchComposerAgentMessageInput,
+ ): Promise<void> {
+-  const wirePayload = splitComposerAttachmentsForSubmit(input.attachments, {
+-    format: input.attachmentSubmitFormat,
+-  });
++  const wirePayload =
++    input.wire ??
++    splitComposerAttachmentsForSubmit(input.attachments, {
++      format: input.attachmentSubmitFormat,
++    });
+   const clientMessageId = generateMessageId();
+   const timestamp = new Date();
+   const sent = separateUploadedImages(wirePayload.attachments);
+diff --git a/packages/app/src/composer/agent-controls/agent-settings-drawer.tsx b/packages/app/src/composer/agent-controls/agent-settings-drawer.tsx
+index 4b5aab3..f733ff8 100644
+--- a/packages/app/src/composer/agent-controls/agent-settings-drawer.tsx
++++ b/packages/app/src/composer/agent-controls/agent-settings-drawer.tsx
+@@ -1,4 +1,4 @@
+-import { useCallback, useMemo, useState, type ReactNode } from "react";
++import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+ import { useTranslation } from "react-i18next";
+ import { Keyboard, View } from "react-native";
+ import { StyleSheet } from "react-native-unistyles";
+@@ -9,7 +9,9 @@ import {
+   type SheetHeader,
+   type SheetKeyboard,
+ } from "@/components/adaptive-modal-sheet";
++import { ModelAccountInstead } from "@/components/model-account-bar";
+ import { ModelProviderGlyph } from "@/components/model-browser";
++import { useModelAccounts } from "@/plugins/model-accounts/store";
+ import type { ModelPickerActions } from "@/components/model-browser-panes";
+ import {
+   CollapsibleProfilesCard,
+@@ -119,6 +121,13 @@ export function AgentSettingsDrawer({
+     onSelect,
+     onClose: () => close(),
+   });
++  // Once per opening: what may have changed meanwhile, such as a sign-in in a terminal.
++  const accounts = useModelAccounts(serverId);
++  const refresh = useRef(accounts?.refresh);
++  refresh.current = accounts?.refresh;
++  useEffect(() => {
++    if (visible) refresh.current?.();
++  }, [visible]);
+   const modelPage = useMobileModelPage({
+     providers: byAccount?.providers ?? providers,
+     searchProviders: byAccount?.searchProviders.length ? byAccount.searchProviders : undefined,
+@@ -338,11 +347,13 @@ export function AgentSettingsDrawer({
+           onOpenModel={openModel}
+           byAccount={byAccount}
+           onOpenSelect={openSelect}
++          onClose={close}
+         />
+       </View>
+     ),
+     [
+       byAccount,
++      close,
+       disabled,
+       openSelect,
+       handleApplyProfile,
+@@ -440,7 +451,9 @@ function AgentSheetTopCard({
+   onOpenModel,
+   byAccount,
+   onOpenSelect,
++  onClose,
+ }: {
++  onClose: () => void;
+   selectedProvider: string;
+   serverId: string | null;
+   selectedModelLabel: string;
+@@ -483,15 +496,19 @@ function AgentSheetTopCard({
+           testID="agent-controls-account"
+         />
+       ) : null}
+-      <SettingsDetailRow
+-        label={t("modelSelector.model")}
+-        summary={selectedModelLabel}
+-        summaryLeading={summaryLeading}
+-        onPress={onOpenModel}
+-        disabled={disabled}
+-        accessibilityLabel={t("modelSelector.selectedModel", { model: selectedModelLabel })}
+-        testID="agent-controls-model"
+-      />
++      {byAccount?.instead ? (
++        <ModelAccountInstead row={byAccount.instead} onClose={onClose} />
++      ) : (
++        <SettingsDetailRow
++          label={t("modelSelector.model")}
++          summary={selectedModelLabel}
++          summaryLeading={summaryLeading}
++          onPress={onOpenModel}
++          disabled={disabled}
++          accessibilityLabel={t("modelSelector.selectedModel", { model: selectedModelLabel })}
++          testID="agent-controls-model"
++        />
++      )}
+     </SettingsCard>
+   );
+ }
+diff --git a/packages/app/src/composer/agent-controls/index.tsx b/packages/app/src/composer/agent-controls/index.tsx
+index c467d75..0db6d33 100644
+--- a/packages/app/src/composer/agent-controls/index.tsx
++++ b/packages/app/src/composer/agent-controls/index.tsx
+@@ -105,6 +105,7 @@ import { agentComposer } from "@/composer/agent-composer";
+ import { composerModelFromHalves } from "@/composer/halves-model";
+ import { ComposerModelProvider } from "@/composer/model";
+ import { ComposerAgentProvider, useComposerInput } from "@/composer/session";
++import { useUsableModel } from "@/components/use-model-accounts";
+ import { PluginComposerItems, usePluginComposerItemCount } from "@/plugins/composer-items";
+ import {
+   PluginToolbarSlot,
+@@ -1870,6 +1871,13 @@ export function DraftAgentControls({
+         : null,
+     [composerAgent, composerInput],
+   );
++  useUsableModel(
++    modelSelectorServerId,
++    modelSelectorProviders,
++    selectedProvider ?? "",
++    selectedModel,
++    onSelectProviderAndModel,
++  );
+ 
+   const commandCenterControls = useMemo<AgentControlCommandCenterSource>(
+     () => ({
+diff --git a/packages/app/src/composer/agent-controls/model-sheet.tsx b/packages/app/src/composer/agent-controls/model-sheet.tsx
+index 432cc1d..b1f87ef 100644
+--- a/packages/app/src/composer/agent-controls/model-sheet.tsx
++++ b/packages/app/src/composer/agent-controls/model-sheet.tsx
+@@ -17,6 +17,7 @@ import { useProviderIcon } from "@/components/provider-icons";
+ import { useSelectedModelLabels } from "@/components/model-browser";
+ import { ModelTriggerAccount } from "@/components/model-trigger-account";
+ import { useSelectedAccount } from "@/components/use-model-accounts";
++import { useModelPickerRequest } from "@/plugins/model-accounts/request";
+ import { ComposerToolbarGlyph } from "@/composer/agent-controls/glyph";
+ import { resolveModelTriggerLabels } from "@/composer/agent-controls/layout";
+ import type { ProviderSelectorProvider } from "@/provider-selection/provider-selection";
+@@ -158,6 +159,9 @@ export function CompactModelSheet({
+     onClose?.();
+   }, [onClose]);
+ 
++  // "Choose another account" in the chat.
++  useModelPickerRequest(serverId, !disabled, open);
++
+   const toggle = useCallback(() => {
+     if (isOpen) {
+       close();
+@@ -170,7 +174,7 @@ export function CompactModelSheet({
+     <>
+       <ModelSheetTrigger
+         ModelIcon={hasSelectedProvider ? ModelIcon : null}
+-        modelLabel={shortModelLabel(labels.triggerLabel)}
++        modelLabel={account.modelLabel ?? shortModelLabel(labels.triggerLabel)}
+         accountName={account.name}
+         thinkingLabel={thinkingLabel}
+         glyphs={glyphs}
+diff --git a/packages/app/src/composer/agent-controls/sheet-accounts.ts b/packages/app/src/composer/agent-controls/sheet-accounts.ts
+index 2324d48..3e70d50 100644
+--- a/packages/app/src/composer/agent-controls/sheet-accounts.ts
++++ b/packages/app/src/composer/agent-controls/sheet-accounts.ts
+@@ -3,10 +3,13 @@ import type { PluginModelAccounts } from "@getpaseo/plugin/client";
+ import { getAgentFeatureIcon } from "@/agent-controls/icons";
+ import {
+   firstUsableAccount,
++  listedAccounts,
+   pickAccountModel,
+   selectedAccount,
++  shownAccount,
+   toAccountProvider,
+ } from "@/components/model-accounts";
++import type { ModelPickerAccountRow } from "@/components/model-browser-panes-view";
+ import { useGroupedModels } from "@/components/use-model-accounts";
+ import type { ProviderSelectorProvider } from "@/provider-selection/provider-selection";
+ import type { ComposerControlChoice, ComposerControlItem } from "./composer-control";
+@@ -18,7 +21,6 @@ export const AGENT_SHEET_ACCOUNT_CONTROL_ID = "model-account";
+ /** Choices of the account page that are not accounts. */
+ const ADD = "add";
+ const MANAGE = "manage";
+-const ACTION = "action";
+ 
+ type SelectItem = Extract<ComposerControlItem, { type: "select" }>;
+ 
+@@ -31,6 +33,8 @@ export interface SheetAccounts {
+   /** The model page: the chosen account's models, while the search finds every one. */
+   providers: ProviderSelectorProvider[];
+   searchProviders: ProviderSelectorProvider[];
++  /** What stands in place of the Model row: why there is none, and the way to one. */
++  instead: Pick<ModelPickerAccountRow, "empty" | "note" | "action"> | null;
+ }
+ 
+ /** Agent, account and model as the settings sheet shows them; null without accounts. */
+@@ -53,6 +57,10 @@ export function useSheetAccounts(input: {
+     const current = { provider: selectedProvider, model: selectedModel };
+     // An agent the accounts say nothing of: its provider entry is the agent.
+     const agent = selected?.agent;
++    const chosen = selected && { agentId: selected.agent.id, account: selected.account };
++    const shown = agent ? shownAccount(grouped, agent.id, null, chosen) : null;
++    const listed = agent ? listedAccounts(grouped, agent, chosen?.account) : [];
++    const empty = agent && !shown ? (grouped.empty.get(agent.id) ?? null) : null;
+     const choose = (agentId: string, accountId: string | undefined) => {
+       const picked = accountId
+         ? pickAccountModel(grouped, { agentId, accountId }, current)
+@@ -72,17 +80,15 @@ export function useSheetAccounts(input: {
+       onChange: (agentId) => {
+         if (agentId !== (agent?.id ?? selectedProvider)) {
+           const next = grouped.agents.get(agentId);
+-          choose(agentId, next && firstUsableAccount(next)?.id);
++          choose(agentId, next && firstUsableAccount(next, accounts.last?.(agentId))?.id);
+         }
+       },
+     };
+-    const choices: ComposerControlChoice[] = (agent?.accounts ?? []).map((account) => ({
++    const choices: ComposerControlChoice[] = listed.map((account) => ({
+       value: account.id,
+       label: account.label,
+       description: account.note,
+     }));
+-    const action = selected?.account.action;
+-    if (action) choices.push({ value: ACTION, label: action.label });
+     const canAdd = agent ? grouped.addable.has(agent.id) : false;
+     if (canAdd && accounts.add) choices.push({ value: ADD, label: accounts.add.label });
+     if (accounts.manage) choices.push({ value: MANAGE, label: accounts.manage.label });
+@@ -96,11 +102,10 @@ export function useSheetAccounts(input: {
+       onChange: (value) => {
+         if (!agent) return;
+         // Their dialogs and screens come up in the sheet's place.
+-        if (value === ADD || value === MANAGE || value === ACTION) {
++        if (value === ADD || value === MANAGE) {
+           onClose();
+           if (value === ADD) accounts.add?.run(agent.id);
+-          else if (value === MANAGE) accounts.manage?.run();
+-          else action?.run();
++          else accounts.manage?.run();
+           return;
+         }
+         if (value !== selected?.account.id) choose(agent.id, value);
+@@ -109,11 +114,17 @@ export function useSheetAccounts(input: {
+     return {
+       agentLabel:
+         agent?.label ?? grouped.providers.find((p) => p.id === selectedProvider)?.label ?? "",
+-      accountLabel: selected?.account.label ?? "",
++      accountLabel: empty ? "None" : (shown?.label ?? ""),
++      instead:
++        empty || shown?.note
++          ? { empty, note: shown?.note ?? null, action: shown?.action ?? null }
++          : null,
+       text: accounts.text,
+       controls: { thinkingItems: [], featureItems: [agentItem, accountItem], modeControl: null },
+       providers: selected
+-        ? [toAccountProvider(selected.agent, selected.account, selectedProvider)]
++        ? shown
++          ? [toAccountProvider(selected.agent, shown, selectedProvider)]
++          : []
+         : grouped.providers.filter((p) => p.id === selectedProvider),
+       searchProviders: canSwitchProvider ? grouped.providers : [],
+     };
+diff --git a/packages/app/src/composer/index.tsx b/packages/app/src/composer/index.tsx
+index 24eea65..d432aed 100644
+--- a/packages/app/src/composer/index.tsx
++++ b/packages/app/src/composer/index.tsx
+@@ -203,6 +203,7 @@ import { readClipboardImage } from "./clipboard-image";
+ import { normalizeNativePastedImages, type NativePastedFile } from "./native-pasted-image";
+ import { usePluginAttachmentPicker } from "@/plugins";
+ import { useModelAccounts } from "@/plugins/model-accounts/store";
++import { SignInNotice } from "@/components/sign-in-notice";
+ import { resolveClientSlashCommand, type ClientSlashCommand } from "@/client-slash-commands";
+ import { appendWorkspaceFileAttachment } from "@/attachments/workspace-file";
+ import {
+@@ -1506,6 +1507,27 @@ function ComposerContentImpl({
+     supportsQueue,
+   );
+   const hasAgent = agentState.status !== null;
++  const modelAccounts = useModelAccounts(serverId);
++  // A sign-in that is known to be missing is said before a message fails for want of it.
++  const nextModel = useSessionStore(
++    (state) => state.sessions[serverId]?.agents.get(agentId)?.model,
++  );
++  const nextProvider = stagedSwitch?.provider ?? (hasAgent ? agentState.provider : null);
++  const draftProvider = agentControls?.selectedProvider ?? null;
++  const signInNotice = modelAccounts?.notice?.(
++    nextProvider ?? draftProvider ?? "",
++    nextProvider
++      ? (stagedSwitch?.model ?? nextModel ?? null)
++      : (agentControls?.selectedModel ?? null),
++  );
++  // Where the chat ends in a failed turn, its card says it already.
++  const saidInChat = useSessionStore((state) => {
++    const items = state.sessions[serverId]?.agentStreamTail.get(agentId) ?? [];
++    const last = items.findLast(
++      (item) => item.kind === "user_message" || item.kind === "assistant_message",
++    );
++    return last?.kind === "assistant_message" && last.text.startsWith("[System Error] ");
++  });
+ 
+   const enqueueMessage = useCallback(
+     async (text: string, queuedAttachments: ComposerAttachment[]) => {
+@@ -1604,6 +1626,11 @@ function ComposerContentImpl({
+     (payload: MessagePayload) => {
+       const outgoingAttachments = buildOutgoingAttachments(attachments);
+       if (runComposerClientCommand(payload.text, outgoingAttachments.length > 0)) return;
++      // Would fail: the text stays, and it is looked again in case that changed meanwhile.
++      if (signInNotice) {
++        modelAccounts?.refresh?.();
++        return;
++      }
+ 
+       if (blurOnSubmit) {
+         messageInputRef.current?.blur();
+@@ -1616,6 +1643,8 @@ function ComposerContentImpl({
+       buildOutgoingAttachments,
+       runComposerClientCommand,
+       sendMessageWithContent,
++      signInNotice,
++      modelAccounts,
+     ],
+   );
+ 
+@@ -2273,7 +2302,11 @@ function ComposerContentImpl({
+     : t("composer.github.noResults");
+ 
+   // Where models are picked by account, the banner also says what a switch costs.
+-  const switchNote = useModelAccounts(serverId)?.text.switching;
++  const switchNote = modelAccounts?.text.switching;
++  const signInNoticeNode =
++    signInNotice && !saidInChat ? (
++      <SignInNotice serverId={serverId} agentId={agentId} notice={signInNotice} />
++    ) : null;
+   const stagedSwitchBannerNode = useMemo(() => {
+     if (!stagedSwitch || !stagedProviderLabel || isStagedSwitchInFlight) return null;
+     const switching = isAgentRunning
+@@ -2409,6 +2442,8 @@ function ComposerContentImpl({
+               />
+             ) : null}
+             {isFullscreen ? null : stagedSwitchBannerNode}
++            {isFullscreen ? null : signInNoticeNode}
++            {isFullscreen ? null : signInNoticeNode}
+             {!isFullscreen && sendErrorNode}
+ 
+             <ComposerInputCap fullscreen={isFullscreen}>
+diff --git a/packages/app/src/composer/resend.ts b/packages/app/src/composer/resend.ts
+new file mode 100644
+index 0000000..877477f
+--- /dev/null
++++ b/packages/app/src/composer/resend.ts
+@@ -0,0 +1,76 @@
++import { dispatchComposerAgentMessage } from "@/composer/actions";
++import {
++  beginStagedProviderSwitch,
++  captureStagedProviderSwitch,
++  endStagedProviderSwitch,
++  settleCommittedProviderSwitch,
++  settleStagedProviderSwitch,
++} from "@/composer/provider-switch/store";
++import { createMessageSubmissionWriter } from "@/composer/submission/writer";
++import { getHostRuntimeStore } from "@/runtime/host-runtime";
++import { useSessionStore } from "@/stores/session-store";
++import type { UserMessageItem } from "@/types/stream";
++import { normalizeAgentSnapshot } from "@/utils/agent-snapshots";
++
++/** Sends a message of the chat again, with the provider and model chosen for the next one. */
++export async function resendMessage(
++  serverId: string,
++  agentId: string,
++  message: UserMessageItem,
++): Promise<void> {
++  const client = getHostRuntimeStore().getClient(serverId);
++  if (!client) throw new Error("The sandbox isn't connected.");
++  const agent = useSessionStore.getState().sessions[serverId]?.agents.get(agentId);
++  const staged = captureStagedProviderSwitch(serverId, agentId);
++  const sent = staged && staged.snapshot.provider !== agent?.provider ? staged : null;
++  const images = message.images ?? [];
++  if (sent) beginStagedProviderSwitch(serverId, agentId);
++  try {
++    await dispatchComposerAgentMessage({
++      client,
++      agentId,
++      text: message.text,
++      attachments: [],
++      wire: {
++        images: images.filter((image) => image.storageType !== "daemon-upload"),
++        attachments: [
++          ...(message.attachments ?? []),
++          ...images.flatMap((image) =>
++            image.storageType === "daemon-upload"
++              ? [{ ...image, type: "uploaded_file" as const, role: "image" as const }]
++              : [],
++          ),
++        ],
++      },
++      submission: createMessageSubmissionWriter(serverId),
++      currentProvider: agent?.provider ?? null,
++      currentModel: agent?.model ?? null,
++      stagedProviderSwitch: sent?.snapshot,
++      waitForAgentArchiveSettled: () =>
++        getHostRuntimeStore().whenAgentArchiveSettled(serverId, agentId),
++      onProviderSwitchCommitted: async (switched) => {
++        if (switched) {
++          getHostRuntimeStore().tryAcceptAgentSnapshot(
++            serverId,
++            normalizeAgentSnapshot(switched, serverId),
++          );
++        }
++        if (!sent) return;
++        const settled = await settleCommittedProviderSwitch({
++          serverId,
++          agentId,
++          sentDraft: sent,
++          committedProvider: switched?.provider ?? null,
++          client,
++        });
++        if (!settled.applied) throw new Error(settled.errorMessage);
++      },
++      onProviderSwitchQueued: () => {
++        if (sent) settleStagedProviderSwitch(serverId, agentId, sent);
++      },
++      activeTurnBehavior: "interrupt",
++    });
++  } finally {
++    if (sent) endStagedProviderSwitch(serverId, agentId);
++  }
++}
+diff --git a/packages/app/src/plugins/model-accounts/host.tsx b/packages/app/src/plugins/model-accounts/host.tsx
+index 4ae4a5f..af5e0af 100644
+--- a/packages/app/src/plugins/model-accounts/host.tsx
++++ b/packages/app/src/plugins/model-accounts/host.tsx
+@@ -4,7 +4,7 @@ import type {
+   PluginModelAccounts,
+   PluginModelAccountsContribution,
+ } from "@getpaseo/plugin/client";
+-import { useHosts } from "@/runtime/host-runtime";
++import { getHostRuntimeStore, useHosts } from "@/runtime/host-runtime";
+ import { splitHome } from "../bundled";
+ import { PluginRoot } from "../plugin-root";
+ import { useInstalledPlugins } from "../registry";
+@@ -58,9 +58,22 @@ function ModelAccountsRoot({
+   Component: PluginModelAccountsContribution["Component"];
+   onAccounts: (accounts: PluginModelAccounts | null) => void;
+ }) {
++  const list = useCallback(
++    async (directory: string) => {
++      const client = getHostRuntimeStore().getClient(serverId);
++      if (!client) throw new Error("The host isn't connected.");
++      try {
++        return (await client.listDirectory("~", directory)).entries;
++      } catch (error) {
++        if (error instanceof Error && /ENOENT/.test(error.message)) return null;
++        throw error;
++      }
++    },
++    [serverId],
++  );
+   const render = useCallback(
+-    (props: PluginHostProps) => <Component {...props} onAccounts={onAccounts} />,
+-    [Component, onAccounts],
++    (props: PluginHostProps) => <Component {...props} onAccounts={onAccounts} list={list} />,
++    [Component, list, onAccounts],
+   );
+   return <PluginRoot plugin={plugin} serverId={serverId} Surface={Component} render={render} />;
+ }
+diff --git a/packages/app/src/plugins/model-accounts/request.ts b/packages/app/src/plugins/model-accounts/request.ts
+new file mode 100644
+index 0000000..102694c
+--- /dev/null
++++ b/packages/app/src/plugins/model-accounts/request.ts
+@@ -0,0 +1,31 @@
++import { useEffect, useRef } from "react";
++import { create } from "zustand";
++import { useComposerKeyboardScope } from "@/composer/keyboard-scope";
++
++/** Asks the model picker of the composer in front to open, as from a message in its chat. */
++const useRequest = create<{ serverId: string | null; count: number }>(() => ({
++  serverId: null,
++  count: 0,
++}));
++
++export function openModelPicker(serverId: string): void {
++  useRequest.setState(({ count }) => ({ serverId, count: count + 1 }));
++}
++
++export function useModelPickerRequest(
++  serverId: string | null,
++  enabled: boolean,
++  open: () => void,
++): void {
++  const { isActiveComposer } = useComposerKeyboardScope();
++  const openRef = useRef(open);
++  openRef.current = open;
++  const active = enabled && isActiveComposer;
++  const seen = useRef(useRequest.getState().count);
++  const request = useRequest();
++  useEffect(() => {
++    if (request.count === seen.current) return;
++    seen.current = request.count;
++    if (active && request.serverId === serverId) openRef.current();
++  }, [active, request, serverId]);
++}
+diff --git a/packages/plugin/src/client/index.ts b/packages/plugin/src/client/index.ts
+index 62fa8b4..2a16fbf 100644
+--- a/packages/plugin/src/client/index.ts
++++ b/packages/plugin/src/client/index.ts
+@@ -212,6 +212,8 @@ export type {
+   PluginModelAccount,
+   PluginModelAccounts,
+   PluginModelAccountsContribution,
++  PluginModelAccountsEmpty,
++  PluginSignInNotice,
+   PluginModelAccountsProps,
+ } from "./model-accounts.js";
+ export type {
+diff --git a/packages/plugin/src/client/model-accounts.ts b/packages/plugin/src/client/model-accounts.ts
+index 3023a69..a355c50 100644
+--- a/packages/plugin/src/client/model-accounts.ts
++++ b/packages/plugin/src/client/model-accounts.ts
+@@ -12,6 +12,34 @@ export interface PluginModelAccount {
+   note?: string;
+   /** Offered beside the accounts while this one is shown. */
+   action?: { label: string; run(): void };
++  /** What the closed picker calls it, also where its agent has no other. */
++  name?: string;
++  /** Not offered: listed only where the chosen model is its, with its note. */
++  absent?: boolean;
++  /** Neither listed nor named: nothing is known about it yet. */
++  unnamed?: boolean;
++  /** Models of the administrator, which `provided` names; not an account of the user's. */
++  provided?: boolean;
++}
++
++/** In place of an agent's models, where the user has no way of their own to reach any. */
++export interface PluginModelAccountsEmpty {
++  text: string;
++  hint: string;
++  button: { label: string; run(): void };
++}
++
++/** Said in a chat in place of a failed turn's error, or above the message box. */
++export interface PluginSignInNotice {
++  title: string;
++  /** What an older failed turn still says, without buttons. */
++  past: string;
++  hint?: string;
++  actions: readonly { id: string; label: string; run(): void }[];
++  /** Opens the model picker. */
++  choose?: string;
++  /** Sends the failed message again, to this provider and model if not to the chat's own. */
++  resend?: { label: string; switchTo?: { provider: string; model: string } };
+ }
+ 
+ export interface PluginModelAccounts {
+@@ -26,6 +54,25 @@ export interface PluginModelAccounts {
+   ): { agent: { id: string; label: string }; account: PluginModelAccount; model: string } | null;
+   add?: { label: string; agentIds: readonly string[]; run(agentId: string): void };
+   manage?: { label: string; run(): void };
++  /** Accounts of an agent that the picker has no models of yet, such as one just added. */
++  pending?(agentId: string, present: readonly string[]): readonly PluginModelAccount[];
++  empty?(agentId: string): PluginModelAccountsEmpty | null;
++  /** The label of the provided models, from their names. */
++  provided?(models: readonly string[]): string;
++  /** The picker was opened: what may have changed meanwhile is read again. */
++  refresh?(): void;
++  /** The account of an agent that was used last. */
++  last?(agentId: string): string | undefined;
++  used?(agentId: string, accountId: string): void;
++  /**
++   * What to say about signing in for a chat with this model; with `failed`, about that turn's
++   * error. Null: nothing, and an error stays as it is.
++   */
++  notice?(
++    providerId: string,
++    modelId: string | null,
++    failed?: { error: string; at: number; latest: boolean },
++  ): PluginSignInNotice | null;
+   text: {
+     agent: string;
+     account: string;
+@@ -37,6 +84,11 @@ export interface PluginModelAccounts {
+ export interface PluginModelAccountsProps extends PluginHostProps {
+   /** What the model picker of this host shows by account; null leaves the picker as it is. */
+   onAccounts(accounts: PluginModelAccounts | null): void;
++  /**
++   * The names in a directory under the host's home directory, with when each was written; null
++   * where there is no such directory. Nothing is read.
++   */
++  list(directory: string): Promise<readonly { name: string; modifiedAt: string }[] | null>;
+ }
+ 
+ /**
