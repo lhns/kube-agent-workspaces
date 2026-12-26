@@ -266,8 +266,8 @@ test("goes on by itself after the sandbox went away while it worked", async (t) 
     return { error: "Host a is offline" };
   };
   await projects.add(paseo, folder("shop"));
-  // Nothing asks meanwhile.
-  await new Promise((resolve) => setTimeout(resolve, 400));
+  // Nothing asks meanwhile. Waited for, not a fixed time: each step writes the file.
+  for (const end = Date.now() + 10_000; !a.projects.length && Date.now() < end; ) await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(a.calls.filter((c) => c === "create shop").length, 2);
   assert.equal(a.projects.length, 1);
 });
