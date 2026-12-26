@@ -31,7 +31,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 - **A2.** Sign in once for all sandboxes, and again at any time.
 - **A3.** Choose the account where the model is chosen, and only there.
 - **A4.** Accounts are managed in Paseo's settings. "Manage accounts" in the model selector leads there.
-- **A5.** Any Git server on the internet works by typing its address; nobody has to list it first. The address a user types for a project or an account is opened for that sandbox only, and an agent can't open one. Only servers on private networks need the administrator.
+- **A5.** Any Git server on the internet works by typing its address; nobody has to list it first. An SSH address such as `git@HOST:PATH` is turned into the https one, since sandboxes only connect over https. The address a user types for a project or an account is opened for that sandbox only, and an agent can't open one. Only servers on private networks need the administrator.
 - **A6.** Git accounts: sign in to GitHub with a button and a code, and it stays signed in; for other servers such as Forgejo, address and token. Several are possible. Each sandbox has the ones chosen for it, since its projects share them, and none by default. A project from one of the accounts proposes that account, visibly, also when its address was pasted. Searching and copying private repositories then work everywhere, also into a new sandbox, and the token stays out of the sandboxes.
 
 ## Own setup
