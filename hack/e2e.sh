@@ -554,6 +554,25 @@ wait_for 180 "the restored sandbox online" host_is alice e2e-back online
 grep -q "^e2e-back online $second$" <<<"$(hosts alice)" || fail "server ID: $(hosts alice)"
 grep -qx 202 <<<"$(change alice DELETE workspaces/e2e-back)" || fail "delete the restored one"
 
+step "gateway: a disk kept long enough is deleted"
+back=$(obj alice e2e-back)-home
+a=workspaces.lhns.github.io
+# annotation NAME prints it from the volume.
+annotation() { k get pvc "$back" -o "jsonpath={.metadata.annotations.workspaces\.lhns\.github\.io/$1}"; }
+dated() { [ -n "$(annotation kept-until)" ]; }
+wait_for 120 "the volume is dated" dated
+wait_for 60 "e2e-back listed with its day" eval 'grep -q "\"name\":\"e2e-back\"[^}]*\"deletesAt\"" <<<"$(disks_of alice)"'
+# As if it had been kept for 15 days. Volumes aren't watched: a change of the User makes the
+# controller look now rather than in a few minutes.
+k annotate pvc "$back" --overwrite "$a/kept-since=$(date -u -d '15 days ago' +%FT%TZ)" \
+  "$a/kept-until=$(date -u -d '1 day ago' +%FT%TZ)" "$a/kept-days=14"
+k annotate user "$(home_of alice)" --overwrite e2e/look="$SECONDS"
+wait_for 180 "volume gone" gone pvc "$back"
+wait_for 60 "request done" no_requests
+! listed alice e2e-back || fail "still listed"
+k get pvc "$(obj bob e2e-bob)-home" "$(obj bob e2e-alice)-home" demo2-home >/dev/null || fail "another volume went"
+grep -q "disk deleted: it was kept long enough" <<<"$(k logs deploy/kaw-kube-agent-workspaces)" || fail "not logged"
+
 # The gateway only asks (ADR 0020).
 gateway_sa=system:serviceaccount:$NS:kaw-kube-agent-workspaces-gateway
 for verb in get list delete; do
