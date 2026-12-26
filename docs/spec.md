@@ -10,13 +10,14 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 - **R4.** When one of Paseo's own controls changes, the owner sees pictures of before and after, before the merge.
 - **R5.** A line counts as done when a browser test has clicked through it on a computer and a phone, and it was tried on the cluster.
 - **R6.** The browser's own boxes never appear, and no raw technical text reaches the user: a plain sentence says what is wrong and what helps.
+- **R7.** The same thing has the same name and the same icon everywhere: an account's agent looks like that agent, with the account's name, in the selector, tabs, sidebar and settings. A name isn't repeated where it says nothing new, such as a sandbox called like its project.
 
 ## Projects
 
 - **P1.** Create a project with a name of your choice. It gets a new sandbox, unless you choose one of yours under "More options". It is in the sidebar at once, with a spinner until it is ready.
 - **P2.** Have several projects in one sandbox.
 - **P3.** Remove a project without losing its sandbox. One dialog asks, in Paseo's look; for the last project of a sandbox it has a checkbox "Delete the sandbox too", which is on, as the sandbox can be restored.
-- **P4.** The heading over the list in the sidebar is "Projects" while it is grouped by project. Everywhere else "workspace" stays Paseo's word.
+- **P4.** The heading over the list in the sidebar is "Projects" while it is grouped by project. Then each project has a visible "+" for a new workspace in it, and the one at the top of the sidebar, which is easily taken for a new project, is gone. Everywhere else "workspace" stays Paseo's word.
 
 ## Sandboxes
 
@@ -28,7 +29,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 
 ## Accounts
 
-- **A1.** Add a Claude subscription, a ChatGPT subscription, or an API key with its address. Several per vendor.
+- **A1.** Add a Claude subscription, a ChatGPT subscription, or an API key with its address. Several per vendor. Each vendor is listed once; where it can be used by subscription and by API key, that is chosen in the next step.
 - **A2.** Sign in once for all sandboxes, and again at any time.
 - **A3.** Choose the account where the model is chosen, and only there.
 - **A4.** Accounts are managed in Paseo's settings. "Manage accounts" in the model selector leads there.
@@ -36,6 +37,8 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 - **A6.** Git accounts: sign in to GitHub with a button and a code, and it stays signed in; for other servers such as Forgejo, address and token. Several are possible. Each sandbox has the ones chosen for it, since its projects share them, and none by default. A project from one of the accounts proposes that account, visibly, also when its address was pasted. Searching and copying private repositories then work everywhere, also into a new sandbox, and the token stays out of the sandboxes.
 - **A7.** The model selector never says something about a sign-in that isn't so. It lists the user's accounts by name first, then "Provided: NAME" for the administrator's models. A sign-in that was made inside a sandbox shows only if it is there, as "This sandbox", last. With no account for an agent there is no list of models that wouldn't work, but one button to sign in, once for all sandboxes; for ChatGPT it is the sign-in of the sandbox until there are ChatGPT accounts.
 - **A8.** When a sign-in is missing or has ended, the chat says so in a sentence with a button, not the vendor's error. What was typed isn't lost.
+- **A9.** An account that is added, changed or removed counts in running sandboxes within about 10 seconds, without a restart and without breaking off a running answer.
+- **A10.** Through an account an agent can do what it can when signed in directly, such as auto mode's checks at the vendor and web search. A new version of an agent is checked for this before it is published.
 
 ## Own setup
 
@@ -66,6 +69,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 ## Not shown, because it can't work here
 
 - **N1.** The home server as a place for work, and links to `localhost`.
+- **N2.** Paseo's hint "Set up worktree scripts".
 
 ## Our changes, checked against this
 
@@ -111,7 +115,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 
 1. Done, waiting for a look on the cluster: model selector as in the original, "Done", accounts in the settings, projects and sandboxes apart ([plan](projects-and-sandboxes.md)), any Git address by typing it.
 2. Published with main.80, waiting for a look on the cluster: one dialog to remove a project, Sandboxes in the Hosts menu, limits in plain words, kept disks that go after 14 days, Git accounts.
-3. Built, waiting for a look on the cluster: honest sign-ins in the model selector and the chat.
+3. Honest sign-ins in the model selector and the chat (built, waiting for a look on the cluster), and accounts that work without a restart.
 4. Own setup.
 5. ChatGPT accounts, once the trial with a real one has worked.
 6. Voice.
