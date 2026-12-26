@@ -17,7 +17,7 @@ export interface Sandboxes {
   show(id: string): void;
   create(): void;
   manage(): void;
-  deletable(ids: readonly string[]): Promise<{ id: string; label: string }[]>;
+  deletable(ids: readonly string[]): Promise<{ id: string; label: string; keptDays?: number }[]>;
   delete(id: string): Promise<void>;
 }
 
@@ -42,17 +42,22 @@ export function ProvideSandboxes({ theme, provide }: { theme: Theme; provide(san
           () => openSandboxes(),
         ),
       deletable: async (ids) => {
-        const [workspaces, { pending }] = await Promise.all([api.workspaces(), state({})]);
-        return (
-          workspaces
-            .filter(
-              (w) =>
-                ids.includes(w.serverID) &&
-                // Not while another project is on its way there.
-                !pending.some((p) => p.serverID === w.serverID && p.state !== "done"),
-            )
-            .map((w) => ({ id: w.serverID, label: w.name }))
-        );
+        const [workspaces, { pending }, options] = await Promise.all([
+          api.workspaces(),
+          state({}),
+          // Without them it isn't known how long a disk is kept.
+          api.options().catch(() => undefined),
+        ]);
+        // A gateway that deletes kept disks says after how many days.
+        const keptDays = (options as { keptDiskDays?: number } | undefined)?.keptDiskDays;
+        return workspaces
+          .filter(
+            (w) =>
+              ids.includes(w.serverID) &&
+              // Not while another project is on its way there.
+              !pending.some((p) => p.serverID === w.serverID && p.state !== "done"),
+          )
+          .map((w) => ({ id: w.serverID, label: w.name, ...(keptDays ? { keptDays } : {}) }));
       },
       delete: async (id) => {
         const workspace = await find(id);

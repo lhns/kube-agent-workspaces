@@ -28,7 +28,7 @@ index 64d8ef6..d541d5e 100644
          <AppDiagnosticHost />
 diff --git a/packages/app/src/components/confirm-dialog/host.tsx b/packages/app/src/components/confirm-dialog/host.tsx
 new file mode 100644
-index 0000000..5941d8f
+index 0000000..c4ec433
 --- /dev/null
 +++ b/packages/app/src/components/confirm-dialog/host.tsx
 @@ -0,0 +1,186 @@
@@ -112,7 +112,7 @@ index 0000000..5941d8f
 +      testID="confirm-dialog"
 +    >
 +      <Text style={styles.message} testID="confirm-dialog-message">
-+        {request.message}
++        {request.messageFor?.(checked) ?? request.message}
 +      </Text>
 +      {request.checkboxes?.map((box) => (
 +        <Box
@@ -243,15 +243,17 @@ index 0000000..4a1f517
 +});
 diff --git a/packages/app/src/components/confirm-dialog/store.ts b/packages/app/src/components/confirm-dialog/store.ts
 new file mode 100644
-index 0000000..60082ad
+index 0000000..84f8873
 --- /dev/null
 +++ b/packages/app/src/components/confirm-dialog/store.ts
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,51 @@
 +import { create } from "zustand";
 +import type { ConfirmDialogInput } from "@/utils/confirm-dialog";
 +
 +export interface AppConfirmInput extends ConfirmDialogInput {
 +  checkboxes?: readonly { id: string; label: string; hint?: string; checked: boolean }[];
++  /** In place of `message` where the ticked boxes change what happens. */
++  messageFor?: (checked: readonly string[]) => string;
 +  /** Shown on the confirm button while `run` works. */
 +  busyLabel?: string;
 +  /**

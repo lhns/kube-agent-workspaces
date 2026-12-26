@@ -282,10 +282,10 @@ index 96ce6f7..7898139 100644
        hosts={hosts}
 diff --git a/packages/app/src/components/sidebar/sidebar-sandbox-picker.tsx b/packages/app/src/components/sidebar/sidebar-sandbox-picker.tsx
 new file mode 100644
-index 0000000..f853fcd
+index 0000000..9b7ffa3
 --- /dev/null
 +++ b/packages/app/src/components/sidebar/sidebar-sandbox-picker.tsx
-@@ -0,0 +1,143 @@
+@@ -0,0 +1,157 @@
 +import type { PluginSandbox, PluginSandboxes } from "@getpaseo/plugin/client";
 +import { useCallback, useEffect, useMemo, type ReactElement, type ReactNode } from "react";
 +import { View, type View as ViewType } from "react-native";
@@ -365,7 +365,7 @@ index 0000000..f853fcd
 +      const sandbox = source.sandboxes.find((s) => s.id === option.id);
 +      let leading = sandbox ? <SandboxDot tone={sandbox.tone} /> : manageLeading;
 +      if (option.id === NEW_ID) leading = newLeading;
-+      return (
++      const row = (
 +        <ComboboxItem
 +          label={option.label}
 +          description={sandbox?.state}
@@ -379,6 +379,15 @@ index 0000000..f853fcd
 +              : `sidebar-sandbox-${option.id.trim()}`
 +          }
 +        />
++      );
++      // As the Hosts picker sets "Add host" off from the hosts.
++      return option.id === NEW_ID && source.sandboxes.length > 0 ? (
++        <View>
++          <View style={styles.divider} />
++          {row}
++        </View>
++      ) : (
++        row
 +      );
 +    },
 +    [source.sandboxes],
@@ -405,6 +414,11 @@ index 0000000..f853fcd
 +}
 +
 +const styles = StyleSheet.create((theme) => ({
++  divider: {
++    height: theme.borderWidth[1],
++    backgroundColor: theme.colors.border,
++    marginVertical: theme.spacing[1],
++  },
 +  dotSlot: {
 +    width: 16,
 +    height: 16,
