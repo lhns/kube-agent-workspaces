@@ -10,13 +10,14 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 - **R4.** When one of Paseo's own controls changes, the owner sees pictures of before and after, before the merge.
 - **R5.** A line counts as done when a browser test has clicked through it on a computer and a phone, and it was tried on the cluster.
 - **R6.** The browser's own boxes never appear, and no raw technical text reaches the user: a plain sentence says what is wrong and what helps.
+- **R7.** The same thing has the same name and the same icon everywhere: an account's agent looks like that agent, with the account's name, in the selector, tabs, sidebar and settings. A name isn't repeated where it says nothing new, such as a sandbox called like its project.
 
 ## Projects
 
 - **P1.** Create a project with a name of your choice. It gets a new sandbox, unless you choose one of yours under "More options". It is in the sidebar at once, with a spinner until it is ready.
 - **P2.** Have several projects in one sandbox.
 - **P3.** Remove a project without losing its sandbox. One dialog asks, in Paseo's look; for the last project of a sandbox it has a checkbox "Delete the sandbox too", which is on, as the sandbox can be restored.
-- **P4.** The heading over the list in the sidebar is "Projects" while it is grouped by project. Everywhere else "workspace" stays Paseo's word.
+- **P4.** The heading over the list in the sidebar is "Projects" while it is grouped by project. Then each project has a visible "+" for a new workspace in it, and the one at the top of the sidebar, which is easily taken for a new project, is gone. Everywhere else "workspace" stays Paseo's word.
 
 ## Sandboxes
 
@@ -68,6 +69,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 ## Not shown, because it can't work here
 
 - **N1.** The home server as a place for work, and links to `localhost`.
+- **N2.** Paseo's hint "Set up worktree scripts".
 
 ## Our changes, checked against this
 
@@ -101,6 +103,10 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 | Patch 0015: Paseo's "Add project" sheet creates in a sandbox | P1, P2, S1 | new; not yet tried on the cluster |
 | A typed public Git address works, also in a running sandbox; "Access" lists and closes the opened servers | A5 | new; not yet tried on the cluster |
 | Patch 0017: plugins can use Paseo's button | R3 | new: all our buttons are Paseo's own; not yet tried on the cluster |
+| Patch 0022: the selector, its pill and the chat say sign-ins as they are | A7, A8 | new; owner to see before and after; not tried on the cluster or with a real sign-in |
+| Patch 0023: "Projects" as the heading; each project's row has its "+", the one at the top is gone | P4 | new; owner to see before and after; not yet tried on the cluster |
+| "Add account" lists each vendor once, subscription or API key in the next step | A1 | new; not yet tried on the cluster |
+| What an account has used no longer reads like a price | C1 | new; not yet tried on the cluster |
 
 | Browser's own boxes for confirming | against R6 | replaced by patch 0018; without the plugin and in Paseo's own apps they stay |
 | LiteLLM's filter lets through all that Claude Code sends, auto mode's checks included, and web search for Anthropic accounts; the image's CI runs the agents against it | A10 | new; not yet tried on the cluster or with a real account |
@@ -110,7 +116,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 
 1. Done, waiting for a look on the cluster: model selector as in the original, "Done", accounts in the settings, projects and sandboxes apart ([plan](projects-and-sandboxes.md)), any Git address by typing it.
 2. Published with main.80, waiting for a look on the cluster: one dialog to remove a project, Sandboxes in the Hosts menu, limits in plain words, kept disks that go after 14 days, Git accounts.
-3. Honest sign-ins in the model selector and the chat, and accounts that work without a restart.
+3. Honest sign-ins in the model selector and the chat (built, waiting for a look on the cluster), and accounts that work without a restart.
 4. Own setup.
 5. ChatGPT accounts, once the trial with a real one has worked.
 6. Voice.

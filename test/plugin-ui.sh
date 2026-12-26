@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # The Sandboxes plugin in a browser: a home server from <image> with a volume that already has
 # settings, two more Paseos as sandboxes, and a fake of the user API (test/plugin-ui.py).
-# Usage: test/plugin-ui.sh <image with the plugin> [directory for screenshots] [screens|projects|phone]
+# Usage: test/plugin-ui.sh <image with the plugin> [directory for screenshots] [screens|projects|phone|signins]
 # "screens": what the plugin shows, for sandboxes with projects already. "projects": creating and
 # removing projects (test/plugin_ui_projects.py), for empty ones, and "phone" some of that at a
-# phone's size. Without any, all three; to run them at the same time, give each its own
+# phone's size. "signins": what the model selector and the chat say about signing in
+# (test/plugin_ui_signins.py). Without any, all four; to run them at the same time, give each its own
 # KAW_UI_PREFIX.
 # KAW_UI_CPUS, KAW_UI_MEMORY (per Paseo) and KAW_UI_BROWSER_MEMORY limit the containers.
 set -euo pipefail
@@ -15,6 +16,7 @@ part=${3:-}
 if [ -z "$part" ]; then
   bash "$0" "$image" "$shots" screens
   bash "$0" "$image" "$shots" projects
+  bash "$0" "$image" "$shots" signins
   exec bash "$0" "$image" "$shots" phone
 fi
 stock=ghcr.io/getpaseo/paseo:0.22.2
@@ -80,7 +82,7 @@ ui() { docker exec -e "PATCHED=$patched" $prefix-browser python3 /tmp/plugin-ui.
 docker run -d --name $prefix-browser --network $net --cpus "${KAW_UI_CPUS:-2}" --memory "${KAW_UI_BROWSER_MEMORY:-3g}" $browser sleep 3600 >/dev/null
 docker exec $prefix-browser pip install -q --break-system-packages playwright==1.55.0 2>&1 | grep -v -i warn || true
 docker exec $prefix-browser mkdir /tmp/shots
-for script in plugin-ui.py plugin_ui_projects.py; do docker cp "$here/test/$script" $prefix-browser:/tmp/$script; done
+for script in plugin-ui.py plugin_ui_projects.py plugin_ui_signins.py; do docker cp "$here/test/$script" $prefix-browser:/tmp/$script; done
 
 # Stand-ins for the harnesses, which this image doesn't have: each prints what the real command
 # does (plugin/client/signin/fixtures) and waits, Claude for a code with a "#" in it, "good#..."
@@ -92,7 +94,9 @@ standins() { # SERVER
   standin "$1" claude <<'SH'
 #!/bin/sh
 case "$*" in
-  "auth status") [ -e /tmp/signed-claude ] ;;
+  --version) echo "2.1.354 (Claude Code)" ;;
+  "auth status")
+    if [ -e "$HOME/.claude/.credentials.json" ]; then echo '{"loggedIn": true}'; else echo '{"loggedIn": false}'; exit 1; fi ;;
   "auth login")
     link='https://claude.ai/oauth/authorize?test=1'
     printf 'If the browser did not open, visit:\n\033]8;;%s\007\033[94m%s\033[39m\033]8;;\007\n' "$link" "$link"
@@ -100,23 +104,25 @@ case "$*" in
       printf 'Paste code here if prompted > '
       read -r code || exit 1
       case "$code" in
-        good#*) touch /tmp/signed-claude; exit 0 ;;
+        good#*) mkdir -p "$HOME/.claude" && echo '{}' >"$HOME/.claude/.credentials.json"; exit 0 ;;
         *#*) echo "Could not log in: that code was not accepted."; exit 1 ;;
         *) echo "That is not the full code." ;;
       esac
     done ;;
+  *stream-json*) exec node /usr/local/lib/claude-standin.js ;;
   *) exit 64 ;;
 esac
 SH
+  docker cp "$here/test/claude-standin.js" "$prefix-$1:/usr/local/lib/claude-standin.js"
   standin "$1" codex <<'SH'
 #!/bin/sh
 case "$*" in
-  "login status") [ -e /tmp/signed-codex ] ;;
+  "login status") [ -e "$CODEX_HOME/auth.json" ] ;;
   "login --device-auth")
     if [ -e /tmp/broken ]; then echo "Something else entirely."; sleep 600; fi
     printf '1. Open this link\n   \033[94mhttps://auth.openai.com/codex/device\033[0m\n2. Enter this code\n   \033[94mABCD-12345\033[0m\n'
     while [ ! -e /tmp/approve ]; do sleep 1; done
-    rm /tmp/approve; touch /tmp/signed-codex ;;
+    rm /tmp/approve; mkdir -p "$CODEX_HOME" && echo '{}' >"$CODEX_HOME/auth.json" ;;
   *) exit 64 ;;
 esac
 SH
@@ -228,7 +234,7 @@ pids=()
 for name in notes shop vault; do sandbox $name & pids+=($!); done
 for pid in "${pids[@]}"; do wait "$pid"; done
 # The sandboxes of "screens" have a project already; those of "projects" none.
-if [ "$part" = screens ]; then
+if [ "$part" = screens ] || [ "$part" = signins ]; then
   add_project() { docker exec -u paseo "$prefix-$1" paseo workspace create --isolation local --path "/workspace/$2" >/dev/null; }
   docker exec -u paseo $prefix-notes mkdir /workspace/notes
   add_project notes notes
@@ -278,6 +284,12 @@ while sleep 1; do
       also=()
       [ -z "${file#live=}" ] || also=("$(account a000000000004 "${file#live=}")")
       follow_accounts "$at" "$(account a000000000001 Work)" "$(account a000000000003 Claude)" ${also[@]+"${also[@]}"} ;;
+    accounts=one) give_accounts "$at" "$(account a000000000001 Claude)" ;;
+    accounts=two) give_accounts "$at" "$(account a000000000001 Claude)" "$(account a000000000002 Work)" ;;
+    # The sandbox's own login of Claude Code, and whether the vendor takes an account's token.
+    login-claude) docker exec -u paseo "$prefix-$at" sh -c 'mkdir -p ~/.claude && echo "{}" >~/.claude/.credentials.json' ;;
+    logout-claude) docker exec -u paseo "$prefix-$at" sh -c 'rm ~/.claude/.credentials.json' ;;
+    accepted) docker exec -u paseo "$prefix-$at" rm /tmp/refused ;;
     chat) chat "$at" || echo "FAIL: no chat in $at" ;;
     id=*) new_id "$at" "${file#id=}" ;;
     *) docker exec -u paseo "$prefix-$at" touch "/tmp/$file" || true ;;
@@ -289,6 +301,12 @@ done &
 follow=$!
 
 docker exec $prefix-home sh -c 'test -z "$(find /opt/kaw ! -user root -o -perm /022)"' || { echo "FAIL: the plugin can be changed"; exit 1; }
+if [ "$part" = signins ]; then
+  if [ "$patched" != true ]; then echo "SKIP: stock Paseo says nothing of sign-ins"; exit 0; fi
+  ui signins
+  echo PASS
+  exit 0
+fi
 if [ "$part" != screens ]; then
   if [ "$patched" != true ]; then echo "SKIP: stock Paseo has no sheet to create projects with"; exit 0; fi
   ui "$part"

@@ -1,0 +1,544 @@
+The sidebar of projects: its heading, and where a workspace is made
+
+Base: Paseo v0.22.2, on top of 0022. Reason: docs/spec.md P4. Grouped by project the list holds
+projects under a heading that said "Workspaces", and the '+' at the sidebar's top, which opens a
+new workspace in the last project, was taken for "add project". There the heading is "Projects",
+that '+' is gone, and each project's row always shows its own, "New workspace in NAME". Grouped
+otherwise nothing changes, nor does the keyboard shortcut or the command center. Only where our
+plugin runs.
+Apply with: git apply
+
+diff --git a/packages/app/src/components/left-sidebar.tsx b/packages/app/src/components/left-sidebar.tsx
+index d1aba49..876e326 100644
+--- a/packages/app/src/components/left-sidebar.tsx
++++ b/packages/app/src/components/left-sidebar.tsx
+@@ -1,4 +1,5 @@
+ import { router, usePathname } from "expo-router";
++import { useHomePlugin } from "@/plugins/use-home-plugin";
+ import { SidebarViewSlot } from "@/plugins/sidebar-view";
+ import { useAddHost } from "@/hosts/add-host";
+ import type { LucideIcon } from "lucide-react-native";
+@@ -627,6 +628,9 @@ function DesktopSidebarTopChrome({
+     setCommandCenterOpen(true);
+   }, [setCommandCenterOpen]);
+   const handleNewWorkspace = useOpenNewWorkspace(closeSidebar);
++  // Grouped by project, each project's row has this '+'; here it would be taken for "add project".
++  const ofProjects = useHomePlugin();
++  const byProject = useSidebarViewStore((state) => state.groupMode === "project");
+   const showSidebarToggle = !hasTopLeftWindowControls && (isDocked || active);
+ 
+   return (
+@@ -645,13 +649,15 @@ function DesktopSidebarTopChrome({
+             icon={builtinSidebarNavIcon("search")}
+             shortcutKeys={searchKeys}
+           />
+-          <TopBarIconButton
+-            onPress={handleNewWorkspace}
+-            testID="sidebar-global-new-workspace"
+-            label={newWorkspaceLabel}
+-            icon={builtinSidebarNavIcon("new-workspace")}
+-            shortcutKeys={newWorkspaceKeys}
+-          />
++          {ofProjects && byProject ? null : (
++            <TopBarIconButton
++              onPress={handleNewWorkspace}
++              testID="sidebar-global-new-workspace"
++              label={newWorkspaceLabel}
++              icon={builtinSidebarNavIcon("new-workspace")}
++              shortcutKeys={newWorkspaceKeys}
++            />
++          )}
+         </View>
+       </TitlebarDragSurface>
+     </View>
+diff --git a/packages/app/src/components/sidebar/sidebar-group-header.tsx b/packages/app/src/components/sidebar/sidebar-group-header.tsx
+index b64e612..d2068e4 100644
+--- a/packages/app/src/components/sidebar/sidebar-group-header.tsx
++++ b/packages/app/src/components/sidebar/sidebar-group-header.tsx
+@@ -145,8 +145,11 @@ export function SidebarGroupNewWorkspaceButton({
+   onPress,
+   visible,
+   testID,
++  tooltip,
+ }: {
+   accessibilityLabel: string;
++  /** What the tooltip says, if not just "New workspace". */
++  tooltip?: string;
+   onPress: () => void;
+   visible: boolean;
+   testID: string;
+@@ -196,7 +199,7 @@ export function SidebarGroupNewWorkspaceButton({
+         <TooltipContent side="bottom" align="center" offset={8}>
+           <View style={newWorkspaceStyles.tooltipRow}>
+             <Text style={newWorkspaceStyles.tooltipText}>
+-              {t("sidebar.workspace.actions.newWorkspace")}
++              {tooltip ?? t("sidebar.workspace.actions.newWorkspace")}
+             </Text>
+           </View>
+         </TooltipContent>
+diff --git a/packages/app/src/components/sidebar/workspaces/internal/model-provider.tsx b/packages/app/src/components/sidebar/workspaces/internal/model-provider.tsx
+index 53c070a..b420f59 100644
+--- a/packages/app/src/components/sidebar/workspaces/internal/model-provider.tsx
++++ b/packages/app/src/components/sidebar/workspaces/internal/model-provider.tsx
+@@ -45,6 +45,7 @@ import {
+   useHostRuntimeConnectionStatuses,
+   useHosts,
+ } from "@/runtime/host-runtime";
++import { useHomePlugin } from "@/plugins/use-home-plugin";
+ import { useKeyboardShortcutsStore } from "@/stores/keyboard-shortcuts-store";
+ import { useSidebarCollapsedSectionsStore } from "@/stores/sidebar-collapsed-sections-store";
+ import { useSidebarOrderStore } from "@/stores/sidebar-order-store";
+@@ -711,6 +712,7 @@ function SidebarVisualProducerCore({
+   const { t } = useTranslation();
+ 
+   const hosts = useHosts();
++  const projectsHeading = useHomePlugin();
+   const expandedState = useSyncExternalStore(
+     stores.expandedStore.subscribe,
+     stores.expandedStore.getSnapshot,
+@@ -795,6 +797,7 @@ function SidebarVisualProducerCore({
+           pinnedWorkspaceOrder: data.pinnedWorkspaceOrder,
+           workspaceEntriesByKey: data.filteredWorkspaceEntriesByKey,
+           projectNamesByViewKey: data.list.projectNamesByViewKey,
++          projectsHeading,
+           groupMode: data.groupMode,
+           workspaceSort: data.workspaceSort,
+           workspaceSortSupported: data.list.workspaceSortSupported,
+@@ -826,6 +829,7 @@ function SidebarVisualProducerCore({
+       data.filteredProjects,
+       data.filteredUnownedWorkspaces,
+       data.filteredWorkspaceEntriesByKey,
++      projectsHeading,
+       data.groupMode,
+       data.list.isInitialLoad,
+       data.list.projectNamesByViewKey,
+diff --git a/packages/app/src/components/sidebar/workspaces/internal/projection.test.ts b/packages/app/src/components/sidebar/workspaces/internal/projection.test.ts
+index d9f6dc9..17359df 100644
+--- a/packages/app/src/components/sidebar/workspaces/internal/projection.test.ts
++++ b/packages/app/src/components/sidebar/workspaces/internal/projection.test.ts
+@@ -302,6 +302,11 @@ describe("buildSidebarProjection (unified Phase 2 data model)", () => {
+       expect(workspaces.header?.ruled).toBe(true);
+       expect(workspaces.header?.showRule).toBe(false);
+       expect(workspaces.header?.displayMenu).toBe(true);
++      const named = buildSidebarProjection(baseInput({ groupMode, projectsHeading: true }));
++      expect(workspaces.header?.title).toBe("Workspaces");
++      expect(findSection(named.sections, "section:workspaces")?.header?.title).toBe(
++        groupMode === "project" ? "Projects" : "Workspaces",
++      );
+       expect(projection.scrollTestID).toBe(
+         groupMode === "project"
+           ? "sidebar-project-workspace-list-scroll"
+diff --git a/packages/app/src/components/sidebar/workspaces/internal/projection.ts b/packages/app/src/components/sidebar/workspaces/internal/projection.ts
+index 4912eb8..bba96d8 100644
+--- a/packages/app/src/components/sidebar/workspaces/internal/projection.ts
++++ b/packages/app/src/components/sidebar/workspaces/internal/projection.ts
+@@ -758,15 +758,22 @@ export function buildSidebarProjection(
+   };
+ }
+ 
++/** What the list is of: projects while they group it, where our plugin names them so. */
++function headingOf(input: ProjectionInput): string {
++  return input.projectsHeading && input.groupMode === "project"
++    ? input.t("sidebar.sections.projects")
++    : input.t("sidebar.workspaces.title");
++}
++
+ function makeWorkspacesHeader(input: {
+   collapsed: boolean;
+   ruled: boolean;
+-  t: ProjectionInput["t"];
++  title: string;
+ }): Header {
+   return {
+     level: "section",
+-    title: input.t("sidebar.workspaces.title"),
+-    label: input.t("sidebar.workspaces.title"),
++    title: input.title,
++    label: input.title,
+     mark: null,
+     fold: { kind: "workspaces" },
+     collapsed: input.collapsed,
+@@ -784,7 +791,7 @@ function buildCollapsedWorkspacesSection(args: {
+   reuse: ProjectionReuseIndex;
+   hasPinnedSection: boolean;
+   hiddenItems: readonly SidebarRowPlacement[];
+-  t: ProjectionInput["t"];
++  title: string;
+ }): SidebarSection {
+   return reuseSection(args.reuse, {
+     key: "section:workspaces",
+@@ -794,7 +801,7 @@ function buildCollapsedWorkspacesSection(args: {
+     header: makeWorkspacesHeader({
+       collapsed: true,
+       ruled: args.hasPinnedSection,
+-      t: args.t,
++      title: args.title,
+     }),
+     rows: {
+       kind: "collapsed",
+@@ -807,14 +814,18 @@ function buildCollapsedWorkspacesSection(args: {
+ function buildFilterEmptyWorkspacesSection(args: {
+   reuse: ProjectionReuseIndex;
+   hasPinnedSection: boolean;
+-  t: ProjectionInput["t"];
++  title: string;
+ }): SidebarSection {
+   return reuseSection(args.reuse, {
+     key: "section:workspaces",
+     orderKey: null,
+     expandKey: null,
+     layout: "section",
+-    header: makeWorkspacesHeader({ collapsed: false, ruled: args.hasPinnedSection, t: args.t }),
++    header: makeWorkspacesHeader({
++      collapsed: false,
++      ruled: args.hasPinnedSection,
++      title: args.title,
++    }),
+     rows: null,
+     body: [{ kind: "empty", view: "clearFilters" }],
+     bodySpacing: { first: "row" },
+@@ -849,7 +860,12 @@ function buildProjectWorkspacesSection(args: {
+         if (row) hiddenItems.push(row);
+       }
+     }
+-    return buildCollapsedWorkspacesSection({ reuse, hasPinnedSection, hiddenItems, t: input.t });
++    return buildCollapsedWorkspacesSection({
++      reuse,
++      hasPinnedSection,
++      hiddenItems,
++      title: headingOf(input),
++    });
+   }
+ 
+   let body: readonly Block[];
+@@ -873,7 +889,7 @@ function buildProjectWorkspacesSection(args: {
+     expandKey: null,
+     layout: "section",
+     header: layout.showHeader
+-      ? makeWorkspacesHeader({ collapsed: false, ruled: hasPinnedSection, t: input.t })
++      ? makeWorkspacesHeader({ collapsed: false, ruled: hasPinnedSection, title: headingOf(input) })
+       : null,
+     rows: null,
+     body,
+@@ -893,10 +909,15 @@ function buildStatusWorkspacesSection(args: {
+     const hiddenItems = dynamic.statusGroups.flatMap((group) =>
+       group.rows.map((entry) => rows.fromEntry("section:workspaces", entry)),
+     );
+-    return buildCollapsedWorkspacesSection({ reuse, hasPinnedSection, hiddenItems, t: input.t });
++    return buildCollapsedWorkspacesSection({
++      reuse,
++      hasPinnedSection,
++      hiddenItems,
++      title: headingOf(input),
++    });
+   }
+   if (input.sidebarFilterEmpty) {
+-    return buildFilterEmptyWorkspacesSection({ reuse, hasPinnedSection, t: input.t });
++    return buildFilterEmptyWorkspacesSection({ reuse, hasPinnedSection, title: headingOf(input) });
+   }
+   const statusSections = dynamic.statusGroups.map((group) =>
+     buildStatusGroupSection({
+@@ -919,7 +940,11 @@ function buildStatusWorkspacesSection(args: {
+     orderKey: null,
+     expandKey: null,
+     layout: "section",
+-    header: makeWorkspacesHeader({ collapsed: false, ruled: hasPinnedSection, t: input.t }),
++    header: makeWorkspacesHeader({
++      collapsed: false,
++      ruled: hasPinnedSection,
++      title: headingOf(input),
++    }),
+     rows: null,
+     body,
+     bodySpacing: { first: statusSections.length > 0 ? "groupHeader" : "row" },
+@@ -938,10 +963,15 @@ function buildFlatWorkspacesSection(args: {
+     const hiddenItems = dynamic.ungroupedRows.map((entry) =>
+       rows.fromEntry("section:workspaces", entry),
+     );
+-    return buildCollapsedWorkspacesSection({ reuse, hasPinnedSection, hiddenItems, t: input.t });
++    return buildCollapsedWorkspacesSection({
++      reuse,
++      hasPinnedSection,
++      hiddenItems,
++      title: headingOf(input),
++    });
+   }
+   if (input.sidebarFilterEmpty) {
+-    return buildFilterEmptyWorkspacesSection({ reuse, hasPinnedSection, t: input.t });
++    return buildFilterEmptyWorkspacesSection({ reuse, hasPinnedSection, title: headingOf(input) });
+   }
+   const flatSection =
+     dynamic.ungroupedRows.length > 0
+@@ -967,7 +997,11 @@ function buildFlatWorkspacesSection(args: {
+     orderKey: null,
+     expandKey: null,
+     layout: "section",
+-    header: makeWorkspacesHeader({ collapsed: false, ruled: hasPinnedSection, t: input.t }),
++    header: makeWorkspacesHeader({
++      collapsed: false,
++      ruled: hasPinnedSection,
++      title: headingOf(input),
++    }),
+     rows: null,
+     body,
+     bodySpacing: { first: "row" },
+diff --git a/packages/app/src/components/sidebar/workspaces/internal/sidebar-header.tsx b/packages/app/src/components/sidebar/workspaces/internal/sidebar-header.tsx
+index 8beeb67..eb06936 100644
+--- a/packages/app/src/components/sidebar/workspaces/internal/sidebar-header.tsx
++++ b/packages/app/src/components/sidebar/workspaces/internal/sidebar-header.tsx
+@@ -25,6 +25,7 @@ import {
+ } from "@/components/sidebar/sidebar-group-header";
+ import { sectionActionSlot } from "@/components/sidebar/sidebar-metrics";
+ import { getSidebarRowBackdrop } from "@/components/sidebar/sidebar-row-backdrop";
++import { useHomePlugin } from "@/plugins/use-home-plugin";
+ import { SidebarSectionHeader } from "@/components/sidebar/sidebar-section-header";
+ import { useLongPressDragInteraction } from "@/components/sidebar/use-long-press-drag-interaction";
+ import { WaitingRingIcon } from "@/components/status-ring/waiting";
+@@ -503,6 +504,8 @@ function GroupHeaderBody({
+   onBeforeCreateNavigate?: () => void;
+ }) {
+   const { t } = useTranslation();
++  // Where the sidebar is about projects, a project's '+' is how its workspaces are made.
++  const ofProjects = useHomePlugin();
+   const revealsWithoutHover = useRevealsWithoutHover();
+   const isTouchSizing = controlSizingForLayout(useIsCompactFormFactor()) === "touch";
+ 
+@@ -519,12 +522,14 @@ function GroupHeaderBody({
+     header.chevron === "trailing" || (header.chevron === "adaptive" && !isTouchSizing);
+   const hasTrailingActions = create !== null || showTrailingChevron;
+ 
++  const named = ofProjects && create?.kind === "inProject";
+   let createAccessibilityLabel = "";
+-  if (create) {
+-    createAccessibilityLabel =
+-      create.kind === "inProject"
+-        ? t("sidebar.workspace.actions.createWorkspaceFor", { projectName: create.displayName })
+-        : t("sidebar.noProject.createWorkspace");
++  if (create?.kind === "inProject") {
++    createAccessibilityLabel = named
++      ? t("sidebar.workspace.actions.newWorkspaceIn", { projectName: create.displayName })
++      : t("sidebar.workspace.actions.createWorkspaceFor", { projectName: create.displayName });
++  } else if (create) {
++    createAccessibilityLabel = t("sidebar.noProject.createWorkspace");
+   }
+ 
+   return (
+@@ -556,7 +561,8 @@ function GroupHeaderBody({
+             <SidebarGroupNewWorkspaceButton
+               accessibilityLabel={createAccessibilityLabel}
+               onPress={handleCreate}
+-              visible={isHovered || revealsWithoutHover}
++              visible={named || isHovered || revealsWithoutHover}
++              tooltip={named ? createAccessibilityLabel : undefined}
+               testID={create.testID}
+             />
+           ) : null}
+diff --git a/packages/app/src/components/sidebar/workspaces/internal/types.ts b/packages/app/src/components/sidebar/workspaces/internal/types.ts
+index 421d95b..8ba7a8d 100644
+--- a/packages/app/src/components/sidebar/workspaces/internal/types.ts
++++ b/packages/app/src/components/sidebar/workspaces/internal/types.ts
+@@ -146,6 +146,8 @@ export interface SidebarProjectionInput {
+   collapsedProjectKeys: ReadonlySet<string>;
+   collapsedWorkspaceGroupKeys: ReadonlySet<string>;
+   t: TFunction;
++  /** The list grouped by project is headed "Projects". */
++  projectsHeading?: boolean;
+ }
+ 
+ export type ProjectionInput = SidebarProjectionInput & {
+diff --git a/packages/app/src/i18n/resources/ar.ts b/packages/app/src/i18n/resources/ar.ts
+index c92be2f..b3fb806 100644
+--- a/packages/app/src/i18n/resources/ar.ts
++++ b/packages/app/src/i18n/resources/ar.ts
+@@ -1540,6 +1540,7 @@ export const ar: TranslationResources = {
+     sections: {
+       search: "بحث",
+       schedules: "الجداول",
++      projects: "المشاريع",
+     },
+     worktreeSetup: {
+       title: "إعداد البرامج النصية لشجرة العمل",
+@@ -1626,6 +1627,7 @@ export const ar: TranslationResources = {
+         showMoreCount: "عرض {{count}} أخرى",
+         showLess: "عرض أقل",
+         createWorkspaceFor: "قم بإنشاء مساحة عمل جديدة لـ{{projectName}}",
++        newWorkspaceIn: "مساحة عمل جديدة في {{projectName}}",
+         copyPath: "نسخ المسار",
+         copyBranchName: "انسخ اسم الفرع",
+         rename: "إعادة تسمية مساحة العمل",
+diff --git a/packages/app/src/i18n/resources/en.ts b/packages/app/src/i18n/resources/en.ts
+index a59ca53..65a0016 100644
+--- a/packages/app/src/i18n/resources/en.ts
++++ b/packages/app/src/i18n/resources/en.ts
+@@ -1535,6 +1535,7 @@ export const en = {
+     sections: {
+       search: "Search",
+       schedules: "Schedules",
++      projects: "Projects",
+     },
+     worktreeSetup: {
+       title: "Set up worktree scripts",
+@@ -1609,6 +1610,7 @@ export const en = {
+         showMoreCount: "Show {{count}} more",
+         showLess: "Show less",
+         createWorkspaceFor: "Create a new workspace for {{projectName}}",
++        newWorkspaceIn: "New workspace in {{projectName}}",
+         copyPath: "Copy path",
+         copyBranchName: "Copy branch name",
+         rename: "Rename workspace",
+diff --git a/packages/app/src/i18n/resources/es.ts b/packages/app/src/i18n/resources/es.ts
+index b11a1bb..f038858 100644
+--- a/packages/app/src/i18n/resources/es.ts
++++ b/packages/app/src/i18n/resources/es.ts
+@@ -1561,6 +1561,7 @@ export const es: TranslationResources = {
+     sections: {
+       search: "Buscar",
+       schedules: "Horarios",
++      projects: "Proyectos",
+     },
+     worktreeSetup: {
+       title: "Configurar secuencias de comandos del árbol de trabajo",
+@@ -1635,6 +1636,7 @@ export const es: TranslationResources = {
+         showMoreCount: "Mostrar {{count}} más",
+         showLess: "Mostrar menos",
+         createWorkspaceFor: "Crea un nuevo espacio de trabajo para{{projectName}}",
++        newWorkspaceIn: "Nuevo espacio de trabajo en {{projectName}}",
+         copyPath: "Copiar ruta",
+         copyBranchName: "Copiar nombre de sucursal",
+         rename: "Cambiar nombre del espacio de trabajo",
+diff --git a/packages/app/src/i18n/resources/fr.ts b/packages/app/src/i18n/resources/fr.ts
+index 50d5783..72019b9 100644
+--- a/packages/app/src/i18n/resources/fr.ts
++++ b/packages/app/src/i18n/resources/fr.ts
+@@ -1555,6 +1555,7 @@ export const fr: TranslationResources = {
+     sections: {
+       search: "Recherche",
+       schedules: "Planifications",
++      projects: "Projets",
+     },
+     worktreeSetup: {
+       title: "Configurer les scripts de worktree",
+@@ -1629,6 +1630,7 @@ export const fr: TranslationResources = {
+         showMoreCount: "Afficher {{count}} de plus",
+         showLess: "Afficher moins",
+         createWorkspaceFor: "Créer un espace de travail pour {{projectName}}",
++        newWorkspaceIn: "Nouvel espace de travail dans {{projectName}}",
+         copyPath: "Copier le chemin",
+         copyBranchName: "Copier le nom de la branche",
+         rename: "Renommer l’espace de travail",
+diff --git a/packages/app/src/i18n/resources/ja.ts b/packages/app/src/i18n/resources/ja.ts
+index 43956e9..b709fa6 100644
+--- a/packages/app/src/i18n/resources/ja.ts
++++ b/packages/app/src/i18n/resources/ja.ts
+@@ -1538,6 +1538,7 @@ export const ja: TranslationResources = {
+     sections: {
+       search: "検索",
+       schedules: "スケジュール",
++      projects: "プロジェクト",
+     },
+     worktreeSetup: {
+       title: "ワークツリースクリプトを設定",
+@@ -1612,6 +1613,7 @@ export const ja: TranslationResources = {
+         showMoreCount: "さらに {{count}} 件表示",
+         showLess: "表示を減らす",
+         createWorkspaceFor: "{{projectName}}の新しいワークスペースを作成",
++        newWorkspaceIn: "{{projectName}} に新しいワークスペース",
+         copyPath: "パスをコピー",
+         copyBranchName: "ブランチ名をコピー",
+         rename: "ワークスペースの名前を変更",
+diff --git a/packages/app/src/i18n/resources/ko.ts b/packages/app/src/i18n/resources/ko.ts
+index e2be208..395bbca 100644
+--- a/packages/app/src/i18n/resources/ko.ts
++++ b/packages/app/src/i18n/resources/ko.ts
+@@ -1531,6 +1531,7 @@ export const ko: TranslationResources = {
+     sections: {
+       search: "검색",
+       schedules: "예약",
++      projects: "프로젝트",
+     },
+     worktreeSetup: {
+       title: "워크트리 스크립트 설정",
+@@ -1605,6 +1606,7 @@ export const ko: TranslationResources = {
+         showMoreCount: "{{count}}개 더 보기",
+         showLess: "간략히 보기",
+         createWorkspaceFor: "{{projectName}}을(를) 위한 새 워크스페이스 생성",
++        newWorkspaceIn: "{{projectName}}에 새 워크스페이스",
+         copyPath: "경로 복사",
+         copyBranchName: "브랜치 이름 복사",
+         rename: "워크스페이스 이름 변경",
+diff --git a/packages/app/src/i18n/resources/pt-BR.ts b/packages/app/src/i18n/resources/pt-BR.ts
+index 9966512..b26fbf8 100644
+--- a/packages/app/src/i18n/resources/pt-BR.ts
++++ b/packages/app/src/i18n/resources/pt-BR.ts
+@@ -1551,6 +1551,7 @@ export const ptBR: TranslationResources = {
+     sections: {
+       search: "Buscar",
+       schedules: "Agendamentos",
++      projects: "Projetos",
+     },
+     worktreeSetup: {
+       title: "Configurar scripts de worktree",
+@@ -1625,6 +1626,7 @@ export const ptBR: TranslationResources = {
+         showMoreCount: "Mostrar mais {{count}}",
+         showLess: "Mostrar menos",
+         createWorkspaceFor: "Criar um novo workspace para {{projectName}}",
++        newWorkspaceIn: "Novo workspace em {{projectName}}",
+         copyPath: "Copiar caminho",
+         copyBranchName: "Copiar nome da branch",
+         rename: "Renomear workspace",
+diff --git a/packages/app/src/i18n/resources/ru.ts b/packages/app/src/i18n/resources/ru.ts
+index b807785..776ad32 100644
+--- a/packages/app/src/i18n/resources/ru.ts
++++ b/packages/app/src/i18n/resources/ru.ts
+@@ -1549,6 +1549,7 @@ export const ru: TranslationResources = {
+     sections: {
+       search: "Поиск",
+       schedules: "Расписания",
++      projects: "Проекты",
+     },
+     worktreeSetup: {
+       title: "Настроить скрипты worktree",
+@@ -1629,6 +1630,7 @@ export const ru: TranslationResources = {
+         showMoreCount: "Показать ещё {{count}}",
+         showLess: "Показать меньше",
+         createWorkspaceFor: "Создать новое рабочее пространство для {{projectName}}",
++        newWorkspaceIn: "Новое рабочее пространство в {{projectName}}",
+         copyPath: "Копировать путь",
+         copyBranchName: "Скопировать имя ветки",
+         rename: "Переименовать рабочее пространство",
+diff --git a/packages/app/src/i18n/resources/zh-CN.ts b/packages/app/src/i18n/resources/zh-CN.ts
+index 9d47cad..f9861af 100644
+--- a/packages/app/src/i18n/resources/zh-CN.ts
++++ b/packages/app/src/i18n/resources/zh-CN.ts
+@@ -1513,6 +1513,7 @@ export const zhCN: TranslationResources = {
+     sections: {
+       search: "搜索",
+       schedules: "计划",
++      projects: "项目",
+     },
+     worktreeSetup: {
+       title: "设置 worktree 脚本",
+@@ -1586,6 +1587,7 @@ export const zhCN: TranslationResources = {
+         showMoreCount: "再显示 {{count}} 个",
+         showLess: "收起",
+         createWorkspaceFor: "为 {{projectName}} 新建工作区",
++        newWorkspaceIn: "在 {{projectName}} 中新建工作区",
+         copyPath: "复制路径",
+         copyBranchName: "复制分支名称",
+         rename: "重命名工作区",
+diff --git a/packages/app/src/plugins/use-home-plugin.ts b/packages/app/src/plugins/use-home-plugin.ts
+new file mode 100644
+index 0000000..0a1e780
+--- /dev/null
++++ b/packages/app/src/plugins/use-home-plugin.ts
+@@ -0,0 +1,10 @@
++import { useHosts } from "@/runtime/host-runtime";
++import { splitHome } from "./bundled";
++import { useInstalledPlugins } from "./registry";
++
++/** Whether this page's home server runs our plugin, where the sidebar is about projects. */
++export function useHomePlugin(): boolean {
++  const hosts = useHosts();
++  const installed = useInstalledPlugins();
++  return splitHome(hosts, installed).plugin !== null;
++}

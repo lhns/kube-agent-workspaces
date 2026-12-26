@@ -15,6 +15,7 @@ import { GitAccounts } from "./git";
 import { useAccounts, useRefreshAccounts, useRestarting } from "./data";
 import { agentList, agentNames, pendingSignIn, spentText, type PendingSignIn } from "./model";
 import { RestartNotice } from "./restart";
+import { vendorName } from "./vendors";
 import { Section } from "./section";
 import { AccountSignIn } from "./sign-in";
 
@@ -79,7 +80,7 @@ function List({ theme }: { theme: Theme }) {
             key={account.id}
             theme={theme}
             account={account}
-            vendor={data.providers.find((v) => v.id === account.provider)}
+            providers={data.providers}
             ask={(what) => setAsked({ what, account })}
             signIn={
               data.signIn?.includes(account.provider)
@@ -121,12 +122,15 @@ function RestartRow({ theme, name, onRestart }: { theme: Theme; name: string; on
 
 const stateText = { Pending: "Being set up…", Ready: "Ready", Failed: "Problem" };
 
-function Card({ theme, account, vendor, ask, signIn }: { theme: Theme; account: Account; vendor: Vendor | undefined; ask(what: What): void; signIn: (() => void) | undefined }) {
+function Card({ theme, account, providers, ask, signIn }: { theme: Theme; account: Account; providers: Vendor[]; ask(what: What): void; signIn: (() => void) | undefined }) {
   const { busy, error, run } = useAction();
   const [tested, setTested] = useState<TestResult | null>(null);
   const [more, setMore] = useState(false);
+  const vendor = providers.find((v) => v.id === account.provider);
   const id = (what: string) => `kaw-${what}-${account.id}`;
-  const vendorName = vendor?.label ?? account.provider;
+  // "Claude · Subscription"; and who bills an API key.
+  const kind = vendorName(providers, account.provider);
+  const spent = spentText(account, vendor?.label ?? account.provider);
   // After a refused test, signing in again is offered beside it.
   const refused = Boolean(signIn && tested?.result === "refused");
   const signInAgain = () => {
@@ -144,15 +148,18 @@ function Card({ theme, account, vendor, ask, signIn }: { theme: Theme; account: 
             {stateText[account.phase]}
           </Text>
         </View>
-        <Note theme={theme}>{vendorName}</Note>
+        <Note theme={theme} testID={id("vendor")}>
+          {kind}
+        </Note>
         {account.message ? (
           <Note theme={theme} tone={account.phase === "Failed" ? "danger" : "muted"} testID={id("message")}>
             {account.message}
           </Note>
         ) : null}
         <Note theme={theme} tone="normal" testID={id("cost")}>
-          {spentText(account, vendorName)}
+          {spent.text}
         </Note>
+        {spent.note ? <Note theme={theme}>{spent.note}</Note> : null}
         <Note theme={theme} testID={id("models")}>{`Models: ${account.models.join(", ")}`}</Note>
         <Note theme={theme} testID={id("agents")}>
           {account.harnesses.length ? `Offered in: ${agentList(account.harnesses)}` : "Not offered in any agent"}

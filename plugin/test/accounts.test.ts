@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defaultName, entryId, firstVendor, keepSignIn, pendingSignIn, placeOfModel, restarter, signInFor, spentText } from "../client/account/model.ts";
+import { addableAgents, unusableHint, vendorsFor, defaultName, entryId, firstVendor, keepSignIn, pendingSignIn, placeOfModel, restarter, signInFor, spentText } from "../client/account/model.ts";
 import { createApi, type Account, type Fetch } from "../client/api.ts";
 
 const account = (id: string, label: string, more: Partial<Account> = {}): Account => ({
@@ -25,11 +25,11 @@ const where = (provider: string, model: string | null) => {
 };
 
 test("an entry's models belong to its agent and account", () => {
-  assert.equal(where("claude", "opus"), "claude/Signed in here/opus");
+  assert.equal(where("claude", "opus"), "claude/This sandbox/opus");
   assert.equal(where(entryId("claude", work.id), "sonnet"), "claude/Work/sonnet");
   assert.equal(where(entryId("codex", work.id), null), "codex/Work/");
   // The administrator's models, one entry each.
-  assert.equal(where("kaw-claude-deepseek-chat", "deepseek-chat"), "claude/Shared/deepseek-chat");
+  assert.equal(where("kaw-claude-deepseek-chat", "deepseek-chat"), "claude/Provided/deepseek-chat");
   // Deleted, in a sandbox that hasn't restarted.
   assert.equal(where("kaw-claude-a00000000000f", "m"), "claude/Removed account/m");
   assert.equal(where("copilot", "gpt"), null);
@@ -38,23 +38,26 @@ test("an entry's models belong to its agent and account", () => {
 
 test("OpenCode and omp tell accounts apart by the model's id", () => {
   assert.equal(where("opencode", `kaw-${work.id}/openai/gpt`), "opencode/Work/openai/gpt");
-  assert.equal(where("opencode", "litellm/a"), "opencode/Shared/a");
-  assert.equal(where("omp", "litellm/a"), "omp/Shared/a");
-  assert.equal(where("opencode", "anthropic/opus"), "opencode/Signed in here/opus");
-  assert.equal(where("opencode", null), "opencode/Signed in here/");
+  assert.equal(where("opencode", "litellm/a"), "opencode/Provided/a");
+  assert.equal(where("omp", "litellm/a"), "omp/Provided/a");
+  assert.equal(where("opencode", "anthropic/opus"), "opencode/This sandbox/opus");
+  assert.equal(where("opencode", null), "opencode/This sandbox/");
 });
 
 test("an account that failed says why, in the order added", () => {
   const place = placeOfModel(accounts, entryId("claude", broken.id), "m")!;
   assert.equal(place.account.note, "the key was refused");
   assert.ok(place.account.order > placeOfModel(accounts, entryId("claude", work.id), "m")!.account.order);
+  // The user's accounts first, then the provided models, then the sandbox's own login.
+  const provided = placeOfModel(accounts, "kaw-claude-deepseek-chat", "deepseek-chat")!.account.order;
+  assert.ok(place.account.order < provided && provided < placeOfModel(accounts, "claude", "opus")!.account.order);
 });
 
 test("a new account is named after its vendor, the next free number", () => {
-  const claude = { id: "claude", label: "Claude subscription" };
+  const claude = { label: "Claude" };
   assert.equal(defaultName(claude, []), "Claude");
   assert.equal(defaultName(claude, [{ label: "Claude" }, { label: "Claude 2" }]), "Claude 3");
-  assert.equal(defaultName({ id: "openai", label: "OpenAI" }, []), "OpenAI");
+  assert.equal(defaultName({ label: "OpenAI" }, []), "OpenAI");
 });
 
 test("the vendor offered first is the one the agent uses by default", () => {
@@ -64,12 +67,16 @@ test("the vendor offered first is the one the agent uses by default", () => {
   assert.equal(firstVendor(vendors, undefined)?.id, "claude");
 });
 
-test("costs say who is billed", () => {
-  assert.equal(spentText({ billing: "vendor", cost: { spend: "1.1" } }, "DeepSeek"), "$1.10, billed to you by DeepSeek");
-  assert.equal(spentText({ billing: "plan", cost: { spend: "9.21" } }, "x"), "about $9 at list prices, covered by your plan");
-  assert.equal(spentText({ billing: "plan", cost: { spend: "0.2" } }, "x"), "about $0.20 at list prices, covered by your plan");
-  assert.equal(spentText({ billing: "vendor" }, "OpenAI"), "$0.00, billed to you by OpenAI");
-  assert.equal(spentText({ billing: "plan" }, "x"), "about $0 at list prices, covered by your plan");
+test("what an account has used never reads like a price", () => {
+  const plan = (spend?: string) => spentText({ billing: "plan", ...(spend === undefined ? {} : { cost: { spend } }) }, "x");
+  const key = (spend: string) => spentText({ billing: "vendor", cost: { spend } }, "DeepSeek");
+  assert.deepEqual(plan("0.23"), { text: "Used so far: worth about $0.23.", note: "Covered by your subscription, nothing extra to pay." });
+  assert.equal(plan("0.001").text, "Used so far: worth less than $0.01.");
+  assert.deepEqual(plan("0"), { text: "Not used yet" });
+  assert.deepEqual(plan(), { text: "What it has used isn't known yet." });
+  assert.equal(key("1.1").text, "Used so far: $1.10, billed by DeepSeek");
+  assert.equal(key("0.002").text, "Used so far: less than $0.01, billed by DeepSeek");
+  assert.equal(key("0").text, "Not used yet");
 });
 
 test("a restart stops, waits for the stop and starts", async () => {
@@ -123,4 +130,15 @@ test("an unknown sign-in is told apart from a failed request", async () => {
   const reply = (status: number, body: unknown) => ({ status, type: "basic", headers: { get: () => "application/json" }, json: async () => body });
   const fetch: Fetch = async (url) => (url.endsWith("me") ? reply(200, { csrf: "tok" }) : reply(404, { error: { code: "not_found", message: "there is no such sign-in" } }));
   await assert.rejects(createApi(fetch).signInState("s1"), { code: "not_found", message: "There is no such sign-in." });
+});
+
+test("OpenCode and Oh My Pi offer the vendors that work there, and say why a subscription doesn't", () => {
+  const vendor = (id: string, harnesses: string[]) => ({ id, label: id, billing: "vendor", harnesses, defaultHarnesses: harnesses, models: [] });
+  const vendors = [vendor("claude", ["claude"]), vendor("deepseek", ["claude", "codex", "opencode"])];
+  assert.deepEqual(addableAgents(vendors), ["claude", "codex", "opencode", "omp"]);
+  assert.deepEqual(vendorsFor(vendors, "omp").map((v) => v.id), ["deepseek"]);
+  assert.deepEqual(vendorsFor(vendors, "claude").map((v) => v.id), ["claude", "deepseek"]);
+  assert.equal(unusableHint([work], "claude"), null);
+  assert.match(unusableHint([work], "omp")!, /only work in Claude/);
+  assert.equal(unusableHint([], "opencode"), null);
 });
