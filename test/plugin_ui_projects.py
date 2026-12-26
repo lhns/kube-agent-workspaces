@@ -774,10 +774,14 @@ def confirm_over_a_sheet(pg, chat):
         pg.goto(ui.HOME + "/")
         if narrow:
             on(pg, "menu-button").first.click(timeout=60000)
+        # The filter by label is offered once the labels are loaded.
+        expect(pg.get_by_test_id("workspace-label-chip-later").locator("visible=true").first).to_be_visible(timeout=60000)
         on(pg, "sidebar-display-preferences-menu").click()
-        on(pg, "sidebar-display-show").click()
         on(pg, "sidebar-display-label-filter").click()
         on(pg, "sidebar-label-manage").click()
+        # Labels are a host's.
+        on(pg, "workspace-label-manager-host").click()
+        on(pg, f"workspace-label-manager-host-{RESTORED}").click()
         label = on(pg, "workspace-label-manager-label-later")
         expect(label).to_be_visible(timeout=30000)
         label.hover()
