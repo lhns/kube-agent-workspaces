@@ -50,7 +50,7 @@ export function signInNotice(target: Target, at: Situation, failed?: Failed): No
   if (target.kind === "account") {
     const account = at.data.accounts.find((a) => a.id === target.id);
     if (!account) {
-      return { title: "This account was deleted.", past, actions: [], choose: true };
+      return { title: "This account was removed.", past, actions: [], choose: true };
     }
     if (!failed && account.phase !== "Failed") return null;
     if (failed && at.renewed.has(account.id)) return signedIn();

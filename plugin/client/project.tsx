@@ -294,7 +294,7 @@ function AccountWanted({
   return (
     <>
       {held ? (
-        <Button testID="kaw-project-renew" kind="primary" label={signsIn ? "Sign in again" : "New token"} disabled={busy} onPress={() => setDialog("renew")} />
+        <Button testID="kaw-project-renew" kind="primary" label={signsIn ? "Sign in again" : "Replace token"} disabled={busy} onPress={() => setDialog("renew")} />
       ) : account ? (
         <>
           {there.length > 1 ? (

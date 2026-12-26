@@ -99,7 +99,7 @@ test("a refused account says so, by what can be done", () => {
   assert.equal(signInNotice(target, at({ data })), null);
   const key = { accounts: [account("a1", { provider: "anthropic" })], signIn: ["claude"] };
   assert.equal(signInNotice(target, at({ data: key }), failed)?.actions[0]?.kind, "key");
-  assert.equal(signInNotice(target, at(), failed)?.title, "This account was deleted.");
+  assert.equal(signInNotice(target, at(), failed)?.title, "This account was removed.");
 });
 
 test("the empty state only with no account of the user's and no login in the sandbox", () => {

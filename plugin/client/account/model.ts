@@ -28,7 +28,7 @@ function placed(account: Account, index: number): Place["account"] {
 }
 
 // Still in a sandbox that hasn't restarted since it was deleted.
-const removed = (id: string): Place["account"] => ({ id, label: "Removed account", name: "Removed account", order: 900, note: "This account was deleted.", absent: true });
+const removed = (id: string): Place["account"] => ({ id, label: "Removed account", name: "Removed account", order: 900, note: "This account was removed.", absent: true });
 
 // Which agent and account an entry's model belongs to; null: the entry is none of ours to group.
 export function placeOfModel(accounts: readonly Account[], providerId: string, modelId: string | null): Place | null {

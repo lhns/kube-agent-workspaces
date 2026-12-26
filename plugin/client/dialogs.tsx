@@ -122,33 +122,36 @@ export function Field({ theme, testID, label, hint, ...input }: { theme: Theme; 
   );
 }
 
-function Grants({ options, chosen, onChange }: { options: Options; chosen: string[]; onChange(grants: string[]): void }) {
+function Grants({ theme, options, chosen, onChange }: { theme: Theme; options: Options; chosen: string[]; onChange(grants: string[]): void }) {
   // Listed only while on: it can be switched off, not on again.
   const gone = unlisted(options.grants, chosen);
   if (!options.grants.length && !gone.length) return null;
   return (
-    <SettingsCard>
-      {gone.map((name) => (
-        <SettingsSwitch
-          key={name}
-          testID={`kaw-grant-${name}`}
-          label={name}
-          hint="No longer offered to you"
-          value
-          onValueChange={() => onChange(toggle(chosen, name, false))}
-        />
-      ))}
-      {options.grants.map((grant) => (
-        <SettingsSwitch
-          key={grant.name}
-          testID={`kaw-grant-${grant.name}`}
-          label={grant.name}
-          hint={`Can reach ${grant.hosts.join(", ")}`}
-          value={chosen.includes(grant.name)}
-          onValueChange={(on) => onChange(toggle(chosen, grant.name, on))}
-        />
-      ))}
-    </SettingsCard>
+    <View style={{ gap: 8 }}>
+      <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.base ?? 14, fontWeight: "600" }}>Extra services</Text>
+      <SettingsCard>
+        {gone.map((name) => (
+          <SettingsSwitch
+            key={name}
+            testID={`kaw-grant-${name}`}
+            label={name}
+            hint="No longer offered to you"
+            value
+            onValueChange={() => onChange(toggle(chosen, name, false))}
+          />
+        ))}
+        {options.grants.map((grant) => (
+          <SettingsSwitch
+            key={grant.name}
+            testID={`kaw-grant-${grant.name}`}
+            label={grant.name}
+            hint={`Can reach ${grant.hosts.join(", ")}`}
+            value={chosen.includes(grant.name)}
+            onValueChange={(on) => onChange(toggle(chosen, grant.name, on))}
+          />
+        ))}
+      </SettingsCard>
+    </View>
   );
 }
 
@@ -209,7 +212,7 @@ export function SandboxFields({
   const set = (change: Partial<SandboxOptions>) => onChange({ ...value, ...change });
   return (
     <>
-      <Grants options={options} chosen={value.grants} onChange={(grants) => set({ grants })} />
+      <Grants theme={theme} options={options} chosen={value.grants} onChange={(grants) => set({ grants })} />
       {profiles.length > 1 && profile ? (
         <SettingsCard>
           <Type profiles={profiles} value={profile.name} onChange={(name) => set({ profile: name })} />
@@ -328,7 +331,7 @@ export function RestoreDialog({ theme, disk, onClose }: { theme: Theme; disk: Di
         </SettingsCard>
       ) : null}
       <GitAccountChoices accounts={gitAccounts} chosen={accounts} onChange={setAccounts} />
-      {options.data ? <Grants options={options.data} chosen={grants} onChange={setGrants} /> : null}
+      {options.data ? <Grants theme={theme} options={options.data} chosen={grants} onChange={setGrants} /> : null}
     </Dialog>
   );
 }
@@ -446,12 +449,7 @@ export function AccessDialog({ theme, workspace, options, onClose }: { theme: Th
         </View>
       ) : null}
       <GitServers theme={theme} servers={servers} address={address} onAddress={setAddress} onChange={setServers} />
-      {offersGrants ? (
-        <>
-          <Note theme={theme}>Extra services this sandbox may use.</Note>
-          <Grants options={options} chosen={grants} onChange={setGrants} />
-        </>
-      ) : null}
+      {offersGrants ? <Grants theme={theme} options={options} chosen={grants} onChange={setGrants} /> : null}
       <Note theme={theme}>All projects in this sandbox can use these. After saving, running agents may have to repeat a request.</Note>
     </Dialog>
   );
@@ -529,7 +527,7 @@ export function DeleteDialog({ theme, workspace, onClose }: { theme: Theme; work
         </Note>
       ) : null}
       <Note theme={theme} tone="normal" testID="kaw-delete-kept">
-        {`Its files, chats and sign-ins are kept${keptFor(days)}, and you can restore it under "Kept disks".${
+        {`Its files, chats and sign-ins are kept${keptFor(days)}, and you can restore it under "Deleted sandboxes".${
           // Without the options it isn't known how long.
           options.error ? "" : ` ${days ? "Then they are deleted for good. Until then" : "Until you delete them there"}, no new sandbox can be named "${workspace.name}".`
         }`}

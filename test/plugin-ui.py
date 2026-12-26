@@ -585,12 +585,22 @@ def group(pg, by):
 def sidebar_and_tabs(pg):
     """What Paseo itself shows of the two sandboxes."""
     open_sandbox(pg, "shop", shop_id)
+    if PATCHED:
+        # The hint about worktree scripts comes once the Git project's settings are read.
+        expect(on(pg, "workspace-new-tab-button")).to_be_visible()
+        pg.wait_for_timeout(5000)
+        expect(pg.locator('[data-testid^="worktree-setup-callout-"]')).to_have_count(0)
     open_sandbox(pg, "notes", notes_id)
     # One project each, named after the repository or the sandbox; none called "workspace".
     expect(project(pg, "remote:github.com/someone/online-shop")).to_be_visible()
     expect(project(pg, f"host:{notes_id}:/workspace/notes")).to_be_visible()
     expect(project(pg, f"host:{notes_id}:/workspace")).to_have_count(0)
     expect(on(pg, "workspace-new-tab-button")).to_be_visible()
+    if PATCHED:
+        # Each sandbox holds one project, so no row names it.
+        expect(pg.locator(f'[data-testid^="sidebar-workspace-row-{notes_id}:"]').first).to_be_visible()
+        expect(pg.locator(f'[data-testid^="sidebar-workspace-row-{shop_id}:"]').first).to_be_visible()
+        expect(pg.locator('[data-testid^="host-badge-"]').locator("visible=true")).to_have_count(0)
     shot(pg, "sidebar")
 
     on(pg, "workspace-new-tab-button").click()
@@ -611,15 +621,24 @@ def sidebar_and_tabs(pg):
     if PATCHED:
         group(pg, "status")
     on(pg, "sidebar-global-new-workspace").click()
-    on(pg, "host-picker-trigger").click()
-    for server_id in (notes_id, shop_id):
-        expect(pg.get_by_test_id(f"new-workspace-host-picker-option-{server_id}")).to_be_visible()
-    # Our build doesn't offer the home server.
-    expect(pg.get_by_test_id(f"new-workspace-host-picker-option-{home_id}")).to_have_count(0 if PATCHED else 1)
-    shot(pg, "new-workspace-hosts")
-    pg.keyboard.press("Escape")
     if PATCHED:
+        # A project says its sandbox, so there is none to choose, and every project is offered.
+        trigger = on(pg, "new-workspace-project-picker-trigger")
+        expect(trigger).to_be_visible()
+        expect(on(pg, "host-picker-trigger")).to_have_count(0)
+        for name in ("online-shop", "notes"):
+            trigger.click()
+            pg.get_by_text(name, exact=True).locator("visible=true").last.click()
+            expect(trigger).to_contain_text(name)
+            expect(on(pg, "host-picker-trigger")).to_have_count(0)
+        shot(pg, "new-workspace-one-sandbox")
         group(pg, "project")
+    else:
+        on(pg, "host-picker-trigger").click()
+        for server_id in (notes_id, shop_id, home_id):
+            expect(pg.get_by_test_id(f"new-workspace-host-picker-option-{server_id}")).to_be_visible()
+        shot(pg, "new-workspace-hosts")
+        pg.keyboard.press("Escape")
 
 
 # Every terminal the app makes, so that the one on screen can be found.
@@ -1098,8 +1117,8 @@ def restore(pg, api):
     expect(tid("kaw-projects-notes").locator('[data-testid^="kaw-row-"]').first).to_be_visible(timeout=60000)
     # Where disks are kept for ever, the dialog says nothing of days.
     for days, text in (
-            (None, 'are kept, and you can restore it under "Kept disks". Until you delete them there,'),
-            (14, 'are kept for 14 days, and you can restore it under "Kept disks". Then they are deleted for good.')):
+            (None, 'are kept, and you can restore it under "Deleted sandboxes". Until you delete them there,'),
+            (14, 'are kept for 14 days, and you can restore it under "Deleted sandboxes". Then they are deleted for good.')):
         api.kept_days = days
         pg.reload()
         open_screen(pg)
@@ -1552,6 +1571,7 @@ def by_account(pg, api):
     pg.get_by_test_id("kaw-agent-claude").locator("visible=true").get_by_role("switch").click()
     tid("kaw-confirm").click()
     expect(tid("kaw-agents-a000000000002")).to_have_text(re.compile(r"\bClaude(,|$)"))
+    expect(tid("kaw-key-a000000000001")).to_have_text(re.compile("^Replace (key|token)$"))
     tid("kaw-key-a000000000001").click()
     shot(pg, "account-key")
     tid("kaw-cancel").click()
@@ -1568,8 +1588,9 @@ def by_account(pg, api):
     assert selector.inner_text() == before, (before, selector.inner_text())
     open_accounts(pg)
     tid("kaw-more-a000000000001").click()
+    expect(tid("kaw-delete-a000000000001")).to_have_text("Remove")
     tid("kaw-delete-a000000000001").click()
-    expect(pg.get_by_text("Delete Team?")).to_be_visible()
+    expect(pg.get_by_text("Remove Team?")).to_be_visible()
     shot(pg, "account-delete")
     tid("kaw-confirm").click()
     expect(tid("kaw-account-a000000000001")).to_have_count(0)

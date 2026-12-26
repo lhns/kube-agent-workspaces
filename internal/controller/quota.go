@@ -46,7 +46,7 @@ type quotaHelp struct{ what, disk, compute string }
 var (
 	sandboxHelp = quotaHelp{
 		what:    "this sandbox",
-		disk:    "Delete a kept disk under Sandboxes, or ask the administrator for more.",
+		disk:    "Delete one of your deleted sandboxes for good under Sandboxes, or ask the administrator for more.",
 		compute: "Stop another sandbox, or ask the administrator for more.",
 	}
 	// Without a home server there is no Sandboxes page.

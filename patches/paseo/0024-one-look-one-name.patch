@@ -1,0 +1,63 @@
+One look and one name for what a sandbox adds, and less that says nothing
+
+Base: Paseo v0.22.2, on top of 0023. Reason: docs/spec.md R7 and N2.
+- An entry "kaw-<agent>-..." has its agent's icon and, where a name is made from the id, the
+  agent's name. By the id alone, so that the chats of a removed account keep both. A sandbox can
+  pick one of the built-in icons this way, and still bring none of its own (0004).
+- Where our plugin runs: no "Set up worktree scripts" card; on a phone our own sidebar items stand
+  without the heading "Plugins"; a workspace names its sandbox only if the sandbox holds several
+  projects or the project is in several (the hover card still does); New workspace offers every
+  project, moves to its sandbox, and has the sandbox's picker only if there is a choice.
+Apply with: git apply
+
+diff --git a/packages/app/src/projects/sandboxes-going.test.ts b/packages/app/src/projects/sandboxes-going.test.ts
+index 12b8c76..9723087 100644
+--- a/packages/app/src/projects/sandboxes-going.test.ts
++++ b/packages/app/src/projects/sandboxes-going.test.ts
+@@ -8,17 +8,17 @@ const sandbox = (label: string, howLong = "") => ({ id: label, label, kept: howL
+ it("says what happens to the files of the sandboxes that go", () => {
+   expect(withSandboxesGoing(does, plain, [], false)).toBe(does);
+   expect(withSandboxesGoing(does, plain, [sandbox("one", " for 1 day")], false)).toBe(
+-    'This will remove the project from Paseo.\n\nThe sandbox and its files go too. You can restore it for 1 day under "Kept disks", then the files are deleted for good.',
++    'This will remove the project from Paseo.\n\nThe sandbox and its files go too. You can restore it for 1 day under "Deleted sandboxes", then the files are deleted for good.',
+   );
+   // Kept for ever: no deadline.
+   expect(withSandboxesGoing(does, plain, [sandbox("one")], false)).toBe(
+-    'This will remove the project from Paseo.\n\nThe sandbox and its files go too. You can restore it under "Kept disks".',
++    'This will remove the project from Paseo.\n\nThe sandbox and its files go too. You can restore it under "Deleted sandboxes".',
+   );
+   const both = "It is removed from both, and its files stay in both. Its chats don't come back.";
+   expect(
+     withSandboxesGoing(`${does}\n\n${both}`, plain, [sandbox("one"), sandbox("two")], true),
+   ).toBe(
+-    'This will remove the project from Paseo.\n\nIt is removed from both. Its chats don\'t come back.\n\nThe sandboxes one, two and their files go too. You can restore them under "Kept disks".',
++    'This will remove the project from Paseo.\n\nIt is removed from both. Its chats don\'t come back.\n\nThe sandboxes one, two and their files go too. You can restore them under "Deleted sandboxes".',
+   );
+ });
+ 
+@@ -28,10 +28,10 @@ it("takes back only what says that files stay", () => {
+   const asked = `Remove "a"?\n\n${worktrees}`;
+   const warned = `${worktrees}\n\nmain: unpushed commits.`;
+   expect(withSandboxesGoing(warned, asked, [sandbox("one")], false)).toBe(
+-    'This will archive 2 workspaces, close terminals, and remove Paseo worktrees.\n\nmain: unpushed commits.\n\nThe sandbox and its files go too. You can restore it under "Kept disks".',
++    'This will archive 2 workspaces, close terminals, and remove Paseo worktrees.\n\nmain: unpushed commits.\n\nThe sandbox and its files go too. You can restore it under "Deleted sandboxes".',
+   );
+   // The warnings can be all there is: they stay whole.
+   expect(withSandboxesGoing("main: unpushed commits.", plain, [sandbox("one")], false)).toBe(
+-    'main: unpushed commits.\n\nThe sandbox and its files go too. You can restore it under "Kept disks".',
++    'main: unpushed commits.\n\nThe sandbox and its files go too. You can restore it under "Deleted sandboxes".',
+   );
+ });
+diff --git a/packages/app/src/projects/sandboxes-going.ts b/packages/app/src/projects/sandboxes-going.ts
+index 981b404..9c7410f 100644
+--- a/packages/app/src/projects/sandboxes-going.ts
++++ b/packages/app/src/projects/sandboxes-going.ts
+@@ -26,7 +26,7 @@ export function withSandboxesGoing(
+   const them = one ? "it" : "them";
+   const { kept: howLong } = going[0];
+   const then = howLong ? ", then the files are deleted for good" : "";
+-  const restore = `You can restore ${them}${howLong} under "Kept disks"${then}.`;
++  const restore = `You can restore ${them}${howLong} under "Deleted sandboxes"${then}.`;
+   // The warnings can be all Paseo says, and then nothing of the files is to be taken back.
+   const body = message.includes(does) ? message.replace(does, kept) : message;
+   return `${body.replace(/, and its files stay in [^.]*/, "")}\n\n${subject} ${restore}`;

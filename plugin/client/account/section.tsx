@@ -5,6 +5,44 @@ import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 import { Note, type Theme } from "../controls";
 
+// One account of either kind: its name and state, what there is to say, and what can be done,
+// with "Remove" last.
+export function AccountCard({
+  theme,
+  testID,
+  name,
+  icon,
+  state,
+  children,
+  buttons,
+}: {
+  theme: Theme;
+  testID: string;
+  name: string;
+  icon?: ReactNode;
+  state: { testID: string; text: string; color: string };
+  children: ReactNode;
+  buttons: ReactNode;
+}) {
+  return (
+    <SettingsCard testID={testID}>
+      <View style={{ padding: 16, gap: 8 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 }}>
+            {icon}
+            <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.lg ?? 16, fontWeight: "600", flexShrink: 1 }}>{name}</Text>
+          </View>
+          <Text testID={state.testID} style={{ color: state.color, fontSize: theme.fontSize?.base ?? 14, fontWeight: "500" }}>
+            {state.text}
+          </Text>
+        </View>
+        {children}
+        {buttons}
+      </View>
+    </SettingsCard>
+  );
+}
+
 export function Section({
   theme,
   testID,
