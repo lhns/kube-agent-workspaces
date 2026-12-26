@@ -248,7 +248,15 @@ func (in *Intake) store(ctx context.Context, userName string, spec v1alpha1.Acco
 	if err := in.own(user, acc); err != nil {
 		return 0, nil, err
 	}
-	if err := in.Create(ctx, acc); err != nil {
+	err = in.Create(ctx, acc)
+	if apierrors.IsInvalid(err) && accounts.TakesOmp(&acc.Spec.Harnesses) {
+		// The CRD is still the one from before omp. Without the mark it gets omp once that is
+		// updated (offerInOmp).
+		slog.Info("account not offered in omp: apply the chart's CRDs")
+		delete(acc.Annotations, v1alpha1.AnnotationOmp)
+		err = in.Create(ctx, acc)
+	}
+	if err != nil {
 		return 0, nil, err
 	}
 	if err := in.writeSecret(ctx, acc, data); err != nil {

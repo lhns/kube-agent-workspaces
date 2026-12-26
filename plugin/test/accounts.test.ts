@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addableAgents, unusableHint, vendorsFor, defaultName, entryId, firstVendor, keepSignIn, pendingSignIn, placeOfModel, restarter, signInFor, spentText } from "../client/account/model.ts";
+import { accountsIn, addableAgents, unusableHint, vendorsFor, defaultName, entryId, firstVendor, keepSignIn, pendingSignIn, placeOfModel, restarter, signInFor, spentText } from "../client/account/model.ts";
 import { createApi, type Account, type Fetch } from "../client/api.ts";
 
 const account = (id: string, label: string, more: Partial<Account> = {}): Account => ({
@@ -134,11 +134,31 @@ test("an unknown sign-in is told apart from a failed request", async () => {
 
 test("OpenCode and Oh My Pi offer the vendors that work there, and say why a subscription doesn't", () => {
   const vendor = (id: string, harnesses: string[]) => ({ id, label: id, billing: "vendor", harnesses, defaultHarnesses: harnesses, models: [] });
-  const vendors = [vendor("claude", ["claude"]), vendor("deepseek", ["claude", "codex", "opencode"])];
+  const vendors = [vendor("claude", ["claude"]), vendor("deepseek", ["claude", "codex", "opencode", "omp"])];
   assert.deepEqual(addableAgents(vendors), ["claude", "codex", "opencode", "omp"]);
   assert.deepEqual(vendorsFor(vendors, "omp").map((v) => v.id), ["deepseek"]);
   assert.deepEqual(vendorsFor(vendors, "claude").map((v) => v.id), ["claude", "deepseek"]);
   assert.equal(unusableHint([work], "claude"), null);
   assert.match(unusableHint([work], "omp")!, /only work in Claude/);
   assert.equal(unusableHint([], "opencode"), null);
+});
+
+test("an account that isn't listed is only called removed once the list was read again", () => {
+  const place = (known: boolean) => placeOfModel([work], "kaw-claude-a00000000000f", "m", () => known)!.account;
+  assert.equal(place(true).removed, true);
+  assert.equal(place(false).removed, undefined);
+  // Not among the choices until its name is known.
+  assert.equal(place(false).unnamed, true);
+  assert.equal(placeOfModel([work], "omp", "kaw-a00000000000f/m", () => false)!.account.unnamed, true);
+});
+
+test("which accounts a sandbox has, by agent", () => {
+  const entries = [
+    { provider: "claude", models: [{ id: "claude-opus-5-6" }] },
+    { provider: "kaw-claude-a000000000001" },
+    { provider: "kaw-codex-deepseek-chat" },
+    { provider: "opencode", models: [{ id: "litellm/m" }, { id: "kaw-a000000000002/m" }, { id: "kaw-a000000000002/n" }] },
+    { provider: "omp" },
+  ];
+  assert.deepEqual(accountsIn(entries), ["claude a000000000001", "opencode a000000000002"]);
 });

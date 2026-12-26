@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { Account } from "../client/api.ts";
 import { claudeLogin, codexFound, isAuthError, loginAfter } from "../client/account/login.ts";
-import { emptyState, providedLabel, signInNotice, type Situation } from "../client/account/notice.ts";
+import { emptyState, providedLabel, signInNotice, wasRemoved, type Situation } from "../client/account/notice.ts";
 import { otherKind, vendorChoices, vendorName } from "../client/account/vendors.ts";
 
 // What the harnesses of the image printed, as Paseo stored it in the chat, ids shortened.
@@ -85,6 +85,12 @@ test("an account added since is waited for, then the message can go to it", () =
   assert.deepEqual(signInNotice(own, at({ data, ready: new Set(["a1"]) }), failed)?.resend, { account: "a1" });
 });
 
+test("OpenCode's error of a removed account is told from one of the user's own models", () => {
+  assert.equal(wasRemoved("[System Error] Model unavailable: kaw-a000000000001/deepseek-v4-pro\n\ncode: provider.no-route"), true);
+  assert.equal(wasRemoved("[System Error] Model unavailable: openai/gpt"), false);
+  assert.equal(wasRemoved("It said: Model unavailable: kaw-a000000000001/m"), false);
+});
+
 test("a login of the sandbox made since: the message can be sent again", () => {
   assert.deepEqual(signInNotice(own, at({ login: "in" }), failed)?.resend, {});
 });
@@ -99,7 +105,7 @@ test("a refused account says so, by what can be done", () => {
   assert.equal(signInNotice(target, at({ data })), null);
   const key = { accounts: [account("a1", { provider: "anthropic" })], signIn: ["claude"] };
   assert.equal(signInNotice(target, at({ data: key }), failed)?.actions[0]?.kind, "key");
-  assert.equal(signInNotice(target, at(), failed)?.title, "This account was deleted.");
+  assert.equal(signInNotice(target, at(), failed)?.title, "This account was removed.");
 });
 
 test("the empty state only with no account of the user's and no login in the sandbox", () => {

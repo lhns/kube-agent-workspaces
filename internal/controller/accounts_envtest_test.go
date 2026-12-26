@@ -566,3 +566,50 @@ func TestAccountGetsOmp(t *testing.T) {
 	check(suite.c.Delete(ctx, both))
 	check(suite.c.Delete(ctx, claude))
 }
+
+// An Account CRD from before omp, which Helm doesn't update: accounts are added without it, and
+// get it once the CRD is there.
+func TestAccountOldCRD(t *testing.T) {
+	ctx := need(t)
+	user := newUser(t, "lena")
+	// harnesses sets what the CRD allows and waits until the API server goes by it.
+	harnesses := func(allowed ...any) {
+		eventually(t, "CRD changed", func() bool {
+			crd := &unstructured.Unstructured{}
+			crd.SetAPIVersion("apiextensions.k8s.io/v1")
+			crd.SetKind("CustomResourceDefinition")
+			check(suite.c.Get(ctx, client.ObjectKey{Name: "accounts.workspaces.lhns.github.io"}, crd))
+			versions, _, _ := unstructured.NestedSlice(crd.Object, "spec", "versions")
+			check(unstructured.SetNestedSlice(versions[0].(map[string]any), allowed,
+				"schema", "openAPIV3Schema", "properties", "spec", "properties", "harnesses", "items", "enum"))
+			check(unstructured.SetNestedSlice(crd.Object, versions, "spec", "versions"))
+			return suite.c.Update(ctx, crd) == nil
+		})
+		probe := &v1alpha1.Account{
+			ObjectMeta: metav1.ObjectMeta{Name: "a0000000000c1", Namespace: testNS},
+			Spec:       v1alpha1.AccountSpec{User: user.Name, Provider: "deepseek", Label: "probe", Models: []string{"m"}, Harnesses: []string{"omp"}},
+		}
+		eventually(t, "CRD in use", func() bool {
+			err := suite.c.Create(ctx, probe.DeepCopy(), client.DryRunAll)
+			return apierrors.IsInvalid(err) != slices.Contains(allowed, any("omp"))
+		})
+	}
+	harnesses("claude", "codex", "opencode")
+	restored := false
+	defer func() {
+		if !restored {
+			harnesses("claude", "codex", "opencode", "omp")
+		}
+	}()
+
+	acc := addAccount(t, accounts.CreateRequest{User: user.Name, Provider: "deepseek", Label: "old", Key: "sk-made-up-lena-01"})
+	if !slices.Equal(acc.Spec.Harnesses, []string{"opencode"}) || acc.Annotations[v1alpha1.AnnotationOmp] != "" {
+		t.Error(acc.Spec.Harnesses, acc.Annotations)
+	}
+	waitAccount(t, acc.Name, "ready", ready)
+
+	harnesses("claude", "codex", "opencode", "omp")
+	restored = true
+	waitAccount(t, acc.Name, "offered in omp", func(a *v1alpha1.Account) bool { return slices.Contains(a.Spec.Harnesses, "omp") })
+	check(suite.c.Delete(ctx, acc))
+}

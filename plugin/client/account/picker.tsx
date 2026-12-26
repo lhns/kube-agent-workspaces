@@ -3,7 +3,7 @@
 // apart from any chat; it draws the dialogs they ask for.
 import type { PluginHostProps } from "@getpaseo/plugin/client";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../data";
 import { openAccounts, store } from "../open";
 import { SignInDialog } from "../signin/dialog";
@@ -11,8 +11,8 @@ import { accounts as signIns } from "../signin/signin";
 import { AddAccountDialog } from "./add";
 import { restart, useAccounts, useRestarting } from "./data";
 import { hasOwnLogin, isAuthError, services, type OwnAgent } from "./login";
-import { addableAgents, defaultName, entryId, OWN, pendingSignIn, placeOfModel, unusableHint, type PendingSignIn, type Place } from "./model";
-import { emptyState, providedLabel, signInNotice, waiting, type Failed, type Notice, type Target } from "./notice";
+import { addableAgents, defaultName, entryId, inAgent, OWN, pendingSignIn, placeOfModel, unusableHint, type PendingSignIn, type Place } from "./model";
+import { emptyState, providedLabel, removedNotice, signInNotice, waiting, wasRemoved, type Failed, type Notice, type Target } from "./notice";
 import { answered, loginFor, sayFailed, saySignedIn, useOwnLogins, useSignInNews, type List } from "./own";
 import { useReadyAccounts } from "./ready";
 import { AccountSignIn } from "./sign-in";
@@ -78,6 +78,18 @@ export function ModelAccounts({ theme, host, layout, onAccounts, list }: PickerP
     if (unknown) void sandboxes.refetch();
   }, [unknown]);
 
+  // Since when something is known that the list of accounts may be older than: an entry of an
+  // account that isn't in it, or a refusal. The list is read again before that is said of it.
+  const doubts = useRef(new Map<string, number>());
+  const readSince = (doubt: string) => {
+    const at = doubts.current.get(doubt);
+    if (at !== undefined) return found.dataUpdatedAt > at;
+    doubts.current.set(doubt, Date.now());
+    // Asked while the picker or a chat is drawn.
+    queueMicrotask(() => void found.refetch());
+    return false;
+  };
+
   const own = (agent: OwnAgent) => `${host.id} ${agent}`;
   const loginOf = (agent: OwnAgent, at?: number) => loginFor(own(agent), logins[agent], at);
 
@@ -105,7 +117,7 @@ export function ModelAccounts({ theme, host, layout, onAccounts, list }: PickerP
 
     onAccounts({
       of(providerId, modelId) {
-        const place = placeOfModel(data.accounts, providerId, modelId);
+        const place = placeOfModel(data.accounts, providerId, modelId, readSince);
         const agent = place?.agent.id;
         if (!place || place.account.id !== OWN.id || !agent || !hasOwnLogin(agent)) return place;
         const login = loginOf(agent);
@@ -127,12 +139,11 @@ export function ModelAccounts({ theme, host, layout, onAccounts, list }: PickerP
       pending(agentId, present) {
         return data.accounts.flatMap((account, index) => {
           if (!account.harnesses.includes(agentId) || present.includes(account.id)) return [];
-          // Claude Code and Codex have an entry per account; the others get its models in one.
-          if (account.phase !== "Failed" && isReady.has(account.id) && hasOwnLogin(agentId)) return [];
+          if (account.phase !== "Failed" && isReady.has(inAgent(agentId, account.id))) return [];
           if (account.phase === "Failed") {
             return [{ id: account.id, label: account.label, order: index, note: account.message || "This account can't be used." }];
           }
-          const said = waiting(account, { sandbox: name, restarting, slow: isSlow.has(account.id) });
+          const said = waiting(account, { sandbox: name, restarting, slow: isSlow.has(inAgent(agentId, account.id)) });
           const restartAction = said.actions[0] ? { action: { label: `Restart ${name}`, run: restartNow } } : {};
           return [{ id: account.id, label: account.label, order: index, note: said.title, ...restartAction }];
         });
@@ -151,8 +162,12 @@ export function ModelAccounts({ theme, host, layout, onAccounts, list }: PickerP
       last: (agentId) => localStorage?.getItem(lastKey(agentId)) ?? undefined,
       used: (agentId, accountId) => localStorage?.setItem(lastKey(agentId), accountId),
       notice(providerId, modelId, failed) {
-        const place = placeOfModel(data.accounts, providerId, modelId);
+        const place = placeOfModel(data.accounts, providerId, modelId, readSince);
         const agent = place?.agent.id;
+        if (failed && !failed.latest && wasRemoved(failed.error)) return { title: removedNotice.past, past: removedNotice.past, actions: [] };
+        if (place?.account.removed && (!failed || failed.latest)) {
+          return { title: removedNotice.title, past: removedNotice.past, actions: [], choose: "Choose another account" };
+        }
         if (!place || !agent || !hasOwnLogin(agent)) return null;
         // Of an older turn it only says what happened, whatever the chat is on now.
         if (failed && !failed.latest) {
@@ -161,13 +176,16 @@ export function ModelAccounts({ theme, host, layout, onAccounts, list }: PickerP
         }
         // The administrator's models are not the user's to sign in to.
         if (place.account.provided) return null;
+        // It may be new, or gone since the list was read: nothing is said until that is known.
+        if (place.account.unnamed) return null;
+        if (failed && isAuthError(agent, failed.error) && place.account.id !== OWN.id && !readSince(`${place.account.id} ${failed.at}`)) return null;
         const target: Target = place.account.id === OWN.id ? { agent, kind: "own" } : { agent, kind: "account", id: place.account.id };
         const key = target.kind === "own" ? own(agent) : target.id;
         if (failed && isAuthError(agent, failed.error)) sayFailed(key, failed.at);
         const renewed = new Set(target.kind === "account" && failed && answered(key, failed.at) ? [key] : []);
         const said = signInNotice(
           target,
-          { data, sandbox: name, login: loginOf(agent, failed?.at), restarting, ready: isReady, slow: data.accounts.some((a) => isSlow.has(a.id)), renewed },
+          { data, sandbox: name, login: loginOf(agent, failed?.at), restarting, ready: new Set(data.accounts.filter((a) => isReady.has(inAgent(agent, a.id))).map((a) => a.id)), slow: data.accounts.some((a) => isSlow.has(inAgent(agent, a.id))), renewed },
           failed,
         );
         if (!said) return null;
@@ -185,7 +203,7 @@ export function ModelAccounts({ theme, host, layout, onAccounts, list }: PickerP
       },
       text: { agent: "Agent", account: "Account", switching: "It gets only part of this chat's history." },
     });
-  }, [data, onAccounts, logins.claude, logins.codex, ready, slow, restarting, news, sandbox?.name]);
+  }, [data, found.dataUpdatedAt, onAccounts, logins.claude, logins.codex, ready, slow, restarting, news, sandbox?.name]);
 
   if (!sandbox) return null;
   const signedIn = (key: string) => {

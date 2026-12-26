@@ -311,7 +311,7 @@ Anthropic, OpenAI, DeepSeek and OpenRouter.
 
 2. When upgrading, apply the new CRD, which Helm doesn't do:
    `kubectl apply -f crds/workspaces.lhns.github.io_accounts.yaml`.
-   With the old one, adding an account fails and none is offered in omp.
+   With the old one no account is offered in omp.
 3. Set `accounts.enabled: true`. LiteLLM restarts once.
 4. Optional: set `accounts.signIn.image` to a workspace image of the same release. Users then
    sign in to a Claude subscription in a dialog and copy a code from claude.ai, instead of

@@ -116,7 +116,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 
 1. Done, waiting for a look on the cluster: model selector as in the original, "Done", accounts in the settings, projects and sandboxes apart ([plan](projects-and-sandboxes.md)), any Git address by typing it.
 2. Published with main.80, waiting for a look on the cluster: one dialog to remove a project, Sandboxes in the Hosts menu, limits in plain words, kept disks that go after 14 days, Git accounts.
-3. Honest sign-ins in the model selector and the chat (built, waiting for a look on the cluster), and accounts that work without a restart.
+3. Honest sign-ins in the model selector and the chat (built, waiting for a look on the cluster), and accounts that work without a restart (built, ADR 0038).
 4. Own setup.
 5. ChatGPT accounts, once the trial with a real one has worked.
 6. Voice.

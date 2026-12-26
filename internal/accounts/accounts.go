@@ -232,6 +232,15 @@ func CheckModels(models []string) error {
 	return nil
 }
 
+// TakesOmp takes omp out of the list and reports whether it was there: an Account CRD from before
+// it refuses the whole account. Helm doesn't update CRDs.
+func TakesOmp(harnesses *[]string) bool {
+	left := slices.DeleteFunc(slices.Clone(*harnesses), func(h string) bool { return h == HarnessOmp })
+	found := len(left) < len(*harnesses)
+	*harnesses = left
+	return found
+}
+
 // CheckHarnesses checks where an account is to be offered. None is allowed: stored, not offered.
 func CheckHarnesses(p Provider, harnesses []string) error {
 	for i, h := range harnesses {

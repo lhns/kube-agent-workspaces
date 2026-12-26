@@ -635,7 +635,9 @@ else
   wait_for 300 "e2e-live Running" ws_is alice e2e-live Running
   live=$(obj alice e2e-live)
   in_live() { k exec "$live" -c session-server -- sh -c 'export http_proxy="$HTTP_PROXY"; '"$1"; }
-  # timed WHAT COMMAND... waits for it and says how long it took since $since; the spec asks for 10 s.
+  # The spec asks for 10 s; a small runner gets more.
+  limit=${KAW_E2E_ACCOUNT_MS:-20000}
+  # timed WHAT COMMAND... waits for it and says how long it took since $since.
   timed() {
     local what=$1 took
     shift
@@ -645,7 +647,7 @@ else
     done
     took=$(($(date +%s%3N) - since_ms))
     printf '%s after %d.%d s\n' "$what" $((took / 1000)) $((took % 1000 / 100))
-    [ "$took" -le "${KAW_E2E_ACCOUNT_MS:-20000}" ] || fail "$what took too long"
+    [ "$took" -le "$limit" ] || fail "$what took too long"
   }
   now() { since=$(date +%s) since_ms=$(date +%s%3N); }
   # call ID MODEL TEXT, with the stand-in the sandbox has for the account.
@@ -663,30 +665,69 @@ else
     id=$(sed -n 's/.*"id":"\(a[0-9a-f]*\)".*/\1/p' <<<"$out")
   }
   wait_for 120 "Paseo takes connections" listed_in ls claude
+  # Says in the sandbox, as Paseo tells the app, when each agent has another account than before,
+  # or one less. "changes" waits for all four and prints the seconds since $since_ms.
+  docker exec -i "$NODE" kubectl --kubeconfig /etc/kubernetes/admin.conf -n "$NS" exec -i "$live" -c session-server -- sh -c 'cat >/tmp/changes.mjs' <<'JS'
+import { createLeanHostClient } from "/opt/paseo/packages/client/dist/node/lean.js";
+const client = createLeanHostClient("127.0.0.1:6767", { clientId: "e2e", clientType: "cli", appVersion: "0.22.2", connectTimeoutMs: 15000, reconnect: { enabled: false } });
+await client.connect();
+const agents = { claude: "Claude Code", codex: "Codex", opencode: "OpenCode", omp: "omp" };
+const look = async () => {
+  const { entries } = await client.getProvidersSnapshot({});
+  const of = (agent) =>
+    agent === "claude" || agent === "codex"
+      ? entries.filter((e) => new RegExp(`^kaw-${agent}-a[0-9a-f]{12}$`).test(e.provider)).map((e) => e.provider)
+      : (entries.find((e) => e.provider === agent)?.models ?? []).map((m) => m.id.split("/")[0]).filter((id) => id.startsWith("kaw-"));
+  return Object.fromEntries(Object.keys(agents).map((agent) => [agent, [...new Set(of(agent))].sort().join()]));
+};
+const before = await look();
+const left = new Set(Object.keys(agents));
+console.log("ready");
+for (const end = Date.now() + 90000; left.size && Date.now() < end; await new Promise((f) => setTimeout(f, 200))) {
+  const now = await look();
+  for (const agent of left) if (now[agent] !== before[agent]) left.delete(agent), console.log(Date.now(), agents[agent]);
+}
+await client.close();
+process.exit(left.size ? 1 : 0);
+JS
+  watch_changes() {
+    in_live '/usr/local/bin/node /tmp/changes.mjs' >"$WORK/changes" &
+    watching=$!
+    wait_for 60 "the watcher" grep -q ready "$WORK/changes"
+  }
+  changes() { # WHAT
+    local at agent took
+    wait "$watching" || fail "$1: not in every agent: $(cat "$WORK/changes")"
+    while read -r at agent; do
+      [ "$at" != ready ] || continue
+      took=$((at - since_ms))
+      printf '%s, %s: %d.%d s\n' "$1" "$agent" $((took / 1000)) $((took % 1000 / 100))
+      [ "$took" -le "$limit" ] || fail "$1, $agent took too long"
+    done <"$WORK/changes"
+  }
   sandbox_uid=$(k get pod "$live" -o jsonpath='{.metadata.uid}')
   proxy_uid=$(k get pod -l "workspaces.lhns.github.io/name=$live,workspaces.lhns.github.io/role=proxy" -o jsonpath='{.items[*].metadata.uid}')
   [ -n "$proxy_uid" ] || fail "no proxy pod"
 
+  watch_changes
   now; add_account First; first=$id
-  timed "entry of a new account" listed_in ls "kaw-codex-$first"
-  timed "a call with it" answers "$first"
-  timed "its models in OpenCode" listed_in "models opencode" "kaw-$first/"
-  timed "its models in omp" listed_in "models omp" "kaw-$first/"
+  timed "a call with a new account" answers "$first"
+  changes "a new account"
   # A long answer to each of a chat and a bare call, while the accounts change.
   account_call "$first" "[long]" >"$WORK/long" &
   long=$!
   chat=$(in_live "cd /workspace && paseo run -q --no-wait --provider omp/kaw-$first/deepseek-v4-pro '[long]' 2>/dev/null" | tail -1)
   sleep 5
+  watch_changes
   now; add_account Second; second=$id
-  timed "entry of a second account" listed_in ls "Codex · Second"
-  timed "a call with it" answers "$second"
+  timed "a call with a second account" answers "$second"
+  changes "a second account"
   now; grep -qx 200 <<<"$(change alice PATCH "accounts/$second" '{"label":"Renamed"}')" || fail "rename"
   timed "the new name" listed_in ls "kaw-codex-$second .*Codex · Renamed"
+  watch_changes
   now; grep -qx 202 <<<"$(change alice DELETE "accounts/$second")" || fail "remove"
-  timed "the removed account's entry gone" unlisted_in ls "kaw-codex-$second"
-  timed "gone from OpenCode" unlisted_in "models opencode" "kaw-$second/"
-  timed "gone from omp" unlisted_in "models omp" "kaw-$second/"
-  timed "its calls refused" refuses "$second"
+  timed "a removed account's calls refused" refuses "$second"
+  changes "a removed account"
   kill -0 "$long" 2>/dev/null || fail "the long answer ended before the changes did"
   wait "$long" || fail "the long answer broke off"
   grep -q word479 "$WORK/long" && grep -q 'DONE' "$WORK/long" || fail "the long answer is not whole"

@@ -361,11 +361,20 @@ func (h *Handler) patchAccount(r *http.Request, acc *v1alpha1.Account) (int, any
 	if len(spec) == 0 {
 		return http.StatusOK, accountView(acc), nil
 	}
-	b, err := json.Marshal(map[string]any{"metadata": map[string]any{"uid": acc.UID}, "spec": spec})
-	if err != nil {
-		return 0, nil, err
+	patch := func() error {
+		b, err := json.Marshal(map[string]any{"metadata": map[string]any{"uid": acc.UID}, "spec": spec})
+		if err != nil {
+			return err
+		}
+		return h.o.Client.Patch(r.Context(), acc, client.RawPatch(types.MergePatchType, b))
 	}
-	if err := h.o.Client.Patch(r.Context(), acc, client.RawPatch(types.MergePatchType, b)); err != nil {
+	err := patch()
+	if apierrors.IsInvalid(err) && req.Harnesses != nil && accounts.TakesOmp(req.Harnesses) {
+		// The answer shows that it isn't offered there.
+		spec["harnesses"] = *req.Harnesses
+		err = patch()
+	}
+	if err != nil {
 		if apierrors.IsNotFound(err) {
 			return 0, nil, errNoAccount
 		}

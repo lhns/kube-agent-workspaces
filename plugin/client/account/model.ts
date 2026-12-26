@@ -9,13 +9,27 @@ const prefixed = ["opencode", "omp"];
 
 export interface Place {
   agent: { id: string; label: string };
-  account: { id: string; label: string; order: number; note?: string; name?: string; absent?: boolean; unnamed?: boolean; provided?: boolean };
+  account: { id: string; label: string; order: number; note?: string; name?: string; absent?: boolean; unnamed?: boolean; provided?: boolean; removed?: boolean };
   // The model without what tells the accounts apart.
   model: string;
 }
 
 // The names image/litellm-setup.js gives Paseo's entries and OpenCode's providers of an account.
 export const entryId = (agent: string, accountId: string) => `kaw-${agent}-${accountId.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+
+// An account in an agent, as text.
+export const inAgent = (agent: string, accountId: string) => `${agent} ${accountId}`;
+
+// The accounts that a sandbox's entries hold, each in its agent.
+export function accountsIn(entries: readonly { provider: string; models?: readonly { id: string }[] }[]): string[] {
+  return entries.flatMap(({ provider, models }) => {
+    const [, agent, id] = /^kaw-(claude|codex)-(a[0-9a-f]{12})$/.exec(provider) ?? [];
+    if (agent && id) return [inAgent(agent, id)];
+    if (!prefixed.includes(provider)) return [];
+    const ids = (models ?? []).flatMap((m) => /^kaw-(a[0-9a-f]{12})\//.exec(m.id)?.[1] ?? []);
+    return [...new Set(ids)].map((one) => inAgent(provider, one));
+  });
+}
 
 // The user's accounts come first, then the administrator's models, then the sandbox's own login.
 export const OWN = { id: "own", label: "This sandbox", order: 2000 };
@@ -27,11 +41,15 @@ function placed(account: Account, index: number): Place["account"] {
   return { id: account.id, label: account.label, order: index, ...(note ? { note } : {}) };
 }
 
-// Still in a sandbox that hasn't restarted since it was deleted.
-const removed = (id: string): Place["account"] => ({ id, label: "Removed account", name: "Removed account", order: 900, note: "This account was deleted.", absent: true });
+// Of a chat that used it; the sandbox itself loses its entry within seconds.
+const removed = (id: string): Place["account"] => ({ id, label: "Removed account", name: "Removed account", order: 900, note: "This account was removed.", absent: true, removed: true });
+// Its entry is there before the list of accounts was read again: it may be new.
+const unread = (id: string): Place["account"] => ({ id, label: "New account", order: 900, unnamed: true });
 
 // Which agent and account an entry's model belongs to; null: the entry is none of ours to group.
-export function placeOfModel(accounts: readonly Account[], providerId: string, modelId: string | null): Place | null {
+// `gone` says whether an account that isn't listed was removed.
+export function placeOfModel(accounts: readonly Account[], providerId: string, modelId: string | null, gone: (id: string) => boolean = () => true): Place | null {
+  const missing = (id: string) => (gone(id) ? removed(id) : unread(id));
   const find = (matches: (account: Account) => boolean) => {
     const index = accounts.findIndex(matches);
     return index < 0 ? undefined : placed(accounts[index]!, index);
@@ -44,24 +62,23 @@ export function placeOfModel(accounts: readonly Account[], providerId: string, m
     const model = modelId!.slice(slash + 1);
     if (prefix === "litellm") return at(providerId, SHARED, model);
     if (!/^kaw-a[0-9a-f]{12}$/.test(prefix)) return at(providerId, OWN, model);
-    return at(providerId, find((a) => `kaw-${a.id}` === prefix) ?? removed(prefix.slice(4)), model);
+    return at(providerId, find((a) => `kaw-${a.id}` === prefix) ?? missing(prefix.slice(4)), model);
   }
   const [, agent, rest] = /^kaw-(claude|codex)-(.+)$/.exec(providerId) ?? [];
   if (!agent || !rest) return null;
   const account = find((a) => entryId(agent, a.id) === providerId);
-  return at(agent, account ?? (/^a[0-9a-f]{12}$/.test(rest) ? removed(rest) : SHARED), modelId ?? "");
+  return at(agent, account ?? (/^a[0-9a-f]{12}$/.test(rest) ? missing(rest) : SHARED), modelId ?? "");
 }
 
-// The agents a new account can be offered in by any vendor. Oh My Pi takes what OpenCode takes.
+// The agents a new account can be offered in by any vendor.
 export function addableAgents(vendors: readonly Vendor[]): string[] {
-  const agents = [...new Set(vendors.flatMap((v) => v.harnesses))];
-  return agents.includes("opencode") && !agents.includes("omp") ? [...agents, "omp"] : agents;
+  return [...new Set(vendors.flatMap((v) => v.harnesses))];
 }
 
 // The vendors whose accounts can be added from an agent's picker: at OpenCode and Oh My Pi only
 // those that work there, which a subscription of Claude doesn't.
 export function vendorsFor(vendors: readonly Vendor[], agent: string | undefined): Vendor[] {
-  return vendors.filter((v) => !agent || !prefixed.includes(agent) || v.harnesses.includes("opencode"));
+  return vendors.filter((v) => !agent || !prefixed.includes(agent) || v.harnesses.includes(agent));
 }
 
 // Why an account the user has is not among an agent's.
