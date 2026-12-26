@@ -248,6 +248,8 @@ export function NewSandboxDialog({ theme, workspaces, disks, onClose, onCreated 
       theme={theme}
       title="New sandbox"
       action="Create"
+      // With accounts to choose, a phone's sheet doesn't hold it all.
+      long={gitAccounts.length > 0}
       ready={name !== "" && !kept && !taken}
       onSubmit={async () => {
         const workspace = await api.create(newWorkspace(name, form.options, [], chosen));
@@ -297,6 +299,7 @@ export function RestoreDialog({ theme, disk, onClose }: { theme: Theme; disk: Di
       theme={theme}
       title={`Restore ${disk.name}?`}
       action="Restore"
+      long={gitAccounts.length > 0}
       onSubmit={async () => {
         const workspace = await api.create({
           name: disk.name,

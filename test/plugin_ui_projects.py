@@ -941,6 +941,8 @@ def git_accounts(pg, api):
     api.disks["old"] = {"name": "old", "storage": "1Gi", "createdAt": "2026-01-01T00:00:00Z", "repository": None, "until": 0}
     on(pg, "kaw-kept-restore-old").click(timeout=60000)
     expect(on(pg, "kaw-git-account-on-git.example.org")).to_be_visible()
+    buttons_show = lambda: expect(on(pg, "kaw-confirm")).to_be_in_viewport(ratio=1)
+    buttons_show()
     on(pg, "kaw-cancel").click()
     expect(on(pg, "kaw-cancel")).to_have_count(0)
     del api.disks["old"]
@@ -948,8 +950,9 @@ def git_accounts(pg, api):
     ui.open_menu(pg)
     on(pg, "sidebar-sandbox-new").click()
     expect(on(pg, "kaw-git-account-on-git.example.org")).to_be_visible()
+    buttons_show()
     shot(pg, f"{prefix}new-sandbox-git-accounts")
-    on_a_phone_too(pg, "new-sandbox-git-accounts")
+    on_a_phone_too(pg, "new-sandbox-git-accounts", buttons_show)
     on(pg, "kaw-cancel").click()
     expect(on(pg, "kaw-name")).to_have_count(0)
 
