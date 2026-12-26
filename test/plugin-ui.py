@@ -574,6 +574,14 @@ def project(pg, key):
     return pg.get_by_test_id(f"sidebar-project-row-{key}")
 
 
+def group(pg, by):
+    """How the sidebar's list is grouped."""
+    on(pg, "sidebar-display-preferences-menu").click()
+    pg.get_by_test_id("sidebar-display-grouping").click()
+    pg.get_by_test_id(f"sidebar-grouping-{by}").click()
+    pg.keyboard.press("Escape")
+
+
 def sidebar_and_tabs(pg):
     """What Paseo itself shows of the two sandboxes."""
     open_sandbox(pg, "shop", shop_id)
@@ -599,7 +607,10 @@ def sidebar_and_tabs(pg):
     on_screen(pg, "term-42", "/workspace/notes")
     shot(pg, "terminal")
 
-    pg.get_by_test_id("sidebar-global-new-workspace").click()
+    # Grouped by project our build has no '+' at the top; grouped otherwise it is Paseo's.
+    if PATCHED:
+        group(pg, "status")
+    on(pg, "sidebar-global-new-workspace").click()
     on(pg, "host-picker-trigger").click()
     for server_id in (notes_id, shop_id):
         expect(pg.get_by_test_id(f"new-workspace-host-picker-option-{server_id}")).to_be_visible()
@@ -607,6 +618,8 @@ def sidebar_and_tabs(pg):
     expect(pg.get_by_test_id(f"new-workspace-host-picker-option-{home_id}")).to_have_count(0 if PATCHED else 1)
     shot(pg, "new-workspace-hosts")
     pg.keyboard.press("Escape")
+    if PATCHED:
+        group(pg, "project")
 
 
 # Every terminal the app makes, so that the one on screen can be found.
@@ -736,8 +749,12 @@ def new_project(pg):
         add_project(pg)
         sheet(pg)
         close_sheet(pg)
-    on(pg, "sidebar-global-new-workspace").click()
-    pg.wait_for_url(re.compile("/plugin/"))
+    # Without a project there is no '+' that could be taken for one that adds a project.
+    if PATCHED:
+        expect(pg.get_by_test_id("sidebar-global-new-workspace")).to_have_count(0)
+    else:
+        on(pg, "sidebar-global-new-workspace").click()
+        pg.wait_for_url(re.compile("/plugin/"))
     expect(tid("kaw-new")).to_be_visible()
     expect(on(pg, "host-picker-trigger")).to_have_count(0)
 

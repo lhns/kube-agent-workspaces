@@ -60,15 +60,15 @@ def phone_sheet(pg, name, check):
     resize(pg, ui.DESKTOP)
 
 
-def group(pg, by):
-    on(pg, "sidebar-display-preferences-menu").click()
-    pg.get_by_test_id("sidebar-display-grouping").click()
-    pg.get_by_test_id(f"sidebar-grouping-{by}").click()
+def heading(pg, word):
+    """The word over the sidebar's list."""
+    return pg.get_by_text(word, exact=True).locator("visible=true")
 
 
 def sidebar(pg):
     """Grouped by project: "Projects", no '+' at the top, and each project's own."""
-    expect(on(pg, "sidebar-workspaces-section-header")).to_contain_text("Projects", timeout=60000)
+    expect(heading(pg, "Projects")).to_be_visible(timeout=60000)
+    expect(heading(pg, "Workspaces")).to_have_count(0)
     expect(pg.get_by_test_id("sidebar-global-new-workspace")).to_have_count(0)
     pg.mouse.move(900, 500)
     plus = pg.locator('[data-testid^="sidebar-project-new-worktree-"]').first
@@ -79,14 +79,12 @@ def sidebar(pg):
     shot(pg, "sidebar-projects")
     pg.mouse.move(900, 500)
     # Grouped otherwise there are no project rows: Paseo's '+' is there, and Paseo's word.
-    group(pg, "status")
-    pg.keyboard.press("Escape")
-    expect(on(pg, "sidebar-workspaces-section-header")).to_contain_text("Workspaces")
+    ui.group(pg, "status")
+    expect(heading(pg, "Workspaces")).to_be_visible()
     expect(on(pg, "sidebar-global-new-workspace")).to_be_visible()
     shot(pg, "sidebar-status")
-    group(pg, "project")
-    pg.keyboard.press("Escape")
-    expect(on(pg, "sidebar-workspaces-section-header")).to_contain_text("Projects")
+    ui.group(pg, "project")
+    expect(heading(pg, "Projects")).to_be_visible()
 
 
 def nobody(pg):

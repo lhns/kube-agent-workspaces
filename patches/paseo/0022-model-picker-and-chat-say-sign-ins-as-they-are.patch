@@ -236,10 +236,10 @@ index f47f418..4a81a96 100644
    },
  }));
 diff --git a/packages/app/src/components/model-accounts.test.ts b/packages/app/src/components/model-accounts.test.ts
-index d7a9927..bfc86cd 100644
+index d7a9927..af3f924 100644
 --- a/packages/app/src/components/model-accounts.test.ts
 +++ b/packages/app/src/components/model-accounts.test.ts
-@@ -5,6 +5,10 @@ import {
+@@ -5,6 +5,11 @@ import {
    accountName,
    firstUsableAccount,
    groupModelAccounts,
@@ -247,10 +247,11 @@ index d7a9927..bfc86cd 100644
 +  replacementFor,
 +  shownAccount,
 +  signedOutLabels,
++  toSignInTo,
    pickAccountModel,
    selectedAccount,
    toAccountProvider,
-@@ -250,3 +254,104 @@ describe("the picker with accounts", () => {
+@@ -250,3 +255,108 @@ describe("the picker with accounts", () => {
      expect(projectModelPicker(input(), state).accounts).toBeNull();
    });
  });
@@ -325,6 +326,10 @@ index d7a9927..bfc86cd 100644
 +    const selected = { agentId: "claude", account };
 +    expect(shownAccount(from, "claude", null, selected)).toBeNull();
 +    expect(shownAccount(from, "claude", "shared", selected)?.id).toBe("shared");
++    // A new chat with nothing chosen says so too, unless there are models to use.
++    expect(toSignInTo(from)).toBeNull();
++    const alone = groupModelAccounts([providers[0]!], signedOut({ empty: () => empty }));
++    expect(toSignInTo(alone)).toEqual({ provider: "claude", modelId: "opus" });
 +    expect(signedOutLabels(from, "claude", "opus")).toEqual({
 +      model: "Claude Code",
 +      account: "Sign in",
@@ -356,7 +361,7 @@ index d7a9927..bfc86cd 100644
 +  });
 +});
 diff --git a/packages/app/src/components/model-accounts.ts b/packages/app/src/components/model-accounts.ts
-index 16359d8..453e125 100644
+index 16359d8..1e3f555 100644
 --- a/packages/app/src/components/model-accounts.ts
 +++ b/packages/app/src/components/model-accounts.ts
 @@ -1,4 +1,8 @@
@@ -450,7 +455,7 @@ index 16359d8..453e125 100644
    const own = rows.some((row) => row.provider === selectedProvider);
    return {
      id: own ? selectedProvider : account.providerId,
-@@ -178,9 +215,69 @@ export function selectedAccount(
+@@ -178,9 +215,81 @@ export function selectedAccount(
    return account ? { agent, account } : null;
  }
  
@@ -506,6 +511,18 @@ index 16359d8..453e125 100644
 +}
 +
 +/**
++ * What a new chat with nothing chosen starts with where Claude has neither an account nor a login
++ * nor provided models: Claude's default, so that the closed picker says to sign in.
++ */
++export function toSignInTo(grouped: GroupedModels): { provider: string; modelId: string } | null {
++  const agent = grouped.agents.get("claude");
++  if (!agent || !grouped.empty.has(agent.id) || firstUsableAccount(agent)) return null;
++  const models = agent.accounts.flatMap((account) => account.models);
++  const found = models.find((model) => model.row.isDefault) ?? models[0];
++  return found ? { provider: found.row.provider, modelId: found.row.modelId } : null;
++}
++
++/**
 + * What a new chat moves to when its chosen model can't be used: a usable account of the same
 + * agent. Null: it stays.
 + */
@@ -523,7 +540,7 @@ index 16359d8..453e125 100644
  }
  
  /** What choosing an account selects: the same model if it has it, else its default. */
-@@ -193,7 +290,7 @@ export function pickAccountModel(
+@@ -193,7 +302,7 @@ export function pickAccountModel(
      .get(target.agentId)
      ?.accounts.find((a) => a.id === target.accountId);
    // One with a note can't be used: it is shown, and nothing is switched to it.
@@ -532,7 +549,7 @@ index 16359d8..453e125 100644
    const selected = selectedAccount(grouped, current.provider, current.model);
    const name = selected?.account.models.find(
      (m) => m.row.provider === current.provider && m.row.modelId === current.model,
-@@ -212,5 +309,23 @@ export function accountName(
+@@ -212,5 +321,23 @@ export function accountName(
    selectedModel: string,
  ): string | null {
    const selected = selectedAccount(grouped, selectedProvider, selectedModel);
@@ -945,10 +962,10 @@ index 0000000..d3eb143
 +  },
 +}));
 diff --git a/packages/app/src/components/use-model-accounts.ts b/packages/app/src/components/use-model-accounts.ts
-index cf4b60d..47d4e08 100644
+index cf4b60d..6c20c3a 100644
 --- a/packages/app/src/components/use-model-accounts.ts
 +++ b/packages/app/src/components/use-model-accounts.ts
-@@ -1,7 +1,13 @@
+@@ -1,7 +1,14 @@
 -import { useMemo } from "react";
 +import { useEffect, useMemo, useRef } from "react";
  import type { ProviderSelectorProvider } from "@/provider-selection/provider-selection";
@@ -960,11 +977,12 @@ index cf4b60d..47d4e08 100644
 +  replacementFor,
 +  selectedAccount,
 +  signedOutLabels,
++  toSignInTo,
 +} from "./model-accounts";
  
  /** The picker's providers by agent and account, for a host that has accounts. */
  export function useGroupedModels(
-@@ -21,15 +27,48 @@ export function useSelectedAccount(
+@@ -21,15 +28,53 @@ export function useSelectedAccount(
    providers: readonly ProviderSelectorProvider[],
    selectedProvider: string,
    selectedModel: string,
@@ -1001,8 +1019,13 @@ index cf4b60d..47d4e08 100644
 +  const selectRef = useRef(select);
 +  selectRef.current = select;
 +  useEffect(() => {
-+    if (!byAccount || !selectedProvider) return;
++    if (!byAccount) return;
 +    const { accounts, grouped } = byAccount;
++    if (!selectedProvider) {
++      const invitation = toSignInTo(grouped);
++      if (invitation) selectRef.current(invitation.provider, invitation.modelId);
++      return;
++    }
 +    const current = { provider: selectedProvider, model: selectedModel };
 +    const next = replacementFor(grouped, current, (agent) => accounts.last?.(agent));
 +    if (next) {
@@ -1313,7 +1336,7 @@ index 2324d48..c9a2826 100644
        searchProviders: canSwitchProvider ? grouped.providers : [],
      };
 diff --git a/packages/app/src/composer/index.tsx b/packages/app/src/composer/index.tsx
-index 24eea65..d432aed 100644
+index 24eea65..9662c8d 100644
 --- a/packages/app/src/composer/index.tsx
 +++ b/packages/app/src/composer/index.tsx
 @@ -203,6 +203,7 @@ import { readClipboardImage } from "./clipboard-image";
@@ -1386,11 +1409,10 @@ index 24eea65..d432aed 100644
    const stagedSwitchBannerNode = useMemo(() => {
      if (!stagedSwitch || !stagedProviderLabel || isStagedSwitchInFlight) return null;
      const switching = isAgentRunning
-@@ -2409,6 +2442,8 @@ function ComposerContentImpl({
+@@ -2409,6 +2442,7 @@ function ComposerContentImpl({
                />
              ) : null}
              {isFullscreen ? null : stagedSwitchBannerNode}
-+            {isFullscreen ? null : signInNoticeNode}
 +            {isFullscreen ? null : signInNoticeNode}
              {!isFullscreen && sendErrorNode}
  
