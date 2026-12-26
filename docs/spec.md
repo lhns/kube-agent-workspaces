@@ -16,6 +16,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 - **P1.** Create a project with a name of your choice. It gets a new sandbox, unless you choose one of yours under "More options". It is in the sidebar at once, with a spinner until it is ready.
 - **P2.** Have several projects in one sandbox.
 - **P3.** Remove a project without losing its sandbox. One dialog asks, in Paseo's look; for the last project of a sandbox it has a checkbox "Delete the sandbox too", which is on, as the sandbox can be restored.
+- **P4.** The heading over the list in the sidebar is "Projects" while it is grouped by project. Everywhere else "workspace" stays Paseo's word.
 
 ## Sandboxes
 
@@ -33,6 +34,8 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 - **A4.** Accounts are managed in Paseo's settings. "Manage accounts" in the model selector leads there.
 - **A5.** Any Git server on the internet works by typing its address; nobody has to list it first. An SSH address such as `git@HOST:PATH` is turned into the https one, since sandboxes only connect over https. The address a user types for a project or an account is opened for that sandbox only, and an agent can't open one. Only servers on private networks need the administrator.
 - **A6.** Git accounts: sign in to GitHub with a button and a code, and it stays signed in; for other servers such as Forgejo, address and token. Several are possible. Each sandbox has the ones chosen for it, since its projects share them, and none by default. A project from one of the accounts proposes that account, visibly, also when its address was pasted. Searching and copying private repositories then work everywhere, also into a new sandbox, and the token stays out of the sandboxes.
+- **A7.** The model selector never says something about a sign-in that isn't so. It lists the user's accounts by name first, then "Provided: NAME" for the administrator's models. A sign-in that was made inside a sandbox shows only if it is there, as "This sandbox", last. With no account for an agent there is no list of models that wouldn't work, but one button to sign in, once for all sandboxes; for ChatGPT it is the sign-in of the sandbox until there are ChatGPT accounts.
+- **A8.** When a sign-in is missing or has ended, the chat says so in a sentence with a button, not the vendor's error. What was typed isn't lost.
 
 ## Own setup
 
@@ -103,8 +106,8 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 ## Order
 
 1. Done, waiting for a look on the cluster: model selector as in the original, "Done", accounts in the settings, projects and sandboxes apart ([plan](projects-and-sandboxes.md)), any Git address by typing it.
-2. One dialog to remove a project, Sandboxes in the Hosts menu, limits in plain words, kept disks that go after 14 days.
-3. Git accounts.
+2. Published with main.80, waiting for a look on the cluster: one dialog to remove a project, Sandboxes in the Hosts menu, limits in plain words, kept disks that go after 14 days, Git accounts.
+3. Honest sign-ins in the model selector and the chat.
 4. Own setup.
 5. ChatGPT accounts, once the trial with a real one has worked.
 6. Voice.
