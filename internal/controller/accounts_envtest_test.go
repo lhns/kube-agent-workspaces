@@ -216,7 +216,7 @@ func TestAccount(t *testing.T) {
 	full := "u/" + user.Name + "/" + acc.Name + "/claude-opus-5-6"
 	d := deploymentsOf(acc.Name)
 	if len(d) != 2 || d[0].Name != full || d[0].Model != "anthropic/claude-opus-5-6" || d[0].APIBase != "https://api.anthropic.com" || d[0].APIKey != secret || d[0].Free ||
-		d[0].Price == nil || d[0].Price.Output != 20 || d[1].Price != nil {
+		d[0].Price == nil || d[0].Price.Output != 20 || d[0].Price.WebSearch != 10 || d[1].Price != nil {
 		t.Fatalf("deployments: %d", len(d))
 	}
 	var own llm.User

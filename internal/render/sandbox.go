@@ -358,11 +358,12 @@ func (l *LLM) accounts() string {
 		Label     string           `json:"label"`
 		Harnesses []string         `json:"harnesses"`
 		Models    []accounts.Model `json:"models"`
+		WebSearch bool             `json:"webSearch,omitempty"`
 		Key       string           `json:"key"`
 	}
 	out := make([]account, len(l.Accounts))
 	for i, a := range l.Accounts {
-		out[i] = account{a.ID, a.Label, a.Harnesses, a.Models, AccountPlaceholder(a.ID)}
+		out[i] = account{a.ID, a.Label, a.Harnesses, a.Models, a.WebSearch, AccountPlaceholder(a.ID)}
 	}
 	b, err := json.Marshal(out)
 	if err != nil {

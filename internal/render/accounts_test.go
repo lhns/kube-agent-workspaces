@@ -26,7 +26,7 @@ func TestAccounts(t *testing.T) {
 
 	model := []accounts.Model{{Name: "claude-opus-5-6", ContextWindow: 1000000, MaxOutputTokens: 128000}}
 	with.LLM.Accounts = []Account{
-		{ID: "a000000000001", Label: "Work $(HOME)", Harnesses: []string{"claude"}, Models: model, Key: []byte("sk-one")},
+		{ID: "a000000000001", Label: "Work $(HOME)", Harnesses: []string{"claude"}, Models: model, WebSearch: true, Key: []byte("sk-one")},
 		{ID: "a000000000002", Label: "Home", Harnesses: []string{"codex"}, Models: model, Key: []byte("sk-two")},
 	}
 	tls := files(with)[configFileTLS]
@@ -46,7 +46,8 @@ func TestAccounts(t *testing.T) {
 		t.Error("a key in the ConfigMap")
 	}
 	env := envOf(with.PodTemplate("10.0.0.9").Spec.Containers[0])[EnvAccounts]
-	if !strings.Contains(env, `"label":"Work $$(HOME)"`) || !strings.Contains(env, `"key":"placeholder_account_a000000000002"`) || strings.Contains(env, "sk-") {
+	if !strings.Contains(env, `"label":"Work $$(HOME)"`) || !strings.Contains(env, `"key":"placeholder_account_a000000000002"`) || strings.Contains(env, "sk-") ||
+		strings.Count(env, `"webSearch":true`) != 1 {
 		t.Error(env)
 	}
 	d := with.Deployment(1, "h")

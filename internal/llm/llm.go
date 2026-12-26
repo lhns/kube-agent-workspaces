@@ -54,9 +54,9 @@ type Deployment struct {
 }
 
 // Price is in dollars per million tokens. CacheWrite keeps for 5 minutes, CacheWriteHour for
-// an hour.
+// an hour. WebSearch is per thousand searches at the vendor.
 type Price struct {
-	Input, Output, CacheWrite, CacheWriteHour, CacheRead float64
+	Input, Output, CacheWrite, CacheWriteHour, CacheRead, WebSearch float64
 }
 
 // API is what the controller needs of LiteLLM. User and Key return nil if there is none.

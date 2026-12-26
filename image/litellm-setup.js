@@ -84,7 +84,7 @@ function codexCatalog(offered, own) {
 }
 
 // Claude Code on LiteLLM, with a model for each of Claude's own names.
-function claudeEntry(label, token, m, roles, own) {
+function claudeEntry(label, token, m, roles, own, webSearch) {
   return {
     label,
     env: {
@@ -107,8 +107,9 @@ function claudeEntry(label, token, m, roles, own) {
       }),
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
     },
-    // Web search is a tool of Anthropic's servers.
-    disallowedTools: ["WebSearch"],
+    // Web search is a tool of Anthropic's servers: LiteLLM's filter lets it through only to an
+    // account there.
+    ...(!webSearch && { disallowedTools: ["WebSearch"] }),
   };
 }
 
@@ -140,7 +141,7 @@ function entries() {
     const offered = a.models.map((m) => ({ ...m, context: m.contextWindow }));
     const role = (kind) => (offered.find((m) => m.name.includes(kind)) ?? offered[0]).name;
     const roles = { haiku: role("haiku"), sonnet: role("sonnet"), opus: role("opus") };
-    add("claude", a.id, offered, claudeEntry(`Claude Code · ${a.label}`, a.key, offered[0], roles, true));
+    add("claude", a.id, offered, claudeEntry(`Claude Code · ${a.label}`, a.key, offered[0], roles, true, a.webSearch));
   }
 
   // One catalog for the administrator's models, one per account: two may name the same model.
