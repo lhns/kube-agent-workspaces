@@ -354,15 +354,16 @@ func (l *LLM) accounts() string {
 		return ""
 	}
 	type account struct {
-		ID        string           `json:"id"`
-		Label     string           `json:"label"`
-		Harnesses []string         `json:"harnesses"`
-		Models    []accounts.Model `json:"models"`
-		Key       string           `json:"key"`
+		ID          string           `json:"id"`
+		Label       string           `json:"label"`
+		Harnesses   []string         `json:"harnesses"`
+		Models      []accounts.Model `json:"models"`
+		AtAnthropic bool             `json:"atAnthropic,omitempty"`
+		Key         string           `json:"key"`
 	}
 	out := make([]account, len(l.Accounts))
 	for i, a := range l.Accounts {
-		out[i] = account{a.ID, a.Label, a.Harnesses, a.Models, AccountPlaceholder(a.ID)}
+		out[i] = account{a.ID, a.Label, a.Harnesses, a.Models, a.AtAnthropic, AccountPlaceholder(a.ID)}
 	}
 	b, err := json.Marshal(out)
 	if err != nil {

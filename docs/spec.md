@@ -105,6 +105,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 | Patch 0017: plugins can use Paseo's button | R3 | new: all our buttons are Paseo's own; not yet tried on the cluster |
 
 | Browser's own boxes for confirming | against R6 | replaced by patch 0018; without the plugin and in Paseo's own apps they stay |
+| LiteLLM's filter lets through all that Claude Code sends, auto mode's checks included, and web search for Anthropic accounts; the image's CI runs the agents against it | A10 | new; not yet tried on the cluster or with a real account |
 | Limits of the cluster in plain words, retried every 10 s | R6, S4 | new; not yet tried on the cluster |
 
 ## Order

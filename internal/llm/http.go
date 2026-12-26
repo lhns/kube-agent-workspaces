@@ -304,6 +304,10 @@ func params(d Deployment) map[string]any {
 		p["input_cost_per_token"], p["output_cost_per_token"] = c.Input/m, c.Output/m
 		p["cache_creation_input_token_cost"], p["cache_read_input_token_cost"] = c.CacheWrite/m, c.CacheRead/m
 		p["cache_creation_input_token_cost_above_1hr"] = c.CacheWriteHour / m
+		// LiteLLM's table is by how much a search reads, which Anthropic doesn't distinguish.
+		search := c.WebSearch / 1000
+		p["search_context_cost_per_query"] = map[string]float64{
+			"search_context_size_low": search, "search_context_size_medium": search, "search_context_size_high": search}
 	}
 	if d.Free {
 		p["input_cost_per_token"], p["output_cost_per_token"] = 0, 0

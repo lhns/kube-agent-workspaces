@@ -73,6 +73,8 @@ type Account struct {
 	Label     string
 	Harnesses []string
 	Models    []accounts.Model
+	// AtAnthropic is what accounts.Provider says.
+	AtAnthropic bool
 	// Key is the workspace's key for this account.
 	Key []byte
 }

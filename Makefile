@@ -1,6 +1,6 @@
 ENVTEST_K8S_VERSION ?= 1.37.x
 
-.PHONY: generate build vet test chart-crd chart-check e2e
+.PHONY: generate build vet test filter-test chart-crd chart-check e2e
 
 # DeepCopy, CRDs and the two Roles. Rerun after changing api/ or a +kubebuilder:rbac marker.
 generate:
@@ -19,6 +19,10 @@ vet:
 # envtest does not build on Windows: run this target in a golang container there.
 test:
 	KUBEBUILDER_ASSETS="$$(go tool setup-envtest use $(ENVTEST_K8S_VERSION) -p path)" go test ./...
+
+# The filter in front of LiteLLM, without LiteLLM.
+filter-test:
+	python3 test/litellm/filter_test.py
 
 # The chart ships copies of the generated CRDs (Helm installs crds/ before templates).
 chart-crd:
