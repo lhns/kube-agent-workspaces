@@ -146,6 +146,11 @@ that server ([ADR 0035](../../docs/adr/0035-git-servers-and-accounts-per-sandbox
 to be set for public servers. Private networks stay closed: the proxies and the controller refuse
 private, loopback and link-local addresses, whatever a name leads to.
 
+Sandboxes connect over https only. The app takes an address in SSH form (`git@HOST:PATH`,
+`ssh://…`, `git://…`) as the https one, and git in a sandbox does the same for GitHub and for the
+servers opened or chosen for it, so that submodules named that way are fetched. Without accounts
+(`accounts.enabled: false`) git does it for GitHub alone.
+
 A server on a private network, or with a CA of its own, has to be listed. The entry opens nothing by
 itself, and works without `accounts.enabled`:
 
