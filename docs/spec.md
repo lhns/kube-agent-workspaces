@@ -23,6 +23,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 - **S2.** See, start, stop, enlarge, delete and restore sandboxes on one page, reached from Paseo's Hosts menu at the bottom of the sidebar, which is called "Sandboxes" here and lists them with their state. There is no second icon.
 - **S3.** See there which projects each sandbox holds, and what it costs.
 - **S4.** When a limit of the cluster keeps a sandbox from starting, the page says which one in plain words and what helps, and it starts by itself once there is room.
+- **S5.** The disk of a deleted sandbox is kept for 14 days, so that it can be restored, and then deleted for good. The day is shown beside it and said when deleting. The administrator can set another number of days, or keep them for ever.
 
 ## Accounts
 
@@ -30,7 +31,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 - **A2.** Sign in once for all sandboxes, and again at any time.
 - **A3.** Choose the account where the model is chosen, and only there.
 - **A4.** Accounts are managed in Paseo's settings. "Manage accounts" in the model selector leads there.
-- **A5.** Any Git server on the internet works by typing its address; nobody has to list it first. The address a user types for a project or an account is opened for that sandbox only, and an agent can't open one. Only servers on private networks need the administrator.
+- **A5.** Any Git server on the internet works by typing its address; nobody has to list it first. An SSH address such as `git@HOST:PATH` is turned into the https one, since sandboxes only connect over https. The address a user types for a project or an account is opened for that sandbox only, and an agent can't open one. Only servers on private networks need the administrator.
 - **A6.** Git accounts: sign in to GitHub with a button and a code, and it stays signed in; for other servers such as Forgejo, address and token. Several are possible. Each sandbox has the ones chosen for it, since its projects share them, and none by default. A project from one of the accounts proposes that account, visibly, also when its address was pasted. Searching and copying private repositories then work everywhere, also into a new sandbox, and the token stays out of the sandboxes.
 
 ## Own setup
@@ -98,7 +99,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 ## Order
 
 1. Done, waiting for a look on the cluster: model selector as in the original, "Done", accounts in the settings, projects and sandboxes apart ([plan](projects-and-sandboxes.md)), any Git address by typing it.
-2. One dialog to remove a project, Sandboxes in the Hosts menu, limits in plain words.
+2. One dialog to remove a project, Sandboxes in the Hosts menu, limits in plain words, kept disks that go after 14 days.
 3. Git accounts.
 4. Own setup.
 5. ChatGPT accounts, once the trial with a real one has worked.
