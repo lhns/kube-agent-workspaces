@@ -12,14 +12,15 @@ LiteLLM's filter allows known fields only, because one unknown field can make a 
 
 - The filter stays a list of what is allowed. `safeguards` and `output_config.effort` of a system message are on it.
 - What `safeguards` says about the sandbox isn't looked into. It is text for Anthropic's classifier, and its keys change with every version.
-- Web search at Anthropic passes only if the key's model is a user's account (`u/…`) at Anthropic, never for the administrator's models. Only the version Claude Code uses, `web_search_20250305`: later ones also run code there.
+- Web search at Anthropic passes only if the key's model is a user's account (`u/…`) at Anthropic, and the search is covered by a subscription or has a price. It never passes for the administrator's models. Only the version Claude Code uses, `web_search_20250305`: later ones also run code there.
 - The `anthropic-beta` header passes unread: what a value unlocks needs a field or tool that the filter refuses.
 - The image's CI runs its Claude Code, Codex, OpenCode and omp against the filter and fails when a request is refused.
 
 ## Consequences
 
 - An update of an agent that sends something new fails in CI. Someone decides about the field first, so updates can wait on that.
-- A search costs an API key's owner $0.01, counted by LiteLLM if it has a price: from its own list, or sent by the controller with the model's.
+- A search costs an API key's owner $0.01, counted by LiteLLM at the price in its own list, or the one the controller sends with the model's.
+- With a key, models without a known search price can't search, though Claude Code offers it.
 - LiteLLM's `safeguards_classifier_model` must stay unset, or LiteLLM would judge with a model of the administrator.
 
 Details: [test results](../test-results-litellm.md#what-current-claude-code-sends).

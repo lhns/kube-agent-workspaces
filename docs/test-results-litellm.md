@@ -314,7 +314,7 @@ What the filter refused before, and what it does now ([ADR 0037](adr/0037-anthro
 |---|---|---|---|
 | `messages[].output_config` | [effort from this message on](https://platform.claude.com/docs/en/build-with-claude/effort-per-message), in every mode; its `content` may be empty | system messages only, `effort` only, as text | the same as the effort of the request; the answer's tokens are counted |
 | `safeguards` | [auto mode's question](https://code.claude.com/docs/en/llm-gateway-protocol#beta-header-and-body-field-pairs) whether a tool call is dangerous, also sent in plan mode | a list of `{type: "dangerous_tool_use", classifier_context: {…}}`, `/v1/messages` only | text for Anthropic's classifier (folder, Git state, rules); names no address, file or model. LiteLLM acts on it only with `safeguards_classifier_model`, which the chart doesn't set |
-| tool `web_search_20250305` | Claude Code's WebSearch, a request of its own | its known keys and their types; only for a user's own Anthropic account | costs $10 per 1,000, counted; nobody but the account's owner pays |
+| tool `web_search_20250305` | Claude Code's WebSearch, a request of its own | its known keys and their types; only for a user's own Anthropic account, and only if a subscription covers it or it has a price | costs $10 per 1,000, counted; nobody but the account's owner pays |
 
 All else was allowed already: `defer_loading`, `tool_reference`, `thinking.display`, system messages, `clear_thinking`, `count_tokens`. Codex, OpenCode and omp had no request refused, Codex's reviewer included.
 
@@ -323,7 +323,7 @@ What LiteLLM does with them (`test/litellm/unchanged.sh`, which records the harn
 - To an `anthropic/` model the body arrives field for field and the answer comes back event for event, with `safeguard_results` and the tools' ids, streamed and not. This holds for Opus 5.6 and Sonnet 5.6, which LiteLLM's list doesn't know.
 - All `anthropic-beta` values arrive on `/v1/messages`, sorted and with `oauth-2025-04-20` added. LiteLLM has a list of them, but applies it only to other providers. On `count_tokens` it sends only its own.
 - To a model with only chat completions both new fields are dropped, so auto mode falls back to Claude Code's own checks there, with the model of the session.
-- Two searches cost $0.02 more than the same call without, on each of the four models, streamed and not. A price sent with the model must be sent together with its token prices: alone LiteLLM ignores it. So searches with Haiku 4.5, which its list has without one, count as $0.
+- Two searches cost $0.02 more than the same call without, on each of the four models, streamed and not. A price sent with the model must be sent together with its token prices: alone LiteLLM ignores it. So the filter refuses a search with a key and a model without a search price: Haiku 4.5, which its list has without one, and models it doesn't know.
 - A subagent's result is judged by a request of Claude Code's own to `claude-sonnet-5`, which no account offers: LiteLLM answers 403, and Claude Code goes on with the session's model.
 
 WebFetch is no tool of Anthropic's servers: Claude Code fetches the page itself, after asking `api.anthropic.com` about the domain. No harness sends the server's `web_fetch`, so it stays refused. The path `/v1/messages/evaluate_safeguards`, which is in Claude Code's binary, was never called; LiteLLM doesn't have it, and the filter refuses it.
