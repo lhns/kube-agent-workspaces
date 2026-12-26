@@ -68,7 +68,8 @@ def lined_up(pg):
     """The address field and the button beside it: one height, one line."""
     field = on(pg, "kaw-git-address").locator("input").bounding_box()
     button = on(pg, "kaw-git-open").bounding_box()
-    assert (round(field["y"]), round(field["height"])) == (round(button["y"]), round(button["height"])), (field, button)
+    # Not rounded: two that are a hair apart can round to different pixels.
+    assert all(abs(field[k] - button[k]) < 0.5 for k in ("y", "height")), (field, button)
 
 
 def look(pg, name):
@@ -935,6 +936,22 @@ def git_accounts(pg, api):
     on(pg, "kaw-confirm").click()
     expect(on(pg, "kaw-confirm")).to_have_count(0)
     assert ann["id"] in api.sent("PATCH")[-1][1]["gitAccounts"], api.sent("PATCH")
+
+    # So do restoring a kept disk and "New sandbox" in the Hosts menu.
+    api.disks["old"] = {"name": "old", "storage": "1Gi", "createdAt": "2026-01-01T00:00:00Z", "repository": None, "until": 0}
+    on(pg, "kaw-kept-restore-old").click(timeout=60000)
+    expect(on(pg, "kaw-git-account-on-git.example.org")).to_be_visible()
+    on(pg, "kaw-cancel").click()
+    expect(on(pg, "kaw-cancel")).to_have_count(0)
+    del api.disks["old"]
+    open_sidebar(pg)
+    ui.open_menu(pg)
+    on(pg, "sidebar-sandbox-new").click()
+    expect(on(pg, "kaw-git-account-on-git.example.org")).to_be_visible()
+    shot(pg, f"{prefix}new-sandbox-git-accounts")
+    on_a_phone_too(pg, "new-sandbox-git-accounts")
+    on(pg, "kaw-cancel").click()
+    expect(on(pg, "kaw-name")).to_have_count(0)
 
     # New project: what the accounts find, the one that found it chosen in the open.
     open_sheet(pg, "git")
