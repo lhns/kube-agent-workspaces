@@ -4,12 +4,330 @@ Base: Paseo v0.22.2, on top of 0023. Reason: docs/spec.md R7 and N2.
 - An entry "kaw-<agent>-..." has its agent's icon and, where a name is made from the id, the
   agent's name. By the id alone, so that the chats of a removed account keep both. A sandbox can
   pick one of the built-in icons this way, and still bring none of its own (0004).
+- A removed project's dialog calls kept disks "Deleted sandboxes".
 - Where our plugin runs: no "Set up worktree scripts" card; on a phone our own sidebar items stand
   without the heading "Plugins"; a workspace names its sandbox only if the sandbox holds several
   projects or the project is in several (the hover card still does); New workspace offers every
   project, moves to its sandbox, and has the sandbox's picker only if there is a choice.
 Apply with: git apply
 
+diff --git a/packages/app/src/agent-presentation/index.ts b/packages/app/src/agent-presentation/index.ts
+index d8aec29..0b14f3d 100644
+--- a/packages/app/src/agent-presentation/index.ts
++++ b/packages/app/src/agent-presentation/index.ts
+@@ -1,6 +1,7 @@
+ import { useShallow } from "zustand/shallow";
+ import { useTranslation } from "react-i18next";
+ import { i18n } from "@/i18n/i18next";
++import { sandboxAgentName } from "@/components/provider-icon-name";
+ import { useProviderIcon } from "@/components/provider-icons";
+ import type { PanelDescriptor } from "@/panels/panel-registry";
+ import { resolveAgentLabel } from "@/panels/tab-labels";
+@@ -14,6 +15,8 @@ function formatProviderLabel(provider: Agent["provider"]): string {
+   if (!provider) {
+     return "Agent";
+   }
++  const sandboxed = sandboxAgentName(provider);
++  if (sandboxed) return sandboxed;
+   return provider
+     .split(/[-_\s]+/)
+     .filter((part) => part.length > 0)
+diff --git a/packages/app/src/components/provider-icon-name.test.ts b/packages/app/src/components/provider-icon-name.test.ts
+index 0083926..471cf57 100644
+--- a/packages/app/src/components/provider-icon-name.test.ts
++++ b/packages/app/src/components/provider-icon-name.test.ts
+@@ -5,7 +5,7 @@ import {
+   TERMINAL_PROFILE_ICON_NAMES,
+ } from "@getpaseo/protocol/provider-icon-names";
+ import { ACP_PROVIDER_CATALOG } from "@/data/acp-provider-catalog";
+-import { resolveProviderIconName } from "./provider-icon-name";
++import { resolveProviderIconName, sandboxAgentName } from "./provider-icon-name";
+ 
+ describe("resolveProviderIconName", () => {
+   it("returns the built-in identifier for known provider ids", () => {
+@@ -28,6 +28,21 @@ describe("resolveProviderIconName", () => {
+     expect(resolveProviderIconName("custom-claude-profile")).toEqual({ kind: "bot" });
+   });
+ 
++  it("gives a sandbox's entry its agent's mark and name, by the id alone", () => {
++    for (const [id, agent, name] of [
++      ["kaw-claude-a000000000001", "claude", "Claude"],
++      ["kaw-codex-a000000000002", "codex", "Codex"],
++      ["kaw-opencode-deepseek", "opencode", "OpenCode"],
++      ["kaw-omp-a000000000003-2", "omp", "Oh My Pi"],
++    ] as const) {
++      expect(resolveProviderIconName(id, "<svg />")).toEqual({ kind: "builtin", id: agent });
++      expect(sandboxAgentName(id)).toBe(name);
++    }
++    for (const id of ["claude", "kaw-claude-", "kaw-other-a1", "my-kaw-claude-a1"]) {
++      expect(sandboxAgentName(id)).toBeNull();
++    }
++  });
++
+   it("resolves a snapshot SVG for a custom provider", () => {
+     const svg = '<svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z" /></svg>';
+ 
+diff --git a/packages/app/src/components/provider-icon-name.ts b/packages/app/src/components/provider-icon-name.ts
+index 38d4344..68c8d47 100644
+--- a/packages/app/src/components/provider-icon-name.ts
++++ b/packages/app/src/components/provider-icon-name.ts
+@@ -11,9 +11,30 @@ export type ProviderIconName =
+ 
+ const BUILTIN_PROVIDER_IDS = new Set(BUILTIN_PROVIDER_ICON_NAMES);
+ const KNOWN_PROVIDER_IDS = new Set(KNOWN_PROVIDER_ICON_NAMES);
++
++// The entries the sandboxes of kube-agent-workspaces add are kaw-<agent>-<account or model>. Their
++// agent is read from the id alone, so that the chats of a removed account keep its look.
++const SANDBOX_AGENTS: Record<string, string> = {
++  claude: "Claude",
++  codex: "Codex",
++  opencode: "OpenCode",
++  omp: "Oh My Pi",
++};
++
++function sandboxAgent(provider: string): string | null {
++  return /^kaw-(claude|codex|opencode|omp)-./.exec(provider)?.[1] ?? null;
++}
++
++/** The agent's name for such an entry, where only its id is known; null for any other. */
++export function sandboxAgentName(provider: string): string | null {
++  const agent = sandboxAgent(provider);
++  return agent ? SANDBOX_AGENTS[agent]! : null;
++}
++
+ export function resolveProviderIconName(provider: string, iconSvg?: string): ProviderIconName {
+-  if (BUILTIN_PROVIDER_IDS.has(provider)) {
+-    return { kind: "builtin", id: provider };
++  const builtin = sandboxAgent(provider) ?? provider;
++  if (BUILTIN_PROVIDER_IDS.has(builtin)) {
++    return { kind: "builtin", id: builtin };
+   }
+   if (iconSvg) {
+     return { kind: "svg", svg: iconSvg };
+diff --git a/packages/app/src/components/sidebar/phone/internal/plugins-group.tsx b/packages/app/src/components/sidebar/phone/internal/plugins-group.tsx
+index 8a2b904..2a5878a 100644
+--- a/packages/app/src/components/sidebar/phone/internal/plugins-group.tsx
++++ b/packages/app/src/components/sidebar/phone/internal/plugins-group.tsx
+@@ -7,7 +7,9 @@ import {
+   SidebarSectionHeader,
+ } from "@/components/sidebar/sidebar-section-header";
+ import { SIDEBAR_ITEM_GAP } from "@/components/sidebar/sidebar-metrics";
++import { BUNDLED_PLUGIN_ID } from "@/plugins/bundled";
+ import { PluginSidebarItem } from "@/plugins/sidebar-items";
++import { useHomePlugin } from "@/plugins/use-home-plugin";
+ import type { PluginSidebarNavItem } from "@/sidebar-nav";
+ import { useSidebarCollapsedSectionsStore } from "@/stores/sidebar-collapsed-sections-store";
+ 
+@@ -30,31 +32,48 @@ export function PhonePluginsGroup({
+   const collapsed = useSidebarCollapsedSectionsStore((state) => state.collapsedPlugins);
+   const toggle = useSidebarCollapsedSectionsStore((state) => state.togglePluginsCollapsed);
+   const rowsRef = useRef<View | null>(null);
++  // Where our plugin is the home server's, its items are the app's own ("New project"): they
++  // stand without the heading, which is left to other plugins.
++  const ofHome = useHomePlugin();
++  const isOurs = (item: PluginSidebarNavItem) =>
++    ofHome && item.group.pluginId === BUNDLED_PLUGIN_ID;
++  const ours = items.filter(isOurs);
++  const others = items.filter((item) => !isOurs(item));
++  const row = (item: PluginSidebarNavItem) => (
++    <PluginSidebarItem
++      key={item.key}
++      group={item.group}
++      section="header"
++      presentation="inline"
++      fallbackAnchorRef={rowsRef}
++      onBeforeNavigate={onBeforeNavigate}
++    />
++  );
+   return (
+     <View style={styles.group}>
+-      <SidebarSectionHeader
+-        title={t("sidebar.plugins.title")}
+-        collapsed={collapsed}
+-        onToggle={toggle}
+-        ruled={ruled}
+-        testID="sidebar-plugins-header"
+-      />
+-      {collapsed ? null : (
+-        <SidebarSectionBody first="headerRow" last="headerRow">
+-          <View ref={rowsRef} collapsable={false} style={styles.rows} testID="sidebar-plugins">
+-            {items.map((item) => (
+-              <PluginSidebarItem
+-                key={item.key}
+-                group={item.group}
+-                section="header"
+-                presentation="inline"
+-                fallbackAnchorRef={rowsRef}
+-                onBeforeNavigate={onBeforeNavigate}
+-              />
+-            ))}
+-          </View>
+-        </SidebarSectionBody>
+-      )}
++      {ours.length ? (
++        <View ref={rowsRef} collapsable={false} style={styles.rows} testID="sidebar-own-plugins">
++          {ours.map(row)}
++        </View>
++      ) : null}
++      {others.length ? (
++        <>
++          <SidebarSectionHeader
++            title={t("sidebar.plugins.title")}
++            collapsed={collapsed}
++            onToggle={toggle}
++            ruled={ruled}
++            testID="sidebar-plugins-header"
++          />
++          {collapsed ? null : (
++            <SidebarSectionBody first="headerRow" last="headerRow">
++              <View ref={rowsRef} collapsable={false} style={styles.rows} testID="sidebar-plugins">
++                {others.map(row)}
++              </View>
++            </SidebarSectionBody>
++          )}
++        </>
++      ) : null}
+     </View>
+   );
+ }
+diff --git a/packages/app/src/components/sidebar/workspaces/internal/model-provider.tsx b/packages/app/src/components/sidebar/workspaces/internal/model-provider.tsx
+index b420f59..a4068c0 100644
+--- a/packages/app/src/components/sidebar/workspaces/internal/model-provider.tsx
++++ b/packages/app/src/components/sidebar/workspaces/internal/model-provider.tsx
+@@ -38,6 +38,7 @@ import {
+ } from "@/hooks/use-sidebar-workspaces-list";
+ import type { HostBadgeModel } from "@/hosts/appearance";
+ import { useHostBadges } from "@/hosts/use-host-badges";
++import { useToldHostBadges } from "@/hosts/use-told-host-badges";
+ import { useProjectIcons } from "@/projects/icons";
+ import { useHostFeatureMap } from "@/runtime/host-features";
+ import {
+@@ -670,7 +671,9 @@ function SidebarVisualProducerWithQuery({
+   projectIconTargets: ReturnType<typeof resolveSidebarProjectIconTargets>;
+ }) {
+   const rowItems = useSidebarRowItems();
+-  const badges = useHostBadges({ enabled: rowItems.host && shouldShowHostLabels });
++  const badges = useToldHostBadges(
++    useHostBadges({ enabled: rowItems.host && shouldShowHostLabels }),
++  );
+   const icons = useProjectIcons({ projects: projectIconTargets, queryClient });
+   return <SidebarVisualProducerCore stores={stores} data={data} badges={badges} icons={icons} />;
+ }
+diff --git a/packages/app/src/components/worktree-setup-callout-source.tsx b/packages/app/src/components/worktree-setup-callout-source.tsx
+index fd7ea03..aa45078 100644
+--- a/packages/app/src/components/worktree-setup-callout-source.tsx
++++ b/packages/app/src/components/worktree-setup-callout-source.tsx
+@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
+ import { useEffect, useMemo } from "react";
+ import { useSidebarCallouts } from "@/contexts/sidebar-callout-context";
+ import { useStableEvent } from "@/hooks/use-stable-event";
++import { useHomePlugin } from "@/plugins/use-home-plugin";
+ import { useHostRuntimeClient, useHostRuntimeIsConnected } from "@/runtime/host-runtime";
+ import { useActiveWorkspaceSelection } from "@/stores/navigation-active-workspace-store";
+ import { useWorkspaceFields } from "@/stores/session-store-hooks";
+@@ -19,7 +20,9 @@ export function WorktreeSetupCalloutSource() {
+     selection?.workspaceId ?? null,
+     (workspace) => selectActiveGitWorkspaceProject(selection?.serverId ?? "", workspace),
+   );
+-  const activeProject = selectedWorkspaceProject;
++  // Never where our plugin runs: new workspaces use the project's own folder there, where the
++  // scripts don't run. The project's settings keep them.
++  const activeProject = useHomePlugin() ? null : selectedWorkspaceProject;
+   const client = useHostRuntimeClient(activeProject?.serverId ?? "");
+   const isConnected = useHostRuntimeIsConnected(activeProject?.serverId ?? "");
+   const callouts = useSidebarCallouts();
+diff --git a/packages/app/src/hosts/sole-sandboxes.test.ts b/packages/app/src/hosts/sole-sandboxes.test.ts
+new file mode 100644
+index 0000000..81e3b08
+--- /dev/null
++++ b/packages/app/src/hosts/sole-sandboxes.test.ts
+@@ -0,0 +1,15 @@
++import { describe, expect, it } from "vitest";
++import { soleSandboxes } from "./sole-sandboxes";
++
++const project = (...serverIds: string[]) => ({ hosts: serverIds.map((serverId) => ({ serverId })) });
++
++describe("soleSandboxes", () => {
++  it("names only the sandboxes that hold one project of their own", () => {
++    const sole = soleSandboxes([project("shop"), project("notes"), project("notes")]);
++    expect([...sole]).toEqual(["shop"]);
++  });
++
++  it("keeps the name where a project is in several sandboxes", () => {
++    expect([...soleSandboxes([project("a", "b")])]).toEqual([]);
++  });
++});
+diff --git a/packages/app/src/hosts/sole-sandboxes.ts b/packages/app/src/hosts/sole-sandboxes.ts
+new file mode 100644
+index 0000000..c4dcf8d
+--- /dev/null
++++ b/packages/app/src/hosts/sole-sandboxes.ts
+@@ -0,0 +1,17 @@
++/**
++ * The sandboxes a workspace need not name: each holds one project, and that project is in no other
++ * sandbox, so the project says where the workspace is.
++ */
++export function soleSandboxes(
++  projects: readonly { hosts: readonly { serverId: string }[] }[],
++): ReadonlySet<string> {
++  const held = new Map<string, number>();
++  const spread = new Set<string>();
++  for (const project of projects) {
++    for (const { serverId } of project.hosts) {
++      held.set(serverId, (held.get(serverId) ?? 0) + 1);
++      if (project.hosts.length > 1) spread.add(serverId);
++    }
++  }
++  return new Set([...held].filter(([id, count]) => count === 1 && !spread.has(id)).map(([id]) => id));
++}
+diff --git a/packages/app/src/hosts/use-told-host-badges.ts b/packages/app/src/hosts/use-told-host-badges.ts
+new file mode 100644
+index 0000000..5fcb3a9
+--- /dev/null
++++ b/packages/app/src/hosts/use-told-host-badges.ts
+@@ -0,0 +1,21 @@
++import { useMemo } from "react";
++import type { HostBadgeModel } from "@/hosts/appearance";
++import { soleSandboxes } from "@/hosts/sole-sandboxes";
++import { useHomePlugin } from "@/plugins/use-home-plugin";
++import { useHostProjects } from "@/projects/host-projects";
++import { useHosts } from "@/runtime/host-runtime";
++
++/** The badges that say something: see soleSandboxes. Only where our plugin runs. */
++export function useToldHostBadges(
++  badges: ReadonlyMap<string, HostBadgeModel>,
++): ReadonlyMap<string, HostBadgeModel> {
++  const ofSandboxes = useHomePlugin();
++  const hosts = useHosts();
++  const serverIds = useMemo(() => hosts.map((host) => host.serverId), [hosts]);
++  const projects = useHostProjects(serverIds);
++  return useMemo(() => {
++    if (!ofSandboxes) return badges;
++    const sole = soleSandboxes(projects);
++    return new Map([...badges].filter(([serverId]) => !sole.has(serverId)));
++  }, [badges, ofSandboxes, projects]);
++}
+diff --git a/packages/app/src/panels/provider-subagent-panel.tsx b/packages/app/src/panels/provider-subagent-panel.tsx
+index 6a0cbee..ee5f6bc 100644
+--- a/packages/app/src/panels/provider-subagent-panel.tsx
++++ b/packages/app/src/panels/provider-subagent-panel.tsx
+@@ -4,6 +4,7 @@ import { StyleSheet } from "react-native-unistyles";
+ import invariant from "tiny-invariant";
+ import { useShallow } from "zustand/react/shallow";
+ import { AgentStreamView } from "@/agent-stream/view";
++import { sandboxAgentName } from "@/components/provider-icon-name";
+ import { useProviderIcon } from "@/components/provider-icons";
+ import {
+   resolveComposerTrackControlClearance,
+@@ -101,6 +102,8 @@ function ProviderSubagentChildTrack({
+ }
+ 
+ function formatProviderLabel(provider: string): string {
++  const sandboxed = sandboxAgentName(provider);
++  if (sandboxed) return sandboxed;
+   return provider
+     .split(/[-_\s]+/)
+     .filter(Boolean)
 diff --git a/packages/app/src/projects/sandboxes-going.test.ts b/packages/app/src/projects/sandboxes-going.test.ts
 index 12b8c76..9723087 100644
 --- a/packages/app/src/projects/sandboxes-going.test.ts
@@ -61,3 +379,230 @@ index 981b404..9c7410f 100644
    // The warnings can be all Paseo says, and then nothing of the files is to be taken back.
    const body = message.includes(does) ? message.replace(does, kept) : message;
    return `${body.replace(/, and its files stay in [^.]*/, "")}\n\n${subject} ${restore}`;
+diff --git a/packages/app/src/screens/new-workspace-screen.tsx b/packages/app/src/screens/new-workspace-screen.tsx
+index 795b752..9962ad9 100644
+--- a/packages/app/src/screens/new-workspace-screen.tsx
++++ b/packages/app/src/screens/new-workspace-screen.tsx
+@@ -58,6 +58,7 @@ import {
+ import { useWorkspace } from "@/stores/session-store-hooks";
+ import { buildNewWorkspaceDraftKey, generateDraftId } from "@/stores/draft-keys";
+ import { useOpenAddProject } from "@/hooks/use-open-add-project";
++import { useHomePlugin } from "@/plugins/use-home-plugin";
+ import { isActiveCreateFlowForDraft, useCreateFlowStore } from "@/stores/create-flow-store";
+ import {
+   useWorkspaceDraftSubmissionStore,
+@@ -978,6 +979,7 @@ export function NewWorkspaceScreen({
+   const { workspace } = creationResult;
+   const client = useHostRuntimeClient(selectedServerId);
+   const isConnected = useHostRuntimeIsConnected(selectedServerId);
++  const ofSandboxes = useHomePlugin();
+   const {
+     choice: projectChoice,
+     selectedProject,
+@@ -993,6 +995,8 @@ export function NewWorkspaceScreen({
+     routeProjectContextViewKey,
+     lastActiveProject,
+     allowAllProjects: supportsWorkspaceMultiplicity,
++    // Where our plugin runs, a project says which sandbox it is in.
++    everyHost: ofSandboxes,
+     noProject: {
+       supported: supportsNoProject,
+       requested: routeNoProject,
+@@ -1186,8 +1190,19 @@ export function NewWorkspaceScreen({
+       selectProjectOption(id);
+       setProjectPickerOpen(false);
+       clearPickerSelectionForTargetChange(selectedProjectOptionId, id);
++      const hosts = projectByOptionId.get(id)?.hosts;
++      if (hosts?.[0] && !hosts.some((host) => host.serverId === selectedServerId)) {
++        handleSelectHost(hosts[0].serverId);
++      }
+     },
+-    [clearPickerSelectionForTargetChange, selectProjectOption, selectedProjectOptionId],
++    [
++      clearPickerSelectionForTargetChange,
++      handleSelectHost,
++      projectByOptionId,
++      selectProjectOption,
++      selectedProjectOptionId,
++      selectedServerId,
++    ],
+   );
+ 
+   const handleSelectWorkspaceHost = useCallback(
+@@ -1554,6 +1569,8 @@ export function NewWorkspaceScreen({
+       open: openHostPicker,
+       openState: hostPickerOpen,
+       onOpenChange: handleHostPickerOpenChange,
++      // Nothing to choose while the project is in one sandbox.
++      hidden: ofSandboxes && selectedProject?.hosts.length === 1,
+       allHosts,
+       selectedServerId,
+       onSelect: handleSelectWorkspaceHost,
+diff --git a/packages/app/src/screens/new-workspace/form/index.tsx b/packages/app/src/screens/new-workspace/form/index.tsx
+index b0f0a43..9990c3e 100644
+--- a/packages/app/src/screens/new-workspace/form/index.tsx
++++ b/packages/app/src/screens/new-workspace/form/index.tsx
+@@ -90,6 +90,7 @@ export interface NewWorkspaceFormProps {
+     onAddProject: () => void;
+   };
+   host: PickerControl & {
++    hidden: boolean;
+     allHosts: HostProfile[];
+     selectedServerId: string;
+     onSelect: (id: string) => void;
+@@ -473,7 +474,7 @@ export function useNewWorkspaceForm(props: NewWorkspaceFormProps): ReactElement
+       testID="new-workspace-project-picker-trigger"
+     />
+   );
+-  const hostField = (
++  const hostField = host.hidden ? null : (
+     <HostPicker
+       hosts={host.allHosts}
+       value={host.selectedServerId}
+diff --git a/packages/app/src/screens/new-workspace/project-icon-targets.ts b/packages/app/src/screens/new-workspace/project-icon-targets.ts
+index ff3fb1d..b42bbc0 100644
+--- a/packages/app/src/screens/new-workspace/project-icon-targets.ts
++++ b/packages/app/src/screens/new-workspace/project-icon-targets.ts
+@@ -6,7 +6,8 @@ export function buildNewWorkspaceProjectIconTargets(
+   serverId: string,
+ ): ProjectIconTarget[] {
+   return projects.flatMap((project) => {
+-    const host = project.hosts.find((candidate) => candidate.serverId === serverId);
++    const host =
++      project.hosts.find((candidate) => candidate.serverId === serverId) ?? project.hosts[0];
+     if (!host) return [];
+     const target = createProjectIconTarget({ projectViewKey: project.viewKey, placement: host });
+     return target ? [target] : [];
+diff --git a/packages/app/src/screens/new-workspace/project-picker.test.tsx b/packages/app/src/screens/new-workspace/project-picker.test.tsx
+index 11cce84..6939a77 100644
+--- a/packages/app/src/screens/new-workspace/project-picker.test.tsx
++++ b/packages/app/src/screens/new-workspace/project-picker.test.tsx
+@@ -76,6 +76,7 @@ function renderPicker(initialProps: PickerProps) {
+         routeProjectContextViewKey: null,
+         lastActiveProject: props.lastActiveProject ?? null,
+         allowAllProjects: true,
++        everyHost: false,
+         noProject: {
+           supported: props.supported,
+           requested: props.requested ?? false,
+@@ -225,6 +226,7 @@ describe("useNewWorkspaceProjectPicker", () => {
+           routeProjectContextViewKey: routePlacement.viewKey,
+           lastActiveProject: null,
+           allowAllProjects: true,
++          everyHost: false,
+           noProject: NO_PROJECT_UNSUPPORTED,
+         }),
+       {
+@@ -250,3 +252,36 @@ describe("useNewWorkspaceProjectPicker", () => {
+     expect(result.current.selectedProject).toEqual(manualProject);
+   });
+ });
++
++describe("Every host's projects in New workspace", () => {
++  it("offers them all, and keeps the one picked when the host follows it", () => {
++    const shop = hostProject("shop-host", "shop", "Shop");
++    const notes = hostProject("notes-host", "notes", "Notes");
++    const { result, rerender } = renderHook(
++      ({ serverId }) =>
++        useNewWorkspaceProjectPicker({
++          selectedServerId: serverId,
++          projects: [shop, notes],
++          routeProject: null,
++          routeProjectContextViewKey: null,
++          lastActiveProject: null,
++          allowAllProjects: true,
++          everyHost: true,
++          noProject: NO_PROJECT_UNSUPPORTED,
++        }),
++      { initialProps: { serverId: "shop-host" } },
++    );
++    expect(result.current.projectPickerOptions.map((option) => option.label)).toEqual([
++      "Shop",
++      "Notes",
++    ]);
++
++    act(() => {
++      result.current.handleSelectProjectOption(result.current.projectPickerOptions[1]!.id);
++      rerender({ serverId: "notes-host" });
++    });
++
++    expect(result.current.selectedProject).toEqual(notes);
++    expect(result.current.selectedSourceDirectory).toBe("/work/notes");
++  });
++});
+diff --git a/packages/app/src/screens/new-workspace/project-picker.ts b/packages/app/src/screens/new-workspace/project-picker.ts
+index 880f2de..8590ace 100644
+--- a/packages/app/src/screens/new-workspace/project-picker.ts
++++ b/packages/app/src/screens/new-workspace/project-picker.ts
+@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
+ import type { ComboboxOption as ComboboxOptionType } from "@/components/ui/combobox";
+ import { isWorkspaceArchivePending } from "@/contexts/session-workspace-upserts";
+ import {
++  canCreateWorkspaceForHostProject,
+   filterWorkspaceProjectsForHost,
+   getHostProjectSourceDirectory,
+   resolveInitialWorkspaceProject,
+@@ -45,6 +46,8 @@ interface NewWorkspaceProjectPickerInput {
+   routeProjectContextViewKey: string | null;
+   lastActiveProject: HostProjectListItem | null;
+   allowAllProjects: boolean;
++  /** Offers the projects of every host; choosing one moves to its host. */
++  everyHost: boolean;
+   noProject: NoProjectInput;
+ }
+ 
+@@ -125,6 +128,7 @@ export function useNewWorkspaceProjectPicker({
+   routeProjectContextViewKey,
+   lastActiveProject,
+   allowAllProjects,
++  everyHost,
+   noProject,
+ }: NewWorkspaceProjectPickerInput): NewWorkspaceProjectPickerState {
+   const selectableProjects = useMemo(
+@@ -220,8 +224,22 @@ export function useNewWorkspaceProjectPicker({
+     [noProject.label, noProject.supported],
+   );
+   const { options: projectPickerOptions, projectByOptionId } = useMemo(
+-    () => computeProjectOptionData(selectableProjects, noProjectOption),
+-    [noProjectOption, selectableProjects],
++    () =>
++      computeProjectOptionData(
++        everyHost
++          ? projects.filter((project) =>
++              project.hosts.some((host) =>
++                canCreateWorkspaceForHostProject({
++                  project,
++                  serverId: host.serverId,
++                  allowAllProjects,
++                }),
++              ),
++            )
++          : selectableProjects,
++        noProjectOption,
++      ),
++    [allowAllProjects, everyHost, noProjectOption, projects, selectableProjects],
+   );
+   const handleSelectProjectOption = useCallback(
+     (id: string) => {
+diff --git a/packages/app/src/screens/workspace/workspace-header-project-row.tsx b/packages/app/src/screens/workspace/workspace-header-project-row.tsx
+index ca7aa73..4579f02 100644
+--- a/packages/app/src/screens/workspace/workspace-header-project-row.tsx
++++ b/packages/app/src/screens/workspace/workspace-header-project-row.tsx
+@@ -3,6 +3,7 @@ import { StyleSheet } from "react-native-unistyles";
+ import { useIsCompactFormFactor } from "@/constants/layout";
+ import { HostBadge } from "@/hosts/host-badge";
+ import { useHostBadges } from "@/hosts/use-host-badges";
++import { useToldHostBadges } from "@/hosts/use-told-host-badges";
+ 
+ /**
+  * Which project the workspace belongs to, and which machine it runs on. A workspace with no project
+@@ -24,7 +25,8 @@ export function WorkspaceHeaderProjectRow({
+   serverId: string;
+ }) {
+   const isCompact = useIsCompactFormFactor();
+-  const hostBadge = useHostBadges({ enabled: isCompact }).get(serverId) ?? null;
++  const hostBadge =
++    useToldHostBadges(useHostBadges({ enabled: isCompact })).get(serverId) ?? null;
+   const showProject = subtitle !== null && (isSubtitleDistinct || isCompact);
+   if (!showProject && !hostBadge) {
+     return null;
