@@ -26,7 +26,7 @@ func TestAccounts(t *testing.T) {
 	}
 	none := withAccounts()
 	some := withAccounts(
-		Account{ID: "a000000000001", Label: "Work $(HOME)", Harnesses: []string{"claude"}, Models: []accounts.Model{{Name: "claude-opus-5-6"}}},
+		Account{ID: "a000000000001", Label: "Work $(HOME)", Harnesses: []string{"claude"}, Models: []accounts.Model{{Name: "claude-opus-5-6"}}, AtAnthropic: true},
 		Account{ID: "a000000000002", Label: "Home", Harnesses: []string{"codex"}},
 	)
 	hash := func(w Workspace) string { return ConfigHash(files(w), nil, w.LLM) }
@@ -65,7 +65,8 @@ func TestAccounts(t *testing.T) {
 
 	pod := some.PodTemplate("10.0.0.9")
 	list := pod.Annotations[names.AnnotationAccounts]
-	if !strings.Contains(list, `"label":"Work $(HOME)"`) || !strings.Contains(list, `"key":"placeholder_account_a000000000002"`) || strings.Contains(list, "sk-") {
+	if !strings.Contains(list, `"label":"Work $(HOME)"`) || !strings.Contains(list, `"key":"placeholder_account_a000000000002"`) || strings.Contains(list, "sk-") ||
+		strings.Count(list, `"atAnthropic":true`) != 1 {
 		t.Error(list)
 	}
 	// The same for an image from before the file, where Kubernetes would expand $(...).

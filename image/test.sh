@@ -583,12 +583,15 @@ ok "Claude Code and Codex have entries only for models that are offered there"
 account() {
   echo "{\"id\":\"$1\",\"label\":\"$2\",\"harnesses\":[\"claude\",\"codex\",\"opencode\",\"omp\"],\"models\":[{\"name\":\"vendor/own\",\"label\":\"Own 1\",\"contextWindow\":64000,\"maxOutputTokens\":1000}],\"key\":\"placeholder_account_$1\"}"
 }
-owned="KAW_ACCOUNTS=[$(account a000000000001 Work),$(account a000000000002 Home)]"
+home=$(account a000000000002 Home)
+owned="KAW_ACCOUNTS=[$(account a000000000001 Work),${home%\}},\"atAnthropic\":true}]"
 start "${llm[@]}" -e 'KAW_LLM_MODELS=[{"name":"vendor/first","maxOutputTokens":1000}]' -e "$owned"
 [ "$(entry "Object.values(p).map(v=>v.label).filter(l=>/Work|Home/.test(l)).join()")" = \
   'Claude Code · Work,Claude Code · Home,Codex · Work,Codex · Home' ] || fail "entries of accounts: $(entry 'JSON.stringify(p)')"
 [ "$(entry "p['kaw-claude-a000000000002'].env.ANTHROPIC_AUTH_TOKEN")" = placeholder_account_a000000000002 ] ||
   fail "an account's entry has another key"
+[ "$(entry "[p['kaw-claude-vendor-first'],p['kaw-claude-a000000000001'],p['kaw-claude-a000000000002']].map(e=>[e?.disallowedTools,e?.env.CLAUDE_CODE_AUTO_MODE_SERVER]).join()")" = ,,WebSearch,0,, ] ||
+  fail "web search and auto mode's checks aren't left to accounts at Anthropic"
 [ "$(entry "p['kaw-claude-a000000000001'].models[0].label")" = 'Own 1' ] || fail "an account's model lacks its readable name"
 # Paseo is healthy before it takes connections.
 for _ in $(seq 30); do
@@ -613,7 +616,7 @@ start "${llm[@]}" -e 'KAW_LLM_MODELS=[{"name":"vendor/first","maxOutputTokens":1
 ! has '/home/paseo/.kaw/codex-models-a000000000001.json' || fail "a removed account's catalog stayed"
 ok "accounts have entries of their own, removed with them"
 
-# The same while the sandbox runs, out of the file the pod shows (ADR 0037).
+# The same while the sandbox runs, out of the file the pod shows (ADR 0038).
 list=/home/paseo/accounts.json
 following=(-e "KAW_ACCOUNTS_FILE=$list" -e LITELLM_BASE_URL=http://127.0.0.1:8999/v1 -e LITELLM_API_KEY=placeholder)
 accounts_are() { # ACCOUNT...

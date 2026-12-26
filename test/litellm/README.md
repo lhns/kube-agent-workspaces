@@ -27,15 +27,18 @@ probe q9-leaks.py           # Q9: what the routes it finds show
 ./routes.sh             # the routes of Claude Code and Codex; starts its own stack
 ./q10.sh                # Q10: accounts per user; starts its own stack
 ./accounts.sh           # accounts: two of one vendor, restart, emptied database; its own stack
+./unchanged.sh IMAGE    # the harnesses' own requests, recorded now: what reaches the vendor; its own stack
 ./down.sh                   # removes the containers and networks
 docker image rm kaw-llm-harness:test
 ```
 
-`q9-workspace.sh` asks the same of a workspace's own key, through its proxy; `hack/e2e.sh` runs it on pull requests that touch the code, the chart or the image, so run that before the pinned LiteLLM moves.
+`filter_test.py` checks the chart's filter alone, without Docker or LiteLLM (`make filter-test`). [`../harness-requests/check.sh`](../harness-requests/check.sh) runs the harnesses of a workspace image against it and fails when a request is refused; the image's CI runs it.
+
+`q9-workspace.sh` asks the same of a workspace's own key, through its proxy; `hack/e2e.sh` runs it on pull requests that touch the code, the chart or the image, so run that before the pinned LiteLLM moves, and `unchanged.sh`, which nothing else runs.
 
 Most runs are longer than a minute, because LiteLLM writes spend in batches and resets budgets every 10 minutes, and it is slow to start.
 
-On a host that others use, `PREFIX=name` names the containers and networks of `up.sh`, `down.sh`, `routes.sh` and `q10.sh` (the other scripts expect the default).
+On a host that others use, `PREFIX=name` names the containers and networks of `up.sh`, `down.sh`, `routes.sh`, `unchanged.sh` and `q10.sh` (the other scripts expect the default).
 
 The mock picks its behaviour from a marker in the last user message, see the top of `mock.py`. `GET http://kaw-llm-mock:8000/_log` shows what reached it.
 

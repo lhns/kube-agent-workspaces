@@ -42,7 +42,7 @@ const (
 	AnnotationKeptVolume = prefix + "kept-volume"
 	AnnotationKeptGrace  = prefix + "kept-grace"
 	// AnnotationAccounts lists the owner's accounts on a sandbox's pod, which shows it to the
-	// image as a file (ADR 0037).
+	// image as a file (ADR 0038).
 	AnnotationAccounts = prefix + "accounts"
 
 	RoleSandbox = "sandbox"

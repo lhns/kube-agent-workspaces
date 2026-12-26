@@ -1,5 +1,5 @@
 #!/bin/sh
-# Follows the list of the owner's accounts while the sandbox runs (ADR 0037). That it is there
+# Follows the list of the owner's accounts while the sandbox runs (ADR 0038). That it is there
 # tells the controller that this image does so. The pod's file is read anew instead of watched:
 # in gVisor no event tells of a change from outside.
 # Usage: accounts-live.sh LIST, the list the start has set up already.

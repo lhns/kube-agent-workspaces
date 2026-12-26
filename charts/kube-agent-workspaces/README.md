@@ -271,7 +271,8 @@ litellm:
   start. In it, OpenCode and omp have a provider "LiteLLM" with these models.
 - A model with `harnesses: [claude, codex]` is also offered as "Claude Code · <name>" and
   "Codex · <name>", entries of their own beside the user's, whose sign-in they don't use. Web
-  search is off in them. Try a model there before naming it: these harnesses are made for their
+  search is off in them, and so is Claude Code's auto mode from February 16, 2027
+  ([ADR 0037](../../docs/adr/0037-anthropic-accounts-get-all-of-claude-code.md)). Try a model there before naming it: these harnesses are made for their
   vendors' models. LiteLLM translates, and drops what the model doesn't support, such as the
   effort setting. Set `contextWindow` to the model's, or 128,000 is assumed.
 - `kaw list` and `status.cost` show spend and limit, about a minute late. The condition
@@ -317,7 +318,7 @@ Anthropic, OpenAI, DeepSeek and OpenRouter.
    running `claude setup-token` on their own computer, and to GitHub with a code.
 
 - Running sandboxes follow added, changed and removed accounts within seconds
-  ([ADR 0037](../../docs/adr/0037-running-sandboxes-follow-the-accounts.md)). One that was
+  ([ADR 0038](../../docs/adr/0038-running-sandboxes-follow-the-accounts.md)). One that was
   started before the upgrade, or from an older image, needs a restart, and the accounts page
   says so.
 - The sign-in service is one pod, `<release>-sign-in`, with the vendor's command and the
@@ -336,6 +337,10 @@ Anthropic, OpenAI, DeepSeek and OpenRouter.
 - With kube-vnet the controller joins a network for incoming connections, `accounts`. If you
   scrape its metrics, check that they are still reachable.
 - If LiteLLM's database is lost, the controller registers every account again. Costs are lost.
+- Claude Code with a Claude subscription or an Anthropic key can search the web at Anthropic. A
+  search with a key costs $10 per 1,000 and is counted with its models' costs; models without a
+  known search price, such as Haiku 4.5, can't search with a key. The administrator's models
+  can't either.
 - A user's own accounts are counted on a second LiteLLM user, `<user>.own`, without a budget.
 - A provider's error that quotes a prompt is stored in LiteLLM's database and log.
 - Administrators' models must not have names starting with `u/`, or holding `*`.

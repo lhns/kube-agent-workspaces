@@ -356,7 +356,7 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 		}}})
 	}
 	// An annotation in place of a ConfigMap: agent-sandbox copies it to the running pod, and the
-	// kubelet shows the change within seconds, not after a minute (ADR 0037).
+	// kubelet shows the change within seconds, not after a minute (ADR 0038).
 	var annotations map[string]string
 	if w.LLM != nil && len(w.LLM.AccountsKey) > 0 {
 		annotations = map[string]string{names.AnnotationAccounts: w.LLM.accounts()}
@@ -384,15 +384,16 @@ const EnvAccounts = "KAW_ACCOUNTS"
 // accounts is the list of the accounts as the image reads it, with stand-ins for their keys.
 func (l *LLM) accounts() string {
 	type account struct {
-		ID        string           `json:"id"`
-		Label     string           `json:"label"`
-		Harnesses []string         `json:"harnesses"`
-		Models    []accounts.Model `json:"models"`
-		Key       string           `json:"key"`
+		ID          string           `json:"id"`
+		Label       string           `json:"label"`
+		Harnesses   []string         `json:"harnesses"`
+		Models      []accounts.Model `json:"models"`
+		AtAnthropic bool             `json:"atAnthropic,omitempty"`
+		Key         string           `json:"key"`
 	}
 	out := make([]account, len(l.Accounts))
 	for i, a := range l.Accounts {
-		out[i] = account{a.ID, a.Label, a.Harnesses, a.Models, AccountPlaceholder(a.ID)}
+		out[i] = account{a.ID, a.Label, a.Harnesses, a.Models, a.AtAnthropic, AccountPlaceholder(a.ID)}
 	}
 	b, err := json.Marshal(out)
 	if err != nil {

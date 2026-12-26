@@ -306,7 +306,7 @@ Tests 3 to 7 need only mocks. Tests 1 and 2 need the owner's real accounts.
 
 ## 14. Accounts in running sandboxes
 
-Spec line A9, decided in [ADR 0037](../adr/0037-running-sandboxes-follow-the-accounts.md). Tried with the real sandbox image, iron-proxy 0.65.0, agent-sandbox 1.0.15 on kind, and a stand-in for the model.
+Spec line A9, decided in [ADR 0038](../adr/0038-running-sandboxes-follow-the-accounts.md). Tried with the real sandbox image, iron-proxy 0.65.0, agent-sandbox 1.0.15 on kind, and a stand-in for the model.
 
 **What lagged without a restart**
 

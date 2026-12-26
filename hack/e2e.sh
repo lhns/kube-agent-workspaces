@@ -626,7 +626,7 @@ for server in kubernetes.default.svc "kubernetes.default.svc.cluster.local" 10.9
   grep -qx 400 <<<"$out" || fail "$server: $out"
 done
 
-step "accounts reach a running sandbox, without a restart or a new proxy (ADR 0037)"
+step "accounts reach a running sandbox, without a restart or a new proxy (ADR 0038)"
 if ! in_sandbox test -e /etc/kaw/accounts-live.sh; then
   echo "NOT PROVEN: $PASEO doesn't follow the accounts"
 else

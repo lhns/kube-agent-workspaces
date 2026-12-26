@@ -50,9 +50,9 @@ type Model struct {
 }
 
 // Price is in dollars per million tokens. CacheWrite keeps for 5 minutes, CacheWriteHour for
-// an hour.
+// an hour. WebSearch is per thousand searches at the vendor.
 type Price struct {
-	Input, Output, CacheWrite, CacheWriteHour, CacheRead float64
+	Input, Output, CacheWrite, CacheWriteHour, CacheRead, WebSearch float64
 }
 
 // Provider is a vendor whose accounts users may store. The addresses are fixed: no user
@@ -86,9 +86,9 @@ var (
 // The prices: platform.claude.com/docs/en/about-claude/pricing, December 2026.
 var claudeModels = []Model{
 	{Name: "claude-opus-5-6", Label: "Opus 5.6", ContextWindow: 1000000, MaxOutputTokens: 128000, Efforts: allEfforts, DefaultEffort: "medium",
-		Price: &Price{Input: 4, Output: 20, CacheWrite: 5, CacheWriteHour: 8, CacheRead: 0.2}},
+		Price: &Price{Input: 4, Output: 20, CacheWrite: 5, CacheWriteHour: 8, CacheRead: 0.2, WebSearch: 10}},
 	{Name: "claude-sonnet-5-6", Label: "Sonnet 5.6", ContextWindow: 1000000, MaxOutputTokens: 128000, Efforts: allEfforts, DefaultEffort: "medium",
-		Price: &Price{Input: 2, Output: 10, CacheWrite: 2.5, CacheWriteHour: 4, CacheRead: 0.1}},
+		Price: &Price{Input: 2, Output: 10, CacheWrite: 2.5, CacheWriteHour: 4, CacheRead: 0.1, WebSearch: 10}},
 	{Name: "claude-fable-5-2", Label: "Fable 5.2", ContextWindow: 1000000, MaxOutputTokens: 128000, Efforts: allEfforts, DefaultEffort: "medium"},
 	{Name: "claude-haiku-5-5", Label: "Haiku 5.5", ContextWindow: 1000000, MaxOutputTokens: 128000, Efforts: allEfforts, DefaultEffort: "medium"},
 }
@@ -153,6 +153,11 @@ func (p Provider) Model(name string) Model {
 	}
 	return Model{Name: name, ContextWindow: 128000, MaxOutputTokens: 32000}
 }
+
+// AtAnthropic reports whether the calls end at Anthropic, which alone runs Claude Code's web
+// search and auto mode's checks. The chart's filter goes by the same prefix (own_anthropic in
+// kaw_filter.py).
+func (p Provider) AtAnthropic() bool { return p.Prefix == "anthropic" }
 
 // ModelNames of the suggested models.
 func (p Provider) ModelNames() []string {

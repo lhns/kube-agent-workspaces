@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
 	"slices"
@@ -193,7 +194,7 @@ func (r *Reconciler) addAccounts(ctx context.Context, ws *v1alpha1.Workspace, w 
 	}
 	for _, acc := range accs {
 		p, _ := accounts.ProviderByID(acc.Spec.Provider) // offered checked it
-		out := render.Account{ID: acc.Name, Label: acc.Spec.Label, Harnesses: acc.Spec.Harnesses}
+		out := render.Account{ID: acc.Name, Label: acc.Spec.Label, Harnesses: acc.Spec.Harnesses, AtAnthropic: p.AtAnthropic()}
 		for _, m := range acc.Spec.Models {
 			out.Models = append(out.Models, p.Model(m))
 		}
@@ -399,6 +400,8 @@ func (r *AccountReconciler) sync(ctx context.Context, acc *v1alpha1.Account) (me
 		}
 		if price := p.Model(m).Price; price != nil {
 			d.Price = new(llm.Price(*price))
+			// A new price registers the model anew.
+			d.Info[infoVersion] += fmt.Sprint(" ", *price)
 		}
 		want[id] = d
 	}

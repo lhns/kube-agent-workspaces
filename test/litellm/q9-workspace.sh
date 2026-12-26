@@ -148,7 +148,7 @@ bad='"custom_llm_provider":"openai" "api_key":"sk-other" "api_base":"http://exam
   "fallbacks":[] "num_retries":9 "input_cost_per_token":0 "hidden":1'
 for field in $bad '"mcp_servers":[]' '"container":"x"' '"speed":"fast"' '"inference_geo":"us"' '"metadata":{"tags":["x"]}' \
   '"metadata":{"user_id":{"session_id":"x"}}' '"context_management":{"edits":[{"type":"compact_20260112"}]}' \
-  '"tools":[{"type":"web_search_20250305","name":"web_search"}]' '"tools":[{"type":"mcp","server_url":"litellm_proxy"}]' \
+  '"safeguards":[{"type":"other"}]' '"tools":[{"type":"web_search_20250305","name":"web_search"}]' '"tools":[{"type":"mcp","server_url":"litellm_proxy"}]' \
   '"tools":[{"type":"mcp_toolset","mcp_server_name":"x"}]' '"tools":[{"type":"code_execution_20250825","name":"x"}]' \
   '"system":[{"type":"container_upload","file_id":"x"}]'; do
   want "400 401" "a message with $field" POST /v1/messages "$(msg "$MODEL" ",$field")"
@@ -189,6 +189,9 @@ for extra in '"thinking_blocks":['"$url"']' '"thinking_blocks":[{"type":"thinkin
 done
 want 400 "a user message with thinking_blocks" POST /v1/chat/completions \
   '{"model":"'"$MODEL"'","messages":[{"role":"user","content":"a","thinking_blocks":['"$url"']}]}'
+want 200 "auto mode's question and the effort of a message" POST "/v1/messages?beta=true" '{"model":"'"$MODEL"'","max_tokens":9,
+  "safeguards":[{"type":"dangerous_tool_use","classifier_context":{"v":1}}],
+  "messages":[{"role":"user","content":"a"},{"role":"system","content":"b","output_config":{"effort":"low"}}]}'
 want 400 "a message with provider_specific_fields" POST /v1/messages \
   '{"model":"'"$MODEL"'","max_tokens":9,"messages":[{"role":"assistant","content":"a","provider_specific_fields":{"compaction_blocks":['"$url"']}}]}'
 for item in '{"type":"function_call","call_id":"x","name":"add","arguments":"{}","provider_specific_fields":{"tool_results":[]}}' \

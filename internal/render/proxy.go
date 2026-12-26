@@ -76,11 +76,13 @@ type Account struct {
 	Label     string
 	Harnesses []string
 	Models    []accounts.Model
+	// AtAnthropic is what accounts.Provider says.
+	AtAnthropic bool
 }
 
 // accountsPlaceholder is what the proxy replaces, wherever it stands, with LLM.AccountsKey: so
 // it turns the stand-in of every account into its key without knowing the accounts, and a new
-// one doesn't replace it (ADR 0037). No grant's placeholder is part of it or holds it, as
+// one doesn't replace it (ADR 0038). No grant's placeholder is part of it or holds it, as
 // grants have no "_".
 const accountsPlaceholder = "placeholder_account"
 

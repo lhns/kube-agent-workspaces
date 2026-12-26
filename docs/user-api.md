@@ -136,7 +136,7 @@ A subscription or API key that all the caller's sandboxes use through LiteLLM, w
   429 with the code `forbidden`. Adding an account does not test it. Without `model`, the
   provider's cheapest one is called.
 - Running sandboxes follow the accounts within seconds, and running answers go on
-  ([ADR 0037](adr/0037-running-sandboxes-follow-the-accounts.md)). `restartNeeded` names those
+  ([ADR 0038](adr/0038-running-sandboxes-follow-the-accounts.md)). `restartNeeded` names those
   that can't, as their image is older: they get the changes at their next stop and start; a
   `Workspace` says it with `restartNeeded: true`. A replaced key applies at once.
 - Errors about a body never repeat it: they say `bad request body` or what a field must be.
