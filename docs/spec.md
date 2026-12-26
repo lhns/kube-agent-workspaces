@@ -36,6 +36,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 - **A6.** Git accounts: sign in to GitHub with a button and a code, and it stays signed in; for other servers such as Forgejo, address and token. Several are possible. Each sandbox has the ones chosen for it, since its projects share them, and none by default. A project from one of the accounts proposes that account, visibly, also when its address was pasted. Searching and copying private repositories then work everywhere, also into a new sandbox, and the token stays out of the sandboxes.
 - **A7.** The model selector never says something about a sign-in that isn't so. It lists the user's accounts by name first, then "Provided: NAME" for the administrator's models. A sign-in that was made inside a sandbox shows only if it is there, as "This sandbox", last. With no account for an agent there is no list of models that wouldn't work, but one button to sign in, once for all sandboxes; for ChatGPT it is the sign-in of the sandbox until there are ChatGPT accounts.
 - **A8.** When a sign-in is missing or has ended, the chat says so in a sentence with a button, not the vendor's error. What was typed isn't lost.
+- **A9.** An account that is added, changed or removed counts in running sandboxes within about 10 seconds, without a restart and without breaking off a running answer.
 
 ## Own setup
 
@@ -107,7 +108,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 
 1. Done, waiting for a look on the cluster: model selector as in the original, "Done", accounts in the settings, projects and sandboxes apart ([plan](projects-and-sandboxes.md)), any Git address by typing it.
 2. Published with main.80, waiting for a look on the cluster: one dialog to remove a project, Sandboxes in the Hosts menu, limits in plain words, kept disks that go after 14 days, Git accounts.
-3. Honest sign-ins in the model selector and the chat.
+3. Honest sign-ins in the model selector and the chat, and accounts that work without a restart.
 4. Own setup.
 5. ChatGPT accounts, once the trial with a real one has worked.
 6. Voice.
