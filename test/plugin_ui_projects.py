@@ -156,7 +156,9 @@ def choose_sandbox(pg, label):
     while time.time() < end:
         for i in reversed(range(found.count())):
             try:
-                found.nth(i).click(timeout=1000)
+                # Long enough for a slow run: a click given up on can still land, and the next
+                # one would open the list again.
+                found.nth(i).click(timeout=5000)
             except TimeoutError:
                 continue
             return expect(on(pg, "new-project-sandbox")).to_contain_text(label)
