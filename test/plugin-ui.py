@@ -67,6 +67,8 @@ class Api:
         w["message"] = "waiting for the sandbox to answer" if power == "On" else ""
 
     def account_reply(self, method, path, body):
+        if path.startswith("accounts/git/repositories"):
+            return self.search_reply(path)
         if method == "GET":
             vendor = lambda id, label, billing, harnesses, defaults, models: {
                 "id": id, "label": label, "billing": billing, "harnesses": harnesses, "defaultHarnesses": defaults, "models": models}
@@ -81,8 +83,6 @@ class Api:
                 "restartNeeded": self.restart_needed,
                 **({"signIn": ["claude"]} if self.sign_in else {}),
                 **({} if self.git is None else {"git": {"signIn": self.sign_in, "accounts": self.git}})}
-        if path.startswith("accounts/git/repositories"):
-            return self.search_reply(path)
         if path == "accounts" and body["provider"] in ("github", "git"):
             return self.git_added(body)
         if self.git is not None and method != "GET" and (of := [a for a in self.git if path.split("/")[1:2] == [a["id"]]]):
