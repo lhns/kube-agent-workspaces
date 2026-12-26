@@ -37,6 +37,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 - **A7.** The model selector never says something about a sign-in that isn't so. It lists the user's accounts by name first, then "Provided: NAME" for the administrator's models. A sign-in that was made inside a sandbox shows only if it is there, as "This sandbox", last. With no account for an agent there is no list of models that wouldn't work, but one button to sign in, once for all sandboxes; for ChatGPT it is the sign-in of the sandbox until there are ChatGPT accounts.
 - **A8.** When a sign-in is missing or has ended, the chat says so in a sentence with a button, not the vendor's error. What was typed isn't lost.
 - **A9.** An account that is added, changed or removed counts in running sandboxes within about 10 seconds, without a restart and without breaking off a running answer.
+- **A10.** Through an account an agent can do what it can when signed in directly, such as auto mode's checks at the vendor and web search. A new version of an agent is checked for this before it is published.
 
 ## Own setup
 
