@@ -134,3 +134,19 @@ func TestChartUserLimits(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// The chart turns the deletion of kept disks on, and refuses a number it can't mean. Needs helm.
+func TestChartKeptDisks(t *testing.T) {
+	out, err := renderChart(t)
+	if err != nil || !strings.Contains(out, "keptDisks:\n      days: 14\n") {
+		t.Fatal(err, out)
+	}
+	if out, err := renderChart(t, "--set", "config.keptDisks.days=0"); err != nil || !strings.Contains(out, "days: 0") {
+		t.Error(err, out)
+	}
+	for _, bad := range []string{"-1", "1.5", "3651", "soon"} {
+		if out, err := renderChart(t, "--set", "config.keptDisks.days="+bad); err == nil || !strings.Contains(out, "keptDisks.days") {
+			t.Errorf("%s: %v %s", bad, err, out)
+		}
+	}
+}

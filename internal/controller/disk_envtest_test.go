@@ -227,7 +227,9 @@ func TestKeptDiskExpires(t *testing.T) {
 	eventually(t, "volume dated", dated)
 	eventually(t, "the date on the User", func() bool {
 		u := &v1alpha1.User{}
-		return suite.c.Get(ctx, key(owner), u) == nil && len(u.Status.Disks) == 1 && u.Status.Disks[0].DeletesAt != nil
+		return suite.c.Get(ctx, key(owner), u) == nil && slices.ContainsFunc(u.Status.Disks, func(d v1alpha1.Disk) bool {
+			return d.Name == "expire" && d.DeletesAt != nil
+		})
 	})
 
 	// Restored: the count goes, and starts anew with the next deletion.

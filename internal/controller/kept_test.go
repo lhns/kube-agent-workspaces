@@ -8,6 +8,7 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -328,6 +329,27 @@ func TestDeleteByAge(t *testing.T) {
 				t.Error("request left:", left, result.RequeueAfter)
 			}
 		})
+	}
+}
+
+// A volume that a restore took over after it was listed is not dated: the patch is bound to what
+// was read.
+func TestKeepDoesNotMarkWhatChanged(t *testing.T) {
+	c := fakeWith(t, keptVolume())
+	listed := &corev1.PersistentVolumeClaim{}
+	if err := c.Get(t.Context(), client.ObjectKey{Namespace: "ns", Name: "a-home"}, listed); err != nil {
+		t.Fatal(err)
+	}
+	r := &Reconciler{applier: applier{Client: c, APIReader: c}}
+	ws := restoring()
+	if _, err := r.ensureVolume(t.Context(), ws, rendered(ws)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := keeper(c, 14).keep(t.Context(), listed, nil); !apierrors.IsConflict(err) {
+		t.Fatal(err)
+	}
+	if got := marksOf(t, c, "a-home"); len(got) != 0 || len(requests(t, c)) != 0 {
+		t.Error("marked", got)
 	}
 }
 
