@@ -94,7 +94,9 @@ RUN curl -fsSL -o /tmp/gh.tar.gz "https://github.com/cli/cli/releases/download/v
  && rm /tmp/gh.tar.gz \
  && git config --system credential.https://github.com.helper '!/usr/local/bin/gh auth git-credential' \
  && git config --system credential.helper '!/usr/local/bin/kaw-git-credential' \
- && git config --system include.path /etc/kaw/git/config
+ && git config --system include.path /etc/kaw/git/config \
+ && git config --system --add url.https://github.com/.insteadOf git@github.com: \
+ && git config --system --add url.https://github.com/.insteadOf ssh://git@github.com/
 
 RUN writable=$(find /opt/harness ! -type l \( ! -user root -o -perm /022 \) -print) \
  && if [ -n "$writable" ]; then echo "not root-only: $writable"; exit 1; fi

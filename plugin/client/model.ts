@@ -163,9 +163,28 @@ export function serverOf(url: string): string | null {
   }
 }
 
+// The forms that name a repository over SSH or git's own protocol, as the https address that
+// sandboxes use; null for anything else, which is then taken as typed. An SSH port says nothing
+// about https, and a local path, an IP address or a name starting with "-" stays what it is.
+export function httpsAddress(typed: string): string | null {
+  const text = typed.trim();
+  const url = /^(?:ssh:\/\/(?:([^@/\s]+)@)?([^/:\s]+)(?::\d+)?|git:\/\/()([^/:\s]+)(?::\d+)?)\/(\S+)$/i.exec(text);
+  // As git reads "user@host:path"; without a user it couldn't be told from a port.
+  const scp = url ? null : /^([^@/:\s]+)@([^/:\s]+):(\S+)$/.exec(text);
+  const [user, host, path] = url ? [url[1], url[2] ?? url[4], url[5]] : scp ? [scp[1], scp[2], scp[3]] : [];
+  if (!host || !path || (user && !/^[A-Za-z0-9._][A-Za-z0-9._-]*$/.test(user))) return null;
+  const labels = host.toLowerCase().split(".");
+  if (labels.length < 2 || !labels.every((l) => /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(l)) || /^\d/.test(labels.at(-1)!)) return null;
+  const folders = path.replace(/^\/+|\/+$/g, "");
+  if (!folders || /[?#\\]/.test(folders) || folders.split("/").some((f) => /^[-~]|^\.\.?$/.test(f))) return null;
+  return `https://${host.toLowerCase()}/${folders}`;
+}
+
+export const sshOnlyText = (host: string) => `${host} only seems to offer SSH. Sandboxes connect over https.`;
+
 // What was typed to open a server: its name, or the address of something there.
 export function typedServer(input: string): { server: string } | { error: string } {
-  const text = input.trim().toLowerCase();
+  const text = (httpsAddress(input) ?? input).trim().toLowerCase();
   const server = serverOf(text.includes("://") ? text : `https://${text}`);
   return !server || text.includes("@") ? { error: "Use the address that starts with https://" } : { server };
 }

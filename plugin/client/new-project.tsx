@@ -12,7 +12,7 @@ import { ApiError, type Change, type GitAccount, type Workspace } from "./api";
 import { message, type Theme } from "./controls";
 import { api, useOptions, useProjectsState, useServer } from "./data";
 import { LastProjectDialog, SandboxFields } from "./dialogs";
-import { accountName, accountsOn, defaultOptions, foundKey, heldAccount, isDeleting, isOpen, lookText, newWorkspace, opensText, presetAccount, sandboxChange, sandboxName, searchQuery, serverOf, sharedText, withAccount, type SandboxOptions } from "./model";
+import { accountName, accountsOn, defaultOptions, foundKey, heldAccount, httpsAddress, isDeleting, isOpen, lookText, newWorkspace, opensText, presetAccount, sandboxChange, sandboxName, searchQuery, serverOf, sharedText, sshOnlyText, withAccount, type SandboxOptions } from "./model";
 import { hideSandbox, lendOpen, openProjectPage, store } from "./open";
 
 // The types of our Paseo's plugin SDK, which the published one doesn't have yet.
@@ -52,7 +52,10 @@ export interface Source {
     run(query: string): Promise<{ repositories: Choice[]; problem: { text: string; action?: Action } | null }>;
   };
   accounts(url: string): { options: { id: string; label: string }[]; preset: string | null };
-  look(url: string): Promise<{ text: string; refused: boolean; login?: boolean; action?: Action } | null>;
+  // The https address of an SSH form, which is used in its place.
+  https(typed: string): string | null;
+  // `ssh`: the address was typed in such a form.
+  look(url: string, ssh?: boolean): Promise<{ text: string; refused: boolean; login?: boolean; action?: Action } | null>;
   // What is said of where the project goes, and what the button is called.
   says(input: Input, project: string): { note: string; action: string };
   check(input: Input): string | null;
@@ -185,12 +188,16 @@ function Provide({ theme, provide }: { theme: Theme; provide: NewProjectProps["p
       },
     };
 
-    const look: Source["look"] = async (url) => {
+    const look: Source["look"] = async (url, ssh) => {
       // Not half an address.
       if (checkProject({ kind: "clone", name: "", url })) return null;
       try {
         const answer = await api.checkGit(url.trim());
-        const said = lookText(answer);
+        // Which address is used is said where nothing else is.
+        const said =
+          ssh && answer.state === "unreachable"
+            ? { text: sshOnlyText(answer.host), refused: false }
+            : (lookText(answer) ?? (ssh ? { text: `It is copied from ${url}.`, refused: false } : null));
         looked.set(url, { refused: Boolean(said?.refused) });
         const none = answer.state === "login" && git && !accountsOn(accounts, serverOf(url) ?? "").length;
         return said && { ...said, ...(answer.state === "login" ? { login: true } : {}), ...(none ? { action: addAccount(answer.host) } : {}) };
@@ -299,6 +306,7 @@ function Provide({ theme, provide }: { theme: Theme; provide: NewProjectProps["p
           preset: presetAccount(accounts, host, found.get(foundKey(url))),
         };
       },
+      https: httpsAddress,
       look,
       says,
       check,

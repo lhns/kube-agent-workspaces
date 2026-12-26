@@ -125,6 +125,11 @@ ok "git gets stand-ins for other servers, and the user's own login wins"
 # Names for commits of the chosen accounts come from a folder the platform mounts.
 [ "$(run git config --get include.path)" = /etc/kaw/git/config ] || fail "no include for the accounts' names"
 ok "git includes the accounts' names, if there"
+for from in git@github.com:o/r ssh://git@github.com/o/r; do
+  got=$(run git ls-remote --get-url "$from") || fail "git ls-remote --get-url"
+  [ "$got" = https://github.com/o/r ] || fail "$from goes to $got"
+done
+ok "git uses https for GitHub's SSH addresses, as submodules name them"
 # Not signed in, git fails at once rather than asking.
 out=$(run sh -c 'GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote https://github.com/lhns/no-such-repository-kaw 2>&1') &&
   fail "a repository that doesn't exist was read"

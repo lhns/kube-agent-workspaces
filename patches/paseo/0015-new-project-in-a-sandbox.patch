@@ -52,10 +52,10 @@ index eb5d415..153b84d 100644
 +export { styles as addProjectStyles };
 diff --git a/packages/app/src/add-project-flow/new-project-sheet.tsx b/packages/app/src/add-project-flow/new-project-sheet.tsx
 new file mode 100644
-index 0000000..b54658a
+index 0000000..0fc15af
 --- /dev/null
 +++ b/packages/app/src/add-project-flow/new-project-sheet.tsx
-@@ -0,0 +1,833 @@
+@@ -0,0 +1,847 @@
 +import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 +import { Text, View } from "react-native";
 +import { StyleSheet, withUnistyles } from "react-native-unistyles";
@@ -200,12 +200,25 @@ index 0000000..b54658a
 +}
 +
 +/** The repository field with its results: what is typed, found and chosen. */
-+function useRepositoryPick(searching: Entry["source"]["search"], enabled: boolean) {
++function useRepositoryPick(source: Entry["source"], enabled: boolean) {
 +  const [query, setQuery] = useState("");
 +  const [selectedId, setSelectedId] = useState<string | null>(null);
-+  const search = useRepositorySearch(searching, query, enabled);
++  // The field keeps what was typed; an SSH form stands for its https address, which the row shows.
++  const [https] = useState(() => source.https);
++  const address = https(query);
++  const searched = address ?? query;
++  const searching = source.search;
++  const search = useRepositorySearch(searching, searched, enabled);
 +
-+  const choices = useMemo(() => cloneChoices(query, search.items), [query, search.items]);
++  const choices = useMemo(
++    () =>
++      cloneChoices(searched, search.items).map((choice) =>
++        address && choice.id.startsWith(MANUAL_CHOICE_PREFIX)
++          ? { ...choice, description: choice.cloneUrl }
++          : choice,
++      ),
++    [address, searched, search.items],
++  );
 +  const rows = useMemo<ResultRow[]>(
 +    () =>
 +      choices.map((repository) => ({
@@ -235,6 +248,7 @@ index 0000000..b54658a
 +  );
 +  return {
 +    query,
++    ssh: address !== null,
 +    rows,
 +    activeIndex,
 +    repository: choices[activeIndex] ?? null,
@@ -249,11 +263,11 @@ index 0000000..b54658a
 +}
 +
 +/** What the plugin has to say about a typed address, once it stays. */
-+function useAddressLook(source: Entry["source"], url: string) {
++function useAddressLook(source: Entry["source"], url: string, ssh: boolean) {
 +  const settled = useDebouncedValue(url, ADDRESS_DEBOUNCE_MS);
 +  const look = useFetchQuery({
-+    queryKey: ["new-project-address", source.search.key, settled],
-+    queryFn: () => source.look(settled),
++    queryKey: ["new-project-address", source.search.key, settled, ssh],
++    queryFn: () => source.look(settled, ssh),
 +    enabled: settled !== "",
 +    dataShape: "value",
 +    retry: false,
@@ -409,12 +423,12 @@ index 0000000..b54658a
 +    [pickSandbox],
 +  );
 +
-+  const pick = useRepositoryPick(source.search, tab === "git");
++  const pick = useRepositoryPick(source, tab === "git");
 +  const { rows, activeIndex, repository, selectRow } = pick;
 +  const checkout = repository ? checkoutName(repository.nameWithOwner) : "";
 +  const url = tab === "git" ? (repository?.cloneUrl ?? "") : "";
 +  const typed = repository?.id.startsWith(MANUAL_CHOICE_PREFIX) ? url : "";
-+  const look = useAddressLook(source, typed);
++  const look = useAddressLook(source, typed, pick.ssh);
 +  const git = useAccountChoice(source, repository, url);
 +
 +  const input = askedFor(
@@ -1368,10 +1382,10 @@ index 14218e8..5f2ae4f 100644
 +} from "./new-project.js";
 diff --git a/packages/plugin/src/client/new-project.ts b/packages/plugin/src/client/new-project.ts
 new file mode 100644
-index 0000000..b4b04b2
+index 0000000..303df9b
 --- /dev/null
 +++ b/packages/plugin/src/client/new-project.ts
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,109 @@
 +import type { ComponentType } from "react";
 +import type { PluginHostProps } from "./contracts.js";
 +
@@ -1439,11 +1453,17 @@ index 0000000..b4b04b2
 +    options: readonly { id: string; label: string }[];
 +    preset: string | null;
 +  };
++  /** The https address that an SSH form of one means, which is used in its place; else null. */
++  https(typed: string): string | null;
 +  /**
-+   * What there is to say about a typed address. `refused` keeps it from being created; `login`
++   * What there is to say about a typed address, with `ssh` one that was typed in such a form.
++   * `refused` keeps it from being created; `login`
 +   * says it wants one, which no longer matters once an account is chosen.
 +   */
-+  look(url: string): Promise<{
++  look(
++    url: string,
++    ssh?: boolean,
++  ): Promise<{
 +    text: string;
 +    refused: boolean;
 +    login?: boolean;

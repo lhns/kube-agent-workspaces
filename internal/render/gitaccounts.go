@@ -152,6 +152,20 @@ func (w Workspace) GitConfigMap() *corev1.ConfigMap {
 		all.WriteString(`[includeIf "hasconfig:remote.*.url:https://` + server + "/**\"]\n\tpath = " + file + "\n")
 		files[file] = "[user]\n\tname = \"" + gitConfigValue.Replace(a.Name) + "\"\n\temail = \"" + gitConfigValue.Replace(a.Email) + "\"\n"
 	}
+	// Submodules often name a server over SSH, which a sandbox has no way out for.
+	var hosts []string
+	for _, a := range w.Accounts.Accounts {
+		hosts = append(hosts, a.Server.Name())
+	}
+	for _, g := range w.Git {
+		hosts = append(hosts, g.Name())
+	}
+	for _, server := range hosts {
+		// git's own config has github.com (image/Dockerfile); a port says nothing about SSH.
+		if host, _ := config.HostPort(server); host != "github.com" {
+			all.WriteString(`[url "https://` + server + `/"]` + "\n\tinsteadOf = git@" + host + ":\n\tinsteadOf = ssh://git@" + host + "/\n")
+		}
+	}
 	files["config"] = all.String()
 	return &corev1.ConfigMap{
 		TypeMeta:   metav1.TypeMeta{APIVersion: "v1", Kind: "ConfigMap"},

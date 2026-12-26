@@ -9,7 +9,7 @@ import { ApiError, type Accounts, type GitAccount } from "../api";
 import { Button, message, Note, useAction, type Theme } from "../controls";
 import { api } from "../data";
 import { Dialog, Field } from "../dialogs";
-import { accountHost, accountName, usedByText } from "../model";
+import { accountHost, accountName, typedServer, usedByText } from "../model";
 import { store } from "../open";
 import { useRefreshAccounts } from "./data";
 import { pendingSignIn, type PendingSignIn } from "./model";
@@ -173,11 +173,14 @@ export function AddGitAccountDialog({
 
   const add = () =>
     run(async () => {
+      // An SSH form of the address names the same server.
+      const typed = github ? null : typedServer(server);
+      if (typed && "error" in typed) throw new Error(typed.error);
       try {
         const account = await api.addGitAccount(
           github
             ? { provider: "github", key: key.trim() }
-            : { provider: "git", server: server.trim(), key: key.trim(), ...(needsName ? { username: username.trim() } : {}) },
+            : { provider: "git", server: typed!.server, key: key.trim(), ...(needsName ? { username: username.trim() } : {}) },
         );
         setKey("");
         setAdded(account);

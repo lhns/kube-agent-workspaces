@@ -309,6 +309,15 @@ def typed_servers(pg, api):
     shot(pg, f"{prefix}new-project-private-address")
     address_text(pg, "https://moved.example.org/someone/tools.git", "This address leads to codeberg.org. Use that one.", False)
 
+    # An SSH form stands for its https address: the field keeps what was typed.
+    on(pg, "add-project-flow-input").fill("git@codeberg.org:someone/tools.git")
+    expect(pg.get_by_text("https://codeberg.org/someone/tools.git", exact=True).locator("visible=true").first).to_be_visible()
+    expect(on(pg, "add-project-flow-input")).to_have_value("git@codeberg.org:someone/tools.git")
+    expect(on(pg, "new-project-address")).to_have_text("It is copied from https://codeberg.org/someone/tools.git.")
+    shot(pg, f"{prefix}new-project-ssh-form")
+    on(pg, "add-project-flow-input").fill("ssh://git@down.example.org:2222/someone/tools.git")
+    expect(on(pg, "new-project-address")).to_have_text("down.example.org only seems to offer SSH. Sandboxes connect over https.")
+
     # The one line says what is opened, without "More options", also for a new sandbox.
     paste(pg, "https://codeberg.org/someone/tools.git")
     note = on(pg, "new-project-note")
