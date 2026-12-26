@@ -8,7 +8,7 @@ import { checkProject, placeFor, projectsAdd, projectsState, repositoryName } fr
 import { useAccounts, useRefreshAccounts } from "./account/data";
 import { AddGitAccountDialog, NewTokenDialog } from "./account/git";
 import { AccountSignIn } from "./account/sign-in";
-import { ApiError, type Change, type GitAccount, type GitCheck, type Workspace } from "./api";
+import { ApiError, type Change, type GitAccount, type Workspace } from "./api";
 import { message, type Theme } from "./controls";
 import { api, useOptions, useProjectsState, useServer } from "./data";
 import { LastProjectDialog, SandboxFields } from "./dialogs";
@@ -91,7 +91,7 @@ export function NewProject({ theme, layout, open, provide }: NewProjectProps) {
 
 // What the sheet was told about a typed address, and what the accounts found, by address: its
 // account field and lines follow from them.
-const looked = new Map<string, { state?: GitCheck["state"]; refused: boolean }>();
+const looked = new Map<string, { refused: boolean }>();
 const found = new Map<string, { account: string; visibility: string; canPush: boolean }>();
 
 function NewOptions({ theme, value, onChange }: OptionsProps) {
@@ -191,7 +191,7 @@ function Provide({ theme, provide }: { theme: Theme; provide: NewProjectProps["p
       try {
         const answer = await api.checkGit(url.trim());
         const said = lookText(answer);
-        looked.set(url, { state: answer.state, refused: Boolean(said?.refused) });
+        looked.set(url, { refused: Boolean(said?.refused) });
         const none = answer.state === "login" && git && !accountsOn(accounts, serverOf(url) ?? "").length;
         return said && { ...said, ...(answer.state === "login" ? { login: true } : {}), ...(none ? { action: addAccount(answer.host) } : {}) };
       } catch (error) {
@@ -296,7 +296,7 @@ function Provide({ theme, provide }: { theme: Theme; provide: NewProjectProps["p
         const host = serverOf(url) ?? "";
         return {
           options: accountsOn(accounts, host).map((a) => ({ id: a.id, label: a.login })),
-          preset: presetAccount(accounts, host, found.get(foundKey(url)), looked.get(url)?.state),
+          preset: presetAccount(accounts, host, found.get(foundKey(url))),
         };
       },
       look,

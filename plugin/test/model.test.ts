@@ -218,13 +218,13 @@ const all = [ann, bo, forge];
 test("which account a repository gets until one is chosen", () => {
   const found = (visibility: string, canPush: boolean) => ({ account: "a2", visibility, canPush });
   // The one that found it, if it is private or can be pushed to; someone else's public one needs none.
-  assert.equal(presetAccount(all, "github.com", found("private", false), undefined), "a2");
-  assert.equal(presetAccount(all, "github.com", found("public", true), "open"), "a2");
-  assert.equal(presetAccount(all, "github.com", found("public", false), "open"), null);
-  // A typed address that asks for a login: the only account there, else the user chooses.
-  assert.equal(presetAccount(all, "git.example.org", undefined, "login"), "a3");
-  assert.equal(presetAccount(all, "github.com", undefined, "login"), null);
-  assert.equal(presetAccount(all, "git.example.org", undefined, "open"), null);
+  assert.equal(presetAccount(all, "github.com", found("private", false)), "a2");
+  assert.equal(presetAccount(all, "github.com", found("public", true)), "a2");
+  assert.equal(presetAccount(all, "github.com", found("public", false)), null);
+  // A pasted address no account found: the only account on its server, else the user chooses.
+  assert.equal(presetAccount(all, "git.example.org", undefined), "a3");
+  assert.equal(presetAccount(all, "github.com", undefined), null);
+  assert.equal(presetAccount(all, "codeberg.org", undefined), null);
 });
 
 test("what Create changes for a sandbox", () => {

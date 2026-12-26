@@ -212,17 +212,17 @@ export function withAccount(accounts: readonly GitAccount[], held: readonly stri
   return [...held.filter((id) => !same.includes(id)), account.id].sort();
 }
 
-// Which account a repository gets until one is chosen by hand: the one that found it, if it is
-// private or may be pushed to; for an address that asks for a login, the only one there is.
+// Which account a repository gets until one is chosen by hand. A search result gets the one that
+// found it, if it is private or may be pushed to. A pasted address that no account found gets the
+// only account there is on its server: a new sandbox has none otherwise.
 export function presetAccount(
   accounts: readonly GitAccount[],
   host: string,
   found: { account: string; visibility: string; canPush: boolean } | undefined,
-  state: GitCheck["state"] | undefined,
 ): string | null {
   if (found) return found.canPush || found.visibility !== "public" ? found.account : null;
   const there = accountsOn(accounts, host);
-  return state === "login" && there.length === 1 ? there[0]!.id : null;
+  return there.length === 1 ? there[0]!.id : null;
 }
 
 // What Create changes for the sandbox, said under it, and what the button is then called.

@@ -150,9 +150,9 @@ class Api:
     def use_accounts(self, w, ids):
         """A sandbox that gets the GitHub account can clone the private repository: test/plugin-ui.sh's
         stand-in for git looks for that."""
-        new = [a for a in self.git or [] if a["id"] in ids and a["id"] not in w.get("gitAccounts", []) and a["kind"] == "github"]
-        if new:
-            touch({notes_id: "notes", shop_id: "shop", vault_id: "vault"}.get(w["serverID"], "notes"), "signed-github")
+        for account in self.git or []:
+            if account["id"] in ids and account["id"] not in w.get("gitAccounts", []) and account["kind"] != "git":
+                touch({notes_id: "notes", shop_id: "shop", vault_id: "vault"}.get(w["serverID"], "notes"), f"signed-{account['kind']}")
         w["gitAccounts"] = sorted(ids)
 
     def sign_in_reply(self, what, body):
@@ -209,7 +209,7 @@ class Api:
     def check_reply(self, url):
         host = url.split("/")[2]
         state = {"private.example.org": "private", "moved.example.org": "moved", "down.example.org": "unreachable"}.get(host, "open")
-        if "private-app" in url:
+        if "private-app" in url or "/secret.git" in url:
             state = "login"
         return 200, {"host": host, "state": state, **({"to": "codeberg.org"} if state == "moved" else {})}
 

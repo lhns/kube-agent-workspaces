@@ -785,17 +785,26 @@ def git_accounts(pg, api):
     shot(pg, f"{prefix}new-project-switch")
     ui.close_sheet(pg)
 
-    # A new sandbox gets the account with its creation.
+    # A private repository on Forgejo, pasted, into a new sandbox: the only account on that server
+    # is proposed in the open, can be switched off, and the copy works without another step.
     api.git.remove(second)
     api.workspaces["shop-app"]["gitAccounts"] = []
     open_sheet(pg, "git")
-    on(pg, "add-project-flow-input").fill("notes")
-    found = pg.get_by_text("ann/notes").locator("visible=true").first
-    expect(found).to_be_visible(timeout=30000)
-    found.click()
+    # The stand-ins are used up: the new sandbox gets shop-app's.
+    api.hosts["secret"] = api.hosts["shop-app"]
+    paste(pg, "https://git.example.org/ann/secret.git")
     account_field(pg, "ann")
-    on(pg, "add-project-flow-submit").click()
+    expect(on(pg, "new-project-note")).to_have_text("It gets its own sandbox, called secret, which can use ann on git.example.org.")
+    expect(on(pg, "new-project-address")).to_have_count(0)
+    choose_account(pg, "None")
+    account_field(pg, "None")
+    expect(on(pg, "new-project-address")).to_contain_text("Choose an account on git.example.org.")
+    choose_account(pg, "ann")
+    shot(pg, f"{prefix}new-project-pasted-private")
+    on_a_phone_too(pg, "new-project-pasted-private")
+    submit(pg)
     expect(on(pg, "add-project-flow-title")).to_have_count(0, timeout=30000)
     posted = api.sent("POST")[-1][1]
     assert posted["gitAccounts"] == [ann["id"]] and "gitServers" not in posted, posted
+    opened(pg, api.hosts["shop-app"])
     api.accounts, api.git, api.sign_in = None, None, False

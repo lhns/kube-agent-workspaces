@@ -157,6 +157,9 @@ case $url in
   */slow.git) while [ ! -e /tmp/go ]; do sleep 1; done; name=slow ;;
   https://codeberg.org/*/tools.git) opened codeberg.org; name=tools ;;
   https://git.example.net/*/library.git) opened git.example.net; name=library ;;
+  https://git.example.org/*/secret.git)
+    [ -e /tmp/signed-forgejo ] || { echo "fatal: could not read Username for 'https://git.example.org': terminal prompts disabled" >&2; exit 128; }
+    name=library ;;
   https://down.example.org/*) echo "fatal: unable to access '$url/': The requested URL returned error: 502" >&2; exit 128 ;;
   *) exec $real "$@" ;;
 esac
