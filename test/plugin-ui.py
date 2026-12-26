@@ -2,6 +2,8 @@
 # home server's origin; test/plugin-ui.sh sets up the rest.
 # Usage: plugin-ui.py first|accounts|disabled|upgrade|projects|phone <server IDs of the sandboxes "notes", "shop" and "vault" and of the home server>
 import json, os, re, sys, time, traceback
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from playwright.sync_api import Error, TimeoutError, expect, sync_playwright
 
 HOME = "http://home:6767"
@@ -14,6 +16,17 @@ ABOUT = "A sandbox is an isolated machine. Its projects share its files, access,
 SIGN_IN_LINK = "https://claude.ai/oauth/authorize?test=1"
 ACCOUNTS = re.compile("/settings/hosts/[^/]+/plugins/kube-agent-workspaces/accounts$")
 expect.set_options(timeout=20000)
+# The browser is far from UTC, so that the day it shows is its own.
+ZONE = "Pacific/Auckland"
+
+
+def deleted_in(days):
+    """An instant that many days ahead, late in the UTC day, as the gateway writes it, and the
+    text the browser is to show for it."""
+    at = (datetime.now(timezone.utc) + timedelta(days=days)).replace(hour=20, minute=0, second=0, microsecond=0)
+    there = at.astimezone(ZoneInfo(ZONE))
+    assert there.date() != at.date()
+    return at.strftime("%Y-%m-%dT%H:%M:%SZ"), f"Deleted for good on {there.day} {there:%B}"
 
 
 class Api:
@@ -23,6 +36,7 @@ class Api:
         self.workspaces, self.requests = {}, []
         self.hosts = None  # by name, where the test hands the stand-ins out
         self.disks, self.refusal = {}, None
+        self.kept_days = 14  # None: kept disks are never deleted
         self.no_disks = False  # a gateway from before kept disks
         self.cost, self.signed_out = True, False
         self.no_server_id = False  # the answer to a creation without the sandbox's server ID
@@ -153,13 +167,14 @@ class Api:
             return self.check_reply(body["url"])
         if path == "options":
             return 200, {"profiles": [{"name": "default", "storage": "10Gi"}, {"name": "large", "storage": "50Gi"}],
-                         "grants": [{"name": "deepseek", "hosts": ["api.deepseek.com"]}]}
+                         "grants": [{"name": "deepseek", "hosts": ["api.deepseek.com"]}],
+                         **({"keptDiskDays": self.kept_days} if self.kept_days else {})}
         if path == "disks" and self.no_disks:
             return 404, {"error": {"code": "not_found", "message": "there is nothing here"}}
         if path == "disks":
             # A disk goes a few seconds after it was asked to.
             self.disks = {n: d for n, d in self.disks.items() if not d["until"] or time.time() < d["until"]}
-            return 200, {"disks": [{k: d[k] for k in ("name", "storage", "createdAt", "repository") if d.get(k)} for d in self.disks.values()]}
+            return 200, {"disks": [{k: d[k] for k in ("name", "storage", "createdAt", "repository", "deletesAt") if d.get(k)} for d in self.disks.values()]}
         if path.startswith("disks/"):
             if self.refusal:
                 message, self.refusal = self.refusal, None
@@ -190,7 +205,8 @@ class Api:
         w = self.workspaces[path.split("/")[1]]
         if method == "DELETE":
             w["gone"] = time.time() + 6
-            self.disks[w["name"]] = {"name": w["name"], "storage": w["storage"], "createdAt": w["createdAt"], "repository": w["repository"], "until": 0}
+            self.disks[w["name"]] = {"name": w["name"], "storage": w["storage"], "createdAt": w["createdAt"], "repository": w["repository"], "until": 0,
+                                     "deletesAt": deleted_in(self.kept_days)[0] if self.kept_days else None}
             return 202, {"volume": w["name"] + "-home"}
         if body.get("storage") == "1Gi":
             return 400, {"error": {"code": "invalid", "message": "storage can only grow"}}
@@ -953,6 +969,7 @@ def restore(pg, api):
     expect(tid("kaw-confirm")).to_have_count(0)
 
     tid("kaw-kept-restore-notes").click()
+    expect(tid("kaw-restore-until")).to_have_text(deleted_in(14)[1] + " unless restored before.")
     expect(pg.get_by_text("The sandbox comes back with its files, projects, chats and sign-ins.")).to_be_visible()
     expect(pg.get_by_text("Repository: github.com/someone/private-app").first).to_be_visible()
     tid("kaw-profile").get_by_text("default").click()
@@ -975,7 +992,23 @@ def restore(pg, api):
     shot(pg, "restored")
     wanted("notes")
     expect(tid("kaw-projects-notes").locator('[data-testid^="kaw-row-"]').first).to_be_visible(timeout=60000)
-    act(pg, "delete", "notes")
+    # Where disks are kept for ever, the dialog says nothing of days.
+    for days, text in (
+            (None, 'are kept, and you can restore it under "Kept disks". Until you delete them there,'),
+            (14, 'are kept for 14 days, and you can restore it under "Kept disks". Then they are deleted for good.')):
+        api.kept_days = days
+        pg.reload()
+        open_screen(pg)
+        act(pg, "delete", "notes")
+        expect(tid("kaw-delete-kept")).to_contain_text(text)
+        if days:
+            shot(pg, "delete-sandbox")
+            resize(pg, PHONE)
+            shot(pg, "phone-delete-sandbox")
+            resize(pg, DESKTOP)
+        else:
+            tid("kaw-cancel").click()
+            expect(tid("kaw-confirm")).to_have_count(0)
     tid("kaw-confirm").click()
     # Still listed for a while, but not as a sandbox to work with.
     expect(tid("kaw-state-notes")).to_have_text("Deleting…")
@@ -989,7 +1022,25 @@ def kept_disks(pg, api):
     tid = lambda t: on(pg, t)
     expect(tid("kaw-kept-notes")).to_be_visible()
     expect(tid("kaw-kept-notes")).to_contain_text("github.com/someone/private-app · 30 GB")
+    # The day it goes, in the browser's own zone; from three days before in the warning colour.
+    until = tid("kaw-kept-until-notes")
+    color = lambda: until.evaluate("e => getComputedStyle(e).color")
+    at, text = deleted_in(14)
+    expect(until).to_have_text(text)
+    calm = color()
     shot(pg, "kept")
+    api.disks["notes"]["deletesAt"], text = deleted_in(1)
+    expect(until).to_have_text(text, timeout=40000)
+    assert color() != calm, color()
+    shot(pg, "kept-soon")
+    resize(pg, PHONE)
+    shot(pg, "phone-kept-soon")
+    resize(pg, DESKTOP)
+    # Kept for ever: no day.
+    del api.disks["notes"]["deletesAt"]
+    expect(until).to_have_count(0, timeout=40000)
+    api.disks["notes"]["deletesAt"] = at
+    expect(until).to_be_visible(timeout=40000)
     restore(pg, api)
 
     tid("kaw-kept-delete-notes").click()
@@ -1619,7 +1670,7 @@ ARGS = [f"--unsafely-treat-insecure-origin-as-secure={HOME},http://notes:6767"]
 with sync_playwright() as playwright:
     context = playwright.chromium.launch_persistent_context(
         "/tmp/profile", headless=True, viewport=DESKTOP, service_workers="block",
-        args=ARGS)
+        locale="en-GB", timezone_id=ZONE, args=ARGS)
     api = Api()
     context.route("**/.kaw/api/v1/**", api.handle)
     context.add_init_script(TERMINALS)
