@@ -3,7 +3,7 @@ name: controller
 
 on:
   pull_request:
-    paths: &paths [api/**, charts/**, cmd/**, config/**, internal/**, go.mod, go.sum, Makefile, Dockerfile, .github/workflows/controller.yaml]
+    paths: &paths [api/**, charts/**, cmd/**, config/**, internal/**, test/litellm/filter*.py, go.mod, go.sum, Makefile, Dockerfile, .github/workflows/controller.yaml]
   push:
     branches: [main]
     paths: *paths
@@ -29,7 +29,7 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go.mod
-      - run: make vet test chart-check
+      - run: make vet test filter-test chart-check
       - name: generated files are up to date
         run: make generate chart-crd && git diff --exit-code
       - run: docker build -t "$IMAGE:$GITHUB_SHA" .
