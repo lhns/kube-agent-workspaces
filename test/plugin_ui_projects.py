@@ -150,13 +150,17 @@ def waiting_for_room(pg, api):
     hosts(api, *api.hosts)
     sid = api.hosts["roomy"]
     in_sidebar(pg, row(pg, sid, "roomy"))
+    # Gone again, sandbox and all: its stand-in is the next new one's, without this project.
+    key = f"host:{sid}:/workspace/roomy"
+    ask_to_remove_last(pg, api, key, "roomy")
+    on(pg, "confirm-dialog-confirm").click()
+    expect(on(pg, "confirm-dialog-message")).to_have_count(0, timeout=30000)
+    assert api.sent("DELETE")[-1] == ("workspaces/roomy", None), api.sent("DELETE")
     to_sandboxes(pg)
-    ui.act(pg, "delete", "roomy")
-    on(pg, "kaw-confirm").click()
-    expect(on(pg, "kaw-confirm")).to_have_count(0)
     del api.hosts["roomy"]
     hosts(api, *api.hosts)
     expect(on(pg, "kaw-state-roomy")).to_have_count(0, timeout=40000)
+    api.disks.pop("roomy", None)
 
 
 def hosts(api, *names):
@@ -584,6 +588,9 @@ def one_repository_in_two_sandboxes(pg):
     # Only "spare" is left without a project.
     expect(pg.get_by_text("Delete the sandbox spare too", exact=True)).to_be_visible()
     expect(pg.get_by_text("Delete the sandbox shop-app too", exact=True)).to_have_count(0)
+    message = on(pg, "confirm-dialog-message")
+    expect(message).to_contain_text("The sandbox spare and its files go too.")
+    expect(message).not_to_contain_text("its files stay in both")
     shot(pg, "remove-two-sandboxes")
     on_a_phone_too(pg, "remove-two-sandboxes")
     on(pg, "confirm-dialog-cancel").click()
@@ -607,11 +614,21 @@ def ask_to_remove_last(pg, api, key, sandbox):
     """The same dialog offers to delete the sandbox, ticked."""
     open_sidebar(pg)
     ui.ask_to_remove(pg, key)
-    box = pg.get_by_test_id("confirm-dialog").get_by_role("checkbox")
+    # (Not by the sheet's own ID, which a phone's doesn't pass on.)
+    box = pg.locator('[data-testid^="confirm-dialog-checkbox-"]')
     expect(box).to_have_count(1)
     expect(box).to_have_attribute("aria-checked", "true")
     expect(box).to_contain_text(f"Delete the sandbox {sandbox} too")
-    expect(box).to_contain_text('Its files are kept, and you can restore it under "Kept disks".')
+    # What happens to the files changes with the box.
+    message = on(pg, "confirm-dialog-message")
+    expect(message).to_contain_text(
+        'The sandbox and its files go too. You can restore it for 14 days under "Kept disks", then the files are deleted for good.')
+    expect(message).not_to_contain_text("Files on disk will not be changed.")
+    box.click()
+    expect(message).to_contain_text("Files on disk will not be changed.")
+    expect(message).not_to_contain_text("go too")
+    box.click()
+    expect(box).to_have_attribute("aria-checked", "true")
     return box
 
 
@@ -687,7 +704,7 @@ def remove_the_last(pg, api):
     ask_to_remove_last(pg, api, f"host:{sid}:/workspace/again", "solo")
     api.undeletable = "the cluster is busy"
     on(pg, "confirm-dialog-confirm").click()
-    expect(on(pg, "confirm-dialog-error")).to_have_text("again is removed. The sandbox solo couldn't be deleted: the cluster is busy")
+    expect(on(pg, "confirm-dialog-error")).to_have_text("again is removed. The sandbox solo couldn't be deleted: The cluster is busy.")
     expect(on(pg, "confirm-dialog-confirm")).to_have_text("Try again")
     expect(on(pg, "confirm-dialog-cancel")).to_have_text("Close")
     look(pg, "remove-sandbox-refused")

@@ -246,7 +246,7 @@ Opened by `New sandbox` on the Sandboxes page.
 | Place | What |
 | --- | --- |
 | Top | `New project`, then one row per pending entry: spinner and name; a failed one has the icon `TriangleAlert` instead. A click opens its page |
-| Paseo's Hosts menu at the very bottom (patch 0020) | Called `Sandboxes`, with the icon `Boxes`. Lists the sandboxes, not the home server, each with its state (`Running`, `Stopped`, `Starting…`, `Waiting for room`, …). Choosing one opens the Sandboxes page at its card, marked for a moment. At the end `New sandbox` (the dialog of 4.2) and `Manage sandboxes` (the page). A narrow window has it behind `More`, as a page of that menu. There is no icon of our own; a stock Paseo, which can't do this, gets one |
+| Paseo's Hosts menu at the very bottom (patch 0020) | Called `Sandboxes`, with the icon `Boxes`. Lists the sandboxes, not the home server, each with its state (`Running`, `Stopped`, `Starting…`, `Waiting for room`, …). Choosing one opens the Sandboxes page at its card, marked for a moment. At the end `New sandbox` (the dialog of 4.2) and `Manage sandboxes` (the page). On a phone it is the icon in the sidebar's top line; a footer too narrow for its icons has it behind their `More`, as a page of that menu. There is no icon of our own; a stock Paseo, which can't do this, gets one |
 
 - New workspace's host chooser has no `Add host` there: sandboxes are what there is to add. With no sandbox at all, Paseo's ways to start work lead to the Sandboxes page (patch 0003). Paseo's settings keep `Add host`, for machines of the user's own; those are not in the menu.
 - `SettingUpItem` asks `projects.state` every 30 s, every 2 s while something is pending. It keeps `known` fresh as long as a browser is open.

@@ -157,7 +157,7 @@ class Api:
             return self.check_reply(body["url"])
         if path == "options":
             return 200, {"profiles": [{"name": "default", "storage": "10Gi"}, {"name": "large", "storage": "50Gi"}],
-                         "grants": [{"name": "deepseek", "hosts": ["api.deepseek.com"]}]}
+                         "grants": [{"name": "deepseek", "hosts": ["api.deepseek.com"]}], "keptDiskDays": 14}
         if path == "disks" and self.no_disks:
             return 404, {"error": {"code": "not_found", "message": "there is nothing here"}}
         if path == "disks":
@@ -453,14 +453,15 @@ def settings_menu(pg):
     tid("menu-button").first.click(timeout=60000)
     expect(sidebar(pg, "new-project")).to_be_visible()
     shot(pg, "phone-sidebar")
-    tid("sidebar-more").click()
     if PATCHED:
-        expect(tid("sidebar-hosts-trigger")).to_have_text("Sandboxes")
-        expect(sidebar(pg, "workspaces")).to_have_count(0)
-        shot(pg, "phone-sidebar-more")
+        # A phone has Paseo's menu as an icon in the sidebar's top line.
+        expect(tid("sidebar-hosts-trigger")).to_have_attribute("aria-label", "Sandboxes")
         tid("sidebar-hosts-trigger").click()
+        expect(tid("sidebar-sandbox-manage")).to_be_visible()
+        shot(pg, "phone-sandboxes-menu")
         tid("sidebar-sandbox-manage").click()
     else:
+        tid("sidebar-more").click()
         expect(sidebar(pg, "workspaces")).to_have_text("Sandboxes")
         shot(pg, "phone-sidebar-more")
         sidebar(pg, "workspaces").click()
