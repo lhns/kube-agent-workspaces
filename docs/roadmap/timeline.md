@@ -41,10 +41,12 @@ gantt
     A project always makes a sandbox :frontend_defect_tied_projects, 2026-12-25, 2026-12-25
     Model selector as in the original :frontend_selector_original, 2026-12-25, 2026-12-25
     Projects and sandboxes made independent… :frontend_projects_apart, 2026-12-25, 2026-12-25
+    What the first use of projects showed :frontend_first_use_fixes, 2026-12-26, 2026-12-26
+    One dialog to remove a project :frontend_one_remove_dialog, 2026-12-26, 2026-12-26
     section accounts - accounts
     One sign-in for each sandbox :accounts_per_sandbox, 2026-12-22, 2026-12-22
     Sign-in buttons in the page :accounts_login_buttons, 2026-12-23, 2026-12-24
-    Sign in to GitHub :active, accounts_github, 2026-12-23, 2026-12-26
+    Sign in to GitHub :accounts_github, 2026-12-23, 2026-12-26
     Read the sign-in command's output :accounts_dialog_decision, 2026-12-24, 2026-12-24
     Accounts belong to the user :accounts_per_user_decision, 2026-12-24, 2026-12-24
     Sign-in dialog instead of a terminal :active, accounts_sign_in_dialog, 2026-12-24, 2026-12-26
@@ -73,6 +75,7 @@ gantt
     Limits for each user :spawn_user_limits, 2026-12-23, 2026-12-24
     Limits broke an existing installation :spawn_defect_limits_upgrade, 2026-12-24, 2026-12-24
     Users shared one set of names :spawn_defect_shared_names, 2026-12-24, 2026-12-24
+    Kept disks go after 14 days :spawn_kept_disks_expire, 2026-12-26, 2026-12-26
     section ops - project
     Survey of existing projects :ops_survey, 2026-12-22, 2026-12-22
     Name the project :ops_name, 2026-12-22, 2026-12-22

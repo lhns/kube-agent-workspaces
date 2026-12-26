@@ -28,6 +28,8 @@ flowchart TB
     frontend_defect_tied_projects>"✔ A project always<br/>makes a sandbox"]
     frontend_selector_original["✔ Model selector as in<br/>the original"]
     frontend_projects_apart["✔ Projects and<br/>sandboxes made<br/>independently"]
+    frontend_first_use_fixes["✔ What the first use<br/>of projects showed"]
+    frontend_one_remove_dialog["✔ One dialog to remove<br/>a project"]
     frontend_t3_test[/"⏸ Test T3 Code in a<br/>pod"/]
     frontend_maka_test[/"⏸ Test Apache Maka in<br/>a pod"/]
     frontend_api_keys["⛔ API keys for IDEs"]
@@ -64,14 +66,14 @@ flowchart TB
     frontend_project_first ~~~ frontend_defect_tied_projects
     frontend_project_first ~~~ frontend_selector_original
     frontend_project_first ~~~ frontend_projects_apart
-    frontend_defect_tied_projects ~~~ frontend_t3_test
-    frontend_selector_original ~~~ frontend_maka_test
-    frontend_projects_apart ~~~ frontend_api_keys
+    frontend_defect_tied_projects ~~~ frontend_first_use_fixes
+    frontend_selector_original ~~~ frontend_one_remove_dialog
+    frontend_projects_apart ~~~ frontend_t3_test
+    frontend_first_use_fixes ~~~ frontend_maka_test
+    frontend_one_remove_dialog ~~~ frontend_api_keys
     frontend_t3_test ~~~ frontend_defect_deleted_page
-    frontend_maka_test ~~~ frontend_defect_deleted_page
-    frontend_api_keys ~~~ frontend_defect_deleted_page
-    frontend_defect_deleted_page ~~~ frontend_leave_deleted_page
-    frontend_defect_deleted_page ~~~ frontend_voice
+    frontend_maka_test ~~~ frontend_leave_deleted_page
+    frontend_api_keys ~~~ frontend_voice
     frontend_defect_deleted_page ~~~ frontend_web_preview
     frontend_leave_deleted_page ~~~ frontend_start_stopped
     frontend_voice ~~~ frontend_sandbox_status
@@ -100,6 +102,8 @@ flowchart TB
     frontend_project_first --> frontend_defect_tied_projects
     frontend_project_first --> frontend_selector_original
     frontend_project_first --> frontend_projects_apart
+    frontend_projects_apart --> frontend_first_use_fixes
+    frontend_projects_apart --> frontend_one_remove_dialog
     frontend_plugin --> frontend_api_keys
     frontend_sandbox_first --> frontend_leave_deleted_page
     frontend_defect_deleted_page --> frontend_leave_deleted_page
@@ -134,7 +138,7 @@ flowchart TB
     class frontend_home_server,frontend_plugin_patch,frontend_defect_first_use,frontend_defect_browser_leaks,frontend_defect_tied_projects succ
     class frontend_one_platform,frontend_preview_domain decided
     class frontend_gateway,frontend_content_policy waiting
-    class frontend_plugin,frontend_sandbox_first,frontend_project_first,frontend_selector_original,frontend_projects_apart unrated
+    class frontend_plugin,frontend_sandbox_first,frontend_project_first,frontend_selector_original,frontend_projects_apart,frontend_first_use_fixes,frontend_one_remove_dialog unrated
     class frontend_defect_second_use,frontend_defect_deleted_page finding
     class frontend_t3_test,frontend_maka_test,frontend_leave_deleted_page parked
     class frontend_api_keys,frontend_web_preview,frontend_start_stopped,frontend_one_name blocked
@@ -173,6 +177,8 @@ flowchart TB
 | `frontend-defect-tied-projects` | A project always makes a sandbox | defect | local | done | unrated | 2026-12-25 | 2026-12-25 | frontend-project-first |  |  |  | PR 18; docs/adr/0033-a-sandbox-holds-any-number-of-projects.md |
 | `frontend-selector-original` | Model selector as in the original | feature | local | done | unrated | 2026-12-25 | 2026-12-25 | frontend-project-first |  |  |  | PR 17 |
 | `frontend-projects-apart` | Projects and sandboxes made independently | feature | local | done | unrated | 2026-12-25 | 2026-12-25 | frontend-project-first |  |  |  | PR 18; docs/adr/0033-a-sandbox-holds-any-number-of-projects.md |
+| `frontend-first-use-fixes` | What the first use of projects showed | feature | local | done | unrated | 2026-12-26 | 2026-12-26 | frontend-projects-apart |  |  |  | PR 20; docs/spec.md |
+| `frontend-one-remove-dialog` | One dialog to remove a project | feature | local | done | unrated | 2026-12-26 | 2026-12-26 | frontend-projects-apart |  |  |  | PR 23; docs/spec.md |
 | `frontend-voice` | Speak to the agents | feature | local | next | unrated |  |  | frontend-plugin |  |  |  |  |
 | `frontend-web-preview` | See web apps from a sandbox | feature | local | blocked | unrated |  |  | frontend-gateway, frontend-content-policy, frontend-preview-domain |  |  |  | session record 2026-12-24 |
 | `frontend-start-stopped` | Start a stopped sandbox in place | feature | local | blocked | unrated |  |  | frontend-project-flow |  |  |  |  |
@@ -215,6 +221,8 @@ flowchart TB
 | `frontend-defect-tied-projects` | A project always makes a sandbox |  |  | New project always made a new sandbox, and no sandbox could be made without a project. The user wants to make each on its own. | Reported by the owner on 25 December 2026. Fixed by frontend-projects-apart. |  |  |  |  |
 | `frontend-selector-original` | Model selector as in the original |  |  | The model selector behaves as in the original Paseo again, accounts move into its settings, and Sandboxes moves to the bottom of the sidebar. | Merged, not tried on the cluster yet. Measured: ours has the same form as the original at every width; the popup in narrow windows is the original's own, and the owner wants it kept that way. Lines A4, M1, M3 and S2 of docs/spec.md. Done when: at every window width our selector has the same form as the original one. |  |  |  |  |
 | `frontend-projects-apart` | Projects and sandboxes made independently |  |  | A project can be made in any sandbox or a new one, and a sandbox without a project. | Merged, not tried on the cluster yet. Lines P1 to P3 and S1 to S3 of docs/spec.md, planned in docs/projects-and-sandboxes.md. Checks come first, then pictures for the owner, then the build. Done when: all flows of the plan were clicked through on the cluster. |  |  |  |  |
+| `frontend-first-use-fixes` | What the first use of projects showed |  |  | A project gets a new sandbox by default, all buttons look alike, and an error is a sentence. | Reported by the owner on 25 December 2026. The ID of a new sandbox was missing in the answer to its creation, so no project could be added (commit def9de7). Creating was tried on the cluster. |  |  |  |  |
+| `frontend-one-remove-dialog` | One dialog to remove a project |  |  | Removing asks once and can delete the sandbox too, Paseo names its Hosts menu Sandboxes here, and a full cluster is explained in plain words. | Lines R6, P3, S2 and S4 of docs/spec.md, asked for by the owner, who saw the pictures and agreed. Not tried on the cluster yet. |  |  |  |  |
 | `frontend-voice` | Speak to the agents |  |  | Dictation and voice mode work in every sandbox, through one speech service for all. | Lines V1 and V2 of docs/spec.md. Paseo takes any address that speaks the OpenAI interface. To check: a speech service that runs without AVX2 and knows the languages, and that the reverse proxy allows the microphone. Done when: a spoken message arrives as text on the cluster. |  |  |  |  |
 | `frontend-web-preview` | See web apps from a sandbox |  |  | A web app that an agent starts can be opened in the user's browser. Today Paseo shows a link that points to the user's own computer. | Designed: a plugin of its own on the home server uses the tunnel Paseo already has; each sandbox and port gets its own address under a domain that is a setting. On a shared domain the gateway removes the sign-in before the app, and an app could still send requests to neighbouring services. Done when: a dev server in a sandbox opens in the browser, for its owner only. |  |  |  |  |
 | `frontend-start-stopped` | Start a stopped sandbox in place |  |  | Opening a project whose sandbox is stopped leads nowhere today. It should offer a start button. | Done when: a stopped project can be started and opened from its own page. |  |  |  |  |

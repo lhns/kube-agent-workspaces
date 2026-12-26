@@ -255,7 +255,6 @@ flowchart TB
 | A door without the sign-in | ○ next | An IDE can't pass the web sign-in, so API keys need an address of their own that is reachable without it. |
 | One sign-in for each sandbox | ✔ done · unrated | Each user signs in to Claude and ChatGPT inside every sandbox, and the login stays there. With one sandbox per project this means signing in again for each project. |
 | Sign-in buttons in the page | ✔ done · unrated ⚠ | A button on the sandbox starts the vendor's own sign-in command in a visible terminal, so nobody has to type a command. |
-| Sign in to GitHub | ⏳ waiting | After a GitHub sign-in in the sandbox, private repositories are cloned and agents can push. |
 | Accounts belong to the user | ✔ done · n/a | A user signs in to an account once and all their sandboxes can use it. Several accounts of one provider are possible, and signing in again always is. |
 | Sign-in dialog instead of a terminal | ▶ in progress | A button opens the provider's page, and the code goes into a plain dialog. The vendor's own command still runs underneath. |
 | Sign in at the model selector | ▶ in progress | The sign-in button sits where a user picks a model and notices that none is available. The sign-ins become a plugin of their own. |
@@ -282,7 +281,7 @@ flowchart TB
 | Check isolation on the cluster | ✔ done · successful | Two users' sandboxes on the real cluster try to reach each other, the cluster and the internet past the proxy. Everything that should be blocked is. |
 | Ways out past the proxy | ✔ fixed | A review found that a sandbox could carry data out through name lookups, and that a secret could be sent over an unencrypted connection. Both are closed. |
 | Show how full the disk is | ○ next | Nobody sees that a disk is filling up until something fails. |
-| Less work with kept disks | ○ next | Deleting a sandbox always leaves its disk behind, which has to be deleted separately. Kept disks never expire. |
+| Delete a sandbox with its files | ○ next | Deleting a sandbox always leaves its disk behind for 14 days. Whoever wants the room at once has to delete it separately. |
 | Show and change the type | ○ next | A sandbox's type sets its CPU and memory, but the page shows neither, it can't be changed later, and a restore forgets it. |
 | Stop idle sandboxes | ⛔ blocked | Sandboxes nobody uses keep their memory. They should stop by themselves and be easy to start again. |
 | Survey of existing projects | ✔ done · unrated | Looked for ready-made parts for every layer, so that little has to be built. Read from source, nothing run. |
@@ -311,7 +310,7 @@ flowchart TB
 - `frontend-session-expired`: Say when the sign-in expired
 - `sandbox-own-settings`: Own settings in every sandbox
 - `spawn-disk-usage`: Show how full the disk is
-- `spawn-disk-cleanup`: Less work with kept disks
+- `spawn-disk-cleanup`: Delete a sandbox with its files
 - `spawn-sandbox-types`: Show and change the type
 
 **upstream**
@@ -359,10 +358,6 @@ flowchart TB
 **a try in Firefox and Safari**
 
 - `frontend-content-policy`: Stop leaks through the browser
-
-**a try with a private repository**
-
-- `accounts-github`: Sign in to GitHub
 <!-- END GENERATED: built-waiting -->
 
 ## Waiting on the owner
@@ -387,7 +382,7 @@ Generated on 2026-12-26.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 40 done, 1 abandoned</summary>
+<details><summary><b>Dec 2026</b>: 44 done, 1 abandoned</summary>
 
 - `accounts-per-sandbox`: One sign-in for each sandbox (✔ done · unrated). Each user signs in to Claude and ChatGPT inside every sandbox, and the login stays there. With one sandbox per project this means signing in again for each project.
 - `frontend-home-server`: A home server for each user (✔ done · successful). Each user gets their own Paseo server that lists only their workspaces, on a private network.
@@ -481,6 +476,11 @@ Generated on 2026-12-26.
 - `frontend-project-first`: Projects first, sandboxes behind them (✔ done · unrated). A new project is there at once, and its sandbox starts behind it. Deleting the last project of a sandbox deletes the sandbox, which can be restored.
 - `frontend-projects-apart`: Projects and sandboxes made independently (✔ done · unrated). A project can be made in any sandbox or a new one, and a sandbox without a project.
 - `frontend-selector-original`: Model selector as in the original (✔ done · unrated). The model selector behaves as in the original Paseo again, accounts move into its settings, and Sandboxes moves to the bottom of the sidebar.
+- `accounts-github`: Sign in to GitHub (✔ done · unrated). After a GitHub sign-in in the sandbox, private repositories are cloned and agents can push.
+  - Only GitHub repositories lead to the GitHub sign-in (2026-12-24)
+- `frontend-first-use-fixes`: What the first use of projects showed (✔ done · unrated). A project gets a new sandbox by default, all buttons look alike, and an error is a sentence.
+- `frontend-one-remove-dialog`: One dialog to remove a project (✔ done · unrated). Removing asks once and can delete the sandbox too, Paseo names its Hosts menu Sandboxes here, and a full cluster is explained in plain words.
+- `spawn-kept-disks-expire`: Kept disks go after 14 days (✔ done · unrated). The disk of a deleted sandbox can be restored for 14 days and is then deleted for good.
 
 </details>
 
@@ -497,11 +497,11 @@ Generated on 2026-12-26.
 Each track has its own page with its tree, node table and per-node details.
 
 - [sandbox - sandbox](roadmap/tracks/sandbox.md): 11 nodes (6 done, 2 in progress, 1 next, 2 parked)
-- [frontend - frontend](roadmap/tracks/frontend.md): 37 nodes (12 done, 6 in progress, 10 next, 5 blocked, 3 parked, 1 abandoned)
-- [accounts - accounts](roadmap/tracks/accounts.md): 13 nodes (5 done, 6 in progress, 1 next, 1 blocked)
+- [frontend - frontend](roadmap/tracks/frontend.md): 39 nodes (14 done, 6 in progress, 10 next, 5 blocked, 3 parked, 1 abandoned)
+- [accounts - accounts](roadmap/tracks/accounts.md): 13 nodes (6 done, 5 in progress, 1 next, 1 blocked)
 - [harness - harnesses](roadmap/tracks/harness.md): 3 nodes (1 in progress, 1 blocked, 1 parked)
 - [guard - guard](roadmap/tracks/guard.md): 2 nodes (1 in progress, 1 blocked)
 - [secrets - secrets](roadmap/tracks/secrets.md): 8 nodes (3 done, 1 in progress, 3 next, 1 blocked)
-- [spawn - spawning](roadmap/tracks/spawn.md): 17 nodes (11 done, 1 in progress, 3 next, 1 blocked, 1 parked)
+- [spawn - spawning](roadmap/tracks/spawn.md): 18 nodes (12 done, 1 in progress, 3 next, 1 blocked, 1 parked)
 - [ops - project](roadmap/tracks/ops.md): 7 nodes (4 done, 1 in progress, 2 next)
 <!-- END GENERATED: tracks -->

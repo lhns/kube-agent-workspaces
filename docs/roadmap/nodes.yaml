@@ -1436,7 +1436,7 @@
   title: Sign in to GitHub
   track: accounts
   kind: feature
-  state: in-progress
+  state: done
   outcome: unrated
   evidence:
   - 'PR #7'
@@ -1445,16 +1445,16 @@
   headline: ''
   depends_on:
   - accounts-login-buttons
-  replaced_by: []
+  replaced_by:
+  - accounts-github-once
   lane: local
   start: 2026-12-23
-  end: ''
+  end: 2026-12-26
   folded:
   - Only GitHub repositories lead to the GitHub sign-in (2026-12-24, commit 8e11da2)
   overview: false
   plain: After a GitHub sign-in in the sandbox, private repositories are cloned and agents can push.
-  notes: 'Merged with pull request 7 (ADR 0024, proposed). An agent there can use every repository the login covers. Done when: a private repository was cloned and pushed to on the cluster. 2026-12-26: The sign-in inside a sandbox is removed by Git accounts (accounts-github-once, ADR 0035), once that is merged.'
-  waiting_on: a try with a private repository
+  notes: 'Merged with pull request 7 (ADR 0024). Never tried with a private repository on the cluster: Git accounts (ADR 0035, PR 21) replaced it, since an agent could read the token here.'
 
 - id: accounts-dialog-decision
   title: Read the sign-in command's output
@@ -1595,6 +1595,8 @@
   state: in-progress
   outcome: unrated
   evidence:
+  - PR 19
+  - PR 21
   - docs/spec.md
   - docs/adr/0035-git-servers-and-accounts-per-sandbox.md
   - test/git-accounts.sh
@@ -1610,7 +1612,7 @@
   folded: []
   overview: false
   plain: Sign in once to GitHub or a Git server of your own, and choose for each sandbox which account it uses. The token stays outside.
-  notes: 'Lines A5 and A6 of docs/spec.md, asked for by the owner. Tried with a stand-in for GitHub and a real Forgejo: the proxy can add the token to what git and gh send, and a new token counts without a restart. Open: whether GitHub gives its command line a token that does not expire. Done when: a private repository of GitHub and one of a Forgejo are copied into new sandboxes without signing in there. 2026-12-26: Built on the branch git-accounts (ADR 0035), not merged: a real Forgejo 17, a stand-in for GitHub, the real proxy and a browser with a fake user API. GitHub gave a lasting token in a trial with a real account. Open: the cluster, and real accounts in the product.'
+  notes: 'Lines A5 and A6 of docs/spec.md, asked for by the owner. Merged in PR 19 (any address by typing it) and PR 21 (accounts), not tried on the cluster yet. Tried with a real Forgejo 17, a stand-in for GitHub and the real proxy; GitHub gave a lasting token in a trial with a real account. Done when: a private repository of GitHub and one of a Forgejo are copied into new sandboxes on the cluster without signing in there.'
 
 - id: accounts-chatgpt-shared
   title: Share one ChatGPT login
@@ -1812,6 +1814,72 @@
   overview: true
   plain: 'A project can be made in any sandbox or a new one, and a sandbox without a project.'
   notes: 'Merged, not tried on the cluster yet. Lines P1 to P3 and S1 to S3 of docs/spec.md, planned in docs/projects-and-sandboxes.md. Checks come first, then pictures for the owner, then the build. Done when: all flows of the plan were clicked through on the cluster.'
+
+- id: frontend-first-use-fixes
+  title: What the first use of projects showed
+  track: frontend
+  kind: feature
+  state: done
+  outcome: unrated
+  evidence:
+  - PR 20
+  - docs/spec.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-projects-apart
+  replaced_by: []
+  lane: local
+  start: 2026-12-26
+  end: 2026-12-26
+  folded: []
+  overview: false
+  plain: A project gets a new sandbox by default, all buttons look alike, and an error is a sentence.
+  notes: 'Reported by the owner on 25 December 2026. The ID of a new sandbox was missing in the answer to its creation, so no project could be added (commit def9de7). Creating was tried on the cluster.'
+
+- id: frontend-one-remove-dialog
+  title: One dialog to remove a project
+  track: frontend
+  kind: feature
+  state: done
+  outcome: unrated
+  evidence:
+  - PR 23
+  - docs/spec.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-projects-apart
+  replaced_by: []
+  lane: local
+  start: 2026-12-26
+  end: 2026-12-26
+  folded: []
+  overview: false
+  plain: Removing asks once and can delete the sandbox too, Paseo names its Hosts menu Sandboxes here, and a full cluster is explained in plain words.
+  notes: 'Lines R6, P3, S2 and S4 of docs/spec.md, asked for by the owner, who saw the pictures and agreed. Not tried on the cluster yet.'
+
+- id: spawn-kept-disks-expire
+  title: Kept disks go after 14 days
+  track: spawn
+  kind: feature
+  state: done
+  outcome: unrated
+  evidence:
+  - PR 22
+  - docs/adr/0036-kept-disks-are-deleted-after-some-days.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - spawn-delete-disks
+  replaced_by: []
+  lane: local
+  start: 2026-12-26
+  end: 2026-12-26
+  folded: []
+  overview: false
+  plain: The disk of a deleted sandbox can be restored for 14 days and is then deleted for good.
+  notes: 'Line S5 of docs/spec.md, decided by the owner. Not tried on the cluster yet.'
 
 - id: frontend-voice
   title: Speak to the agents
@@ -2107,7 +2175,7 @@
   notes: 'Done when: the page shows used and total space of a running sandbox.'
 
 - id: spawn-disk-cleanup
-  title: Less work with kept disks
+  title: Delete a sandbox with its files
   track: spawn
   kind: feature
   state: next
@@ -2123,8 +2191,8 @@
   end: ''
   folded: []
   overview: false
-  plain: Deleting a sandbox always leaves its disk behind, which has to be deleted separately. Kept disks never expire.
-  notes: 'Done when: a sandbox can be deleted with its files in one step, and kept disks go after a set time with a warning.'
+  plain: Deleting a sandbox always leaves its disk behind for 14 days. Whoever wants the room at once has to delete it separately.
+  notes: 'That kept disks go by themselves is built (spawn-kept-disks-expire). Done when: a sandbox can be deleted with its files in one step.'
 
 - id: spawn-sandbox-types
   title: Show and change the type

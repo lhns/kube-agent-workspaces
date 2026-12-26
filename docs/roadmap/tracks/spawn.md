@@ -21,9 +21,10 @@ flowchart TB
     spawn_user_limits["✔ Limits for each user"]
     spawn_defect_limits_upgrade>"✔ Limits broke an<br/>existing installation"]
     spawn_defect_shared_names>"✔ Users shared one set<br/>of names"]
+    spawn_kept_disks_expire["✔ Kept disks go after<br/>14 days"]
     spawn_switchboard["⏸ switchboard on top"]
     spawn_disk_usage["○ Show how full the<br/>disk is"]
-    spawn_disk_cleanup["○ Less work with kept<br/>disks"]
+    spawn_disk_cleanup["○ Delete a sandbox<br/>with its files"]
     spawn_sandbox_types["○ Show and change the<br/>type"]
     spawn_idle_stop["⛔ Stop idle sandboxes"]
     spawn_controller ~~~ spawn_cli
@@ -39,11 +40,14 @@ flowchart TB
     spawn_delete_disks ~~~ spawn_user_limits
     spawn_delete_disks ~~~ spawn_defect_limits_upgrade
     spawn_restore_disks ~~~ spawn_defect_shared_names
-    spawn_user_limits ~~~ spawn_switchboard
-    spawn_defect_limits_upgrade ~~~ spawn_disk_usage
-    spawn_defect_shared_names ~~~ spawn_disk_cleanup
+    spawn_user_limits ~~~ spawn_kept_disks_expire
+    spawn_defect_limits_upgrade ~~~ spawn_switchboard
+    spawn_defect_shared_names ~~~ spawn_disk_usage
+    spawn_kept_disks_expire ~~~ spawn_disk_cleanup
     spawn_switchboard ~~~ spawn_sandbox_types
     spawn_disk_usage ~~~ spawn_idle_stop
+    spawn_disk_cleanup ~~~ spawn_idle_stop
+    spawn_sandbox_types ~~~ spawn_idle_stop
     spawn_controller -.-> spawn_defect_leaks
     spawn_controller -.-> spawn_defect_shared_names
     spawn_controller --> spawn_cli
@@ -51,10 +55,11 @@ flowchart TB
     spawn_controller --> spawn_cost
     spawn_cost_test --> spawn_cost
     spawn_delete_disks --> spawn_restore_disks
+    spawn_delete_disks --> spawn_kept_disks_expire
     spawn_controller --> spawn_switchboard
     spawn_delete_disks --> spawn_disk_cleanup
     spawn_restore_disks --> spawn_sandbox_types
-    linkStyle 18,19 stroke:#e69500,stroke-width:3px,stroke-dasharray:2 3
+    linkStyle 21,22 stroke:#e69500,stroke-width:3px,stroke-dasharray:2 3
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -71,7 +76,7 @@ flowchart TB
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class spawn_controller,spawn_cost,spawn_cluster_test,spawn_defect_leaks,spawn_defect_limits_upgrade,spawn_defect_shared_names succ
     class spawn_cli inprog
-    class spawn_chart,spawn_delete_disks,spawn_restore_disks,spawn_user_limits unrated
+    class spawn_chart,spawn_delete_disks,spawn_restore_disks,spawn_user_limits,spawn_kept_disks_expire unrated
     class spawn_cost_test mixed
     class spawn_switchboard parked
     class spawn_disk_usage,spawn_disk_cleanup,spawn_sandbox_types next
@@ -97,8 +102,9 @@ flowchart TB
 | `spawn-user-limits` | Limits for each user | feature | local | done | unrated | 2026-12-23 | 2026-12-24 | spawn-controller, frontend-plugin |  | spawn-defect-limits-upgrade |  | PR #7 |
 | `spawn-defect-limits-upgrade` | Limits broke an existing installation | defect | local | done | unrated | 2026-12-24 | 2026-12-24 |  |  |  |  | commit f24ede6 |
 | `spawn-defect-shared-names` | Users shared one set of names | defect | local | done | unrated | 2026-12-24 | 2026-12-24 |  |  |  |  | PR #10; docs/adr/0026-names-per-user.md |
+| `spawn-kept-disks-expire` | Kept disks go after 14 days | feature | local | done | unrated | 2026-12-26 | 2026-12-26 | spawn-delete-disks |  |  |  | PR 22; docs/adr/0036-kept-disks-are-deleted-after-some-days.md |
 | `spawn-disk-usage` | Show how full the disk is | feature | local | next | unrated |  |  | spawn-controller, frontend-plugin |  |  |  |  |
-| `spawn-disk-cleanup` | Less work with kept disks | feature | local | next | unrated |  |  | spawn-delete-disks |  |  |  |  |
+| `spawn-disk-cleanup` | Delete a sandbox with its files | feature | local | next | unrated |  |  | spawn-delete-disks |  |  |  |  |
 | `spawn-sandbox-types` | Show and change the type | feature | local | next | unrated |  |  | spawn-restore-disks, frontend-plugin |  |  |  |  |
 | `spawn-idle-stop` | Stop idle sandboxes | feature | local | blocked | unrated |  |  | frontend-start-stopped, sandbox-basics |  |  |  |  |
 
@@ -119,8 +125,9 @@ flowchart TB
 | `spawn-user-limits` | Limits for each user |  |  | An administrator can limit how many sandboxes and how much disk each user gets, and which groups may use a type or an access right. | Merged with pull request 7, optional. |  |  |  |  |
 | `spawn-defect-limits-upgrade` | Limits broke an existing installation |  |  | Switching the limits per user on in an installation that already ran made the upgrade fail. The chart is fixed. | Seen when the owner's installation was upgraded; the owner's side worked around it before the fix. |  |  |  |  |
 | `spawn-defect-shared-names` | Users shared one set of names |  |  | A sandbox name could be used once by all users together, and a kept disk blocked it for everybody. Each user now has their own names. | Noticed by the owner. Fixed with pull request 10: the object carries a short code of its owner, users see the plain name (ADR 0026, proposed). Existing sandboxes keep their names. |  |  |  |  |
+| `spawn-kept-disks-expire` | Kept disks go after 14 days |  |  | The disk of a deleted sandbox can be restored for 14 days and is then deleted for good. | Line S5 of docs/spec.md, decided by the owner. Not tried on the cluster yet. |  |  |  |  |
 | `spawn-disk-usage` | Show how full the disk is |  |  | Nobody sees that a disk is filling up until something fails. | Done when: the page shows used and total space of a running sandbox. |  |  |  |  |
-| `spawn-disk-cleanup` | Less work with kept disks |  |  | Deleting a sandbox always leaves its disk behind, which has to be deleted separately. Kept disks never expire. | Done when: a sandbox can be deleted with its files in one step, and kept disks go after a set time with a warning. |  |  |  |  |
+| `spawn-disk-cleanup` | Delete a sandbox with its files |  |  | Deleting a sandbox always leaves its disk behind for 14 days. Whoever wants the room at once has to delete it separately. | That kept disks go by themselves is built (spawn-kept-disks-expire). Done when: a sandbox can be deleted with its files in one step. |  |  |  |  |
 | `spawn-sandbox-types` | Show and change the type |  |  | A sandbox's type sets its CPU and memory, but the page shows neither, it can't be changed later, and a restore forgets it. | Done when: CPU and memory are shown, the type can be changed, and a restore keeps it. |  |  |  |  |
 | `spawn-idle-stop` | Stop idle sandboxes |  |  | Sandboxes nobody uses keep their memory. They should stop by themselves and be easy to start again. | Done when: an unused sandbox stops after a set time, never while an agent works, and starts again from its project. |  |  |  |  |
 
