@@ -1,6 +1,6 @@
 # 0018 LiteLLM for paid models, one key per workspace
 
-Status: Accepted (2026-12-22)
+Status: Accepted (2026-12-22). For Anthropic accounts, [0037](0037-anthropic-accounts-get-all-of-claude-code.md) replaces "No tool that runs at a server".
 
 ## Context
 

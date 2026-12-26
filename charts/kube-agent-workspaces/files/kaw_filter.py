@@ -18,8 +18,10 @@ import secrets
 
 from fastapi import Request
 
+import litellm
 from litellm.proxy import proxy_server
-from litellm.proxy._types import ProxyException
+from litellm.proxy._types import ProxyException, hash_token
+from litellm.proxy.auth.auth_checks import get_key_object
 
 # LiteLLM's own headers set retries, timeouts, tags and more. These two only label the logs,
 # and omp sends the first.
@@ -204,6 +206,9 @@ MESSAGES_BLOCKS = """text image document tool_use tool_result thinking redacted_
 tool_reference tool_addition tool_removal search_result""".split()
 # Anthropic's tools that the harness runs itself, and the free search through its own tools.
 CLIENT_TOOLS = ("bash_", "text_editor_", "computer_", "memory_", "tool_search_tool_")
+# Claude Code's WebSearch, which runs at Anthropic and costs per search; own_anthropic says for
+# whom. Later versions of it also run code there.
+WEB_SEARCH = "web_search_20250305"
 
 
 def messages_tool(tool):
@@ -211,14 +216,43 @@ def messages_tool(tool):
     return kind in (None, "custom") or isinstance(kind, str) and kind.startswith(CLIENT_TOOLS)
 
 
-# The Messages API has no other keys, and Claude Code sends none.
-MESSAGES_ROLES = dict.fromkeys(("user", "assistant", "system"), "role content")
+def web_search(tool):
+    if tool.get("type") != WEB_SEARCH:
+        return False
+    only(tool, "type name max_uses allowed_domains blocked_domains cache_control", "this web search")
+    text(tool, "name", "this web search")
+    cache(tool)
+    if type(tool.get("max_uses", 1)) is not int:
+        raise refuse("this web search")
+    for key in ("allowed_domains", "blocked_domains"):
+        if not all(isinstance(domain, str) for domain in listed(tool.get(key), key)):
+            raise refuse("this web search")
+    return True
+
+
+# A system message may set the effort from there on.
+MESSAGES_ROLES = {"user": "role content", "assistant": "role content", "system": "role content output_config"}
+
+
+def safeguards(value):
+    """Auto mode's question whether a tool call is dangerous, which Anthropic answers beside its
+    reply. The context is data for its classifier and changes with Claude Code's versions, so it
+    isn't looked into: nothing in it is fetched, and LiteLLM reads it only with a classifier
+    model of its own (safeguards_classifier_model), which the chart doesn't set."""
+    for item in listed(value, "safeguards"):
+        only(item, "type classifier_context", "this safeguard")
+        if item.get("type") != "dangerous_tool_use" or not isinstance(item.get("classifier_context", {}), dict):
+            raise refuse("this safeguard")
 
 
 def check_messages(body):
-    list(messages(body, MESSAGES_ROLES, MESSAGES_BLOCKS))
+    for message, _ in messages(body, MESSAGES_ROLES, MESSAGES_BLOCKS):
+        if message.get("output_config") is not None:
+            only(message["output_config"], "effort", "this output_config of a message")
+            text(message["output_config"], "effort", "this output_config of a message")
     blocks(body.get("system"), MESSAGES_BLOCKS)
-    tools(body.get("tools"), messages_tool)
+    tools(body.get("tools"), lambda tool: messages_tool(tool) or web_search(tool))
+    safeguards(body.get("safeguards"))
     # LiteLLM takes metadata.user_id as the end user and reads tags and more out of other
     # metadata. Claude Code sends a user_id only.
     metadata = body.get("metadata", {"user_id": ""})
@@ -298,7 +332,7 @@ prediction prompt_cache_key prompt_cache_retention safety_identifier store
 # What Claude Code sends, and the same of the Messages API.
 MESSAGES = frozenset("""
 model messages system max_tokens stream stop_sequences temperature top_p top_k tools tool_choice
-thinking output_config metadata context_management
+thinking output_config metadata context_management safeguards
 """.split())
 COUNT_TOKENS = frozenset("model messages system tools tool_choice thinking output_config context_management".split())
 # What Codex sends, and the same of the Responses API. Not previous_response_id and
@@ -329,7 +363,27 @@ def unique(pairs):
     return found
 
 
-async def check(request: Request, fields, inside, queries):
+def search_counted(params):
+    """Whether a search with this deployment is covered by a subscription, which setup tokens
+    belong to, or has a price: the controller's, or in LiteLLM's list."""
+    known = litellm.model_cost.get(params["model"].removeprefix("anthropic/")) or {}
+    price = "search_context_cost_per_query"
+    return bool(params.get("api_key", "").startswith("sk-ant-oat") or params.get(price) or known.get(price))
+
+
+async def own_anthropic(api_key, model):
+    """Whether the key calls an Anthropic account of a user by this name, and its searches are
+    counted: the controller registers those under "u/", which the chart refuses for the
+    administrator's models."""
+    key = await get_key_object(hash_token(api_key), proxy_server.prisma_client, proxy_server.user_api_key_cache)
+    name = (key.aliases or {}).get(model, model)
+    found = proxy_server.llm_router.registry().deployments(name) if name.startswith("u/") else None
+    return bool(found) and all(
+        m["litellm_params"]["model"].startswith("anthropic/") and search_counted(m["litellm_params"]) for m in found
+    )
+
+
+async def check(request: Request, api_key, fields, inside, queries):
     for name in request.headers:
         name = name.lower()
         if name.startswith("x-litellm-") and name not in HEADERS or name == "custom-llm-provider":
@@ -357,6 +411,9 @@ async def check(request: Request, fields, inside, queries):
         inside(body)
     except RecursionError:
         raise refuse("content nested this deeply")
+    if any(tool.get("type") == WEB_SEARCH for tool in body.get("tools") or []):
+        if not await own_anthropic(api_key, body.get("model", "")):
+            raise refuse("web search with this model")
 
 
 async def auth(request: Request, api_key: str) -> str:
@@ -364,7 +421,7 @@ async def auth(request: Request, api_key: str) -> str:
     path = request.scope["path"]
     route = ROUTES.get(path.rstrip("/")) if request.method == "POST" else None
     if route:
-        await check(request, *route)
+        await check(request, api_key, *route)
         return api_key
     master = proxy_server.master_key
     if master and secrets.compare_digest((api_key or "").encode(), master.encode()):
