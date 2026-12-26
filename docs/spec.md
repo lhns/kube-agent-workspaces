@@ -1,6 +1,6 @@
 # Spec: what we want in Paseo
 
-Agreed with the owner on 25 December 2026. Every change to the interface names the line it fulfils, and a change without a line isn't built. A new wish becomes a line first.
+Agreed with the owner on 25 December 2026. It follows the owner's words since then. Every change to the interface names the line it fulfils, and a change without a line isn't built. A new wish becomes a line first.
 
 ## Rules
 
@@ -9,18 +9,20 @@ Agreed with the owner on 25 December 2026. Every change to the interface names t
 - **R3.** What we add looks and behaves like the Paseo control beside it. Buttons have one shape everywhere, Paseo's own.
 - **R4.** When one of Paseo's own controls changes, the owner sees pictures of before and after, before the merge.
 - **R5.** A line counts as done when a browser test has clicked through it on a computer and a phone, and it was tried on the cluster.
+- **R6.** The browser's own boxes never appear, and no raw technical text reaches the user: a plain sentence says what is wrong and what helps.
 
 ## Projects
 
 - **P1.** Create a project with a name of your choice. It gets a new sandbox, unless you choose one of yours under "More options". It is in the sidebar at once, with a spinner until it is ready.
 - **P2.** Have several projects in one sandbox.
-- **P3.** Remove a project without losing its sandbox. With the last one, you are asked whether the sandbox goes too.
+- **P3.** Remove a project without losing its sandbox. One dialog asks, in Paseo's look; for the last project of a sandbox it has a checkbox "Delete the sandbox too", which is on, as the sandbox can be restored.
 
 ## Sandboxes
 
 - **S1.** Create a sandbox without a project.
-- **S2.** See, start, stop, enlarge, delete and restore sandboxes on one page, reached by a small icon in the row at the bottom of the sidebar.
+- **S2.** See, start, stop, enlarge, delete and restore sandboxes on one page, reached from Paseo's Hosts menu at the bottom of the sidebar, which is called "Sandboxes" here and lists them with their state. There is no second icon.
 - **S3.** See there which projects each sandbox holds, and what it costs.
+- **S4.** When a limit of the cluster keeps a sandbox from starting, the page says which one in plain words and what helps, and it starts by itself once there is room.
 
 ## Accounts
 
@@ -29,7 +31,7 @@ Agreed with the owner on 25 December 2026. Every change to the interface names t
 - **A3.** Choose the account where the model is chosen, and only there.
 - **A4.** Accounts are managed in Paseo's settings. "Manage accounts" in the model selector leads there.
 - **A5.** Any Git server on the internet works by typing its address; nobody has to list it first. The address a user types for a project or an account is opened for that sandbox only, and an agent can't open one. Only servers on private networks need the administrator.
-- **A6.** Git accounts: sign in to GitHub with a button and a code, and it stays signed in; for other servers such as Forgejo, address and token. Several are possible. Each sandbox has the ones chosen for it, since its projects share them, and none by default. Searching and copying private repositories then work everywhere, also into a new sandbox, and the token stays out of the sandboxes.
+- **A6.** Git accounts: sign in to GitHub with a button and a code, and it stays signed in; for other servers such as Forgejo, address and token. Several are possible. Each sandbox has the ones chosen for it, since its projects share them, and none by default. A project from one of the accounts proposes that account, visibly, also when its address was pasted. Searching and copying private repositories then work everywhere, also into a new sandbox, and the token stays out of the sandboxes.
 
 ## Own setup
 
@@ -74,26 +76,29 @@ Agreed with the owner on 25 December 2026. Every change to the interface names t
 | Patch 0006: no `localhost` links | N1 | stays |
 | Patch 0007: no voice buttons where voice is off | against V1, V2 | goes once voice works |
 | Patch 0008: a way out of a deleted sandbox | S2 | stays |
-| Patch 0009: removing the last project deletes the sandbox | P3 | asks instead; not yet tried on the cluster |
+| Patch 0009: removing the last project deletes the sandbox | P3 | being replaced: one dialog with a checkbox |
 | Patch 0010: "Done" in Agent settings | M3 | as wide as the sheet; not yet tried on the cluster |
 | Patch 0011: plugins learn the chosen model | only for 0005 | goes with it |
 | Patch 0012: a deleted sandbox leaves the sidebar at once | S2 | stays |
 | Patch 0013: selector by agent and account | A3, M1, M3 | opens as in the original at every width, plus the account; not yet tried on the cluster |
-| "New project" opens the Sandboxes page | R1, P1 | gone: Paseo's own dialog, with a name, a new sandbox unless another is chosen under "More options"; not yet tried on the cluster |
+| "New project" opens the Sandboxes page | R1, P1 | gone: Paseo's own dialog, with a name, a new sandbox unless another is chosen under "More options"; creating tried on the cluster, the dialog itself not |
 | GitHub sign-in in every sandbox | against A6, X2 | gone; a login from before is removed at the sandbox's next start; not yet tried on the cluster |
 | Git accounts: added once, chosen per sandbox, the token in its proxy; search and copy without a sandbox | A6, X2 | new; not yet tried on the cluster or with a real account in the product |
-| "Sandboxes" at the top of the sidebar | S2 | is an icon in the row at the bottom, on a phone under "More"; not yet tried on the cluster |
+| "Sandboxes" at the top of the sidebar | S2 | an icon at the bottom for now; being joined with the Hosts menu |
 | A page of our own for accounts | A4 | is "Accounts" in the settings menu (patch 0016); not yet tried on the cluster |
 | Projects being set up, in the sidebar | P1 | stays |
-| Patch 0014: plugins can add projects | P1 | stays |
+| Patch 0014: plugins can add projects | P1 | stays; tried on the cluster |
 | Patch 0015: Paseo's "Add project" sheet creates in a sandbox | P1, P2, S1 | new; not yet tried on the cluster |
 | A typed public Git address works, also in a running sandbox; "Access" lists and closes the opened servers | A5 | new; not yet tried on the cluster |
 | Patch 0017: plugins can use Paseo's button | R3 | new: all our buttons are Paseo's own; not yet tried on the cluster |
 
+| Browser's own boxes for confirming | against R6 | being replaced |
+| Raw text of cluster limits | against R6, S4 | being replaced |
+
 ## Order
 
-1. Model selector as in the original, "Done", accounts in the settings, "Sandboxes" at the bottom.
-2. Projects and sandboxes apart: [the plan](projects-and-sandboxes.md).
+1. Done, waiting for a look on the cluster: model selector as in the original, "Done", accounts in the settings, projects and sandboxes apart ([plan](projects-and-sandboxes.md)), any Git address by typing it.
+2. One dialog to remove a project, Sandboxes in the Hosts menu, limits in plain words.
 3. Git accounts.
 4. Own setup.
 5. ChatGPT accounts, once the trial with a real one has worked.
