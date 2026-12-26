@@ -8,6 +8,7 @@ Replaces the separate account button and the many "Claude Code · x" rows. Built
 - Toolbar pill: icon, model, and the account's name when there is more than one; "Claude · Sign in" where nothing of the user's own works. The separate account button goes away.
 - A new chat never starts on a sign-in known to be missing: the account used last, else the first, else the provided models. A chat whose account is gone or signed out keeps its place and says so.
 - A turn that failed for want of a sign-in shows a card in place of the error, with the button that helps, and sends the message again with one click. Above the message box the same is said before a message would fail.
+- OpenCode and Oh My Pi have the same row. "+ Add account" offers there the vendors that work in them, and where the user has a Claude subscription a muted line says that it only works in Claude. A model's id isn't shown where it only repeats its name.
 - In a running chat another account is another entry, so Paseo starts a new session with at most the last 80 history entries: say so before it happens.
 - Phone: the same choices as three rows (Agent, Account, Model) in Agent settings, with Done.
 - "+ Add account" opens the dialog: vendor, then sign in (subscription) or paste a key. Managing (rename, replace, delete, costs) on the Accounts screen.
