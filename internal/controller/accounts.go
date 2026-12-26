@@ -277,7 +277,12 @@ func (r *AccountReconciler) Reconcile(ctx context.Context, req reconcile.Request
 	case errors.As(err, &b):
 		acc.Status.Phase = v1alpha1.AccountFailed
 		// What may not be used must not stay registered.
-		if rerr := r.removeDeployments(ctx, acc.Name); rerr != nil {
+		// The second user first: without the models nothing says whose it was.
+		rerr := r.removeSecondUser(ctx, acc.Name)
+		if rerr == nil {
+			rerr = r.removeDeployments(ctx, acc.Name)
+		}
+		if rerr != nil {
 			result.RequeueAfter = keyRetry
 		}
 	case err != nil:
