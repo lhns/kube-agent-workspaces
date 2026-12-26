@@ -695,7 +695,9 @@ def git_accounts(pg, api):
     prefix = "clicked-phone-" if phone else ""
     api.accounts, api.git, api.sign_in = [], [], True
     api.git_account("github", "https://github.com", "octo", pasted=False)
-    # By way of the Sandboxes page, which a phone reaches too.
+    # By way of the Sandboxes page, which a phone reaches too. Loaded anew: the accounts were
+    # switched on since the page last asked.
+    pg.goto(ui.HOME + "/")
     to_sandboxes(pg)
     on(pg, "kaw-to-accounts").click()
     expect(on(pg, "kaw-git-accounts")).to_contain_text("Your sandboxes use only the accounts you choose for them, and never see the token.")
