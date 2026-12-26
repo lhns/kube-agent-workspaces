@@ -5,6 +5,7 @@ Base: Paseo v0.22.2, on top of 0023. Reason: docs/spec.md R7 and N2.
   agent's name. By the id alone, so that the chats of a removed account keep both. A sandbox can
   pick one of the built-in icons this way, and still bring none of its own (0004).
 - A removed project's dialog calls kept disks "Deleted sandboxes".
+- The model picker shows no grey id that leads with "kaw-" or "litellm/".
 - Where our plugin runs: no "Set up worktree scripts" card; on a phone our own sidebar items stand
   without the heading "Plugins"; a workspace names its sandbox only if the sandbox holds several
   projects or the project is in several (the hover card still does); New workspace offers every
@@ -32,6 +33,49 @@ index d8aec29..0b14f3d 100644
    return provider
      .split(/[-_\s]+/)
      .filter((part) => part.length > 0)
+diff --git a/packages/app/src/components/model-accounts.test.ts b/packages/app/src/components/model-accounts.test.ts
+index af3f924..d45f7e8 100644
+--- a/packages/app/src/components/model-accounts.test.ts
++++ b/packages/app/src/components/model-accounts.test.ts
+@@ -151,6 +151,16 @@ describe("models by agent and account", () => {
+     expect(firstUsableAccount(agentOf([signedOut]))).toBeUndefined();
+   });
+ 
++  it("shows no id that leads with a sandbox's own entry", () => {
++    const opencode = grouped.agents.get("opencode")!;
++    const described = opencode.accounts.flatMap((account) =>
++      account.models.map(({ row }) => [row.modelId, row.description]),
++    );
++    for (const [modelId, description] of described) {
++      if (/^(kaw-|litellm\/)/.test(modelId!)) expect(description).not.toBe(modelId);
++    }
++  });
++
+   it("names the account only where there is more than one", () => {
+     expect(accountName(grouped, "work", "sonnet")).toBe("Work");
+     expect(accountName(grouped, "opencode", "litellm/a")).toBe("Shared");
+diff --git a/packages/app/src/components/model-accounts.ts b/packages/app/src/components/model-accounts.ts
+index 1e3f555..406cf84 100644
+--- a/packages/app/src/components/model-accounts.ts
++++ b/packages/app/src/components/model-accounts.ts
+@@ -157,11 +157,13 @@ export function groupModelAccounts(
+   };
+ }
+ 
+-// An id that only spells out the name again, with what told the accounts apart, says nothing.
++// An id that only spells out the name again, with what told the accounts apart, says nothing. Nor
++// does one that leads with a sandbox's own entry, which is not for reading.
+ function unlessRepeated(row: ProviderSelectionModelRow, name: string): string | undefined {
+-  const repeats =
+-    row.description === row.modelId && name.toLowerCase() === row.modelLabel.toLowerCase();
+-  return repeats ? undefined : row.description;
++  const saysNothing =
++    row.description === row.modelId &&
++    (name.toLowerCase() === row.modelLabel.toLowerCase() || /^(kaw-|litellm\/)/.test(row.modelId));
++  return saysNothing ? undefined : row.description;
+ }
+ 
+ function toAgentProvider(agent: ModelAgent): ProviderSelectorProvider {
 diff --git a/packages/app/src/components/provider-icon-name.test.ts b/packages/app/src/components/provider-icon-name.test.ts
 index 0083926..471cf57 100644
 --- a/packages/app/src/components/provider-icon-name.test.ts
