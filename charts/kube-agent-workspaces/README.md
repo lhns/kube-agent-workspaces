@@ -25,7 +25,8 @@ kubectl get workspaces -n agent-workspaces
 From a checkout, set `image.tag` to a published commit.
 
 Helm does not upgrade the files in `crds/`; apply them when upgrading. The controller doesn't
-start without all of them.
+start without all of them. With an older `User` CRD the day a kept disk is deleted is not shown;
+it is deleted all the same.
 
 ## The gateway
 
@@ -324,6 +325,19 @@ Anthropic, OpenAI, DeepSeek and OpenRouter.
   ([user API](../../docs/user-api.md), or `spec.restoreVolumeUID`). Its user can restore or delete it in the plugin
   ([ADR 0020](../../docs/adr/0020-the-gateway-asks-the-controller-deletes-disks.md)); a volume
   whose workspace was deleted before its owner was recorded is removed by hand.
+- **A volume nothing uses is deleted for good after `config.keptDisks.days` days** (default 14;
+  0 or no `keptDisks` keeps it for ever;
+  [ADR 0036](../../docs/adr/0036-kept-disks-are-deleted-after-some-days.md)). This also turns on
+  with an upgrade that takes the chart's new default: set 0 first if you don't want that.
+  - The days count from the annotation `workspaces.lhns.github.io/kept-since`, which the
+    controller puts on a volume when it first sees it without a workspace of its name, and removes
+    as soon as one uses or restores it. A volume kept before the upgrade counts from then.
+  - `kept-until` beside it is the day it goes. Raising the setting moves it out; lowering it never
+    brings it closer than 24 hours. To keep one volume longer, edit `kept-until` to a later time:
+    a change of the setting computes it anew.
+  - Volumes without the owner's label, home servers' and LiteLLM's are never touched.
+  - Restoring the cluster from a backup gives workspaces new UIDs. A volume whose workspace exists
+    again is left alone, but one restored without its `Workspace` counts as kept.
 - The controller deletes nothing but those volumes and the `DiskDeletion`s that ask for it.
 - Sandboxes have no DNS; their proxy resolves names. After an update from a version with DNS,
   stop and start running workspaces: they can't find their proxy until then.
