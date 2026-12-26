@@ -222,6 +222,7 @@ Opened by `New sandbox` on the Sandboxes page.
 | Sandbox being deleted | `Its sandbox is being deleted.` | `Go to Sandboxes` |
 | Sandbox: Problem | `The sandbox SANDBOX has a problem.` and its message | `Go to Sandboxes` |
 | Waiting, sandbox off | `The sandbox SANDBOX is stopped.` | `Start` |
+| Waiting, no room for it (4.9) | `The sandbox SANDBOX is waiting for room.`, the limit in words, `It starts by itself once there is room.` No spinner | `Go to Sandboxes` |
 | Waiting | spinner, `Starting the sandbox SANDBOX…` (the sandbox's message below, if any), `This can take a few minutes. You can leave this page: the project stays in the sidebar.` | |
 | Working, folder | spinner, `Creating the project…` | |
 | Working, clone | spinner, `Copying the code…`, `You can leave this page: the project stays in the sidebar.` | |
@@ -244,10 +245,10 @@ Opened by `New sandbox` on the Sandboxes page.
 
 | Place | What |
 | --- | --- |
-| Top | `New project` (as today), then one row per pending entry: spinner and name; a failed one has the icon `TriangleAlert` instead. A click opens its page |
-| Paseo's icon row at the very bottom | `Sandboxes`, an icon with that tooltip: `addSidebarFooterIcon` with the same ID `workspaces`. On a phone it is in `More`, with its name |
+| Top | `New project`, then one row per pending entry: spinner and name; a failed one has the icon `TriangleAlert` instead. A click opens its page |
+| Paseo's Hosts menu at the very bottom (patch 0020) | Called `Sandboxes`, with the icon `Boxes`. Lists the sandboxes, not the home server, each with its state (`Running`, `Stopped`, `Starting…`, `Waiting for room`, …). Choosing one opens the Sandboxes page at its card, marked for a moment. At the end `New sandbox` (the dialog of 4.2) and `Manage sandboxes` (the page). A narrow window has it behind `More`, as a page of that menu. There is no icon of our own; a stock Paseo, which can't do this, gets one |
 
-- On a computer the row stands under Usage (tried). **[differs]** **On a phone Paseo puts such rows into the "…" menu at the bottom left**, and Usage is at the top there (tried). We keep Paseo's place (R1).
+- New workspace's host chooser has no `Add host` there: sandboxes are what there is to add. With no sandbox at all, Paseo's ways to start work lead to the Sandboxes page (patch 0003). Paseo's settings keep `Add host`, for machines of the user's own; those are not in the menu.
 - `SettingUpItem` asks `projects.state` every 30 s, every 2 s while something is pending. It keeps `known` fresh as long as a browser is open.
 - Rows of projects in a stopped sandbox stay in a browser that has seen them; a new browser shows them after the next start (tried). We leave that to Paseo.
 - **[differs]** **A repository in two sandboxes** is one row. Its `New workspace` doesn't ask: Paseo chooses one of the two and shows it beside the project's name, where the other can be picked (tried). We keep it so (R1).
@@ -272,18 +273,14 @@ Opened by `New sandbox` on the Sandboxes page.
 
 ### 4.6 Remove a project
 
-Paseo's own confirmation stays, and says that the files aren't changed. Where the project is in several sandboxes, patch 0009 adds: `It is in 2 sandboxes: one, two. It is removed from both, and its files stay in both.` (`all of them` from three on.)
+One dialog in the app's look (patches 0018 and 0019), never the browser's own box. Where our plugin runs, every `confirmDialog` of the web app is drawn this way; without it, and in the desktop and phone apps, Paseo's is unchanged.
 
-After the removal worked, for each sandbox it was the last project of, one question:
-
-- Title: `Delete the sandbox too?`
-- `NAME was the last project in SANDBOX.`
-- `If you keep it, you can add other projects to it. If you delete it, its files are kept, and you can restore it under "Kept disks".`
-- `Keep it`, `Delete sandbox` (red). Closing the dialog keeps it.
-
-Not asked while something is pending in that sandbox. Asked after the removal, not before: both answers then need no second removal, and nothing is lost if the browser closes.
-
-If one of the sandboxes is off, Paseo removes nothing (tried) and says that the host isn't connected (read).
+- Title `Remove NAME?`. Then Paseo's own text with its warnings (worktrees, running agents, unsaved work), and `Its chats don't come back if you add it again.` Where the project is in several sandboxes also: `It is in 2 sandboxes: one, two. It is removed from both, and its files stay in both.` (`all of them` from three on.)
+- For each sandbox it is the last project of: a checkbox `Delete the sandbox SANDBOX too`, **ticked** (owner, 26 Dec), with `Its files are kept, and you can restore it under "Kept disks".` No checkbox while another project is pending there.
+- `Cancel`, `Remove` (red). While it works the button says `Removing…` and the dialog stays. What fails is shown in it.
+- The project is removed first, then the ticked sandboxes, as "Delete" on their card does. If only that fails: `NAME is removed. The sandbox SANDBOX couldn't be deleted: REASON`, with `Close` and `Try again`, which deletes only.
+- A host that asks again (changes found while removing) gets the same dialog once more.
+- If one of the sandboxes is off, Paseo removes nothing and says that the host isn't connected.
 
 ### 4.7 Delete and restore a sandbox
 
@@ -301,6 +298,13 @@ workspaces.create({ source: { kind: "managed_directory" }, background: true, tit
 
 It belongs to no project and isn't shown in the sidebar; its terminal works from the browser (tried). Its ID is remembered with the terminal; when the sign-in ends or is cancelled, `workspaces.archive(id, { force: true })`. A left over one is archived at the next sign-in. This needs the client capability the app has; the plugin's server half can't do it (tried). `directory` and `name` go from `SignInDialog` and `startSession`; the composer's sign-in uses the same.
 
+### 4.9 No room (S4)
+
+What a `ResourceQuota` of the namespace refuses is turned into a sentence by the controller: disks (count and size), pods, memory and CPU. It reaches the sandbox's status message, with the `Ready` condition's reason `NoRoom` (the user API's `waitsForRoom`), and the User's for the home server, whose waiting page shows it. The same state is the scheduler's full cluster.
+
+- Our own calls (volume, Service, …) are asked again every 10 s, not with a growing back-off.
+- Pods are made by others: the proxy's by its Deployment (condition `ReplicaFailure`), the sandbox's by agent-sandbox (its `Ready` message). Both back off for up to about 17 minutes, so while refused the controller sets an annotation on the Deployment and the Sandbox every 10 s, which has them try at once. No new rights.
+
 ## 5. Patches
 
 **[differs]** Two new ones, 0014 and 0015; the plan has one. 0003 gets smaller.
@@ -311,6 +315,9 @@ It belongs to no project and isn't shown in the sidebar; its terminal works from
 | 0009 | New content and name `0009-asks-about-a-sandbox-without-projects.patch`. `sandboxOfLastProject` becomes `emptiedSandboxes(targets) → serverId[]`: for every target, not only a single one. Worked out before the removal, sent after the outcome `removed` as `kaw-last-project` with `{serverIDs, project}`. Adds the text of 4.6 for several sandboxes. `openSandboxes({delete})` goes |
 | 0012 | stays: it goes by server ID, not by name or project |
 | 0008 | stays |
+| 0018 new | `confirm-in-the-app`: `confirmDialog` draws Paseo's sheet and buttons where the bundled plugin runs |
+| 0019 new | `remove-a-project-with-its-sandbox`: the dialog of 4.6; the plugin lends `provideSandboxes` |
+| 0020 new | `the-hosts-menu-lists-sandboxes`: 4.4 |
 | 0014 new | `plugins-can-add-projects`: `PaseoProjectActions` in `packages/client/src/index.ts` gets `createDirectory`, `clone`, `add`, `switchBranch`, each one line onto `createProjectDirectory`, `cloneGithubProject`, `addProject`, `checkoutSwitchBranch` of the daemon client. About 20 lines with types and a test. The first two were tried from the plugin's server half |
 | 0015 new | `a-place-for-our-dialogs`: `addRootItem({id, Component})` for the bundled plugin only. The component gets `PluginHostProps` and `openScreen`, which Create needs. Mounted in `_layout.tsx` beside `AddProjectFlowHost`, with the providers and error boundary that patch 0013's `model-accounts/host.tsx` uses. About 70 lines. If the reworked 0013 keeps its host at the root, share the code |
 
@@ -351,11 +358,13 @@ Without 0014 or 0015 (stock Paseo) the plugin must still load: `addRootItem?.()`
 | 3 Stopped sandbox | `(stopped)` in the select; `PATCH powerState On`; spinner; opens |
 | 4 Sandbox without a project | card says `No projects yet`; no row in the sidebar; GitHub sign-in there adds no row |
 | 5 Private repository | `Sign in to GitHub`; after signing in it goes on by itself; `Try again` without it fails again |
-| 6 Remove one of several | gone from sidebar and card; no question; folder still there; adding the same again offers `Use that folder` |
-| 7 Remove the last one | question; `Keep it`: sandbox with `No projects yet`; `Delete sandbox`: `DELETE` sent, row hidden |
+| 6 Remove one of several | gone from sidebar and card; no checkbox; folder still there; adding the same again offers `Use that folder` |
+| 7 Remove the last one | a ticked checkbox; unticked: sandbox with `No projects yet`; ticked: `DELETE` sent, and a refused one is shown in the dialog |
+| 7a Sandboxes menu | states, `Stopped` too; a choice leads to the card; `New sandbox`; no `Add host` |
+| 7b No room | the project's page and the card say which limit, without a spinner; it goes on by itself |
 | 8 Delete with projects, restore | dialog names both; after Restore, with a new server ID on the same volume, both projects and a chat are back |
 | 9 Same name twice | text under the field, Create off; also for a pending one and in a stopped sandbox in a fresh browser |
-| 10 One repository in two sandboxes | one row; New workspace shows one sandbox and its chooser lists both; confirmation names both; both are asked about if both are left empty |
+| 10 One repository in two sandboxes | one row; New workspace shows one sandbox and its chooser lists both; confirmation names both; a checkbox for each one left empty |
 | 11 Reload, other tab, other browser | `slow` running: row and page there after a reload, in a second tab and in a fresh browser context; closing all pages and coming back finds it done |
 
 Also: Paseo's own "Add project" controls open our dialog; the `sed` upgrade test; the plugin disabled gives Paseo's own sheet.
@@ -375,6 +384,6 @@ One release, as the plan says.
 ## 9. Settled
 
 1. Paseo's confirmation for removing a project gets the sentence `Its chats don't come back if you add it again.` The owner sees before and after.
-2. On the phone "Sandboxes" stays in Paseo's "..." menu.
+2. On the phone "Sandboxes" stays in Paseo's "..." menu. Since 26 December it is the Hosts menu itself (4.4).
 3. One way of copying code, with its costs.
 4. New workspace stays Paseo's own for a repository in two sandboxes.
