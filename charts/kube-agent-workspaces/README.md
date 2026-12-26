@@ -271,7 +271,8 @@ litellm:
   start. In it, OpenCode and omp have a provider "LiteLLM" with these models.
 - A model with `harnesses: [claude, codex]` is also offered as "Claude Code · <name>" and
   "Codex · <name>", entries of their own beside the user's, whose sign-in they don't use. Web
-  search is off in them. Try a model there before naming it: these harnesses are made for their
+  search is off in them, and so is Claude Code's auto mode from February 16, 2027
+  ([ADR 0037](../../docs/adr/0037-anthropic-accounts-get-all-of-claude-code.md)). Try a model there before naming it: these harnesses are made for their
   vendors' models. LiteLLM translates, and drops what the model doesn't support, such as the
   effort setting. Set `contextWindow` to the model's, or 128,000 is assumed.
 - `kaw list` and `status.cost` show spend and limit, about a minute late. The condition

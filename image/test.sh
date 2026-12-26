@@ -584,14 +584,14 @@ account() {
   echo "{\"id\":\"$1\",\"label\":\"$2\",\"harnesses\":[\"claude\",\"codex\",\"opencode\"],\"models\":[{\"name\":\"vendor/own\",\"label\":\"Own 1\",\"contextWindow\":64000,\"maxOutputTokens\":1000}],\"key\":\"placeholder_account_$1\"}"
 }
 home=$(account a000000000002 Home)
-owned="KAW_ACCOUNTS=[$(account a000000000001 Work),${home%\}},\"webSearch\":true}]"
+owned="KAW_ACCOUNTS=[$(account a000000000001 Work),${home%\}},\"atAnthropic\":true}]"
 start "${llm[@]}" -e 'KAW_LLM_MODELS=[{"name":"vendor/first","maxOutputTokens":1000}]' -e "$owned"
 [ "$(entry "Object.values(p).map(v=>v.label).filter(l=>/Work|Home/.test(l)).join()")" = \
   'Claude Code · Work,Claude Code · Home,Codex · Work,Codex · Home' ] || fail "entries of accounts: $(entry 'JSON.stringify(p)')"
 [ "$(entry "p['kaw-claude-a000000000002'].env.ANTHROPIC_AUTH_TOKEN")" = placeholder_account_a000000000002 ] ||
   fail "an account's entry has another key"
-[ "$(entry "[p['kaw-claude-vendor-first'],p['kaw-claude-a000000000001'],p['kaw-claude-a000000000002']].map(e=>e?.disallowedTools).join()")" = ,WebSearch, ] ||
-  fail "web search isn't left to the accounts that have it"
+[ "$(entry "[p['kaw-claude-vendor-first'],p['kaw-claude-a000000000001'],p['kaw-claude-a000000000002']].map(e=>[e?.disallowedTools,e?.env.CLAUDE_CODE_AUTO_MODE_SERVER]).join()")" = ,,WebSearch,0,, ] ||
+  fail "web search and auto mode's checks aren't left to accounts at Anthropic"
 [ "$(entry "p['kaw-claude-a000000000001'].models[0].label")" = 'Own 1' ] || fail "an account's model lacks its readable name"
 # Paseo is healthy before it takes connections.
 for _ in $(seq 30); do

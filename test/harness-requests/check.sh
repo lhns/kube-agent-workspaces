@@ -15,7 +15,7 @@ run() { docker exec -w /workspace "$name" "$@"; }
 
 # As the controller starts a sandbox whose owner has a Claude and an OpenAI account.
 model() { printf '{"name":"%s","contextWindow":1000000,"maxOutputTokens":128000}' "$1"; }
-accounts='[{"id":"a1","label":"Claude","webSearch":true,"harnesses":["claude"],"key":"sk-a1","models":['
+accounts='[{"id":"a1","label":"Claude","atAnthropic":true,"harnesses":["claude"],"key":"sk-a1","models":['
 accounts+="$(model claude-opus-5-6),$(model claude-sonnet-5-6),$(model claude-fable-5-2),$(model claude-haiku-5-5)]},"
 accounts+='{"id":"a2","label":"OpenAI","harnesses":["codex","opencode"],"key":"sk-a2","models":['"$(model gpt-6.2-sol)]}]"
 docker rm -f "$name" >/dev/null 2>&1 || true

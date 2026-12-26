@@ -204,7 +204,7 @@ func (r *Reconciler) addAccounts(ctx context.Context, ws *v1alpha1.Workspace, w 
 	}
 	for _, acc := range accs {
 		p, _ := accounts.ProviderByID(acc.Spec.Provider) // offered checked it
-		out := render.Account{ID: acc.Name, Label: acc.Spec.Label, Harnesses: acc.Spec.Harnesses, WebSearch: p.WebSearch(), Key: keys[acc.Name]}
+		out := render.Account{ID: acc.Name, Label: acc.Spec.Label, Harnesses: acc.Spec.Harnesses, AtAnthropic: p.AtAnthropic(), Key: keys[acc.Name]}
 		for _, m := range acc.Spec.Models {
 			out.Models = append(out.Models, p.Model(m))
 		}

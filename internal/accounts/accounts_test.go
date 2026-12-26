@@ -57,7 +57,7 @@ func TestChecks(t *testing.T) {
 	}
 	for _, p := range Providers {
 		// A model priced by us needs the price of a search too, or it counts as $0.
-		if slices.ContainsFunc(p.Suggested, func(m Model) bool { return p.WebSearch() && m.Price != nil && m.Price.WebSearch == 0 }) {
+		if slices.ContainsFunc(p.Suggested, func(m Model) bool { return p.AtAnthropic() && m.Price != nil && m.Price.WebSearch == 0 }) {
 			t.Error(p.ID, "searches for free")
 		}
 		if !strings.HasPrefix(p.APIBase, "https://") || CheckModels(p.ModelNames()) != nil || CheckHarnesses(p, p.Defaults) != nil ||

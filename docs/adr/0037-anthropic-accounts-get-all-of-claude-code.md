@@ -21,6 +21,6 @@ LiteLLM's filter allows known fields only, because one unknown field can make a 
 - An update of an agent that sends something new fails in CI. Someone decides about the field first, so updates can wait on that.
 - A search costs an API key's owner $0.01, counted by LiteLLM at the price in its own list, or the one the controller sends with the model's.
 - With a key, models without a known search price can't search, though Claude Code offers it.
-- LiteLLM's `safeguards_classifier_model` must stay unset, or LiteLLM would judge with a model of the administrator.
+- LiteLLM's `safeguards_classifier_model` stays unset: with it LiteLLM judges for vendors other than Anthropic, with a model of the administrator. Without it auto mode refuses most commands with their models from February 16, 2027; until then a setting makes Claude Code judge with the model itself.
 
 Details: [test results](../test-results-litellm.md#what-current-claude-code-sends).

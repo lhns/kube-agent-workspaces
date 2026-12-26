@@ -139,10 +139,10 @@ func (p Provider) Model(name string) Model {
 	return Model{Name: name, ContextWindow: 128000, MaxOutputTokens: 32000}
 }
 
-// WebSearch reports whether the harnesses may use the vendor's own web search: Claude Code's,
-// which only Anthropic runs. The chart's filter goes by the same prefix (own_anthropic in
+// AtAnthropic reports whether the calls end at Anthropic, which alone runs Claude Code's web
+// search and auto mode's checks. The chart's filter goes by the same prefix (own_anthropic in
 // kaw_filter.py).
-func (p Provider) WebSearch() bool { return p.Prefix == "anthropic" }
+func (p Provider) AtAnthropic() bool { return p.Prefix == "anthropic" }
 
 // ModelNames of the suggested models.
 func (p Provider) ModelNames() []string {

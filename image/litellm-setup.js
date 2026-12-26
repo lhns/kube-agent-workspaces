@@ -84,7 +84,7 @@ function codexCatalog(offered, own) {
 }
 
 // Claude Code on LiteLLM, with a model for each of Claude's own names.
-function claudeEntry(label, token, m, roles, own, webSearch) {
+function claudeEntry(label, token, m, roles, own, atAnthropic) {
   return {
     label,
     env: {
@@ -106,10 +106,13 @@ function claudeEntry(label, token, m, roles, own, webSearch) {
         CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(m.maxOutputTokens),
       }),
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+      // Auto mode has Anthropic judge tool calls, which other vendors don't: without this it
+      // refuses them all. Claude Code then asks the model itself, until February 16, 2027.
+      ...(!atAnthropic && { CLAUDE_CODE_AUTO_MODE_SERVER: "0" }),
     },
     // Web search is a tool of Anthropic's servers: LiteLLM's filter lets it through only to an
     // account there.
-    ...(!webSearch && { disallowedTools: ["WebSearch"] }),
+    ...(!atAnthropic && { disallowedTools: ["WebSearch"] }),
   };
 }
 
@@ -141,7 +144,7 @@ function entries() {
     const offered = a.models.map((m) => ({ ...m, context: m.contextWindow }));
     const role = (kind) => (offered.find((m) => m.name.includes(kind)) ?? offered[0]).name;
     const roles = { haiku: role("haiku"), sonnet: role("sonnet"), opus: role("opus") };
-    add("claude", a.id, offered, claudeEntry(`Claude Code · ${a.label}`, a.key, offered[0], roles, true, a.webSearch));
+    add("claude", a.id, offered, claudeEntry(`Claude Code · ${a.label}`, a.key, offered[0], roles, true, a.atAnthropic));
   }
 
   // One catalog for the administrator's models, one per account: two may name the same model.

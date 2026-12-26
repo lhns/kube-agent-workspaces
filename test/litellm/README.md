@@ -34,7 +34,7 @@ docker image rm kaw-llm-harness:test
 
 `filter_test.py` checks the chart's filter alone, without Docker or LiteLLM (`make filter-test`). [`../harness-requests/check.sh`](../harness-requests/check.sh) runs the harnesses of a workspace image against it and fails when a request is refused; the image's CI runs it.
 
-`q9-workspace.sh` asks the same of a workspace's own key, through its proxy; `hack/e2e.sh` runs it on pull requests that touch the code, the chart or the image, so run that before the pinned LiteLLM moves.
+`q9-workspace.sh` asks the same of a workspace's own key, through its proxy; `hack/e2e.sh` runs it on pull requests that touch the code, the chart or the image, so run that before the pinned LiteLLM moves, and `unchanged.sh`, which nothing else runs.
 
 Most runs are longer than a minute, because LiteLLM writes spend in batches and resets budgets every 10 minutes, and it is slow to start.
 

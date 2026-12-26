@@ -73,8 +73,8 @@ type Account struct {
 	Label     string
 	Harnesses []string
 	Models    []accounts.Model
-	// WebSearch is whether the harnesses may use the vendor's own.
-	WebSearch bool
+	// AtAnthropic is what accounts.Provider says.
+	AtAnthropic bool
 	// Key is the workspace's key for this account.
 	Key []byte
 }
