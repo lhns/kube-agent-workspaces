@@ -774,10 +774,10 @@ index 822e139..250f91a 100644
    },
 diff --git a/packages/app/src/components/sign-in-notice.tsx b/packages/app/src/components/sign-in-notice.tsx
 new file mode 100644
-index 0000000..d3eb143
+index 0000000..43f750b
 --- /dev/null
 +++ b/packages/app/src/components/sign-in-notice.tsx
-@@ -0,0 +1,183 @@
+@@ -0,0 +1,189 @@
 +import { useCallback, useMemo, useState } from "react";
 +import { View } from "react-native";
 +import { StyleSheet } from "react-native-unistyles";
@@ -914,7 +914,13 @@ index 0000000..d3eb143
 +          </Button>
 +        ))}
 +        {resend && message ? (
-+          <Button size="sm" onPress={send} disabled={sending} testID="sign-in-notice-resend">
++          <Button
++            size="sm"
++            variant={notice.actions.length ? "secondary" : "default"}
++            onPress={send}
++            disabled={sending}
++            testID="sign-in-notice-resend"
++          >
 +            {resend.label}
 +          </Button>
 +        ) : null}

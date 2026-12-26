@@ -180,7 +180,7 @@ export function ModelAccounts({ theme, host, layout, onAccounts, list }: PickerP
           ...(said.hint ? { hint: said.hint } : {}),
           actions: said.actions.map((what) => action(agent, what)),
           ...(said.choose ? { choose: "Choose another account" } : {}),
-          ...(resend ? { resend: { label: "Send again", ...(account && model ? { switchTo: { provider: entryId(agent, account.id), model } } : {}) } } : {}),
+          ...(resend ? { resend: { label: account ? `Send again with ${account.label}` : "Send again", ...(account && model ? { switchTo: { provider: entryId(agent, account.id), model } } : {}) } } : {}),
         };
       },
       text: { agent: "Agent", account: "Account", switching: "It gets only part of this chat's history." },
