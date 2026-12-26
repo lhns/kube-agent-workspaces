@@ -220,8 +220,8 @@ func TestKeptDiskExpires(t *testing.T) {
 		return pvc.Annotations
 	}
 	dated := func() bool {
-		_, until, days, ok := keptMarks(read())
-		return ok && days == 14 && until.After(time.Now().Add(13*day))
+		m, ok := keptMarks(read(), uid)
+		return ok && m.days == 14 && m.until.After(time.Now().Add(13*day))
 	}
 	check(suite.c.Delete(ctx, ws))
 	eventually(t, "volume dated", dated)
@@ -242,18 +242,32 @@ func TestKeptDiskExpires(t *testing.T) {
 	check(suite.c.Delete(ctx, again))
 	eventually(t, "dated again", dated)
 
-	// As if it had been kept for 15 days.
-	check(suite.c.Get(ctx, key("expire-home"), pvc))
-	orig := pvc.DeepCopy()
-	maps.Copy(pvc.Annotations, redate(nil, 14, time.Now().Add(-15*day)))
-	check(suite.c.Patch(ctx, pvc, client.MergeFrom(orig)))
+	// As if it had been kept for 15 days and no controller had run when its date passed: a day
+	// more.
+	backdate := func(until time.Time) {
+		check(suite.c.Get(ctx, key("expire-home"), pvc))
+		orig := pvc.DeepCopy()
+		maps.Copy(pvc.Annotations, redate(nil, uid, 14, time.Now().Add(-15*day), time.Time{}))
+		pvc.Annotations[names.AnnotationKeptUntil] = until.UTC().Format(time.RFC3339)
+		check(suite.c.Patch(ctx, pvc, client.MergeFrom(orig)))
+	}
+	backdate(time.Now().Add(-day))
+	eventually(t, "a day more", func() bool {
+		m, ok := keptMarks(read(), uid)
+		return ok && !m.grace.IsZero() && m.until.After(time.Now().Add(23*time.Hour))
+	})
+	if pvc.DeletionTimestamp != nil {
+		t.Fatal("deleted at once")
+	}
+	// The date passes while the controller runs.
+	backdate(time.Now())
 	eventually(t, "volume being deleted", func() bool {
 		return suite.c.Get(ctx, key("expire-home"), pvc) == nil && pvc.DeletionTimestamp != nil
 	})
 	if pvc.UID != uid {
 		t.Fatal("another volume")
 	}
-	orig = pvc.DeepCopy()
+	orig := pvc.DeepCopy()
 	pvc.Finalizers = nil
 	check(suite.c.Patch(ctx, pvc, client.MergeFrom(orig)))
 	eventually(t, "request done", func() bool {

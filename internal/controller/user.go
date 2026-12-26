@@ -35,6 +35,8 @@ import (
 type UserReconciler struct {
 	applier
 	Config *config.Config
+	// started is when this process did.
+	started time.Time
 	// now is time.Now, but in tests.
 	now func() time.Time
 }
@@ -89,9 +91,7 @@ func (r *UserReconciler) Reconcile(ctx context.Context, req reconcile.Request) (
 	if diskErr == nil {
 		user.Status.Disks = disks
 		// A kept disk falls due without an event.
-		if next > 0 {
-			result.RequeueAfter = min(result.RequeueAfter, next)
-		}
+		result.RequeueAfter = sooner(result.RequeueAfter, next)
 	}
 	return result, errors.Join(err, diskErr, r.updateStatus(ctx, base, user, dep, problem))
 }

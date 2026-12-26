@@ -34,9 +34,13 @@ const (
 	AnnotationRef        = prefix + "ref"
 	// AnnotationKeptSince, -Until and -Days are on a volume no workspace uses: since when it is
 	// kept, when it goes, and the setting that date was made with (ADR 0036). RFC 3339, UTC.
-	AnnotationKeptSince = prefix + "kept-since"
-	AnnotationKeptUntil = prefix + "kept-until"
-	AnnotationKeptDays  = prefix + "kept-days"
+	// -Volume is the UID of the volume they were written on, which a copy of it doesn't have, and
+	// -Grace is when the date was moved once because the controller had not been running.
+	AnnotationKeptSince  = prefix + "kept-since"
+	AnnotationKeptUntil  = prefix + "kept-until"
+	AnnotationKeptDays   = prefix + "kept-days"
+	AnnotationKeptVolume = prefix + "kept-volume"
+	AnnotationKeptGrace  = prefix + "kept-grace"
 
 	RoleSandbox = "sandbox"
 	RoleProxy   = "proxy"

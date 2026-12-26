@@ -335,9 +335,13 @@ Anthropic, OpenAI, DeepSeek and OpenRouter.
   - `kept-until` beside it is the day it goes. Raising the setting moves it out; lowering it never
     brings it closer than 24 hours. To keep one volume longer, edit `kept-until` to a later time:
     a change of the setting computes it anew.
+  - A date that passed while the controller was not running is moved to a day after it is back,
+    once, so that a volume can still be restored (`kept-grace`).
+  - The marks name the volume they were written on (`kept-volume`): a volume restored from a
+    backup starts counting anew.
   - Volumes without the owner's label, home servers' and LiteLLM's are never touched.
   - Restoring the cluster from a backup gives workspaces new UIDs. A volume whose workspace exists
-    again is left alone, but one restored without its `Workspace` counts as kept.
+    again is left alone; one restored without its `Workspace` counts as kept, from then on.
 - The controller deletes nothing but those volumes and the `DiskDeletion`s that ask for it.
 - Sandboxes have no DNS; their proxy resolves names. After an update from a version with DNS,
   stop and start running workspaces: they can't find their proxy until then.

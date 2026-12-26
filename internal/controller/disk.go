@@ -98,8 +98,8 @@ func keptDisks(user string, pvcs []corev1.PersistentVolumeClaim, workspaces []v1
 			Name: pvc.Labels[names.LabelName], Storage: size.String(), CreatedAt: pvc.CreationTimestamp, UID: pvc.UID,
 			Repository: diskRepository(&pvc),
 		}
-		if _, until, _, ok := keptMarks(pvc.Annotations); ok {
-			disk.DeletesAt = &metav1.Time{Time: until}
+		if m, ok := keptMarks(pvc.Annotations, pvc.UID); ok {
+			disk.DeletesAt = &metav1.Time{Time: m.until}
 		}
 		out = append(out, disk)
 	}
@@ -154,6 +154,8 @@ var byRequester = handler.EnqueueRequestsFromMapFunc(func(_ context.Context, o c
 type DiskReconciler struct {
 	applier
 	Config *config.Config
+	// started is when this process did.
+	started time.Time
 	// now is time.Now, but in tests.
 	now func() time.Time
 }
@@ -219,7 +221,7 @@ func (r *DiskReconciler) Reconcile(ctx context.Context, req reconcile.Request) (
 	basis := d.Annotations[names.AnnotationKeptSince]
 	byAge := basis != "" || d.Name == names.ExpiredDisk(string(d.Spec.VolumeUID))
 	if byAge && refuse == "" {
-		refuse = expired(basis, pvc, ws, r.Config.KeptDisks.Days, clock(r.now))
+		refuse = expired(basis, pvc, ws, r.Config.KeptDisks.Days, clock(r.now), r.started)
 	}
 	switch {
 	case refuse != "":

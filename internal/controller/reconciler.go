@@ -382,7 +382,7 @@ func (r *Reconciler) restore(ctx context.Context, ws *v1alpha1.Workspace, w rend
 	case !isDisk(pvc, w.Owner):
 		return blockedf("volume %s is not a disk of this user", pvc.Name)
 	case pvc.DeletionTimestamp != nil:
-		return blockedf("the disk to restore is being deleted")
+		return blockedf("the disk to restore is being deleted and can't be brought back: delete this sandbox")
 	}
 	var pods corev1.PodList
 	if err := r.APIReader.List(ctx, &pods, client.InNamespace(ws.Namespace)); err != nil {
@@ -391,13 +391,17 @@ func (r *Reconciler) restore(ctx context.Context, ws *v1alpha1.Workspace, w rend
 	if pod := mountedBy(pods.Items, pvc.Name); pod != nil {
 		return pending{fmt.Sprintf("pod %s still has the disk mounted", pod.Name)}
 	}
+	// With the takeover, so that the old count is never left on a used volume.
+	uncounted := map[string]any{}
+	for _, k := range keptAnnotations {
+		uncounted[k] = nil
+	}
 	// UID and resourceVersion bind the patch to what was checked: a deletion that was asked
 	// for at the same time and this cannot both happen.
 	patch, err := json.Marshal(map[string]any{"metadata": map[string]any{
 		"uid": pvc.UID, "resourceVersion": pvc.ResourceVersion,
-		"labels": map[string]string{names.LabelUID: string(ws.UID)},
-		// With the takeover, so that the old count is never left on a used volume.
-		"annotations": map[string]any{names.AnnotationKeptSince: nil, names.AnnotationKeptUntil: nil, names.AnnotationKeptDays: nil},
+		"labels":      map[string]string{names.LabelUID: string(ws.UID)},
+		"annotations": uncounted,
 	}})
 	if err != nil {
 		return err

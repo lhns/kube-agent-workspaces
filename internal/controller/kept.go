@@ -3,7 +3,8 @@
 package controller
 
 // A kept volume is deleted for good after keptDisks.days (ADR 0036). Its annotations alone say
-// since when it is kept and when it goes: never its creation, and nothing in a status.
+// since when it is kept and when it goes: never its creation, and nothing in a status. They count
+// only on the volume they were written on.
 
 import (
 	"context"
@@ -15,6 +16,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
@@ -23,11 +25,15 @@ import (
 
 const (
 	day = 24 * time.Hour
-	// lowered is the least a disk stays once the setting was lowered.
-	lowered = day
+	// notice is the least a disk stays once the setting was lowered, or once the controller is
+	// back after the date passed without it.
+	notice = day
 )
 
-var keptAnnotations = []string{names.AnnotationKeptSince, names.AnnotationKeptUntil, names.AnnotationKeptDays}
+var keptAnnotations = []string{
+	names.AnnotationKeptSince, names.AnnotationKeptUntil, names.AnnotationKeptDays,
+	names.AnnotationKeptVolume, names.AnnotationKeptGrace,
+}
 
 func clock(now func() time.Time) time.Time {
 	if now == nil {
@@ -36,36 +42,62 @@ func clock(now func() time.Time) time.Time {
 	return now()
 }
 
-// keptMarks are the three annotations, read. ok is false if any is missing or unreadable.
-func keptMarks(a map[string]string) (since, until time.Time, days int, ok bool) {
-	since, e1 := time.Parse(time.RFC3339, a[names.AnnotationKeptSince])
-	until, e2 := time.Parse(time.RFC3339, a[names.AnnotationKeptUntil])
-	days, e3 := strconv.Atoi(a[names.AnnotationKeptDays])
-	return since, until, days, e1 == nil && e2 == nil && e3 == nil && days > 0
+// marks are a volume's annotations, read.
+type marks struct {
+	since, until time.Time
+	days         int
+	// grace is when the date was moved after a time without the controller, or zero.
+	grace time.Time
 }
 
+// keptMarks reads the annotations. ok is false if one of the four that date the volume is missing
+// or unreadable, or if they were written on another volume, as after a restore from a backup.
+func keptMarks(a map[string]string, volume types.UID) (m marks, ok bool) {
+	var e1, e2, e3 error
+	m.since, e1 = time.Parse(time.RFC3339, a[names.AnnotationKeptSince])
+	m.until, e2 = time.Parse(time.RFC3339, a[names.AnnotationKeptUntil])
+	m.days, e3 = strconv.Atoi(a[names.AnnotationKeptDays])
+	// Unreadable is none, and gives the grace again.
+	if t, err := time.Parse(time.RFC3339, a[names.AnnotationKeptGrace]); err == nil {
+		m.grace = t
+	}
+	return m, e1 == nil && e2 == nil && e3 == nil && m.days > 0 && volume != "" && a[names.AnnotationKeptVolume] == string(volume)
+}
+
+// missed reports whether the date passed before this controller process started, and nobody has
+// been given time since: its user could not have restored the disk on the last day.
+func (m marks) missed(started time.Time) bool { return m.until.Before(started) && m.grace.IsZero() }
+
 // redate is what the annotations of a volume that nothing uses should say at now, with disks
-// kept for days (more than 0). Unreadable marks and a since in the future start the count anew.
-// The date never comes closer, except when the setting was lowered, and then not closer than a
-// day from now.
-func redate(a map[string]string, days int, now time.Time) map[string]string {
+// kept for days (more than 0), by a controller running since started. Marks that don't count and
+// a since in the future start the count anew. The date never comes closer, except when the
+// setting was lowered, and then not closer than notice. A date that was missed moves out once
+// for each since, so that a controller that restarts often can't put it off for ever.
+func redate(a map[string]string, volume types.UID, days int, now, started time.Time) map[string]string {
 	now = now.UTC().Truncate(time.Second)
-	since, until, had, ok := keptMarks(a)
-	if !ok || since.After(now) {
-		since, until, had = now, now, days
+	m, ok := keptMarks(a, volume)
+	if !ok || m.since.After(now) {
+		m = marks{since: now, until: now, days: days}
 	}
-	due := since.Add(time.Duration(days) * day)
-	switch {
-	case days < had:
-		until = latest(due, now.Add(lowered))
-	default:
-		until = latest(due, until)
+	due := m.since.Add(time.Duration(days) * day)
+	if days < m.days {
+		m.until = latest(due, now.Add(notice))
+	} else {
+		m.until = latest(due, m.until)
 	}
-	return map[string]string{
-		names.AnnotationKeptSince: since.UTC().Format(time.RFC3339),
-		names.AnnotationKeptUntil: until.UTC().Format(time.RFC3339),
-		names.AnnotationKeptDays:  strconv.Itoa(days),
+	if m.missed(started) {
+		m.until, m.grace = latest(m.until, now.Add(notice)), now
 	}
+	out := map[string]string{
+		names.AnnotationKeptSince:  m.since.UTC().Format(time.RFC3339),
+		names.AnnotationKeptUntil:  m.until.UTC().Format(time.RFC3339),
+		names.AnnotationKeptDays:   strconv.Itoa(days),
+		names.AnnotationKeptVolume: string(volume),
+	}
+	if !m.grace.IsZero() {
+		out[names.AnnotationKeptGrace] = m.grace.UTC().Format(time.RFC3339)
+	}
+	return out
 }
 
 func latest(a, b time.Time) time.Time {
@@ -75,12 +107,20 @@ func latest(a, b time.Time) time.Time {
 	return b
 }
 
-// due reports whether a volume with these annotations has been kept long enough. It says no to
-// whatever redate has yet to write, such as dates of another setting.
-func due(a map[string]string, days int, now time.Time) bool {
-	since, until, had, ok := keptMarks(a)
-	return ok && days > 0 && had == days && !since.After(now) &&
-		!now.Before(until) && !now.Before(since.Add(time.Duration(days)*day))
+// due reports whether a volume has been kept long enough. It says no to whatever redate has yet
+// to write, such as dates of another setting, of another volume, or missed ones.
+func due(pvc *corev1.PersistentVolumeClaim, days int, now, started time.Time) bool {
+	m, ok := keptMarks(pvc.Annotations, pvc.UID)
+	return ok && days > 0 && m.days == days && !m.since.After(now) && !m.missed(started) &&
+		!now.Before(m.until) && !now.Before(m.since.Add(time.Duration(days)*day))
+}
+
+// sooner is the earlier of two times to look again, where 0 is never.
+func sooner(a, b time.Duration) time.Duration {
+	if a <= 0 || b > 0 && b < a {
+		return b
+	}
+	return a
 }
 
 // claimed reports whether no time counts for the volume: a workspace of its name exists. That
@@ -91,7 +131,7 @@ func claimed(pvc *corev1.PersistentVolumeClaim, workspaces []v1alpha1.Workspace)
 
 // expired says why a request made for a volume's age must not delete it, or "". judge has to
 // agree too. basis is the kept-since the request was made from.
-func expired(basis string, pvc *corev1.PersistentVolumeClaim, ws *v1alpha1.Workspace, days int, now time.Time) string {
+func expired(basis string, pvc *corev1.PersistentVolumeClaim, ws *v1alpha1.Workspace, days int, now, started time.Time) string {
 	switch {
 	case days <= 0:
 		return "disks are kept for ever"
@@ -99,7 +139,7 @@ func expired(basis string, pvc *corev1.PersistentVolumeClaim, ws *v1alpha1.Works
 		return "a workspace of its name exists"
 	case basis == "" || pvc.Annotations[names.AnnotationKeptSince] != basis:
 		return "it has been used since it was found old enough"
-	case !due(pvc.Annotations, days, now):
+	case !due(pvc, days, now, started):
 		return "it has not been kept long enough"
 	}
 	return ""
@@ -115,11 +155,12 @@ func (r *UserReconciler) keep(ctx context.Context, pvc *corev1.PersistentVolumeC
 		if marked.Annotations == nil {
 			marked.Annotations = map[string]string{}
 		}
-		maps.Copy(marked.Annotations, redate(pvc.Annotations, days, now))
-	} else {
-		for _, k := range keptAnnotations {
-			delete(marked.Annotations, k)
-		}
+	}
+	for _, k := range keptAnnotations {
+		delete(marked.Annotations, k)
+	}
+	if kept {
+		maps.Copy(marked.Annotations, redate(pvc.Annotations, pvc.UID, days, now, r.started))
 	}
 	if !maps.Equal(marked.Annotations, pvc.Annotations) {
 		// The lock: not onto a volume that a restore has taken over since it was listed.
@@ -132,9 +173,9 @@ func (r *UserReconciler) keep(ctx context.Context, pvc *corev1.PersistentVolumeC
 	if !kept {
 		return 0, nil
 	}
-	if !due(pvc.Annotations, days, now) {
-		_, until, _, _ := keptMarks(pvc.Annotations)
-		return until.Sub(now), nil
+	if !due(pvc, days, now, r.started) {
+		m, _ := keptMarks(pvc.Annotations, pvc.UID)
+		return m.until.Sub(now), nil
 	}
 	err = r.Create(ctx, &v1alpha1.DiskDeletion{
 		ObjectMeta: metav1.ObjectMeta{
