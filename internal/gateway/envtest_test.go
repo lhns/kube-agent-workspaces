@@ -102,6 +102,12 @@ func TestAgainstAPIServer(t *testing.T) {
 	}
 	expect(t, e.change("PATCH", "workspaces/demo", `{"powerState":"Off","storage":"3Gi"}`), 200, `"powerState":"Off"`, `"storage":"3Gi"`)
 	expect(t, e.change("PATCH", "workspaces/demo", `{"storage":"1Gi"}`), 400, "can only grow")
+	// The names a project may have pass the CRD too.
+	expect(t, e.change("POST", "workspaces", `{"name":"proj","project":{"kind":"clone","url":"https://codeberg.org/me/.github","name":"Ünï <x>","branch":"a/b"}}`), 201, `"folder":".github"`)
+	expect(t, e.change("POST", "workspaces/proj/projects", `{"kind":"existing","name":"My Föld er"}`), 201)
+	expect(t, e.change("POST", "workspaces/proj/projects", `{"kind":"clone","url":"https://example.org/a/b"}`), 201)
+	expect(t, e.do("GET", "/.kaw/api/v1/workspaces/proj/projects", ""), 200, `"answered":false`, "My Föld er", "/workspace/b")
+	expect(t, e.do("GET", "/.kaw/api/v1/workspaces/proj", ""), 200, `"gitServers":["codeberg.org","example.org"]`)
 	// The longest name makes an object that the CRD takes.
 	expect(t, e.change("POST", "workspaces", `{"name":"`+strings.Repeat("a", names.MaxName(testNS))+`"}`), 201)
 	expect(t, e.change("POST", "workspaces", `{"name":"demo"}`, asBob...), 201, `"name":"demo"`)

@@ -116,7 +116,7 @@ config:
 
 Beside Paseo, over the same sandboxes: an interface built from the source of T3 Code, under a name
 of its own ([ADR 0040](../../docs/adr/0040-a-second-frontend-beside-paseo.md)). Off by default; with
-it off nothing differs. Accounts are added in Paseo and count in both. Chats are each
+it off no user sees a difference. Accounts are added in Paseo and count in both. Chats are each
 interface's own.
 
 ```yaml
@@ -164,8 +164,9 @@ Without that rule the app opens, lists the sandboxes and connects to none of the
   the two interfaces may run out of it, which ends the sandbox.
 - The server's database in a sandbox only moves forward: after an update of the image, the older
   one can't read it.
-- With kube-vnet the chart makes the networks `boxes` (gateway to sandboxes, port 3773) and
-  `second-ui` (gateway to the web app).
+- With kube-vnet the chart makes the network `second-ui` (gateway to the web app). `boxes` (gateway
+  to sandboxes, port 3773) is always there: the gateway also asks sandboxes how far the projects
+  are that were asked for (port 3775, [ADR 0041](../../docs/adr/0041-projects-are-a-job-of-the-platform.md)).
 - A sandbox is taken as hostile: only listed paths and headers pass the gateway, both ways. Pages
   that agents draw are static, as in Paseo.
 - In OpenCode, the default mode asks you before each command and edit.

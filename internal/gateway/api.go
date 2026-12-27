@@ -93,6 +93,8 @@ type Workspace struct {
 	Message     string              `json:"message"`
 	ServerID    string              `json:"serverID"`
 	CreatedAt   time.Time           `json:"createdAt"`
+	// Projects are those asked for and not taken off the list yet, without their state.
+	Projects []AskedProject `json:"projects"`
 	// RepositoryMissing: the last start could not clone the repository.
 	RepositoryMissing bool `json:"repositoryMissing,omitempty"`
 	// RestartNeeded: the running sandbox gets the owner's accounts at its next start.
@@ -118,6 +120,8 @@ type createRequest struct {
 	Grants      []string    `json:"grants"`
 	GitServers  []string    `json:"gitServers"`
 	GitAccounts []string    `json:"gitAccounts"`
+	// Project is made as soon as the sandbox runs.
+	Project *newProject `json:"project"`
 	// Restore takes over the user's kept disk of this name, with its repository and size.
 	Restore bool `json:"restore"`
 }
@@ -143,6 +147,7 @@ func (h *Handler) view(ws *v1alpha1.Workspace) Workspace {
 		PowerState: ws.Spec.PowerState, Phase: ws.Status.Phase, Message: ws.Status.Message,
 		// The controller's reason: there is no room for it yet.
 		WaitsForRoom: waitsForRoomReason(ws.Status.Conditions),
+		Projects:     asked(ws.Spec.Projects),
 		// Not from the status, which is still empty in the answer to a creation.
 		ServerID: names.ServerID(string(ws.UID)), CreatedAt: ws.CreationTimestamp.UTC(), Cost: ws.Status.Cost,
 	}
@@ -181,7 +186,10 @@ func (h *Handler) api(w http.ResponseWriter, r *http.Request, u *v1alpha1.User, 
 	var methods []string
 	accountPath, isAccounts := strings.CutPrefix(path+"/", "accounts/")
 	accountPath = strings.TrimSuffix(accountPath, "/")
+	sandbox, projectPath, isProjects := projectsPath(path)
 	switch {
+	case isProjects && projectMethods(projectPath) != nil:
+		methods = projectMethods(projectPath)
 	// Without this "accounts/" would read as "accounts".
 	case isAccounts && !strings.HasSuffix(path, "/") && accountMethods(accountPath) != nil:
 		methods = accountMethods(accountPath)
@@ -225,6 +233,8 @@ func (h *Handler) api(w http.ResponseWriter, r *http.Request, u *v1alpha1.User, 
 		status, body, err = h.accounts(r, u, accountPath)
 	case path == "git/check":
 		status, body, err = h.checkGit(r, u)
+	case isProjects:
+		status, body, err = h.projects(r, u, sandbox, projectPath)
 	case path == "options":
 		status, body = http.StatusOK, h.options(h.groups(r))
 	case path == "workspaces" && r.Method == http.MethodGet:
@@ -257,6 +267,14 @@ func (h *Handler) api(w http.ResponseWriter, r *http.Request, u *v1alpha1.User, 
 	default:
 		writeJSON(w, status, body)
 	}
+}
+
+// projectsPath splits workspaces/{name}/projects[/…].
+func projectsPath(path string) (sandbox, rest string, ok bool) {
+	path, ok = strings.CutPrefix(path, "workspaces/")
+	sandbox, below, _ := strings.Cut(path, "/")
+	collection, rest, more := strings.Cut(below, "/")
+	return sandbox, rest, ok && sandbox != "" && collection == "projects" && more == (rest != "")
 }
 
 // options are what a member of the groups may use.
@@ -380,6 +398,11 @@ func (h *Handler) create(r *http.Request, u *v1alpha1.User) (int, any, error) {
 	} else if err := names.CheckName(h.o.Namespace, req.Name); err != nil {
 		return 0, nil, invalid(err.Error())
 	}
+	if req.Project != nil {
+		if err := checkProject(req.Project); err != nil {
+			return 0, nil, err
+		}
+	}
 	defer h.lock(user)()
 	// Past the cache: the kept disks decide what the name means and count for the limits.
 	u, err := h.freshUser(r.Context(), u)
@@ -450,6 +473,16 @@ func (h *Handler) create(r *http.Request, u *v1alpha1.User) (int, any, error) {
 		}
 		ws.Spec.Repository = &v1alpha1.Repository{URL: repo.URL, Ref: repo.Ref}
 	}
+	if req.Project != nil {
+		project, err := place(req.Name, *req.Project, nil, repositoryDir(ws)...)
+		if err != nil {
+			return 0, nil, err
+		}
+		if servers, err = h.opened(p, grants, project.URL, servers); err != nil {
+			return 0, nil, err
+		}
+		ws.Spec.Projects = []v1alpha1.Project{project}
+	}
 	if ws.Spec.GitServers, err = h.openServers(p, grants, nil, servers); err != nil {
 		return 0, nil, err
 	}
@@ -489,18 +522,24 @@ func (h *Handler) find(ctx context.Context, user, name string) (*v1alpha1.Worksp
 	return nil, nil
 }
 
-// workspace serves one of the user's workspaces. Anybody else's is a missing one, whatever
-// the request says, so ownership comes before looking at the body.
-func (h *Handler) workspace(r *http.Request, u *v1alpha1.User, name string) (int, any, error) {
+// mine is find for a name from a request. Anybody else's sandbox is a missing one, whatever the
+// request says, so this comes before looking at the body.
+func (h *Handler) mine(ctx context.Context, u *v1alpha1.User, name string) (*v1alpha1.Workspace, error) {
 	if len(validation.IsDNS1123Label(name)) > 0 {
-		return 0, nil, errNotFound
+		return nil, errNotFound
 	}
-	ws, err := h.find(r.Context(), u.Spec.Name, name)
+	ws, err := h.find(ctx, u.Spec.Name, name)
+	if err == nil && ws == nil {
+		err = errNotFound
+	}
+	return ws, err
+}
+
+// workspace serves one of the user's workspaces.
+func (h *Handler) workspace(r *http.Request, u *v1alpha1.User, name string) (int, any, error) {
+	ws, err := h.mine(r.Context(), u, name)
 	if err != nil {
 		return 0, nil, err
-	}
-	if ws == nil {
-		return 0, nil, errNotFound
 	}
 	// The writes name the UID: the name may belong to another user by then.
 	switch r.Method {
@@ -528,26 +567,43 @@ func (h *Handler) patch(r *http.Request, u *v1alpha1.User, ws *v1alpha1.Workspac
 	if err := decode(r, &req); err != nil {
 		return 0, nil, err
 	}
+	if req.Storage != nil && h.o.Config.UserLimits.Storage != "" {
+		// Held until the change is written.
+		defer h.lock(u.Spec.Name)()
+	}
+	spec, err := h.changes(r, u, ws, req)
+	if err != nil {
+		return 0, nil, err
+	}
+	if len(spec) == 0 {
+		return h.shown(r.Context(), ws)
+	}
+	if err := h.write(r.Context(), ws, spec, ""); err != nil {
+		return 0, nil, err
+	}
+	return h.shown(r.Context(), ws)
+}
+
+// changes are what a request makes of the spec.
+func (h *Handler) changes(r *http.Request, u *v1alpha1.User, ws *v1alpha1.Workspace, req patchRequest) (map[string]any, error) {
 	spec := map[string]any{}
 	if p := req.PowerState; p != nil {
 		if *p != v1alpha1.PowerOn && *p != v1alpha1.PowerOff {
-			return 0, nil, invalid("powerState is On or Off")
+			return nil, invalid("powerState is On or Off")
 		}
 		spec["powerState"] = *p
 	}
 	if s := req.Storage; s != nil {
 		if err := checkStorage(*s); err != nil {
-			return 0, nil, err
+			return nil, err
 		}
 		// The CRD refuses it too, in words for administrators.
 		if cur, err := resource.ParseQuantity(h.view(ws).Storage); err == nil && cur.Cmp(resource.MustParse(*s)) > 0 {
-			return 0, nil, invalid("storage can only grow")
+			return nil, invalid("storage can only grow")
 		}
 		if h.o.Config.UserLimits.Storage != "" {
-			// Held until the change is written.
-			defer h.lock(u.Spec.Name)()
 			if err := h.checkGrowth(r.Context(), u, ws.Name, *s); err != nil {
-				return 0, nil, err
+				return nil, err
 			}
 		}
 		spec["storage"] = *s
@@ -555,13 +611,13 @@ func (h *Handler) patch(r *http.Request, u *v1alpha1.User, ws *v1alpha1.Workspac
 	if g := req.Grants; g != nil {
 		_, grants, err := h.o.Config.Resolve(ws.Spec.Profile, *g)
 		if err != nil {
-			return 0, nil, invalid(err.Error())
+			return nil, invalid(err.Error())
 		}
 		// What the workspace has stays usable; only what is added needs the group.
 		groups := h.groups(r)
 		for _, gr := range grants {
 			if !slices.Contains(ws.Spec.Grants, gr.Name) && !config.Admits(gr.Groups, groups) {
-				return 0, nil, forbidden("you may not use the grant %q", gr.Name)
+				return nil, forbidden("you may not use the grant %q", gr.Name)
 			}
 		}
 		spec["grants"] = *g
@@ -575,7 +631,7 @@ func (h *Handler) patch(r *http.Request, u *v1alpha1.User, ws *v1alpha1.Workspac
 		p, grants, _ := h.o.Config.Resolve(ws.Spec.Profile, names)
 		open, err := h.openServers(p, grants, ws.Spec.GitServers, *s)
 		if err != nil {
-			return 0, nil, err
+			return nil, err
 		}
 		// Not null, which a merge patch reads as "leave it out".
 		spec["gitServers"] = append([]string{}, open...)
@@ -594,33 +650,39 @@ func (h *Handler) patch(r *http.Request, u *v1alpha1.User, ws *v1alpha1.Workspac
 			// Those that are gone don't stand in a new grant's way.
 			held := h.view(ws)
 			if err := h.presentAccounts(r.Context(), &held); err != nil {
-				return 0, nil, err
+				return nil, err
 			}
 			ids = held.GitAccounts
 		}
 		chosen, err := h.chosenAccounts(r.Context(), u, grants, ids)
 		if err != nil {
-			return 0, nil, err
+			return nil, err
 		}
 		if req.GitAccounts != nil {
 			spec["gitAccounts"] = chosen
 		}
 	}
-	if len(spec) == 0 {
-		return h.shown(r.Context(), ws)
+	return spec, nil
+}
+
+// write changes the spec of the sandbox, and only of that version of it if one is named.
+func (h *Handler) write(ctx context.Context, ws *v1alpha1.Workspace, spec map[string]any, version string) error {
+	metadata := map[string]any{"uid": ws.UID}
+	if version != "" {
+		metadata["resourceVersion"] = version
 	}
-	b, err := json.Marshal(map[string]any{"metadata": map[string]any{"uid": ws.UID}, "spec": spec})
+	b, err := json.Marshal(map[string]any{"metadata": metadata, "spec": spec})
 	if err != nil {
-		return 0, nil, err
+		return err
 	}
 	uid, key := ws.UID, client.ObjectKeyFromObject(ws)
-	if err := h.o.Client.Patch(r.Context(), ws, client.RawPatch(types.MergePatchType, b)); err != nil {
+	if err := h.o.Client.Patch(ctx, ws, client.RawPatch(types.MergePatchType, b)); err != nil {
 		// Another UID is refused as an invalid change of an immutable field.
 		cur := &v1alpha1.Workspace{}
-		if got := h.o.Client.Get(r.Context(), key, cur); apierrors.IsNotFound(got) || got == nil && cur.UID != uid {
-			return 0, nil, errNotFound
+		if got := h.o.Client.Get(ctx, key, cur); apierrors.IsNotFound(got) || got == nil && cur.UID != uid {
+			return errNotFound
 		}
-		return 0, nil, err
+		return err
 	}
-	return h.shown(r.Context(), ws)
+	return nil
 }

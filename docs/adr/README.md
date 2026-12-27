@@ -43,3 +43,4 @@ One file per decision that is hard to reverse or shapes the rest. An accepted de
 | [0037](0037-anthropic-accounts-get-all-of-claude-code.md) | Anthropic accounts get all of Claude Code | Proposed |
 | [0038](0038-running-sandboxes-follow-the-accounts.md) | Running sandboxes follow the accounts | Proposed |
 | [0040](0040-a-second-frontend-beside-paseo.md) | A second frontend beside Paseo | Proposed |
+| [0041](0041-projects-are-a-job-of-the-platform.md) | Projects are a job of the platform | Accepted |

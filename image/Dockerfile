@@ -114,7 +114,7 @@ RUN { echo 'developer_instructions = """'; cat /etc/kaw/agent-notes.md; echo '""
 COPY --chmod=0644 paseo-config.json /etc/kaw/paseo-config.json
 COPY --chmod=0644 omp.yml /etc/kaw/omp.yml
 # account-sign-in.js is the chart's sign-in service, which runs this image with another command.
-COPY --chmod=0644 paseo-setup.js litellm-setup.js omp-litellm.js omp-notes.js java-proxy.js account-sign-in.js github-logout.sh accounts-live.sh accounts-live.js /etc/kaw/
+COPY --chmod=0644 paseo-setup.js litellm-setup.js omp-litellm.js omp-notes.js java-proxy.js account-sign-in.js github-logout.sh accounts-live.sh accounts-live.js projects.sh projects.js /etc/kaw/
 COPY --chmod=0755 entrypoint.sh /usr/local/bin/kaw-entrypoint
 COPY --chmod=0755 kaw-git-credential /usr/local/bin/kaw-git-credential
 

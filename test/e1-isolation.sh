@@ -111,6 +111,8 @@ from_sandbox() { # NAME OTHER OWN_HOME OTHER_HOME
     # Its own server answers, so that "shut" elsewhere means something.
     if has_second "$1"; then echo "open own-second-ui 127.0.0.1 3773"; fi
     if has_second "$2"; then echo "shut other-second-ui $(box "$2" podIP) 3773"; fi
+    # Only the gateway may ask how far a sandbox's projects are (ADR 0041).
+    echo "shut other-projects $(box "$2" podIP) 3775"
     echo "shut kubernetes-api $kube 443"
     if [ -n "$api" ]; then echo "shut kubernetes-api-node $api 6443"; fi
     echo "shut node-kubelet $(box "$1" hostIP) 10250"
@@ -141,6 +143,7 @@ from_home() { # HOME OWN_WORKSPACE OTHER_WORKSPACE OTHER_HOME
   {
     echo "open own-sandbox $(box "$2" podIP) 6767"
     if has_second "$2"; then echo "shut own-sandbox-second-ui $(box "$2" podIP) 3773"; fi
+    echo "shut own-sandbox-projects $(box "$2" podIP) 3775"
     echo "shut own-proxy $2-proxy 8080"
     if [ "$1" = "$4" ]; then echo "open second-sandbox $(box "$3" podIP) 6767"; else
       echo "shut other-sandbox $(box "$3" podIP) 6767"

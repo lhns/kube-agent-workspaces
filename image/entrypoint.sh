@@ -30,6 +30,7 @@ $as sh -c '
 '
 
 $as sh /etc/kaw/accounts-live.sh "$accounts" &
+$as sh /etc/kaw/projects.sh &
 
 # A login from before Git accounts is removed; it must not hold the start up (github-logout.sh).
 if [ "${GH_TOKEN:-}" = placeholder_git ]; then

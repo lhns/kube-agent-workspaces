@@ -16,6 +16,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/intstr"
 
+	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
 	"github.com/lhns/kube-agent-workspaces/internal/accounts"
 	"github.com/lhns/kube-agent-workspaces/internal/config"
 	"github.com/lhns/kube-agent-workspaces/internal/names"
@@ -26,11 +27,13 @@ const (
 
 	sandboxUID = 1000 // the image's paseo user
 
-	// SecondUIPort is where the second interface's server listens, and SecondUINetwork the
-	// kube-vnet network through which the gateway reaches it (ADR 0040). Sandboxes and home
-	// servers never share a network.
-	SecondUIPort    = 3773
-	SecondUINetwork = "boxes"
+	// SecondUIPort is where the second interface's server listens (ADR 0040), and ProjectsPort
+	// where a sandbox tells how far the projects asked for are (ADR 0041, image/projects.js).
+	SecondUIPort = 3773
+	ProjectsPort = 3775
+	// BoxesNetwork is the kube-vnet network through which the gateway reaches both. Sandboxes
+	// and home servers never share a network.
+	BoxesNetwork = "boxes"
 	// secondUIMemory is what that server needs in a sandbox beside everything else.
 	secondUIMemory = "512Mi"
 
@@ -63,6 +66,8 @@ type Workspace struct {
 	LLM *LLM
 	// SecondUI: the second interface is on.
 	SecondUI bool
+	// Projects are those asked for in it.
+	Projects []v1alpha1.Project
 
 	// RepoURL, RepoRef and RepoDir are empty without a repository.
 	RepoURL, RepoRef, RepoDir string
@@ -168,25 +173,49 @@ exit 0
 // notCloned becomes the sandbox's status message.
 const notCloned = "the repository was not cloned at the last start"
 
-// bundleScript also says whether the image takes changed accounts while it runs: only the image
-// itself knows (TakesAccounts).
+// bundleScript also says what the image follows while it runs, changed accounts and projects:
+// only the image itself knows (TakesAccounts, TakesProjects).
 const bundleScript = "cat /etc/ssl/certs/ca-certificates.crt " + caFile + " > " + bundleFile +
-	" && { [ ! -e /etc/kaw/accounts-live.sh ] || echo " + takesAccounts + " > /dev/termination-log; }"
+	" && { [ ! -e /etc/kaw/accounts-live.sh ] || echo " + takesAccounts +
+	"; [ ! -e /etc/kaw/projects.js ] || echo " + takesProjects + "; } > /dev/termination-log"
 
 const (
 	bundleContainer = "ca-bundle"
 	takesAccounts   = "live-accounts"
+	takesProjects   = "projects"
 
 	accountsDir  = "/etc/kaw/accounts"
 	accountsFile = "accounts.json"
+	projectsDir  = "/etc/kaw/projects"
+	projectsFile = "projects.json"
 )
+
+// imageSays returns what the image said of itself at the pod's start, and whether it has.
+func imageSays(p *corev1.Pod) ([]string, bool) {
+	for _, s := range p.Status.InitContainerStatuses {
+		if s.Name == bundleContainer && s.State.Terminated != nil {
+			return strings.Fields(s.State.Terminated.Message), true
+		}
+	}
+	return nil, false
+}
+
+func hasVolume(p *corev1.Pod, name string) bool {
+	return slices.ContainsFunc(p.Spec.Volumes, func(v corev1.Volume) bool { return v.Name == name })
+}
+
+// TakesProjects reports whether the running sandbox is shown the projects asked for, and
+// whether its image can make them. Before the image has said so, it is taken to.
+func TakesProjects(p *corev1.Pod) (shown, able bool) {
+	says, said := imageSays(p)
+	return hasVolume(p, "projects"), !said || slices.Contains(says, takesProjects)
+}
 
 // TakesAccounts reports whether the running sandbox takes a changed list of accounts without a
 // restart: its pod shows the list and its image follows it.
 func TakesAccounts(p *corev1.Pod) bool {
-	return slices.ContainsFunc(p.Status.InitContainerStatuses, func(s corev1.ContainerStatus) bool {
-		return s.Name == bundleContainer && s.State.Terminated != nil && strings.TrimSpace(s.State.Terminated.Message) == takesAccounts
-	}) && slices.ContainsFunc(p.Spec.Volumes, func(v corev1.Volume) bool { return v.Name == "accounts" })
+	says, _ := imageSays(p)
+	return slices.Contains(says, takesAccounts) && hasVolume(p, "accounts")
 }
 
 // Sandbox is the agent-sandbox object. proxyIP is the address of the proxy Service.
@@ -341,8 +370,8 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 	labels := w.labels(names.RoleSandbox)
 	labels[names.NetworkLabel(names.Proxy(w.Name))] = "egress"
 	labels[names.NetworkLabel(w.HomeNetwork)] = "ingress"
+	labels[names.NetworkLabel(BoxesNetwork)] = "ingress"
 	if second {
-		labels[names.NetworkLabel(SecondUINetwork)] = "ingress"
 		session.Ports = append(session.Ports, corev1.ContainerPort{Name: "second-ui", ContainerPort: SecondUIPort, Protocol: corev1.ProtocolTCP})
 		session.Resources = moreMemory(session.Resources, resource.MustParse(secondUIMemory))
 	}
@@ -375,19 +404,23 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 			LocalObjectReference: corev1.LocalObjectReference{Name: names.Git(w.Name)},
 		}}})
 	}
+	annotations := map[string]string{}
 	// An annotation in place of a ConfigMap: agent-sandbox copies it to the running pod, and the
 	// kubelet shows the change within seconds, not after a minute (ADR 0038).
-	var annotations map[string]string
-	if w.LLM != nil && len(w.LLM.AccountsKey) > 0 {
-		annotations = map[string]string{names.AnnotationAccounts: w.LLM.accounts()}
+	show := func(volume, dir, file, annotation, content string) {
+		annotations[annotation] = content
 		mounts := &spec.Containers[0].VolumeMounts
-		*mounts = append(*mounts, corev1.VolumeMount{Name: "accounts", MountPath: accountsDir, ReadOnly: true})
-		spec.Volumes = append(spec.Volumes, corev1.Volume{Name: "accounts", VolumeSource: corev1.VolumeSource{DownwardAPI: &corev1.DownwardAPIVolumeSource{
-			Items: []corev1.DownwardAPIVolumeFile{{Path: accountsFile, FieldRef: &corev1.ObjectFieldSelector{
-				FieldPath: "metadata.annotations['" + names.AnnotationAccounts + "']",
+		*mounts = append(*mounts, corev1.VolumeMount{Name: volume, MountPath: dir, ReadOnly: true})
+		spec.Volumes = append(spec.Volumes, corev1.Volume{Name: volume, VolumeSource: corev1.VolumeSource{DownwardAPI: &corev1.DownwardAPIVolumeSource{
+			Items: []corev1.DownwardAPIVolumeFile{{Path: file, FieldRef: &corev1.ObjectFieldSelector{
+				FieldPath: "metadata.annotations['" + annotation + "']",
 			}}},
 		}}})
 	}
+	if w.LLM != nil && len(w.LLM.AccountsKey) > 0 {
+		show("accounts", accountsDir, accountsFile, names.AnnotationAccounts, w.LLM.accounts())
+	}
+	show("projects", projectsDir, projectsFile, names.AnnotationProjects, w.projects())
 	// Shown by shells and the session server. Only where it differs, so that other pods stay.
 	if w.Plain != "" && w.Plain != w.Name && w.Plain != "localhost" {
 		spec.Hostname = w.Plain
@@ -413,6 +446,29 @@ func moreMemory(r corev1.ResourceRequirements, more resource.Quantity) corev1.Re
 	}
 	r.Requests[corev1.ResourceMemory] = request
 	return r
+}
+
+// projects is the list of the projects asked for as image/projects.js reads it.
+func (w Workspace) projects() string {
+	type project struct {
+		ID            string               `json:"id"`
+		Attempt       int32                `json:"attempt"`
+		Kind          v1alpha1.ProjectKind `json:"kind"`
+		Name          string               `json:"name"`
+		Folder        string               `json:"folder"`
+		URL           string               `json:"url,omitempty"`
+		Branch        string               `json:"branch,omitempty"`
+		AccessChanged bool                 `json:"accessChanged,omitempty"`
+	}
+	out := make([]project, len(w.Projects))
+	for i, p := range w.Projects {
+		out[i] = project{p.ID, p.Attempt, p.Kind, p.Name, p.Folder, p.URL, p.Branch, p.AccessChanged}
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		panic(err) // strings and numbers always marshal
+	}
+	return string(b)
 }
 
 // EnvAccounts lists the owner's accounts for the image (litellm-setup.js). Absent without any.
