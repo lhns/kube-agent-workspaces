@@ -14,7 +14,8 @@ import {
   DialogTrigger,
 } from "../components/ui/dialog";
 import { SidebarMenuButton, SidebarMenuItem } from "../components/ui/sidebar";
-import { answering, list, setPower, type Sandbox } from "./api";
+import { answering, api } from "./api";
+import type { Workspace as Sandbox } from "./rules/client/api";
 
 const reason = (box: Sandbox) => {
   if (box.message && !answering.has(box.serverID)) return box.message;
@@ -33,8 +34,8 @@ function SandboxList() {
   useEffect(() => {
     let gone = false;
     const read = () =>
-      list().then(
-        (got) => gone || (setBoxes(got.workspaces), setError("")),
+      api.workspaces().then(
+        (got) => gone || (setBoxes(got), setError("")),
         (e: Error) => gone || setError(e.message),
       );
     void read();
@@ -48,7 +49,7 @@ function SandboxList() {
   const power = async (box: Sandbox, to: Sandbox["powerState"]) => {
     setBusy(box.name);
     try {
-      await setPower(box.name, to);
+      await api.patch(box.name, { powerState: to });
       setRound((n) => n + 1);
     } catch (e) {
       setError((e as Error).message);

@@ -29,10 +29,10 @@ function cut(file, from, until) {
   writeFileSync(path, text.slice(0, a) + text.slice(b));
 }
 
-function add(file, as = `apps/web/src/kaw/${file}`) {
+function add(file, as = `apps/web/src/kaw/${file}`, from = ours) {
   const path = join(root, as);
   mkdirSync(dirname(path), { recursive: true });
-  copyFileSync(new URL(file, ours), path);
+  copyFileSync(new URL(file, from), path);
 }
 
 const web = "apps/web/src";
@@ -165,4 +165,13 @@ sub(about, `export function AboutSettingsPanel() {`, `import { Based } from "~/k
 cut(about, `        <SettingsRow\n          {...setting("privacy-policy")}`, `        <SettingsRow\n          {...setting("open-source-licenses")}`);
 
 for (const file of ["api.ts", "credentials.ts", "environments.ts", "Sandboxes.tsx", "NoSandbox.tsx", "About.tsx"]) add(file);
+// The rules Paseo's plugin has too (plugin/), in the same folders, so that their imports hold.
+for (const file of [
+  "client/api.ts",
+  "client/model.ts",
+  "client/account/model.ts",
+  "client/account/vendors.ts",
+  "client/signin/signin.ts",
+  "shared/project-rules.ts",
+]) add(file, `${web}/kaw/rules/${file}`, new URL("./rules/", import.meta.url));
 console.log("applied");

@@ -255,6 +255,8 @@ export function createApi(fetch: Fetch) {
     me,
     options: () => request<Options>("GET", "options"),
     workspaces: async () => (await request<{ workspaces: Workspace[] }>("GET", "workspaces")).workspaces,
+    // With the address of the sandboxes' host, which the second interface is told (ADR 0040).
+    listed: () => request<{ workspaces: Workspace[]; boxes?: string }>("GET", "workspaces"),
     create: (w: NewWorkspace) => change<Workspace>("POST", "workspaces", w),
     patch: (name: string, c: Change) => change<Workspace>("PATCH", one(name), c),
     remove: (name: string) => change<{ volume: string }>("DELETE", one(name)),

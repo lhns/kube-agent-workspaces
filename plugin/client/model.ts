@@ -1,5 +1,5 @@
 // What the screen shows, without React, so that it can be tested.
-import { freeName, repositoryName, slug } from "../shared/projects.ts";
+import { freeName, repositoryName, slug } from "../shared/project-rules.ts";
 import type { Cost, Disk, GitAccount, GitCheck, NewWorkspace, Options, Phase, Workspace } from "./api";
 
 export const stateLabel: Record<Phase, string> = {
