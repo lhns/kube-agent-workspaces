@@ -790,6 +790,8 @@ def sandbox_names(pg, api, sid):
     expect(on(pg, "host-picker-trigger")).to_have_count(0)
     shot(pg, "clicked-phone-new-workspace" if phone else "new-workspace")
     close_sidebar(pg)
+    for server_id in (sid, shared):
+        ui.touch(ui_host(server_id), "unworkspace")
 
 
 def delete_and_restore(pg, api):

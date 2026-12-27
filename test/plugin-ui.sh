@@ -292,7 +292,9 @@ while sleep 1; do
     accepted) docker exec -u paseo "$prefix-$at" rm /tmp/refused ;;
     chat) chat "$at" || echo "FAIL: no chat in $at" ;;
     # A workspace in a project's folder, for a row in the sidebar.
-    workspace=*) docker exec -u paseo "$prefix-$at" paseo workspace create --isolation local --path "/workspace/${file#workspace=}" >/dev/null || echo "FAIL: no workspace in $at" ;;
+    workspace=*) docker exec -u paseo "$prefix-$at" sh -c 'paseo workspace create --isolation local --path "/workspace/$1" -q >>/tmp/made' sh "${file#workspace=}" || echo "FAIL: no workspace in $at" ;;
+    # Those are gone again; their projects stay.
+    unworkspace) docker exec -u paseo "$prefix-$at" sh -c 'while read -r id; do paseo workspace archive "$id" >/dev/null || exit 1; done </tmp/made; rm /tmp/made' || echo "FAIL: not archived in $at" ;;
     id=*) new_id "$at" "${file#id=}" ;;
     *) docker exec -u paseo "$prefix-$at" touch "/tmp/$file" || true ;;
   esac
