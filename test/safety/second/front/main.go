@@ -62,7 +62,8 @@ func main() {
 		return
 	}
 
-	cfg, err := config.Parse([]byte("profiles:\n  default: {image: img:1, storage: 2Gi}\nhome: {publicHost: home.site.test}\n"))
+	cfg, err := config.Parse(fmt.Appendf(nil, "profiles:\n  default: {image: img:1, storage: 2Gi, secondUIImage: img:2}\n"+
+		"home: {publicHost: home.site.test}\nsecondUI: {host: %s, boxesHost: %s, web: %q}\n", app, boxes, *web))
 	check(err)
 	scheme, err := v1alpha1.Scheme()
 	check(err)
@@ -91,14 +92,11 @@ func main() {
 		}
 	}
 	add("bobs", "bob", true)
-	webURL, err := url.Parse(*web)
-	check(err)
 	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).Build()
 	h, err := gateway.New(gateway.Options{
 		Namespace: ns, Config: cfg, TrustedCIDRs: []string{"127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"},
 		Client: c, Users: c,
-		SecondUI: &gateway.SecondUI{AppHost: app, BoxesHost: boxes, Web: webURL,
-			Box: func(ws *v1alpha1.Workspace) *url.URL { return addresses[ws.Name] }},
+		Box: func(ws *v1alpha1.Workspace) *url.URL { return addresses[ws.Name] },
 	})
 	check(err)
 

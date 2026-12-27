@@ -9,6 +9,20 @@ spec:
   description: "gateway -> home servers (:6767)."
 {{- end }}
 
+{{- if .Values.secondUI.enabled }}
+{{- range $vnet, $description := dict "boxes" "gateway -> sandboxes (:3773)." "second-ui" "gateway -> the second interface's web app (:8080)." }}
+---
+apiVersion: kube-vnet.lhns.de/v1alpha1
+kind: VirtualNetwork
+metadata:
+  name: {{ $vnet }}
+  labels:
+    {{- include "kaw.labels" (list $ "") | nindent 4 }}
+spec:
+  description: {{ $description | quote }}
+{{- end }}
+{{- end }}
+
 {{- if include "kaw.accounts" . }}
 ---
 apiVersion: kube-vnet.lhns.de/v1alpha1

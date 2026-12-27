@@ -6,6 +6,7 @@ name: second-ui
 on:
   pull_request:
     paths: &paths [second-ui/**, image/**, internal/gateway/**, test/second-ui-safety.*, test/safety/second/**, test/no-avx2-emulated.sh,
+      test/harness-requests/**, test/litellm/filter_alone.py, charts/kube-agent-workspaces/files/**,
       go.mod, .github/workflows/second-ui.yaml]
   push:
     branches: [main]
@@ -29,6 +30,8 @@ jobs:
       - run: docker build -t workspace:test image
       - run: docker build --build-arg WORKSPACE_IMAGE=workspace:test -t workspace-second-ui:test second-ui/box
       - run: bash second-ui/box/test.sh workspace-second-ui:test
+      # What the harnesses send, as this server starts them, must pass LiteLLM's filter.
+      - run: bash test/harness-requests/second-ui.sh workspace-second-ui:test
       - run: bash test/no-avx2-emulated.sh workspace-second-ui:test
       # Fails if a change no longer matches upstream's source, or its name or logo is left.
       - run: docker build -t second-ui-web:test second-ui/web

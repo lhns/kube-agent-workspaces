@@ -27,11 +27,14 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
+	"github.com/lhns/kube-agent-workspaces/internal/config"
+	"github.com/lhns/kube-agent-workspaces/internal/render"
 )
 
+// noSecondUI is why a sandbox has no second interface.
+const noSecondUI = "its profile has no image for this interface"
+
 const (
-	// SecondUIPort is where the second interface's server listens in a sandbox.
-	SecondUIPort = 3773
 	// boxCredential signs the gateway in at a sandbox. It is no secret: only the gateway
 	// reaches the port, by the network.
 	boxCredential = "kaw-gateway"
@@ -48,18 +51,7 @@ const (
 		"media-src data: blob:; form-action 'none'; base-uri 'none'; sandbox; frame-ancestors "
 )
 
-// SecondUI configures the second interface.
-type SecondUI struct {
-	// AppHost and BoxesHost are the public host names, with a port only if it isn't 443.
-	AppHost, BoxesHost string
-	// Web serves the web app's files.
-	Web *url.URL
-	// Box is the address of a sandbox's server; nil means its Service.
-	Box func(*v1alpha1.Workspace) *url.URL
-}
-
 var (
-	hostName = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$`)
 	// boxToken is what a session token may look like: it goes into a header.
 	boxToken = regexp.MustCompile(`^[A-Za-z0-9._~-]+$`)
 	// boxPaths are all a browser may ask of a sandbox.
@@ -76,8 +68,10 @@ var (
 )
 
 type secondUI struct {
-	h *Handler
-	SecondUI
+	h          *Handler
+	config     config.SecondUI
+	web        *url.URL
+	box        func(*v1alpha1.Workspace) *url.URL
 	app, boxes *httputil.ReverseProxy
 	client     *http.Client
 
@@ -105,21 +99,16 @@ type boxTarget struct {
 	sandbox *sandbox
 }
 
-func newSecondUI(h *Handler, o SecondUI) (*secondUI, error) {
-	for _, host := range []string{o.AppHost, o.BoxesHost} {
-		if !hostName.MatchString(host) || strings.HasSuffix(host, ":443") {
-			return nil, fmt.Errorf("gateway: second UI: %q is not a host name", host)
-		}
+func newSecondUI(h *Handler) (*secondUI, error) {
+	c := *h.o.Config.SecondUI
+	web, err := url.Parse(c.Web)
+	if err != nil {
+		return nil, fmt.Errorf("gateway: second UI: %w", err)
 	}
-	if o.AppHost == o.BoxesHost || o.AppHost == h.o.Config.Home.PublicHost || o.BoxesHost == h.o.Config.Home.PublicHost {
-		return nil, errors.New("gateway: second UI: its two hosts must differ from each other and from the first interface's")
-	}
-	if o.Web == nil || o.Web.Host == "" {
-		return nil, errors.New("gateway: second UI: the address of the web app is required")
-	}
-	if o.Box == nil {
-		o.Box = func(ws *v1alpha1.Workspace) *url.URL {
-			return &url.URL{Scheme: "http", Host: fmt.Sprintf("%s.%s.svc:%d", ws.Name, ws.Namespace, SecondUIPort)}
+	box := h.o.Box
+	if box == nil {
+		box = func(ws *v1alpha1.Workspace) *url.URL {
+			return &url.URL{Scheme: "http", Host: fmt.Sprintf("%s.%s.svc:%d", ws.Name, ws.Namespace, render.SecondUIPort)}
 		}
 	}
 	// In-cluster targets: never through a proxy from the environment, and nothing unpacked.
@@ -130,7 +119,7 @@ func newSecondUI(h *Handler, o SecondUI) (*secondUI, error) {
 		DisableCompression:     true,
 		IdleConnTimeout:        90 * time.Second,
 	}
-	s := &secondUI{h: h, SecondUI: o, sandboxes: map[types.UID]*sandbox{}}
+	s := &secondUI{h: h, config: c, web: web, box: box, sandboxes: map[types.UID]*sandbox{}}
 	s.client = &http.Client{
 		Transport: transport, Timeout: boxAskTimeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -161,13 +150,13 @@ func host(h string) string {
 	return strings.TrimSuffix(strings.TrimSuffix(strings.ToLower(h), ":443"), ".")
 }
 
-func (s *secondUI) isApp(r *http.Request) bool   { return host(r.Host) == s.AppHost }
-func (s *secondUI) isBoxes(r *http.Request) bool { return host(r.Host) == s.BoxesHost }
+func (s *secondUI) isApp(r *http.Request) bool   { return host(r.Host) == s.config.Host }
+func (s *secondUI) isBoxes(r *http.Request) bool { return host(r.Host) == s.config.BoxesHost }
 
-func (s *secondUI) origin() string { return "https://" + s.AppHost }
+func (s *secondUI) origin() string { return "https://" + s.config.Host }
 
 // boxesURL is what the user API tells the web app.
-func (s *secondUI) boxesURL() string { return "https://" + s.BoxesHost + "/" }
+func (s *secondUI) boxesURL() string { return "https://" + s.config.BoxesHost + "/" }
 
 // serveApp serves the files of the web app. The user API on this host is the gateway's own.
 func (s *secondUI) serveApp(w http.ResponseWriter, r *http.Request) {
@@ -179,7 +168,7 @@ func (s *secondUI) serveApp(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *secondUI) rewriteApp(pr *httputil.ProxyRequest) {
-	pr.SetURL(s.Web)
+	pr.SetURL(s.web)
 	// Static files for everybody: they learn nothing about the user.
 	out := http.Header{}
 	for _, name := range []string{"Accept", "Accept-Encoding", "If-None-Match", "If-Modified-Since", "Sec-Fetch-Mode", "Range", "User-Agent"} {
@@ -215,11 +204,11 @@ func (s *secondUI) appResponse(res *http.Response) error {
 
 // appPolicy lets our bytes run, and reach this host and the sandboxes'.
 func (s *secondUI) appPolicy(hashes []string) string {
-	boxes := "https://" + s.BoxesHost
+	boxes := "https://" + s.config.BoxesHost
 	return "default-src 'self'; script-src " + strings.Join(append([]string{"'self'", "'wasm-unsafe-eval'"}, hashes...), " ") +
 		"; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' " + boxes + " data: blob:; " +
-		"font-src 'self' data:; media-src 'self' " + boxes + " data: blob:; connect-src 'self' wss://" + s.AppHost + " " +
-		boxes + " wss://" + s.BoxesHost + " data: blob:; frame-src " + boxes + " blob:; object-src 'none'; base-uri 'none'; " +
+		"font-src 'self' data:; media-src 'self' " + boxes + " data: blob:; connect-src 'self' wss://" + s.config.Host + " " +
+		boxes + " wss://" + s.config.BoxesHost + " data: blob:; frame-src " + boxes + " blob:; object-src 'none'; base-uri 'none'; " +
 		"frame-ancestors 'none'; form-action 'self'"
 }
 
@@ -322,6 +311,10 @@ func (s *secondUI) serveBoxes(w http.ResponseWriter, r *http.Request) {
 		s.boxError(w, http.StatusNotFound, "there is nothing here")
 		return
 	}
+	if !s.has(ws) {
+		s.boxError(w, http.StatusNotFound, noSecondUI)
+		return
+	}
 	box := s.sandbox(ws.UID)
 	if ws.Status.Phase != v1alpha1.PhaseRunning {
 		box.drop("")
@@ -338,7 +331,7 @@ func (s *secondUI) serveBoxes(w http.ResponseWriter, r *http.Request) {
 	// A restarted sandbox has forgotten the session, and the web app gives up at the first
 	// refusal: ask where it starts a connection.
 	check := upgrade != "" || strings.HasPrefix(rest, "/api/auth/") || strings.HasPrefix(rest, "/.well-known/")
-	target := s.Box(ws)
+	target := s.box(ws)
 	token, err := s.session(r.Context(), box, target, check)
 	if err != nil {
 		slog.Debug("sandbox session", "sandbox", ws.Name, "error", err)
@@ -462,6 +455,26 @@ func (s *secondUI) sandbox(uid types.UID) *sandbox {
 		s.sandboxes[uid] = box
 	}
 	return box
+}
+
+// has reports whether the sandbox's profile has an image for the second interface.
+func (s *secondUI) has(ws *v1alpha1.Workspace) bool {
+	return s.h.o.Config.Profiles[ws.Spec.Profile].SecondUIImage != ""
+}
+
+// forget drops what is held of the sandboxes that are gone.
+func (s *secondUI) forget(all []v1alpha1.Workspace) {
+	there := map[types.UID]bool{}
+	for i := range all {
+		there[all[i].UID] = true
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for uid := range s.sandboxes {
+		if !there[uid] {
+			delete(s.sandboxes, uid)
+		}
+	}
 }
 
 // drop forgets the session, if it is still the one given; "" is any.

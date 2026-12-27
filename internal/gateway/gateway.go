@@ -64,8 +64,8 @@ type Options struct {
 	Users client.Reader
 	// Home is the address of a User's home server; nil means its Service.
 	Home func(user string) *url.URL
-	// SecondUI, if set, serves the second interface on its two hosts (ADR 0040).
-	SecondUI *SecondUI
+	// Box is the address of the second interface's server in a sandbox; nil means its Service.
+	Box func(*v1alpha1.Workspace) *url.URL
 }
 
 // Handler is the gateway's HTTP handler.
@@ -138,8 +138,9 @@ func New(o Options) (*Handler, error) {
 			IdleConnTimeout:     90 * time.Second,
 		},
 	}
-	if o.SecondUI != nil {
-		s, err := newSecondUI(h, *o.SecondUI)
+	// The second interface is on with its part of the configuration (ADR 0040).
+	if o.Config.SecondUI != nil {
+		s, err := newSecondUI(h)
 		if err != nil {
 			return nil, err
 		}

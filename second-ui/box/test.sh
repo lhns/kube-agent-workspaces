@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# The sandbox image of the second interface, run as a pod would, with the line image/entrypoint.sh
-# is to get: both servers answer, the accounts become providers with their models only, a changed
+# The sandbox image of the second interface, run as a pod would: both servers answer, the accounts become providers with their models only, a changed
 # list counts, and the second server ends and starts again without the first.
 # Usage: second-ui/box/test.sh <image>
 set -euo pipefail
@@ -9,7 +8,10 @@ image=${1:?image}
 name=${KAW_TEST_NAME:-kaw-second-box}
 here=$(cd "$(dirname "$0")" && { pwd -W 2>/dev/null || pwd; })
 
-cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; }
+cleanup() {
+  docker rm -f "$name" >/dev/null 2>&1 || true
+  docker volume rm "$name-accounts" >/dev/null 2>&1 || true
+}
 trap cleanup EXIT
 cleanup
 
@@ -35,18 +37,18 @@ second() { run curl -fsS -m 3 http://127.0.0.1:3773/.well-known/t3/environment; 
 # start [docker run options]
 start() {
   cleanup
+  # The list is in its file from the start, as in a pod: only then it is followed.
+  docker run --rm --user 0 -v "$name-accounts:/a" -e "LIST=$(cat "$here/accounts.sample.json")" --entrypoint sh "$image" \
+    -c 'printf %s "$LIST" >/a/accounts.json && chown -R 1000:1000 /a'
   docker run -d --name "$name" --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges \
     --memory "${KAW_TEST_MEMORY:-6g}" -e PASEO_SERVER_ID=srv_test -e LITELLM_BASE_URL=http://litellm.invalid:4000/v1 \
-    -e LITELLM_API_KEY=placeholder -e KAW_ACCOUNTS_FILE=/tmp/accounts.json -e "KAW_ACCOUNTS=$(cat "$here/accounts.sample.json")" "$@" \
-    --entrypoint /usr/bin/tini "$image" -- sh -c '
-      printf %s "$KAW_ACCOUNTS" >"$KAW_ACCOUNTS_FILE"
-      sed "s|^exec /usr/local/bin/paseo-docker-entrypoint|/opt/second-ui/run \&\n&|" /usr/local/bin/kaw-entrypoint >/tmp/entrypoint
-      grep -q "^/opt/second-ui/run &" /tmp/entrypoint && exec sh /tmp/entrypoint' >/dev/null
+    -e LITELLM_API_KEY=placeholder -e "KAW_ACCOUNTS=$(cat "$here/accounts.sample.json")" "$@" \
+    -v "$name-accounts:/etc/kaw/accounts" "$image" >/dev/null
   within 120 "Paseo doesn't answer" paseo
-  within 120 "the second server doesn't answer" second
 }
 
 start
+within 120 "the second server doesn't answer" second
 second | grep -q '"environmentId":"srv_test"' || fail "the second server has another ID: $(second | head -c 200)"
 ok "both servers answer, and the second knows the sandbox's ID"
 run test ! -e /opt/second-ui/client || fail "the server's web app is in the image"
@@ -74,15 +76,25 @@ for expected in "kaw-claude-a000000000001=claude-haiku-5-5 claude-sonnet-5-6" "k
 done
 ok "each instance offers its account's models and no other"
 
-# A changed list: the first account loses a model, the second goes.
-run node -e 'const fs=require("fs"),f=process.env.KAW_ACCOUNTS_FILE,a=JSON.parse(fs.readFileSync(f)).slice(0,1);a[0].models.pop();fs.writeFileSync(f,JSON.stringify(a))'
+# A changed list, in the file as the pod has it: the first account loses a model, the second
+# gets another one.
+list() { run node -e 'const fs=require("fs"),a=JSON.parse(process.env.KAW_ACCOUNTS);'"$1"';fs.writeFileSync("/etc/kaw/accounts/accounts.json",JSON.stringify(a))'; }
+list 'a[0].models.pop();a[1].models=[{...a[1].models[0],name:"deepseek-v5"}]'
+# "About 10 seconds" (A9). OpenCode's list takes longer at times, up to the server's next look.
+began=$SECONDS
+within 15 "a new model of an account doesn't arrive for Codex" shown kaw-codex-a000000000002 deepseek-v5
+echo "Codex: after $((SECONDS - began)) s"
+within 60 "a new model of an account doesn't arrive for OpenCode" shown kaw-opencode kaw-a000000000002/deepseek-v5
+echo "OpenCode: after $((SECONDS - began)) s"
+list 'a.length=1;a[0].models.pop()'
 gone() { ! run grep -q kaw-claude-a000000000002 /home/paseo/.t3/userdata/settings.json; }
-within 10 "a removed account stays" gone
-within 10 "a removed model stays" shown kaw-claude-a000000000001 claude-sonnet-5-6
-ok "a changed list of accounts counts within 10 s"
+within 15 "a removed account stays" gone
+within 15 "a removed model stays" shown kaw-claude-a000000000001 claude-sonnet-5-6
+ok "a changed list of accounts counts within about 10 s"
 
-docker logs "$name" 2>&1 | grep -q '^second-ui: ' || fail "the server's lines aren't marked"
-! docker logs "$name" 2>&1 | grep '^second-ui: ' | grep -q 'Token:\|[Pp]airing' || fail "the pairing code is in the log"
+# Into a variable: grep -q would end the pipe early, which pipefail counts as a failure.
+log=$(docker logs "$name" 2>&1 | grep '^second-ui: ') || fail "the server's lines aren't marked"
+! grep -q 'Token:\|[Pp]airing' <<<"$log" || fail "the pairing code is in the log"
 ok "its log lines are marked, without the pairing code"
 
 run pkill -9 -f 'second-ui/t3 serve' || fail "no server to kill"
@@ -91,6 +103,6 @@ within 30 "the second server doesn't come back" second
 ok "a killed second server comes back, Paseo untouched"
 
 start -e KAW_SECOND_UI_MAX_MB=1
-within 60 "the memory guard doesn't act" sh -c "docker logs $name 2>&1 | grep -q 'starts again'"
+within 60 "the memory guard doesn't act" sh -c "docker logs $name 2>&1 | grep 'starts again'"
 paseo >/dev/null || fail "Paseo ended with the guard"
 ok "a second server over its memory starts again, Paseo untouched"

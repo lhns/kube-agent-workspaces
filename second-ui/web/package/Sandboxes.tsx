@@ -17,7 +17,7 @@ import { SidebarMenuButton, SidebarMenuItem } from "../components/ui/sidebar";
 import { answering, list, setPower, type Sandbox } from "./api";
 
 const reason = (box: Sandbox) => {
-  if (box.message && box.phase !== "Running") return box.message;
+  if (box.message && !answering.has(box.serverID)) return box.message;
   if (box.phase === "Running" && !answering.has(box.serverID)) {
     return "Waiting for the interface in the sandbox. If that takes over a minute, stop and start it.";
   }
@@ -71,7 +71,7 @@ function SandboxList() {
               <div className="flex items-center gap-2">
                 <span className="truncate font-medium text-sm">{box.name}</span>
                 <Badge variant={box.phase === "Error" ? "error" : "secondary"} size="sm">
-                  {box.waitsForRoom ? "Waiting for room" : box.phase}
+                  {box.waitsForRoom ? "Waiting for room" : box.phase === "Off" ? "Stopped" : box.phase}
                 </Badge>
               </div>
               <p className="text-muted-foreground text-xs">{reason(box)}</p>

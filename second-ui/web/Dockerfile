@@ -38,4 +38,7 @@ LABEL org.opencontainers.image.source=https://github.com/lhns/kube-agent-workspa
 COPY --from=build /src/LICENSE /licenses/LICENSE
 COPY --from=build /src/third-party-licenses /licenses/third-party-licenses
 COPY --from=build /src/apps/web/dist /usr/share/nginx/html
+# The one served file beside the line in About that names upstream (package/About.tsx). Copied
+# after the check, which is about the app.
+COPY --from=build /src/LICENSE /usr/share/nginx/html/upstream-license.txt
 COPY nginx.conf /etc/nginx/conf.d/default.conf

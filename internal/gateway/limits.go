@@ -43,6 +43,9 @@ func (h *Handler) owned(ctx context.Context, user string) ([]v1alpha1.Workspace,
 	if err := h.o.Client.List(ctx, &all, client.InNamespace(h.o.Namespace)); err != nil {
 		return nil, err
 	}
+	if h.second != nil {
+		h.second.forget(all.Items)
+	}
 	return slices.DeleteFunc(all.Items, func(ws v1alpha1.Workspace) bool { return ws.Spec.Owner != user }), nil
 }
 

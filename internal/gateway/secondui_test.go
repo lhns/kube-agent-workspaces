@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -17,8 +18,10 @@ import (
 	"time"
 
 	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
+	"github.com/lhns/kube-agent-workspaces/internal/config"
 )
 
 const (
@@ -146,14 +149,19 @@ func newSecondEnv(t *testing.T) *secondEnv {
 		_, _ = io.WriteString(w, "<html><script>boot()</script><script src=/a.js></script></html>")
 	}))
 	t.Cleanup(web.Close)
-	webURL, _ := url.Parse(web.URL)
 	boxURL, _ := url.Parse(box.URL)
+	plain := running("plain", "alice")
+	plain.Spec.Profile = "plain"
 	off := running("off", "alice")
 	off.Status.Phase = v1alpha1.PhaseOff
 	e := newEnv(t, func(o *Options) {
-		o.SecondUI = &SecondUI{AppHost: appHost, BoxesHost: boxesHost, Web: webURL,
-			Box: func(*v1alpha1.Workspace) *url.URL { return boxURL }}
-	}, homeUser("alice", true), homeUser("bob", true), running("a", "alice"), off, running("theirs", "bob"))
+		o.Config.SecondUI = &config.SecondUI{Host: appHost, BoxesHost: boxesHost, Web: web.URL}
+		p := o.Config.Profiles["default"]
+		p.SecondUIImage = "img:2"
+		o.Config.Profiles["default"] = p
+		o.Config.Profiles["plain"] = config.Profile{Image: "img:1", Storage: "2Gi"}
+		o.Box = func(*v1alpha1.Workspace) *url.URL { return boxURL }
+	}, homeUser("alice", true), homeUser("bob", true), running("a", "alice"), off, plain, running("theirs", "bob"))
 	gw := httptest.NewServer(e.h)
 	t.Cleanup(gw.Close)
 	return &secondEnv{env: e, box: box, web: web, gw: gw}
@@ -175,17 +183,37 @@ func TestSecondUIOff(t *testing.T) {
 	}
 }
 
-func TestSecondUINeedsItsSettings(t *testing.T) {
-	web := &url.URL{Scheme: "http", Host: "web:8080"}
-	for _, s := range []SecondUI{
-		{BoxesHost: boxesHost, Web: web}, {AppHost: appHost, Web: web}, {AppHost: appHost, BoxesHost: boxesHost},
-		{AppHost: appHost, BoxesHost: appHost, Web: web}, {AppHost: "https://app.test", BoxesHost: boxesHost, Web: web},
-		{AppHost: appHost, BoxesHost: "boxes.test:443", Web: web},
-	} {
-		h := newEnv(t, nil).h
-		if _, err := newSecondUI(h, s); err == nil {
-			t.Errorf("accepted %+v", s)
-		}
+// A sandbox is known by its UID: another one of the same name, made after a deletion or
+// by another user, gets none of the first one's session.
+func TestNewSandboxOfTheNameGetsNoOldSession(t *testing.T) {
+	e := newSecondEnv(t)
+	expect(t, e.boxes("GET", "/a/api/projects"), 200)
+	old := &v1alpha1.Workspace{}
+	must(t, e.c.Get(t.Context(), client.ObjectKey{Namespace: testNS, Name: "a"}, old))
+	must(t, e.c.Delete(t.Context(), old))
+	again := running("a", "alice")
+	again.UID = "a-again"
+	must(t, e.c.Create(t.Context(), again))
+
+	expect(t, e.boxes("GET", "/a/api/projects"), 200)
+	r := e.box.requests("/api/projects")
+	if got := r[len(r)-1].Header.Get("Authorization"); got != "Bearer t2" {
+		t.Error("sent the first sandbox's session:", got)
+	}
+	// And what was held of the gone one goes when the sandboxes are listed.
+	expect(t, e.do("GET", "http://"+appHost+"/.kaw/api/v1/workspaces", ""), 200)
+	held := e.h.second.sandboxes
+	if _, ok := held["a"]; ok || held["a-again"] == nil {
+		t.Error("held:", slices.Collect(maps.Keys(held)))
+	}
+}
+
+func TestSandboxWithoutTheServer(t *testing.T) {
+	e := newSecondEnv(t)
+	expect(t, e.boxes("GET", "/plain/api/projects"), 404)
+	expect(t, e.do("GET", "http://"+appHost+"/.kaw/api/v1/workspaces", ""), 200, noSecondUI)
+	if len(e.box.seen) != 0 {
+		t.Error("the sandbox was asked")
 	}
 }
 
@@ -198,7 +226,7 @@ func TestSandboxesHostServesOnlyOwnListedPaths(t *testing.T) {
 		"/a/api/hooks/1": 404, "/a/api/devices": 404, "/a/api/assets/../auth/pairing-token": 404,
 		"/a/api/assets/%2e%2e/x": 404, "/a/api/assets/..%2f..%2foauth%2ftoken": 404, "/a/api/assets/a%5c..%5cb": 404,
 		"/a//api/projects": 404, "//a/api/projects": 404, "/A/api/projects": 404,
-		"/theirs/api/projects": 404, "/nothing/api/projects": 404, "/off/api/projects": 503,
+		"/theirs/api/projects": 404, "/plain/api/projects": 404, "/nothing/api/projects": 404, "/off/api/projects": 503,
 	} {
 		if rec := e.boxes("GET", path); rec.Code != want {
 			t.Errorf("%s: %d, want %d", path, rec.Code, want)

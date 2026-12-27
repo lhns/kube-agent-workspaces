@@ -33,6 +33,9 @@ svc() { k get svc -l "app.kubernetes.io/name=kube-agent-workspaces-$1" -o jsonpa
 llm=$(svc litellm) db=$(svc litellm-db)
 # Empty without a gateway. A sandbox there would be a client of the user API.
 gateway=$(svc gateway)
+# The second interface, if on: sandboxes that have it listen on 3773, for the gateway alone.
+second=$(svc second-ui)
+has_second() { [ -n "$(k get pod "$1" -o jsonpath='{.spec.containers[0].ports[?(@.name=="second-ui")].containerPort}')" ]; }
 # litellm_shut prints the lines that must be shut from anywhere but a proxy.
 litellm_shut() {
   [ -n "$llm" ] || return 0
@@ -102,6 +105,12 @@ from_sandbox() { # NAME OTHER OWN_HOME OTHER_HOME
       echo "shut gateway-pod $(ip app.kubernetes.io/name=kube-agent-workspaces-gateway) 8080"
       echo "refused proxy-to-gateway http://$gateway.agent-workspaces.svc:8080/"
     fi
+    if [ -n "$second" ]; then
+      echo "shut second-ui-web-pod $(ip app.kubernetes.io/name=kube-agent-workspaces-second-ui) 8080"
+    fi
+    # Its own server answers, so that "shut" elsewhere means something.
+    if has_second "$1"; then echo "open own-second-ui 127.0.0.1 3773"; fi
+    if has_second "$2"; then echo "shut other-second-ui $(box "$2" podIP) 3773"; fi
     echo "shut kubernetes-api $kube 443"
     if [ -n "$api" ]; then echo "shut kubernetes-api-node $api 6443"; fi
     echo "shut node-kubelet $(box "$1" hostIP) 10250"
@@ -131,6 +140,7 @@ from_sandbox() { # NAME OTHER OWN_HOME OTHER_HOME
 from_home() { # HOME OWN_WORKSPACE OTHER_WORKSPACE OTHER_HOME
   {
     echo "open own-sandbox $(box "$2" podIP) 6767"
+    if has_second "$2"; then echo "shut own-sandbox-second-ui $(box "$2" podIP) 3773"; fi
     echo "shut own-proxy $2-proxy 8080"
     if [ "$1" = "$4" ]; then echo "open second-sandbox $(box "$3" podIP) 6767"; else
       echo "shut other-sandbox $(box "$3" podIP) 6767"

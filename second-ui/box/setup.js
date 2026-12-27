@@ -1,8 +1,9 @@
 // The owner's accounts as provider instances of the second interface's server, written into its
 // settings file, which it watches (A3, A9), with only each account's models (A7).
-// With --follow it reads the list every 2 s: in gVisor no event tells of a change from outside.
+// With --follow it reads the list every second: in gVisor no event tells of a change from outside.
 // Ours are the keys that begin with "kaw-"; the rest is the user's.
 "use strict";
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 
@@ -18,6 +19,15 @@ const effortLabels = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra
 const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, "utf8") : undefined);
 // Without the file, what the controller passed at the start.
 const list = () => (baseURL && (read(accountsFile) ?? KAW_ACCOUNTS)) || "[]";
+
+// The files litellm-setup.js writes, at the start and when the list changes (accounts-live.js).
+// A harness reads its own only when its instance changes: each names what is in it.
+const catalog = (a) => path.join(HOME, `.kaw/codex-models-${a.id}.json`);
+const shared = (name) => path.join(HOME, `.kaw/${name}.json`);
+const mark = (file) => crypto.createHash("sha256").update(read(file) ?? "").digest("hex").slice(0, 16);
+// An account's instance has a colour, so that the picker shows whose it is even where it is the
+// only one of its agent.
+const colour = "#64748b";
 
 const env = (values) => Object.entries(values).map(([name, value]) => ({ name, value, sensitive: false }));
 
@@ -49,6 +59,7 @@ function claude(a) {
   return {
     driver: "claudeAgent",
     displayName: `Claude · ${a.label}`,
+    accentColor: colour,
     environment: env({
       ANTHROPIC_BASE_URL: baseURL.replace(/\/v1$/, ""),
       ANTHROPIC_AUTH_TOKEN: a.key,
@@ -76,22 +87,22 @@ function claude(a) {
 }
 
 // The accounts share Codex's home, so that a chat can change between them; each has its own
-// sign-in folder. The catalog of an account's models is litellm-setup.js's.
+// sign-in folder.
 function codex(a) {
-  const catalog = path.join(HOME, `.kaw/codex-models-${a.id}.json`);
   const args = {
     model_provider: "kaw",
     "model_providers.kaw.name": "kaw",
     "model_providers.kaw.base_url": baseURL,
     "model_providers.kaw.env_key": "OPENAI_API_KEY",
     "model_providers.kaw.wire_api": "responses",
-    ...(fs.existsSync(catalog) && { model_catalog_json: catalog }),
+    ...(fs.existsSync(catalog(a)) && { model_catalog_json: catalog(a) }),
     web_search: "disabled",
   };
   return {
     driver: "codex",
     displayName: `Codex · ${a.label}`,
-    environment: env({ OPENAI_API_KEY: a.key }),
+    accentColor: colour,
+    environment: env({ OPENAI_API_KEY: a.key, KAW_CATALOG: mark(catalog(a)) }),
     config: {
       binaryPath: "/usr/local/bin/codex",
       homePath: "~/.codex",
@@ -122,13 +133,14 @@ function ours(accounts) {
       driver: "opencode",
       displayName: "OpenCode",
       // Without the models OpenCode offers by itself, which aren't the account's.
-      environment: env({ OPENCODE_CONFIG_CONTENT: JSON.stringify({ disabled_providers: ["opencode"] }) }),
+      environment: env({ OPENCODE_CONFIG_CONTENT: JSON.stringify({ disabled_providers: ["opencode"] }), KAW_CATALOG: mark(shared("opencode")) }),
       config: { binaryPath: "/usr/local/bin/opencode" },
     };
   if (accounts.some((a) => a.harnesses.includes("omp")))
     instances["kaw-omp"] = {
       driver: "acpRegistry",
       displayName: "omp",
+      environment: env({ KAW_CATALOG: mark(shared("omp")) }),
       config: { source: "local", commandPath: "/opt/harness/bin/omp", commandArgs: ["acp"] },
     };
   return { instances, models };
@@ -162,28 +174,37 @@ function apply(accounts) {
   return Object.keys(instances);
 }
 
-// The server writes the file too: it is only written again when the list changed, or when it
-// lacks what we put there.
+// The server writes the file too: it is only written again when the list or a catalog changed, or
+// when it lacks what we put there. And only once they have stayed so for a few rounds: a change
+// of the list comes before that of the catalogs, and a second change of an instance right after
+// a first one reaches OpenCode's list only much later.
 let applied;
+let next;
+let quiet = 0;
 let ids = [];
-function step() {
+function step(atOnce) {
   const listed = list();
-  if (listed === applied) {
+  const accounts = JSON.parse(listed);
+  const state = [listed, mark(shared("opencode")), mark(shared("omp")), ...accounts.map((a) => mark(catalog(a)))].join("\n");
+  if (state === applied) {
     const has = JSON.parse(read(file) ?? "{}").providerInstances ?? {};
     if (ids.every((id) => id in has)) return;
   }
-  ids = apply(JSON.parse(listed));
-  applied = listed;
+  quiet = state === next ? quiet + 1 : 0;
+  next = state;
+  if (!atOnce && quiet < 3) return;
+  ids = apply(accounts);
+  applied = state;
 }
 
 if (process.argv.includes("--follow")) {
   setInterval(() => {
     try {
-      step();
+      step(false);
     } catch (error) {
       console.error(`the accounts were not brought up to date: ${error.message}`);
     }
-  }, 2000);
+  }, 1000);
 } else {
-  step();
+  step(true);
 }
