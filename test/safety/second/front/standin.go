@@ -100,7 +100,7 @@ func (s *standin) reconcile(ctx context.Context) {
 			ws.Status.Phase = v1alpha1.PhaseOff
 		case ws.Status.Phase == "" || ws.Status.Phase == v1alpha1.PhaseOff:
 			ws.Status.Phase = v1alpha1.PhaseStarting
-		case ws.Status.Phase == v1alpha1.PhaseStarting:
+		case ws.Status.Phase == v1alpha1.PhaseStarting && len(ws.Status.Conditions) == 0:
 			ws.Status.Phase = v1alpha1.PhaseRunning
 		}
 		if ws.UID != before.UID || !ws.CreationTimestamp.Equal(&before.CreationTimestamp) || ws.Status.Phase != before.Status.Phase || ws.Spec.PowerState != before.Spec.PowerState {
@@ -314,6 +314,24 @@ func (s *standin) say(name, state, code, text string) {
 	}
 }
 
+// limits gives a sandbox a cost and keeps another from starting, as the controller says it
+// (internal/controller/quota.go).
+func (s *standin) limits(ctx context.Context) {
+	change := func(name string, how func(*v1alpha1.Workspace)) {
+		ws := &v1alpha1.Workspace{}
+		if s.c.Get(ctx, client.ObjectKey{Namespace: ns, Name: name}, ws) == nil {
+			how(ws)
+			check(s.c.Update(ctx, ws))
+		}
+	}
+	change("a", func(ws *v1alpha1.Workspace) { ws.Status.Cost = &v1alpha1.Cost{Spend: "0.42", Budget: "10"} })
+	change("off", func(ws *v1alpha1.Workspace) {
+		ws.Spec.PowerState, ws.Status.Phase = v1alpha1.PowerOn, v1alpha1.PhaseStarting
+		ws.Status.Message = "There is no memory left to start this sandbox: 14 GB of 16 GB are in use, and it needs 4 GB. Stop another sandbox, or ask the administrator for more."
+		meta.SetStatusCondition(&ws.Status.Conditions, metav1.Condition{Type: v1alpha1.ConditionReady, Status: metav1.ConditionFalse, Reason: "NoRoom"})
+	})
+}
+
 // seed puts alice's accounts and sandboxes besides the running boxes into a state: "none" has no
 // account and no deleted sandbox, "one" one of each kind, "several" several.
 func (s *standin) seed(ctx context.Context, scenario string) {
@@ -342,6 +360,7 @@ func (s *standin) seed(ctx context.Context, scenario string) {
 		s.account(ctx, "claude", "A second subscription with a rather long name", "", true, []string{"claude-sonnet-5-6"}, []string{"claude"})
 		s.account(ctx, accounts.PlainGit, "alice", "https://git.example.org", false, nil, nil)
 		s.account(ctx, accounts.GitHub, "alice-work", "https://github.com", false, nil, nil)
+		s.limits(ctx)
 		u.Status.Disks = append(u.Status.Disks, v1alpha1.Disk{Name: names.Object("a-very-long-sandbox-name", "alice"), Storage: "10Gi", CreatedAt: metav1.Now(), UID: "disk-long"})
 	}
 	check(s.c.Status().Update(ctx, u))
