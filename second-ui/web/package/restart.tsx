@@ -16,11 +16,23 @@ export const OUTDATED = "This sandbox is from before this interface. Restart it 
 const NO_INTERFACE = "its profile has no image for this interface";
 // The user API doesn't say why a sandbox doesn't answer; one that is only starting does by then.
 const PATIENCE = 20000;
+// One made a moment ago isn't from before, however long its first start takes.
+const NEW = 5 * 60000;
 
-export function isOutdated({ phase, powerState, serverID, message }: Workspace) {
+export function isOutdated({ phase, powerState, serverID, message, createdAt }: Workspace) {
   const since = unanswered.get(serverID);
-  return phase === "Running" && powerState === "On" && !answering.has(serverID) && message !== NO_INTERFACE && since !== undefined && Date.now() - since > PATIENCE;
+  if (phase !== "Running" || powerState !== "On" || answering.has(serverID) || message === NO_INTERFACE) return false;
+  return since !== undefined && Date.now() - since > PATIENCE && !(Date.now() - Date.parse(createdAt) < NEW);
 }
+
+// What the module knows changes without the page hearing of it, and upstream's compiler draws only
+// what it sees change: these say it.
+const everySecond = (changed: () => void) => {
+  const timer = setInterval(changed, 1000);
+  return () => clearInterval(timer);
+};
+export const useAnswering = (serverID: string) => useSyncExternalStore(everySecond, () => answering.has(serverID));
+export const useIsOutdated = (box: Workspace) => useSyncExternalStore(everySecond, () => isOutdated(box));
 
 export const useRestarting = (name: string) => useSyncExternalStore(restart.subscribe, () => restart.state(name));
 

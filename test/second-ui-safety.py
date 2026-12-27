@@ -1,6 +1,6 @@
 # The browser side of test/second-ui-safety.sh.
 # Usage: second-ui-safety.py make <directory> | control | guarded
-import io, json, ssl, sys, time, traceback, urllib.request, zipfile
+import io, json, re, ssl, sys, time, traceback, urllib.request, zipfile
 
 APP, BOXES, OUTSIDE, ROGUE = "https://app.site.test", "https://boxes.site.test", "https://outside:9443", "http://rogue:3773"
 SHOTS = "/tmp/shots"
@@ -254,7 +254,8 @@ with sync_playwright() as p:
         pg.get_by_role("button", name="Sandboxes", exact=True).first.click()
         row = lambda n: pg.locator(f'li[data-sandbox="{n}"]')
         expect(row("a")).to_contain_text("Running")
-        expect(row("rogue")).to_contain_text("Waiting for the interface")
+        # Either, by how long the app has been open.
+        expect(row("rogue")).to_contain_text(re.compile("Waiting for the interface|from before this interface"))
         expect(row("off")).to_contain_text("Stopped")
         ok("it can't pose as another sandbox", True)
         if not control:

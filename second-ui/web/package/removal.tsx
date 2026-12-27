@@ -27,7 +27,17 @@ async function emptied(members: ReadonlyArray<Removed>): Promise<Workspace[]> {
   );
   if (!ids.length) return [];
   const workspaces = await api.workspaces().catch(() => []);
-  return workspaces.filter((w) => ids.includes(w.serverID));
+  const found = await Promise.all(
+    workspaces.filter((w) => ids.includes(w.serverID)).map(async (w) => ((await onItsWay(w)) ? [] : [w])),
+  );
+  return found.flat();
+}
+
+// A sandbox to which another project is on its way isn't offered for deletion.
+async function onItsWay(workspace: Workspace) {
+  if (!workspace.projects?.length) return false;
+  const got = await api.projects(workspace.name).catch(() => undefined);
+  return got?.projects.some((p) => p.state !== "done") ?? true;
 }
 
 function Going({ sandboxes, ticked, days }: { sandboxes: Workspace[]; ticked: Set<string>; days: number | undefined | null }) {

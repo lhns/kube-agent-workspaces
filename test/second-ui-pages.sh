@@ -70,12 +70,10 @@ accounts() { # BOX JSON
 account='{"id":"a000000000001","label":"Claude","harnesses":["claude"],"atAnthropic":true,"key":"placeholder_a000000000001",'
 account+='"models":[{"name":"claude-sonnet-5-6","contextWindow":1000000,"maxOutputTokens":128000}]}'
 
-run() { # DEVICE SCENARIO [BOXES]: without them the front that is up stays
-  if [ $# = 3 ]; then
-    docker exec "$name-ui" sh -c 'pkill -x front; sleep 1' >/dev/null 2>&1 || true
-    docker exec -d "$name-ui" sh -c "exec /tmp/front -accounts -boxes '$3' >/tmp/front.log 2>&1"
-    sleep 2
-  fi
+run() { # DEVICE SCENARIO BOXES
+  docker exec "$name-ui" sh -c 'pkill -x front; sleep 1' >/dev/null 2>&1 || true
+  docker exec -d "$name-ui" sh -c "exec /tmp/front -accounts -boxes '$3' >/tmp/front.log 2>&1"
+  sleep 2
   docker exec "$name-ui" python3 /tmp/pages.py "$1" "$2"
 }
 
@@ -91,10 +89,17 @@ for device in ${KAW_DEVICES:-computer phone}; do
   run "$device" nobody "a=http://a:3773,off"
   accounts a "[$account]"
   accounts b "[$account]"
-  run "$device" projects "a=http://a:3773,off"
+  # The page asks for a project, and waits for it to be in the sandbox.
+  docker exec "$name-ui" rm -f /tmp/shots/.asked
+  run "$device" projects "a=http://a:3773,off" &
+  pages=$!
+  until docker exec "$name-ui" test -f /tmp/shots/.asked; do
+    kill -0 $pages 2>/dev/null || break
+    sleep 3
+  done
   docker exec "$name-a" sh -c 'mkdir -p /workspace/extra'
   docker exec -e HOME=/home/paseo "$name-a" timeout 90 /opt/second-ui/t3 project add /workspace/extra --title Extra
-  run "$device" made
+  wait $pages
   run "$device" one "a=http://a:3773,off"
   project a shop "Web shop"
   project b recipes "Recipes"

@@ -7,9 +7,9 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { Button } from "../components/ui/button";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
-import { readProjects, useProjects } from "../state/entities";
+import { useProjects } from "../state/entities";
 import { api } from "./api";
-import { AskedRow, madeProject, useAsked } from "./asked";
+import { AskedRow, useAsked } from "./asked";
 import { Outdated } from "./restart";
 import type { FoundRepository, GitAccount, GitCheck, NewProject, Project, SearchProblem, Workspace } from "./rules/client/api";
 import {
@@ -73,14 +73,13 @@ function Progress({ sandbox, project, onClose }: { sandbox: Workspace; project: 
   const { data, reload } = useAsked();
   const newThread = useNewThreadHandler();
   const navigate = useNavigate();
-  // Subscribed, so that it is seen when it arrives.
-  useProjects();
+  const projects = useProjects();
   const [seen, setSeen] = useState(false);
   const found = data?.find((a) => a.project.id === project.id);
   useEffect(() => {
     if (found) setSeen(true);
   }, [found]);
-  const ready = madeProject(sandbox, project.path);
+  const ready = projects.find((p) => p.environmentId === sandbox.serverID && p.workspaceRoot === project.path);
   // Taken off the list by someone, and not there.
   const gone = seen && !found && data !== undefined && !ready;
   return (
@@ -97,9 +96,7 @@ function Progress({ sandbox, project, onClose }: { sandbox: Workspace; project: 
               type="button"
               onClick={() => {
                 onClose();
-                const there = readProjects().find((p) => p.id === ready.id && p.environmentId === ready.environmentId);
-                if (there) void newThread(scopeProjectRef(there.environmentId, there.id));
-                else void navigate({ to: "/" });
+                void newThread(scopeProjectRef(ready.environmentId, ready.id)).catch(() => navigate({ to: "/" }));
               }}
             >
               Start a chat
@@ -329,7 +326,6 @@ function Form({ onMade, onClose }: { onMade(sandbox: Workspace, project: Project
               onChange={setChosenAccount}
             />
           ) : null}
-          <Field label="Branch" placeholder="The repository's default" value={branch} onChange={(e) => setBranch(e.target.value)} />
           <Field label="Name" placeholder={usable ? repositoryName(url) : ""} value={name} onChange={(e) => setName(e.target.value)} />
         </>
       ) : (
@@ -342,6 +338,7 @@ function Form({ onMade, onClose }: { onMade(sandbox: Workspace, project: Project
       </Button>
       {more ? (
         <>
+          {git ? <Field label="Branch" placeholder="The repository's default" value={branch} onChange={(e) => setBranch(e.target.value)} /> : null}
           <Choice
             label="Sandbox"
             value={sandbox}

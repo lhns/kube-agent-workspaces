@@ -133,6 +133,7 @@ def sandboxes(pg):
     a, off = card(pg, "a"), card(pg, "off")
     expect(a).to_contain_text("Running", timeout=60000)
     expect(a).to_contain_text("Web shop", timeout=60000)
+    expect(a).not_to_contain_text("Waiting for the interface")
     expect(off).to_contain_text("Stopped")
     expect(off).to_contain_text("Its projects show while it runs.")
     expect(pg.get_by_test_id("kaw-month")).to_contain_text("$3.50 of $50.00")
@@ -322,6 +323,14 @@ def trash(pg, project):
 
 
 def removal(pg):
+    # The one the run before made, if it ran.
+    goto(pg, "/settings/projects")
+    pg.get_by_role("button", name="Remove Notes", exact=True).wait_for(timeout=60000)
+    if pg.get_by_role("button", name="Remove Extra", exact=True).count():
+        d = trash(pg, "Extra")
+        press(d, "Confirm")
+        expect(d).to_have_count(0)
+        expect(pg.get_by_role("button", name="Remove Extra", exact=True)).to_have_count(0)
     # Not the last one of its sandbox: nothing to ask about it.
     d = trash(pg, "Notes")
     expect(d).to_contain_text('"Notes"')
@@ -417,7 +426,7 @@ def sidebar_row(pg, name):
     goto(pg, "/")
     pg.wait_for_timeout(1500)
     if phone:
-        pg.get_by_role("button", name="Toggle Sidebar").first.click()
+        pg.locator('[aria-label="Toggle main sidebar"], [aria-label="Show sidebar"]').locator("visible=true").first.click()
     row = pg.locator(f'[data-asked="{name}"]').last
     expect(row).to_be_visible(timeout=60000)
     return row
@@ -463,8 +472,8 @@ def projects(pg):
     d.get_by_label("Repository").fill("git@github.com:example/secret-shop.git")
     expect(d.get_by_test_id("kaw-https")).to_have_text("It is copied from https://github.com/example/secret-shop.git.")
     expect(d.get_by_test_id("kaw-look")).to_contain_text("private or doesn't exist")
-    d.get_by_label("Branch").fill("dev")
     d.get_by_role("button", name="More options").click()
+    d.get_by_label("Branch").fill("dev")
     look(pg, "new-git")
     press(d, "Create project")
     expect(dialog(pg).locator('[data-asked="secret-shop"]')).to_be_visible()
@@ -495,17 +504,16 @@ def projects(pg):
     expect(dialog(pg).locator('[data-asked="Extra"]')).to_be_visible()
     say(pg, "a", "working")
     expect(dialog(pg)).to_contain_text("Setting up…", timeout=30000)
-
-
-# After the test put the project into the sandbox, as its helper does.
-def made(pg):
-    goto(pg, "/")
-    pg.wait_for_timeout(3000)
+    # The test now puts the project into the sandbox, as its helper does.
+    open("/tmp/shots/.asked", "w").close()
     say(pg, "a", "done")
+    expect(dialog(pg)).to_contain_text("Extra is in a.", timeout=120000)
     until(pg, "the request to be taken off", lambda: not box(pg, "a")["projects"])
-    goto(pg, "/settings/sandboxes")
-    expect(card(pg, "a")).to_contain_text("Extra", timeout=60000)
-    look(pg, "made")
+    look(pg, "ready")
+    press(dialog(pg), "Start a chat")
+    closed(pg)
+    expect(pg.get_by_text("What should we build in").locator("visible=true").first).to_be_visible()
+    shot(pg, "new-chat")
 
 
 with sync_playwright() as p:
@@ -513,9 +521,8 @@ with sync_playwright() as p:
     how = dict(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True) if phone else dict(viewport={"width": 1400, "height": 900})
     c = browser.new_context(ignore_https_errors=True, **how)
     assert c.request.get(APP + "/login").ok
-    if scenario != "made":
-        seed = {"empty": "none", "nobody": "none", "outdated": "none", "projects": "one"}.get(scenario, scenario)
-        assert c.request.get(f"{APP}/_seed?as={seed}").ok
+    seed = {"empty": "none", "nobody": "none", "outdated": "none", "projects": "one"}.get(scenario, scenario)
+    assert c.request.get(f"{APP}/_seed?as={seed}").ok
     pg = c.new_page()
     # The browser's own boxes never appear (R6).
     boxes = []
@@ -523,7 +530,7 @@ with sync_playwright() as p:
     errors = []
     pg.on("pageerror", lambda e: errors.append(str(e)[:300]))
     steps = {"empty": [empty], "nobody": [nobody], "one": [manage, sandboxes, accounts, removal], "several": [several],
-             "outdated": [outdated], "projects": [projects], "made": [made]}[scenario]
+             "outdated": [outdated], "projects": [projects]}[scenario]
     try:
         for step in steps:
             step(pg)

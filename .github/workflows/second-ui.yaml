@@ -5,7 +5,7 @@ name: second-ui
 
 on:
   pull_request:
-    paths: &paths [second-ui/**, image/**, internal/gateway/**, test/second-ui-safety.*, test/safety/second/**, test/no-avx2-emulated.sh,
+    paths: &paths [second-ui/**, image/**, internal/gateway/**, test/second-ui-safety.*, test/second-ui-pages.*, test/safety/second/**, test/no-avx2-emulated.sh,
       test/harness-requests/**, test/litellm/filter_alone.py, charts/kube-agent-workspaces/files/**,
       internal/accounts/accounts.go, plugin/client/**, plugin/shared/**, .github/workflows/image.yaml,
       go.mod, .github/workflows/second-ui.yaml]
@@ -38,6 +38,7 @@ jobs:
       - run: docker build --build-context rules=plugin -t second-ui-web:test second-ui/web
       - run: CGO_ENABLED=0 go build -o /tmp/second-ui-front ./test/safety/second/front
       - run: bash test/second-ui-safety.sh second-ui-web:test workspace-second-ui:test /tmp/second-ui-front
+      - run: bash test/second-ui-pages.sh second-ui-web:test workspace-second-ui:test /tmp/second-ui-front
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -9,7 +9,7 @@ import { Button } from "../components/ui/button";
 import { SidebarMenuButton, SidebarMenuItem } from "../components/ui/sidebar";
 import { answering, api } from "./api";
 import { useSandboxProjects } from "./projects";
-import { isOutdated, OUTDATED, RestartButton, useRestarting } from "./restart";
+import { OUTDATED, RestartButton, useAnswering, useIsOutdated, useRestarting } from "./restart";
 import type { Disk, Workspace } from "./rules/client/api";
 import {
   costText,
@@ -179,7 +179,8 @@ function Card({ workspace, projects, canAccess, onDone, ask }: {
   const { busy, error, run } = useAction();
   const { name, phase, cost, serverID, powerState } = workspace;
   const restarting = useRestarting(name);
-  const outdated = isOutdated(workspace) || Boolean(restarting);
+  const answers = useAnswering(serverID);
+  const outdated = useIsOutdated(workspace) || Boolean(restarting);
   // Still listed for a while after it was deleted.
   if (isDeleting(localStorage, workspace)) {
     return (
@@ -189,10 +190,10 @@ function Card({ workspace, projects, canAccess, onDone, ask }: {
       </li>
     );
   }
-  const waiting = phase === "Running" && powerState === "On" && !answering.has(serverID);
+  const waiting = phase === "Running" && powerState === "On" && !answers;
   const said = outdated
     ? OUTDATED
-    : (answering.has(serverID) ? "" : shownMessage(workspace.message ?? "")) ||
+    : (answers ? "" : shownMessage(workspace.message ?? "")) ||
     (waiting ? "Waiting for the interface in the sandbox. If that takes over a minute, stop and start it." : "");
   const variant = workspace.waitsForRoom ? "warning" : phase === "Error" ? "error" : phase === "Running" ? "success" : "secondary";
   return (
