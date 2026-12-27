@@ -1,6 +1,6 @@
 # Drives the Sandboxes plugin in a real Paseo web app. The user API is faked here, on the
 # home server's origin; test/plugin-ui.sh sets up the rest.
-# Usage: plugin-ui.py first|accounts|disabled|upgrade|projects|phone <server IDs of the sandboxes "notes", "shop" and "vault" and of the home server>
+# Usage: plugin-ui.py first|accounts|disabled|upgrade|projects|phone|signins <server IDs of the sandboxes "notes", "shop" and "vault" and of the home server>
 import json, os, re, sys, time, traceback
 from urllib.parse import unquote
 from datetime import datetime, timedelta, timezone
@@ -326,7 +326,7 @@ class Api:
 def new_account(id, vendor, label, *models, **more):
     return {"id": id, "provider": vendor, "label": label, "models": list(models), "harnesses": ["claude"],
             "billing": "plan" if vendor == "claude" else "vendor", "phase": "Ready", "message": "",
-            "createdAt": "2026-12-25T00:00:00Z", **more}
+            "createdAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), **more}
 
 
 def resize(pg, size):
@@ -574,6 +574,14 @@ def project(pg, key):
     return pg.get_by_test_id(f"sidebar-project-row-{key}")
 
 
+def group(pg, by):
+    """How the sidebar's list is grouped."""
+    on(pg, "sidebar-display-preferences-menu").click()
+    pg.get_by_test_id("sidebar-display-grouping").click()
+    pg.get_by_test_id(f"sidebar-grouping-{by}").click()
+    pg.keyboard.press("Escape")
+
+
 def sidebar_and_tabs(pg):
     """What Paseo itself shows of the two sandboxes."""
     open_sandbox(pg, "shop", shop_id)
@@ -599,7 +607,10 @@ def sidebar_and_tabs(pg):
     on_screen(pg, "term-42", "/workspace/notes")
     shot(pg, "terminal")
 
-    pg.get_by_test_id("sidebar-global-new-workspace").click()
+    # Grouped by project our build has no '+' at the top; grouped otherwise it is Paseo's.
+    if PATCHED:
+        group(pg, "status")
+    on(pg, "sidebar-global-new-workspace").click()
     on(pg, "host-picker-trigger").click()
     for server_id in (notes_id, shop_id):
         expect(pg.get_by_test_id(f"new-workspace-host-picker-option-{server_id}")).to_be_visible()
@@ -607,6 +618,8 @@ def sidebar_and_tabs(pg):
     expect(pg.get_by_test_id(f"new-workspace-host-picker-option-{home_id}")).to_have_count(0 if PATCHED else 1)
     shot(pg, "new-workspace-hosts")
     pg.keyboard.press("Escape")
+    if PATCHED:
+        group(pg, "project")
 
 
 # Every terminal the app makes, so that the one on screen can be found.
@@ -736,8 +749,12 @@ def new_project(pg):
         add_project(pg)
         sheet(pg)
         close_sheet(pg)
-    on(pg, "sidebar-global-new-workspace").click()
-    pg.wait_for_url(re.compile("/plugin/"))
+    # Without a project there is no '+' that could be taken for one that adds a project.
+    if PATCHED:
+        expect(pg.get_by_test_id("sidebar-global-new-workspace")).to_have_count(0)
+    else:
+        on(pg, "sidebar-global-new-workspace").click()
+        pg.wait_for_url(re.compile("/plugin/"))
     expect(tid("kaw-new")).to_be_visible()
     expect(on(pg, "host-picker-trigger")).to_have_count(0)
 
@@ -1379,6 +1396,27 @@ def first(pg, api):
     expect(tid("kaw-error")).to_have_text("Your sign-in has ended. Reload the page to sign in again.", timeout=40000)
 
 
+def account_comes_and_goes(pg, api, label, row, look):
+    """An account that a running sandbox gets, and loses again: the selector shows it without a
+    reload of the page. look() opens the selector where row() is."""
+    pg.evaluate("window.kawSamePage = true")
+    pg.keyboard.press("Escape")
+    api.accounts.append(new_account("a000000000004", "claude", label, "claude-opus-5-6"))
+    touch("notes", f"live={label}")
+    look()
+    expect(row().first).to_be_visible(timeout=10000)
+    shot(pg, f"picker-live-{label.lower()}")
+    pg.keyboard.press("Escape")
+    pg.keyboard.press("Escape")
+    api.accounts.pop()
+    touch("notes", "live=")
+    look()
+    expect(row()).to_have_count(0, timeout=10000)
+    pg.keyboard.press("Escape")
+    pg.keyboard.press("Escape")
+    assert pg.evaluate("window.kawSamePage"), "the page was loaded again"
+
+
 def by_account(pg, api):
     """With accounts: one selector for agent, account and model, a dialog to add an account and
     the Accounts page. test/plugin-ui.sh gives "notes" a shared model and the account "Work"."""
@@ -1397,22 +1435,14 @@ def by_account(pg, api):
     expect(pg.get_by_test_id("model-provider-claude")).to_be_visible(timeout=60000)
     expect(pg.locator('[data-testid^="model-provider-kaw-"]')).to_have_count(0)
     pg.get_by_test_id("model-provider-claude").click()
-    for chip in ("own", "shared", "a000000000001", "add"):
+    for chip in ("a000000000001", "shared", "own", "add"):
         expect(tid(f"model-account-{chip}")).to_be_visible()
-    # The administrator's models and the sandbox's own sign-in, then the accounts.
-    expect(tid("model-account-own")).to_have_text("Signed in here")
-    expect(tid("model-account-action")).to_have_text("Sign in here")
-    shot(pg, "picker-signed-in-here")
-    # The separate account control is gone; signing in inside the sandbox is here.
+    # The accounts, the administrator's models, and the sign-in made inside the sandbox.
+    expect(tid("model-account-shared")).to_have_text("Provided: DeepSeek")
+    expect(tid("model-account-own")).to_have_text("This sandbox")
+    shot(pg, "picker-this-sandbox")
+    # The separate account control is gone.
     expect(pg.locator('[data-testid^="kaw-composer-signin-"]')).to_have_count(0)
-    tid("model-account-action").click()
-    expect(tid("kaw-signin-open")).to_be_visible(timeout=30000)
-    expect(pg.get_by_test_id("model-picker")).to_have_count(0)
-    shot(pg, "sign-in-here")
-    tid("kaw-cancel").click()
-    expect(tid("kaw-signin-open")).to_have_count(0)
-    selector.click()
-    pg.get_by_test_id("model-provider-claude").click()
     # "Manage accounts", from a sandbox's chat.
     tid("model-accounts-manage").click()
     pg.wait_for_url(ACCOUNTS)
@@ -1439,7 +1469,7 @@ def by_account(pg, api):
     expect(tid("model-account-a000000000001")).to_be_visible()
     pg.keyboard.press("ArrowUp")
     pg.keyboard.press("ArrowUp")
-    pg.keyboard.press("ArrowLeft")
+    pg.keyboard.press("ArrowRight")
     expect(pg.get_by_test_id("model-row-kaw-claude-deepseek-chat-deepseek-chat")).to_be_visible()
     shot(pg, "picker-keyboard")
     pg.get_by_test_id("model-search-input").fill("opus")
@@ -1483,6 +1513,7 @@ def by_account(pg, api):
     selector.click()
     expect(tid("model-account-a000000000003")).to_be_visible(timeout=60000)
     shot(pg, "picker-after-restart")
+    account_comes_and_goes(pg, api, "Travel", lambda: tid("model-account-a000000000004"), selector.click)
 
     # A chat with messages: switching says what it costs.
     pg.keyboard.press("Escape")
@@ -1506,34 +1537,30 @@ def by_account(pg, api):
     tid("agent-controls-account").click()
     expect(pg.get_by_text("+ Add account")).to_be_visible()
     shot(pg, "phone-account-page")
-    pg.get_by_text("Shared", exact=True).last.click()
-    expect(tid("agent-controls-account")).to_contain_text("Shared")
+    pg.keyboard.press("Escape")
+    pg.keyboard.press("Escape")
+
+    def account_page():
+        selector.click()
+        tid("agent-controls-account").click()
+
+    account_comes_and_goes(pg, api, "Holiday", lambda: pg.get_by_text("Holiday", exact=True).locator("visible=true"), account_page)
+    account_page()
+    pg.get_by_text("Provided: DeepSeek", exact=True).last.click()
+    expect(tid("agent-controls-account")).to_contain_text("Provided: DeepSeek")
     tid("agent-controls-model").click()
     shot(pg, "phone-model-page")
     pg.keyboard.press("Escape")
     pg.keyboard.press("Escape")
     expect(tid("agent-controls-account")).to_have_count(0)
-    # With the sandbox's own sign-in chosen, signing in is among the accounts.
-    selector.click()
-    tid("agent-controls-account").click()
-    pg.get_by_text("Signed in here", exact=True).last.click()
-    tid("agent-controls-account").click()
-    expect(pg.get_by_text("Sign in here", exact=True)).to_be_visible()
-    shot(pg, "phone-account-sign-in")
-    pg.get_by_text("Sign in here", exact=True).click()
-    expect(tid("kaw-signin-open")).to_be_visible(timeout=30000)
-    shot(pg, "phone-sign-in-here")
-    reveal(pg, tid("kaw-cancel"))
-    tid("kaw-cancel").click()
-    expect(tid("kaw-signin-open")).to_have_count(0)
     resize(pg, DESKTOP)
 
     api.accounts[2].update(phase="Failed", message="The vendor refused the key.")
     api.restart_needed = ["notes"]
     open_accounts(pg)
     expect(tid("kaw-account-a000000000001")).to_be_visible()
-    expect(tid("kaw-cost-a000000000001")).to_have_text("about $9 at list prices, covered by your plan")
-    expect(tid("kaw-cost-a000000000002")).to_have_text("$1.10, billed to you by DeepSeek")
+    expect(tid("kaw-cost-a000000000001")).to_have_text("Used so far: worth about $9.21.")
+    expect(tid("kaw-cost-a000000000002")).to_have_text("Used so far: $1.10, billed by DeepSeek")
     expect(tid("kaw-restart-needed")).to_contain_text("notes gets your latest account changes after a restart.")
     shot(pg, "accounts-page")
     tid("kaw-more-a000000000001").click()
@@ -1744,6 +1771,11 @@ def projects(pg, api):
     plugin_ui_projects.run(pg, api, phase == "phone")
 
 
+def signins(pg, api):
+    import plugin_ui_signins  # it uses the helpers above
+    plugin_ui_signins.run(pg, api)
+
+
 def upgrade(pg, api):
     # A new image: the new code runs, and nothing is asked again.
     asked = start(pg)
@@ -1766,7 +1798,7 @@ with sync_playwright() as playwright:
     pg.on("console", lambda m: log.append(f"{m.type}: {m.text}"))
     pg.on("pageerror", lambda e: log.append(f"pageerror: {e}"))
     try:
-        {"first": first, "accounts": by_account, "disabled": disabled, "upgrade": upgrade, "projects": projects, "phone": projects}[phase](pg, api)
+        {"first": first, "accounts": by_account, "disabled": disabled, "upgrade": upgrade, "projects": projects, "phone": projects, "signins": signins}[phase](pg, api)
     except Exception:
         traceback.print_exc()
         pg.screenshot(path=f"{SHOTS}/{phase}-failure.png")

@@ -1,6 +1,7 @@
 // A stand-in model for image/test.sh that asks each harness for one shell command, which records
 // the names of the variables the command got: the stand-ins of the platform have to be among
-// them. It speaks Anthropic's messages, OpenAI's responses and chat completions, streamed.
+// them. It speaks Anthropic's messages, OpenAI's responses and chat completions, streamed. What
+// model, key and thinking level each request had is in /tmp/env-model.seen.
 "use strict";
 const fs = require("fs");
 
@@ -47,6 +48,8 @@ require("http")
       );
       if (process.env.KAW_STANDIN_DUMP) fs.appendFileSync("/tmp/env-model.requests", body + "\n");
       const call = asked ? undefined : (script(Array.isArray(request.input) ? request.input : []) ?? shell(tools));
+      const effort = request.output_config?.effort ?? request.reasoning?.effort ?? request.reasoning_effort;
+      fs.appendFileSync("/tmp/env-model.seen", `${request.model} ${req.headers.authorization} ${effort}\n`);
       fs.appendFileSync("/tmp/env-model.log", `${path} ${tools.map((t) => t.name || t.type).join(",")} ${call ? `${call.name} ${calls}` : "-"}\n`);
       res.writeHead(200, { "content-type": "text/event-stream" });
       const send = (data, event) => res.write(`${event ? `event: ${event}\n` : ""}data: ${JSON.stringify(data)}\n\n`);

@@ -2,14 +2,14 @@
 import type { Account, SignInFor, Vendor, Workspace } from "../api";
 import type { Store } from "../signin/signin";
 
-export const agentNames: Record<string, string> = { claude: "Claude", codex: "Codex", opencode: "OpenCode", omp: "omp" };
+export const agentNames: Record<string, string> = { claude: "Claude", codex: "Codex", opencode: "OpenCode", omp: "Oh My Pi" };
 
 // OpenCode and omp hold every account's models in one entry, told apart by what their ids start with.
 const prefixed = ["opencode", "omp"];
 
 export interface Place {
   agent: { id: string; label: string };
-  account: { id: string; label: string; order: number; note?: string };
+  account: { id: string; label: string; order: number; note?: string; name?: string; absent?: boolean; unnamed?: boolean; provided?: boolean; removed?: boolean };
   // The model without what tells the accounts apart.
   model: string;
 }
@@ -17,21 +17,39 @@ export interface Place {
 // The names image/litellm-setup.js gives Paseo's entries and OpenCode's providers of an account.
 export const entryId = (agent: string, accountId: string) => `kaw-${agent}-${accountId.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
 
-export const OWN = { id: "own", label: "Signed in here", order: 0 };
-const SHARED = { id: "shared", label: "Shared", order: 1 };
+// An account in an agent, as text.
+export const inAgent = (agent: string, accountId: string) => `${agent} ${accountId}`;
 
-// An account's place among its agent's: in the order they were added, after the two that
-// aren't the user's own.
-function placed(account: Account, index: number): Place["account"] {
-  const note = account.phase === "Failed" ? account.message || "This account can't be used." : undefined;
-  return { id: account.id, label: account.label, order: 2 + index, ...(note ? { note } : {}) };
+// The accounts that a sandbox's entries hold, each in its agent.
+export function accountsIn(entries: readonly { provider: string; models?: readonly { id: string }[] }[]): string[] {
+  return entries.flatMap(({ provider, models }) => {
+    const [, agent, id] = /^kaw-(claude|codex)-(a[0-9a-f]{12})$/.exec(provider) ?? [];
+    if (agent && id) return [inAgent(agent, id)];
+    if (!prefixed.includes(provider)) return [];
+    const ids = (models ?? []).flatMap((m) => /^kaw-(a[0-9a-f]{12})\//.exec(m.id)?.[1] ?? []);
+    return [...new Set(ids)].map((one) => inAgent(provider, one));
+  });
 }
 
-// Still in a sandbox that hasn't restarted since it was deleted.
-const removed = (id: string): Place["account"] => ({ id, label: "Removed account", order: 100, note: "This account was deleted." });
+// The user's accounts come first, then the administrator's models, then the sandbox's own login.
+export const OWN = { id: "own", label: "This sandbox", order: 2000 };
+const SHARED = { id: "shared", label: "Provided", order: 1000, provided: true };
+
+// An account's place among its agent's: in the order they were added.
+function placed(account: Account, index: number): Place["account"] {
+  const note = account.phase === "Failed" ? account.message || "This account can't be used." : undefined;
+  return { id: account.id, label: account.label, order: index, ...(note ? { note } : {}) };
+}
+
+// Of a chat that used it; the sandbox itself loses its entry within seconds.
+const removed = (id: string): Place["account"] => ({ id, label: "Removed account", name: "Removed account", order: 900, note: "This account was removed.", absent: true, removed: true });
+// Its entry is there before the list of accounts was read again: it may be new.
+const unread = (id: string): Place["account"] => ({ id, label: "New account", order: 900, unnamed: true });
 
 // Which agent and account an entry's model belongs to; null: the entry is none of ours to group.
-export function placeOfModel(accounts: readonly Account[], providerId: string, modelId: string | null): Place | null {
+// `gone` says whether an account that isn't listed was removed.
+export function placeOfModel(accounts: readonly Account[], providerId: string, modelId: string | null, gone: (id: string) => boolean = () => true): Place | null {
+  const missing = (id: string) => (gone(id) ? removed(id) : unread(id));
   const find = (matches: (account: Account) => boolean) => {
     const index = accounts.findIndex(matches);
     return index < 0 ? undefined : placed(accounts[index]!, index);
@@ -44,17 +62,29 @@ export function placeOfModel(accounts: readonly Account[], providerId: string, m
     const model = modelId!.slice(slash + 1);
     if (prefix === "litellm") return at(providerId, SHARED, model);
     if (!/^kaw-a[0-9a-f]{12}$/.test(prefix)) return at(providerId, OWN, model);
-    return at(providerId, find((a) => `kaw-${a.id}` === prefix) ?? removed(prefix.slice(4)), model);
+    return at(providerId, find((a) => `kaw-${a.id}` === prefix) ?? missing(prefix.slice(4)), model);
   }
   const [, agent, rest] = /^kaw-(claude|codex)-(.+)$/.exec(providerId) ?? [];
   if (!agent || !rest) return null;
   const account = find((a) => entryId(agent, a.id) === providerId);
-  return at(agent, account ?? (/^a[0-9a-f]{12}$/.test(rest) ? removed(rest) : SHARED), modelId ?? "");
+  return at(agent, account ?? (/^a[0-9a-f]{12}$/.test(rest) ? missing(rest) : SHARED), modelId ?? "");
 }
 
 // The agents a new account can be offered in by any vendor.
 export function addableAgents(vendors: readonly Vendor[]): string[] {
   return [...new Set(vendors.flatMap((v) => v.harnesses))];
+}
+
+// The vendors whose accounts can be added from an agent's picker: at OpenCode and Oh My Pi only
+// those that work there, which a subscription of Claude doesn't.
+export function vendorsFor(vendors: readonly Vendor[], agent: string | undefined): Vendor[] {
+  return vendors.filter((v) => !agent || !prefixed.includes(agent) || v.harnesses.includes(agent));
+}
+
+// Why an account the user has is not among an agent's.
+export function unusableHint(accounts: readonly Pick<Account, "provider">[], agent: string): string | null {
+  if (agent === "claude" || !accounts.some((a) => a.provider === "claude")) return null;
+  return "Claude subscriptions only work in Claude. Add an API key to use other models here.";
 }
 
 // The vendor whose account an agent asks for first.
@@ -63,8 +93,8 @@ export function firstVendor(vendors: readonly Vendor[], agent: string | undefine
 }
 
 // "Claude", "Claude 2": the next one free.
-export function defaultName(vendor: Pick<Vendor, "id" | "label">, accounts: readonly Pick<Account, "label">[]): string {
-  const base = vendor.id === "claude" ? "Claude" : vendor.label;
+export function defaultName(vendor: Pick<Vendor, "label">, accounts: readonly Pick<Account, "label">[]): string {
+  const base = vendor.label;
   const taken = new Set(accounts.map((a) => a.label));
   for (let n = 1; ; n++) {
     const name = n === 1 ? base : `${base} ${n}`;
@@ -72,11 +102,19 @@ export function defaultName(vendor: Pick<Vendor, "id" | "label">, accounts: read
   }
 }
 
-export function spentText(account: Pick<Account, "billing" | "cost">, vendor: string): string {
-  const spend = Number(account.cost?.spend ?? 0);
-  const exact = spend > 0 && spend < 0.005 ? "less than $0.01" : `$${spend.toFixed(2)}`;
-  if (account.billing !== "plan") return `${exact}, billed to you by ${vendor}`;
-  return `about ${spend >= 1 || spend === 0 ? `$${Math.round(spend)}` : exact} at list prices, covered by your plan`;
+// What an account has used since it was added. Of a subscription it is what that would have cost
+// by use, which nobody pays, and mustn't read like a price.
+export function spentText(account: Pick<Account, "billing" | "cost">, vendor: string): { text: string; note?: string } {
+  // Not read yet, which is not the same as nothing.
+  if (!account.cost) return { text: "What it has used isn't known yet." };
+  const spend = Number(account.cost.spend);
+  if (!(spend > 0)) return { text: "Not used yet" };
+  const amount = spend < 0.01 ? "less than $0.01" : `$${spend.toFixed(2)}`;
+  if (account.billing !== "plan") return { text: `Used so far: ${amount}, billed by ${vendor}` };
+  return {
+    text: `Used so far: worth ${spend < 0.01 ? "" : "about "}${amount}.`,
+    note: "Covered by your subscription, nothing extra to pay.",
+  };
 }
 
 export function agentList(agents: readonly string[]): string {

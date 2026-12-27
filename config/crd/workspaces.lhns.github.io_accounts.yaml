@@ -80,8 +80,9 @@ spec:
                   - claude
                   - codex
                   - opencode
+                  - omp
                   type: string
-                maxItems: 3
+                maxItems: 4
                 type: array
                 x-kubernetes-list-type: set
               label:

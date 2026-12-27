@@ -63,6 +63,9 @@ type LLM struct {
 	Models []config.Model
 	// Key is the value in the workspace's Secret, so that the proxy restarts if it changes.
 	Key []byte
+	// AccountsKey is what the workspace's keys of its owner's accounts start with (AccountKey).
+	// Empty where accounts are off.
+	AccountsKey []byte
 	// Accounts are those of the owner that are offered somewhere.
 	Accounts []Account
 }
@@ -75,22 +78,30 @@ type Account struct {
 	Models    []accounts.Model
 	// AtAnthropic is what accounts.Provider says.
 	AtAnthropic bool
-	// Key is the workspace's key for this account.
-	Key []byte
 }
 
-// AccountPlaceholder stands for the account's key in the sandbox. No grant's placeholder is
-// part of it or holds it, as grants have no "_", and ids have one length.
-func AccountPlaceholder(id string) string { return "placeholder_account_" + id }
+// accountsPlaceholder is what the proxy replaces, wherever it stands, with LLM.AccountsKey: so
+// it turns the stand-in of every account into its key without knowing the accounts, and a new
+// one doesn't replace it (ADR 0038). No grant's placeholder is part of it or holds it, as
+// grants have no "_".
+const accountsPlaceholder = "placeholder_account"
 
-func accountKeyEnv(id string) string { return "ACCOUNT_" + strings.ToUpper(id) }
+// AccountPlaceholder stands for the account's key in the sandbox.
+func AccountPlaceholder(id string) string { return accountsPlaceholder + "_" + id }
+
+// AccountKey is the workspace's key of the account.
+func AccountKey(accountsKey []byte, id string) string { return string(accountsKey) + "_" + id }
 
 // llmPlaceholder is what the sandbox sees instead of its model key.
 var llmPlaceholder = config.Grant{Name: config.LiteLLMGrant}.Placeholder()
 
-const llmKeyEnv = "LITELLM_KEY"
+const (
+	llmKeyEnv      = "LITELLM_KEY"
+	accountsKeyEnv = "ACCOUNTS_KEY"
+)
 
-// LLMSecretKey is the key in the workspace's Secret that holds its model key.
+// LLMSecretKey is the entry of the workspace's Secrets that holds its model key, and what the
+// keys of the accounts start with.
 const LLMSecretKey = "key"
 
 // without returns the ranges minus the single addresses.
@@ -160,10 +171,10 @@ func ProxyConfigs(p config.Profile, grants []config.Grant, llm *LLM, git []confi
 			"replace": m{"proxy_value": llmPlaceholder, "match_headers": []string{"Authorization"}},
 			"rules":   []m{{"host": llm.Host}},
 		})
-		for _, a := range llm.Accounts {
+		if len(llm.AccountsKey) > 0 {
 			secrets = append(secrets, m{
-				"source":  m{"type": "env", "var": accountKeyEnv(a.ID)},
-				"replace": m{"proxy_value": AccountPlaceholder(a.ID), "match_headers": []string{"Authorization"}},
+				"source":  m{"type": "env", "var": accountsKeyEnv},
+				"replace": m{"proxy_value": accountsPlaceholder, "match_headers": []string{"Authorization"}},
 				"rules":   []m{{"host": llm.Host}},
 			})
 		}
@@ -282,9 +293,8 @@ func ConfigHash(files map[string]string, caCert []byte, llm *LLM) string {
 	}
 	if llm != nil {
 		parts = append(parts, string(llm.Key))
-		// Nothing more without accounts, so that no proxy rolls.
-		for _, a := range llm.Accounts {
-			parts = append(parts, string(a.Key))
+		if len(llm.AccountsKey) > 0 {
+			parts = append(parts, string(llm.AccountsKey))
 		}
 	}
 	h := sha256.New()
@@ -374,9 +384,9 @@ func (w Workspace) Deployment(replicas int32, configHash string) *appsv1.Deploym
 		env = append(env, corev1.EnvVar{Name: llmKeyEnv, ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
 			LocalObjectReference: corev1.LocalObjectReference{Name: names.LLMSecret(w.Name)}, Key: LLMSecretKey,
 		}}})
-		for _, a := range w.LLM.Accounts {
-			env = append(env, corev1.EnvVar{Name: accountKeyEnv(a.ID), ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
-				LocalObjectReference: corev1.LocalObjectReference{Name: names.LLMAccountsSecret(w.Name)}, Key: a.ID,
+		if len(w.LLM.AccountsKey) > 0 {
+			env = append(env, corev1.EnvVar{Name: accountsKeyEnv, ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
+				LocalObjectReference: corev1.LocalObjectReference{Name: names.LLMAccountsSecret(w.Name)}, Key: LLMSecretKey,
 			}}})
 		}
 	}

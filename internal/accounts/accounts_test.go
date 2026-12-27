@@ -49,7 +49,7 @@ func TestChecks(t *testing.T) {
 		"models": CheckModel("openai/gpt-6.2-sol") == nil && CheckModel("*") != nil && CheckModel("openai/*") != nil &&
 			CheckModel("a,b") != nil && CheckModels(nil) != nil && CheckModels([]string{"a", "a"}) != nil,
 		"harnesses": CheckHarnesses(get("claude"), []string{"claude"}) == nil && CheckHarnesses(get("claude"), []string{"opencode"}) != nil &&
-			CheckHarnesses(get("openai"), []string{}) == nil && CheckHarnesses(get("openai"), []string{"omp"}) != nil,
+			CheckHarnesses(get("openai"), []string{}) == nil && CheckHarnesses(get("openai"), []string{"other"}) != nil,
 	} {
 		if !ok {
 			t.Error(name)

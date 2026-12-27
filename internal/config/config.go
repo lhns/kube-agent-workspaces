@@ -98,6 +98,9 @@ type Model struct {
 	ContextWindow int `json:"contextWindow,omitempty"`
 	// Harnesses also offer the model, besides OpenCode and omp: "claude", "codex".
 	Harnesses []string `json:"harnesses,omitempty"`
+	// Efforts are the thinking levels Claude Code and Codex offer for the model. None unless
+	// named: LiteLLM drops them for many models, and a level would do nothing.
+	Efforts []string `json:"efforts,omitempty"`
 }
 
 const (
@@ -395,6 +398,11 @@ func (l *LiteLLM) validate(grants []Grant) []error {
 		for _, h := range m.Harnesses {
 			if h != "claude" && h != "codex" {
 				fail("model %q: harness %q is not claude or codex", m.Name, h)
+			}
+		}
+		for _, e := range m.Efforts {
+			if !slices.Contains([]string{"low", "medium", "high", "xhigh", "max"}, e) {
+				fail("model %q: effort %q is not low, medium, high, xhigh or max", m.Name, e)
 			}
 		}
 	}
