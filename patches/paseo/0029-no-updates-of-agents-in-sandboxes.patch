@@ -1,0 +1,194 @@
+No updates of agents in sandboxes
+
+Base: Paseo v0.22.2, on top of 0028. Reason: the image brings the agents and switches their own updates off:
+Update said "Updated" while nothing had changed.
+Apply with: git apply
+
+diff --git a/packages/app/src/components/provider-installation-section.browser.test.tsx b/packages/app/src/components/provider-installation-section.browser.test.tsx
+index facb39b..114ebd1 100644
+--- a/packages/app/src/components/provider-installation-section.browser.test.tsx
++++ b/packages/app/src/components/provider-installation-section.browser.test.tsx
+@@ -478,3 +478,21 @@ describe("update action", () => {
+       .toBeVisible();
+   });
+ });
++
++describe("a provider the image brings", () => {
++  it("offers no update", () => {
++    const section = mount(
++      ready({
++        status: "ready",
++        installation: {
++          updateUrl: UPDATE_URL,
++          canUpdate: true,
++          inspection: { status: "installed", version: "2.1.321" },
++        },
++      }),
++      { status: "image" },
++    );
++    expect(section.view.getByTestId("provider-installation-version")).not.toBeNull();
++    expect(section.view.queryByTestId("provider-updates")).toBeNull();
++  });
++});
+diff --git a/packages/app/src/components/provider-installation-section.tsx b/packages/app/src/components/provider-installation-section.tsx
+index 00ab7ed..08366e7 100644
+--- a/packages/app/src/components/provider-installation-section.tsx
++++ b/packages/app/src/components/provider-installation-section.tsx
+@@ -30,6 +30,8 @@ export type ProviderInstallationState =
+  */
+ export type ProviderUpdatesState =
+   | { status: "hidden" }
++  /** The image brings the provider, so there is nothing to update. */
++  | { status: "image" }
+   | { status: "loading" }
+   | { status: "ready"; updateCheck: ProviderInstallationUpdateCheck | null }
+   | { status: "error"; message: string };
+@@ -75,7 +77,7 @@ export function ProviderInstallationSection({
+     >
+       <SettingsCard>
+         <InstallationRow state={state} />
+-        {installation?.inspection?.status === "installed" || updating ? (
++        {showsUpdates(updates, installation, updating) ? (
+           <UpdatesRow
+             updates={updates}
+             updateUrl={installation?.updateUrl}
+@@ -88,6 +90,15 @@ export function ProviderInstallationSection({
+   );
+ }
+ 
++function showsUpdates(
++  updates: ProviderUpdatesState,
++  installation: ProviderInstallation | null,
++  updating: boolean,
++): boolean {
++  if (updates.status === "image") return false;
++  return installation?.inspection?.status === "installed" || updating;
++}
++
+ function InstallInstructionsLink({ installUrl }: { installUrl: string }) {
+   const { t } = useTranslation();
+   return (
+@@ -229,7 +240,7 @@ function UpdateCheckSummary({ updates }: { updates: ProviderUpdatesState }) {
+       </View>
+     );
+   }
+-  if (updates.status === "hidden") return null;
++  if (updates.status === "hidden" || updates.status === "image") return null;
+   const updateCheck = updates.status === "ready" ? updates.updateCheck : null;
+   if (updates.status === "ready" && !updateCheck) return null;
+   if (updateCheck?.status === "current") {
+diff --git a/packages/app/src/components/provider-installation.tsx b/packages/app/src/components/provider-installation.tsx
+index 957301a..acc9a63 100644
+--- a/packages/app/src/components/provider-installation.tsx
++++ b/packages/app/src/components/provider-installation.tsx
+@@ -1,9 +1,13 @@
+ import { useMutation, useQueryClient } from "@tanstack/react-query";
+ import { useCallback, useEffect, useState } from "react";
+ import { useTranslation } from "react-i18next";
+-import type { ProviderInstallationUpdate } from "@getpaseo/protocol/messages";
++import type {
++  ProviderInstallationUpdate,
++  ProviderInstallationUpdateCheck,
++} from "@getpaseo/protocol/messages";
+ import { useFetchQuery } from "@/data/query";
+ import { useHostFeature } from "@/runtime/host-features";
++import { useIsSandbox } from "@/hosts/work-hosts";
+ import { useHostRuntimeClient } from "@/runtime/host-runtime";
+ import type {
+   ProviderInstallationState,
+@@ -70,10 +74,12 @@ export function useProviderInstallation(input: {
+     staleTimeMs: 0,
+   });
+   const installed = installationQuery.data?.inspection?.status === "installed";
++  // A sandbox's image brings its agents: an update there fails or is gone at the next start.
++  const imageBrings = useIsSandbox(serverId);
+   const updatesQuery = useFetchQuery({
+     queryKey: updatesKey,
+     queryFn: () => checkForUpdates(false),
+-    enabled: enabled && installed,
++    enabled: enabled && installed && !imageBrings,
+     dataShape: "value",
+     staleTimeMs: 0,
+   });
+@@ -160,22 +166,23 @@ export function useProviderInstallation(input: {
+   });
+   const { mutate: mutateStartUpdate } = startUpdate;
+   const start = useCallback(() => mutateStartUpdate(), [mutateStartUpdate]);
+-  const action: ProviderUpdateAction | undefined = supported
+-    ? {
+-        current: currentUpdate,
+-        starting: startUpdate.isPending,
+-        startError: startUpdate.error?.message ?? null,
+-        start,
+-      }
+-    : undefined;
++  const action: ProviderUpdateAction | undefined =
++    supported && !imageBrings
++      ? {
++          current: currentUpdate,
++          starting: startUpdate.isPending,
++          startError: startUpdate.error?.message ?? null,
++          start,
++        }
++      : undefined;
+ 
+   const { mutate: mutateInstallation } = refreshInstallation;
+   const { mutate: mutateUpdates } = refreshUpdates;
+   const refresh = useCallback(() => {
+     if (!supported || !client) return;
+     mutateInstallation();
+-    if (installed) mutateUpdates();
+-  }, [client, installed, mutateInstallation, mutateUpdates, supported]);
++    if (installed && !imageBrings) mutateUpdates();
++  }, [client, imageBrings, installed, mutateInstallation, mutateUpdates, supported]);
+ 
+   let state: ProviderInstallationState;
+   if (!supported) state = { status: "unsupported" };
+@@ -184,12 +191,25 @@ export function useProviderInstallation(input: {
+     state = { status: "error", message: installationQuery.error.message };
+   else state = { status: "ready", installation: installationQuery.data ?? null };
+ 
+-  let updates: ProviderUpdatesState;
+-  if (!supported || !installed) updates = { status: "hidden" };
+-  else if (updatesQuery.isPending) updates = { status: "loading" };
+-  else if (updatesQuery.isError) updates = { status: "error", message: updatesQuery.error.message };
+-  else updates = { status: "ready", updateCheck: updatesQuery.data ?? null };
++  const updates = readUpdates(!supported || !installed, imageBrings, updatesQuery);
+ 
+   const refreshing = refreshInstallation.isPending || refreshUpdates.isPending;
+   return { state, updates, action, refresh, refreshing };
+ }
++
++function readUpdates(
++  hidden: boolean,
++  imageBrings: boolean,
++  query: {
++    isPending: boolean;
++    isError: boolean;
++    error: Error | null;
++    data?: ProviderInstallationUpdateCheck | null;
++  },
++): ProviderUpdatesState {
++  if (hidden) return { status: "hidden" };
++  if (imageBrings) return { status: "image" };
++  if (query.isPending) return { status: "loading" };
++  if (query.isError) return { status: "error", message: query.error?.message ?? "" };
++  return { status: "ready", updateCheck: query.data ?? null };
++}
+diff --git a/packages/app/src/hosts/work-hosts.ts b/packages/app/src/hosts/work-hosts.ts
+index 9b22007..abc4556 100644
+--- a/packages/app/src/hosts/work-hosts.ts
++++ b/packages/app/src/hosts/work-hosts.ts
+@@ -62,6 +62,12 @@ export function useSandboxesEntry() {
+   };
+ }
+ 
++/** Whether this host is a sandbox, whose agents and connection the platform looks after. */
++export function useIsSandbox(serverId: string): boolean {
++  const { hosts, openSandboxes } = useSandboxesEntry();
++  return openSandboxes !== null && hosts.some((host) => host.serverId === serverId);
++}
++
+ export function useWorkHosts() {
+   return useSandboxesEntry().hosts;
+ }

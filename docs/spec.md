@@ -126,6 +126,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 | Patch 0026: an account or agent chosen inside a chat is what the next new chat starts with | A3, A7 | new; not yet tried on the cluster |
 | Patch 0027: a chat on an account shows its model, not the shorter name the sandbox's Paseo makes of it (claude-opus-5 for 5.6) | R7, R6 | new; not yet tried on the cluster |
 | Patch 0028: "Import session" lists each chat once, under its agent, without the history a switched chat was given | R6, R7 | new; owner to see before and after; not yet tried on the cluster |
+| Patch 0029: a sandbox's agents offer no update: the image brings them | R2, R6 | new; not yet tried on the cluster |
 
 ## Order
 
