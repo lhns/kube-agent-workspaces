@@ -17,6 +17,7 @@ cleanup
 
 fail() {
   echo "FAIL: $*" >&2
+  run sh -c 'cd ~/.t3; grep -H -E "checkedAt|\"slug\"|\"status\"|\"message\"" caches/kaw-omp-*.json; grep -c KAW userdata/settings.json; cat ~/.kaw/omp.json' >&2 2>/dev/null || true
   docker logs --tail 40 "$name" 2>&1 | cut -c1-300 >&2 || true
   exit 1
 }
@@ -41,7 +42,7 @@ start() {
   docker run --rm --user 0 -v "$name-accounts:/a" -e "LIST=$(cat "$here/accounts.sample.json")" --entrypoint sh "$image" \
     -c 'printf %s "$LIST" >/a/accounts.json && chown -R 1000:1000 /a'
   docker run -d --name "$name" --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges \
-    --memory "${KAW_TEST_MEMORY:-6g}" -e PASEO_SERVER_ID=srv_test -e LITELLM_BASE_URL=http://litellm.invalid:4000/v1 \
+    --memory "${KAW_TEST_MEMORY:-6g}" -e PASEO_SERVER_ID=srv_test -e LITELLM_BASE_URL=http://127.0.0.1:8999/v1 \
     -e LITELLM_API_KEY=placeholder -e "KAW_ACCOUNTS=$(cat "$here/accounts.sample.json")" "$@" \
     -v "$name-accounts:/etc/kaw/accounts" "$image" >/dev/null
   within 120 "Paseo doesn't answer" paseo
@@ -69,25 +70,47 @@ console.log(models.map((m) => m.slug).filter((m) => !hidden.includes(m)).sort().
 JS
 docker cp "$(cd /tmp && { pwd -W 2>/dev/null || pwd; })/shown.js" "$name:/tmp/shown.js"
 shown() { [ "$(run node /tmp/shown.js "$1" 2>/dev/null)" = "$2" ]; }
-for expected in "kaw-claude-a000000000001=claude-haiku-5-5 claude-sonnet-5-6" "kaw-claude-a000000000002=deepseek-v4" \
+for expected in "kaw-omp-a000000000002=kaw-a000000000002/deepseek-v4" "kaw-claude-a000000000001=claude-haiku-5-5 claude-sonnet-5-6" "kaw-claude-a000000000002=deepseek-v4" \
   "kaw-codex-a000000000002=deepseek-v4" "kaw-opencode=kaw-a000000000002/deepseek-v4"; do
   within 60 "${expected%%=*} offers $(run node /tmp/shown.js "${expected%%=*}" 2>&1 | head -c 300), not ${expected#*=}" \
     shown "${expected%%=*}" "${expected#*=}"
 done
 ok "each instance offers its account's models and no other"
 
+list() { run node -e 'const fs=require("fs"),a=JSON.parse(process.env.KAW_ACCOUNTS);'"$1"';fs.writeFileSync("/etc/kaw/accounts/accounts.json",JSON.stringify(a))'; }
+
+# An account added while OpenCode and omp answer: both answers reach their end (A9).
+docker cp "$here/slow-model.py" "$name:/tmp/slow-model.py"
+docker exec -d "$name" python3 /tmp/slow-model.py
+# Full access, as nobody answers here what the default mode asks.
+run node -e 'const fs=require("fs"),f="/home/paseo/.t3/userdata/settings.json",s=JSON.parse(fs.readFileSync(f));s.defaultRuntimeMode="full-access";fs.writeFileSync(f,JSON.stringify(s))'
+t3() { docker exec -w /workspace "$name" timeout 100 /opt/second-ui/t3 "$@" 2>&1; }
+t3 project add /workspace --title Test >/dev/null || fail "no project"
+thread() { t3 thread start /workspace SLOW --provider "$1" --model kaw-a000000000002/deepseek-v4 | tail -1; }
+opencode=$(thread kaw-opencode)
+omp=$(thread kaw-omp-a000000000002)
+sleep 12
+list 'a.push({...a[1],id:"a000000000003",label:"Third",harnesses:["opencode","omp"]})'
+within 15 "an added account doesn't arrive" shown kaw-omp-a000000000003 kaw-a000000000003/deepseek-v4
+for id in "$opencode" "$omp"; do
+  within 90 "a running answer was broken off: $(t3 thread show "$id" | tail -8 | tr '\n' ' ')" \
+    sh -c "docker exec -w /workspace $name /opt/second-ui/t3 thread show $id 2>&1 | grep 'begin .* END'"
+done
+ok "an account added while an answer runs counts, and the answer reaches its end"
+
 # A changed list, in the file as the pod has it: the first account loses a model, the second
 # gets another one.
-list() { run node -e 'const fs=require("fs"),a=JSON.parse(process.env.KAW_ACCOUNTS);'"$1"';fs.writeFileSync("/etc/kaw/accounts/accounts.json",JSON.stringify(a))'; }
 list 'a[0].models.pop();a[1].models=[{...a[1].models[0],name:"deepseek-v5"}]'
-# "About 10 seconds" (A9). OpenCode's list takes longer at times, up to the server's next look.
+# "About 10 seconds" (A9). OpenCode follows its file when it looks, up to 20 s after.
 began=$SECONDS
 within 15 "a new model of an account doesn't arrive for Codex" shown kaw-codex-a000000000002 deepseek-v5
 echo "Codex: after $((SECONDS - began)) s"
-within 60 "a new model of an account doesn't arrive for OpenCode" shown kaw-opencode kaw-a000000000002/deepseek-v5
+within 60 "a new model of an account doesn't arrive for omp" shown kaw-omp-a000000000002 kaw-a000000000002/deepseek-v5
+echo "omp: after $((SECONDS - began)) s"
+within 20 "a new model of an account doesn't arrive for OpenCode" shown kaw-opencode kaw-a000000000002/deepseek-v5
 echo "OpenCode: after $((SECONDS - began)) s"
 list 'a.length=1;a[0].models.pop()'
-gone() { ! run grep -q kaw-claude-a000000000002 /home/paseo/.t3/userdata/settings.json; }
+gone() { ! run grep -qE 'kaw-(claude|codex|omp)-a000000000002' /home/paseo/.t3/userdata/settings.json; }
 within 15 "a removed account stays" gone
 within 15 "a removed model stays" shown kaw-claude-a000000000001 claude-sonnet-5-6
 ok "a changed list of accounts counts within about 10 s"

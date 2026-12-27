@@ -3,7 +3,7 @@
 # which sends its own prompts, tools and settings: what they send must pass the chart's filter.
 # No network, no LiteLLM, no account: standin.py plays them.
 # Usage: test/harness-requests/second-ui.sh <sandbox image of the second interface>
-# KAW_TEST_NAME names the container.
+# KAW_TEST_NAME names the container. KAW_TEST_RECORD: a file for the requests that passed.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
 image=${1:?image}
@@ -16,7 +16,7 @@ run() { docker exec -w /workspace "$name" "$@"; }
 model() { printf '{"name":"%s","contextWindow":1000000,"maxOutputTokens":128000}' "$1"; }
 accounts='[{"id":"a1","label":"Claude","atAnthropic":true,"harnesses":["claude"],"key":"sk-a1","models":['
 accounts+="$(model claude-opus-5-6),$(model claude-sonnet-5-6),$(model claude-fable-5-2),$(model claude-haiku-5-5)]},"
-accounts+='{"id":"a2","label":"OpenAI","harnesses":["codex","opencode","omp"],"key":"sk-a2","models":['"$(model gpt-6.2-sol)]}]"
+accounts+='{"id":"a2","label":"OpenAI","harnesses":["claude","codex","opencode","omp"],"key":"sk-a2","models":['"$(model gpt-6.2-sol)]}]"
 docker rm -f "$name" >/dev/null 2>&1 || true
 docker run -d --name "$name" --network none --cpus 2 --memory 4g --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges \
   -e PASEO_SERVER_ID=srv_test -e LITELLM_BASE_URL=http://127.0.0.1:8999/v1 -e LITELLM_API_KEY=sk-shared -e "KAW_ACCOUNTS=$accounts" \
@@ -45,20 +45,22 @@ thread() {
   echo "$instance $model: $(t3 thread show "$id" 2>&1 | head -5 | tr '\n' ' ' | cut -c1-200)"
 }
 
-# The default mode, "auto" (policy.json): Claude Code's own checks, Codex's reviewer.
+# The default mode, "auto" (policy.json): Claude Code's own checks, Codex's reviewer; omp has
+# none and runs without asking. a2 is no account at Anthropic.
 thread kaw-claude-a1 claude-opus-5-6 kaw-all again &
 thread kaw-claude-a1 claude-sonnet-5-6 kaw-all &
 thread kaw-claude-a1 claude-haiku-5-5 kaw-all &
+thread kaw-claude-a2 gpt-6.2-sol kaw-all &
 thread kaw-codex-a2 gpt-6.2-sol go again &
+thread kaw-omp-a2 kaw-a2/gpt-6.2-sol go &
 wait
 # OpenCode asks the user in that mode, which nobody answers here: full access, as a user may set.
 run node -e 'const fs=require("fs"),f=process.env.HOME+"/.t3/userdata/settings.json",s=JSON.parse(fs.readFileSync(f));s.defaultRuntimeMode="full-access";fs.writeFileSync(f,JSON.stringify(s))'
 sleep 10
-thread kaw-opencode kaw-a2/gpt-6.2-sol go again &
-thread kaw-omp kaw-a2/gpt-6.2-sol go &
-wait
+thread kaw-opencode kaw-a2/gpt-6.2-sol go again
 
 seen=$(run curl -fsS http://127.0.0.1:8999/_seen) || fail "the stand-in is gone: $(run tail -5 /tmp/kaw/standin.log)"
+[ -z "${KAW_TEST_RECORD:-}" ] || docker cp "$name:/tmp/kaw/requests.jsonl" "$KAW_TEST_RECORD"
 docker exec -i "$name" node -e '
 const { seen, refused } = JSON.parse(process.argv[1]);
 console.log(JSON.stringify(seen));

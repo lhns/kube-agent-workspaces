@@ -20,14 +20,20 @@ const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, "utf8") : undefined);
 // Without the file, what the controller passed at the start.
 const list = () => (baseURL && (read(accountsFile) ?? KAW_ACCOUNTS)) || "[]";
 
-// The files litellm-setup.js writes, at the start and when the list changes (accounts-live.js).
-// A harness reads its own only when its instance changes: each names what is in it.
+// The catalog of an account's models that litellm-setup.js writes, at the start and when the list
+// changes (accounts-live.js). Codex reads it only when its instance changes, which names what is
+// in it. OpenCode reads its file itself, and its instance stays as it is: a change of an instance
+// ends its running answers.
 const catalog = (a) => path.join(HOME, `.kaw/codex-models-${a.id}.json`);
-const shared = (name) => path.join(HOME, `.kaw/${name}.json`);
 const mark = (file) => crypto.createHash("sha256").update(read(file) ?? "").digest("hex").slice(0, 16);
 // An account's instance has a colour, so that the picker shows whose it is even where it is the
 // only one of its agent.
 const colour = "#64748b";
+
+// omp asks for its models only when an instance starts: one per account, so that a change of one
+// ends no other's answers. Each gets every provider of the file and hides the others'.
+const ompFile = () => JSON.parse(read(path.join(HOME, ".kaw/omp.json")) ?? "{}");
+const ompMark = (a, providers) => crypto.createHash("sha256").update(JSON.stringify(providers[`kaw-${a.id}`] ?? "")).digest("hex").slice(0, 16);
 
 const env = (values) => Object.entries(values).map(([name, value]) => ({ name, value, sensitive: false }));
 
@@ -127,22 +133,30 @@ function ours(accounts) {
       models[id] = { hiddenModels: known[driver].filter((m) => !names.includes(m)), modelOrder: names };
     }
   }
-  // One of each: the accounts are their providers, in the files litellm-setup.js writes.
+  // One for all: the accounts are its providers, in the file litellm-setup.js writes.
   if (accounts.some((a) => a.harnesses.includes("opencode")))
     instances["kaw-opencode"] = {
       driver: "opencode",
       displayName: "OpenCode",
       // Without the models OpenCode offers by itself, which aren't the account's.
-      environment: env({ OPENCODE_CONFIG_CONTENT: JSON.stringify({ disabled_providers: ["opencode"] }), KAW_CATALOG: mark(shared("opencode")) }),
+      environment: env({ OPENCODE_CONFIG_CONTENT: JSON.stringify({ disabled_providers: ["opencode"] }) }),
       config: { binaryPath: "/usr/local/bin/opencode" },
     };
-  if (accounts.some((a) => a.harnesses.includes("omp")))
-    instances["kaw-omp"] = {
+  const providers = ompFile();
+  for (const a of accounts) {
+    if (!a.models?.length || !a.harnesses.includes("omp")) continue;
+    const id = `kaw-omp-${a.id}`;
+    instances[id] = {
       driver: "acpRegistry",
-      displayName: "omp",
-      environment: env({ KAW_CATALOG: mark(shared("omp")) }),
+      displayName: `omp · ${a.label}`,
+      accentColor: colour,
+      environment: env({ KAW_CATALOG: ompMark(a, providers) }),
       config: { source: "local", commandPath: "/opt/harness/bin/omp", commandArgs: ["acp"] },
     };
+    const own = a.models.map((m) => `kaw-${a.id}/${m.name}`);
+    const all = Object.entries(providers).flatMap(([name, p]) => p.models.map((m) => `${name}/${m.id}`));
+    models[id] = { hiddenModels: all.filter((m) => !own.includes(m)), modelOrder: own };
+  }
   return { instances, models };
 }
 
@@ -155,8 +169,9 @@ function apply(accounts) {
   const { instances, models } = ours(accounts);
   const old = settings.providerInstances ?? {};
   for (const [id, instance] of Object.entries(instances)) {
-    // Whether it shows is the user's to say.
+    // Whether it shows, and in which colour, is the user's to say.
     instance.enabled = old[id]?.enabled ?? true;
+    if (old[id]?.accentColor) instance.accentColor = old[id].accentColor;
   }
   settings.providerInstances = { ...notOurs(old), ...instances };
   // The server's own instances use a sign-in made inside the sandbox, of which there is none:
@@ -185,7 +200,8 @@ let ids = [];
 function step(atOnce) {
   const listed = list();
   const accounts = JSON.parse(listed);
-  const state = [listed, mark(shared("opencode")), mark(shared("omp")), ...accounts.map((a) => mark(catalog(a)))].join("\n");
+  const providers = ompFile();
+  const state = [listed, ...accounts.map((a) => mark(catalog(a)) + ompMark(a, providers))].join("\n");
   if (state === applied) {
     const has = JSON.parse(read(file) ?? "{}").providerInstances ?? {};
     if (ids.every((id) => id in has)) return;
