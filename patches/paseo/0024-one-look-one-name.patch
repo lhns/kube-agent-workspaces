@@ -1,6 +1,6 @@
 One look and one name for what a sandbox adds, and less that says nothing
 
-Base: Paseo v0.22.2, on top of 0023. Reason: docs/spec.md R7 and N2.
+Base: Paseo v0.22.2, on top of 0023. Reason: docs/spec.md R3, R6, R7 and N2.
 - An entry "kaw-<agent>-..." has its agent's icon and, where a name is made from the id, the
   agent's name. By the id alone, so that the chats of a removed account keep both. A sandbox can
   pick one of the built-in icons this way, and still bring none of its own (0004).
@@ -8,8 +8,9 @@ Base: Paseo v0.22.2, on top of 0023. Reason: docs/spec.md R7 and N2.
 - The model picker shows no grey id that leads with "kaw-" or "litellm/".
 - Where our plugin runs: no "Set up worktree scripts" card; on a phone our own sidebar items stand
   without the heading "Plugins"; a workspace names its sandbox only if the sandbox holds several
-  projects or the project is in several (the hover card still does); New workspace offers every
-  project, moves to its sandbox, and has the sandbox's picker only if there is a choice.
+  projects or the project is in several (the hover card still does), and so do the recent-project
+  pills and the workspace switcher; New workspace offers every sandbox's projects, moves to the
+  chosen one's sandbox, and has the sandbox's picker only if there is a choice.
 Apply with: git apply
 
 diff --git a/packages/app/src/agent-presentation/index.ts b/packages/app/src/agent-presentation/index.ts
@@ -34,21 +35,34 @@ index d8aec29..0b14f3d 100644
      .split(/[-_\s]+/)
      .filter((part) => part.length > 0)
 diff --git a/packages/app/src/components/model-accounts.test.ts b/packages/app/src/components/model-accounts.test.ts
-index af3f924..d45f7e8 100644
+index af3f924..bbfed76 100644
 --- a/packages/app/src/components/model-accounts.test.ts
 +++ b/packages/app/src/components/model-accounts.test.ts
-@@ -151,6 +151,16 @@ describe("models by agent and account", () => {
+@@ -151,6 +151,29 @@ describe("models by agent and account", () => {
      expect(firstUsableAccount(agentOf([signedOut]))).toBeUndefined();
    });
  
 +  it("shows no id that leads with a sandbox's own entry", () => {
-+    const opencode = grouped.agents.get("opencode")!;
-+    const described = opencode.accounts.flatMap((account) =>
-+      account.models.map(({ row }) => [row.modelId, row.description]),
-+    );
-+    for (const [modelId, description] of described) {
-+      if (/^(kaw-|litellm\/)/.test(modelId!)) expect(description).not.toBe(modelId);
-+    }
++    // As the app lists them: the id stands beside the name, which reads otherwise.
++    const described = entry("opencode", "OpenCode", ["free/big", "kaw-x/big", "litellm/a"]);
++    const rows = described.modelSelection.rows.map((row) => ({
++      ...row,
++      modelLabel: "Some name",
++      description: row.modelId,
++    }));
++    const shown = groupModelAccounts(
++      [...providers.slice(0, 4), { ...described, modelSelection: { kind: "models", rows } }],
++      accounts,
++    )
++      .agents.get("opencode")!
++      .accounts.flatMap((account) => account.models)
++      .map(({ row }) => [row.modelId, row.description]);
++
++    expect(Object.fromEntries(shown)).toEqual({
++      "free/big": "free/big",
++      "kaw-x/big": undefined,
++      "litellm/a": undefined,
++    });
 +  });
 +
    it("names the account only where there is more than one", () => {
