@@ -80,9 +80,10 @@ func main() {
 	}}
 	add := func(name, owner string, on bool) {
 		ws := &v1alpha1.Workspace{
-			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns, UID: types.UID(name)},
-			Spec:       v1alpha1.WorkspaceSpec{Owner: owner, Profile: "default", PowerState: v1alpha1.PowerOff},
-			Status:     v1alpha1.WorkspaceStatus{Phase: v1alpha1.PhaseOff},
+			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns, UID: types.UID(name),
+				CreationTimestamp: metav1.NewTime(time.Now().Add(-24 * time.Hour))},
+			Spec:   v1alpha1.WorkspaceSpec{Owner: owner, Profile: "default", PowerState: v1alpha1.PowerOff},
+			Status: v1alpha1.WorkspaceStatus{Phase: v1alpha1.PhaseOff},
 		}
 		if on {
 			ws.Spec.PowerState, ws.Status.Phase = v1alpha1.PowerOn, v1alpha1.PhaseRunning

@@ -316,21 +316,32 @@ def accounts(pg):
     closed(pg)
 
 
+def listed(pg, project):
+    # A phone's list has no button to remove: the project's page does.
+    if phone:
+        return pg.locator("[data-settings-page-scroll]").get_by_text(project, exact=True)
+    return pg.get_by_role("button", name=f"Remove {project}", exact=True)
+
+
 def trash(pg, project):
     goto(pg, "/settings/projects")
-    pg.get_by_role("button", name=f"Remove {project}", exact=True).click()
+    listed(pg, project).click()
+    if phone:
+        press(pg, "Remove project")
     return pg.locator("[data-slot=alert-dialog-popup]")
 
 
 def removal(pg):
     # The one the run before made, if it ran.
     goto(pg, "/settings/projects")
-    pg.get_by_role("button", name="Remove Notes", exact=True).wait_for(timeout=60000)
-    if pg.get_by_role("button", name="Remove Extra", exact=True).count():
+    listed(pg, "Notes").wait_for(timeout=60000)
+    if listed(pg, "Extra").count():
         d = trash(pg, "Extra")
         press(d, "Confirm")
         expect(d).to_have_count(0)
-        expect(pg.get_by_role("button", name="Remove Extra", exact=True)).to_have_count(0)
+        goto(pg, "/settings/projects")
+        listed(pg, "Notes").wait_for(timeout=60000)
+        expect(listed(pg, "Extra")).to_have_count(0)
     # Not the last one of its sandbox: nothing to ask about it.
     d = trash(pg, "Notes")
     expect(d).to_contain_text('"Notes"')
@@ -512,7 +523,7 @@ def projects(pg):
     look(pg, "ready")
     press(dialog(pg), "Start a chat")
     closed(pg)
-    expect(pg.get_by_text("What should we build in").locator("visible=true").first).to_be_visible()
+    expect(pg.get_by_text("What should we build").locator("visible=true").first).to_be_visible()
     shot(pg, "new-chat")
 
 

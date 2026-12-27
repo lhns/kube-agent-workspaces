@@ -87,6 +87,10 @@ func (s *standin) reconcile(ctx context.Context) {
 			// The server ID hangs on it, which the box names itself by.
 			ws.UID = types.UID(names.Plain(ws.Name, "alice"))
 		}
+		// As the API server does.
+		if ws.CreationTimestamp.IsZero() {
+			ws.CreationTimestamp = metav1.Now()
+		}
 		// The CRD's default.
 		if ws.Spec.PowerState == "" {
 			ws.Spec.PowerState = v1alpha1.PowerOn
@@ -99,7 +103,7 @@ func (s *standin) reconcile(ctx context.Context) {
 		case ws.Status.Phase == v1alpha1.PhaseStarting:
 			ws.Status.Phase = v1alpha1.PhaseRunning
 		}
-		if ws.UID != before.UID || ws.Status.Phase != before.Status.Phase || ws.Spec.PowerState != before.Spec.PowerState {
+		if ws.UID != before.UID || !ws.CreationTimestamp.Equal(&before.CreationTimestamp) || ws.Status.Phase != before.Status.Phase || ws.Spec.PowerState != before.Spec.PowerState {
 			check(s.c.Update(ctx, &ws))
 		}
 		now[ws.Name] = ws
