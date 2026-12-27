@@ -916,6 +916,11 @@ def reload_and_other_tabs(pg, api):
     shot(pg, "finished-while-away")
 
 
+def above(pg, upper, lower):
+    """Both measured at once: a phone's sheet may still be sliding up."""
+    return on(pg, upper).evaluate("(a, b) => a.getBoundingClientRect().y < b.getBoundingClientRect().y", on(pg, lower).element_handle())
+
+
 def git_accounts(pg, api):
     """Accounts on Git servers: added in the settings, chosen for a sandbox under Access and in
     New project, where a search finds private repositories without any sandbox."""
@@ -930,11 +935,11 @@ def git_accounts(pg, api):
     expect(on(pg, "kaw-git-accounts")).to_contain_text("Your sandboxes use only the accounts you choose for them, and never see the token.")
     # Model accounts first, Git accounts below, each with its button and a list or a line.
     expect(on(pg, "kaw-no-accounts")).to_have_text("No model accounts yet.")
-    assert on(pg, "kaw-model-accounts").bounding_box()["y"] < on(pg, "kaw-git-accounts").bounding_box()["y"]
+    assert above(pg, "kaw-model-accounts", "kaw-git-accounts")
     on(pg, "kaw-add-git-account").click()
     # GitHub first, with the button to sign in and the token as the second way.
     expect(on(pg, "kaw-sign-in")).to_be_visible()
-    assert on(pg, "kaw-sign-in").bounding_box()["y"] < on(pg, "kaw-paste").bounding_box()["y"]
+    assert above(pg, "kaw-sign-in", "kaw-paste")
     shot(pg, f"{prefix}git-add-github")
     on_a_phone_too(pg, "git-add-github")
     on(pg, "kaw-git-other").click()
