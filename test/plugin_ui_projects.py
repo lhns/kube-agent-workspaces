@@ -754,6 +754,9 @@ def sandbox_names(pg, api, sid):
     """A workspace names its sandbox only where projects share it; New workspace asks for one only
     where there is a choice."""
     shared = api.hosts["shop-app"]
+    # Projects just added have no workspace yet, so no row.
+    ui.touch(ui_host(sid), "workspace=solo")
+    ui.touch(ui_host(shared), "workspace=docs")
     rows = lambda i: pg.locator(f'[data-testid^="sidebar-workspace-row-{i}:"]').locator("visible=true")
     badge = lambda i: on(pg, f"host-badge-{i}")
     open_sidebar(pg)

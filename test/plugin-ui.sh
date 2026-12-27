@@ -291,6 +291,8 @@ while sleep 1; do
     logout-claude) docker exec -u paseo "$prefix-$at" sh -c 'rm ~/.claude/.credentials.json' ;;
     accepted) docker exec -u paseo "$prefix-$at" rm /tmp/refused ;;
     chat) chat "$at" || echo "FAIL: no chat in $at" ;;
+    # A workspace in a project's folder, for a row in the sidebar.
+    workspace=*) docker exec -u paseo "$prefix-$at" paseo workspace create --isolation local --path "/workspace/${file#workspace=}" >/dev/null || echo "FAIL: no workspace in $at" ;;
     id=*) new_id "$at" "${file#id=}" ;;
     *) docker exec -u paseo "$prefix-$at" touch "/tmp/$file" || true ;;
   esac
