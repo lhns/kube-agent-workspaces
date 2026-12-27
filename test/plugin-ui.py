@@ -454,6 +454,22 @@ def on(pg, testid):
     return pg.get_by_test_id(testid).locator("visible=true")
 
 
+def pick(pg, label):
+    """Clicks the row of a list by its text. The page and the sheets behind the list can say the
+    same: the row is the one that takes a click, and the last of them as a rule."""
+    found = pg.get_by_text(label, exact=True).locator("visible=true")
+    end = time.time() + 30
+    while time.time() < end:
+        for i in reversed(range(found.count())):
+            try:
+                # Long enough for a slow run: a click given up on can still land.
+                return found.nth(i).click(timeout=5000)
+            except TimeoutError:
+                continue
+        pg.wait_for_timeout(200)
+    raise AssertionError(f"no {label} to choose")
+
+
 def leave_settings(pg):
     """Paseo's settings have a sidebar of their own."""
     # After a reload neither is there at first.
@@ -628,7 +644,7 @@ def sidebar_and_tabs(pg):
         expect(on(pg, "host-picker-trigger")).to_have_count(0)
         for name in ("online-shop", "notes"):
             trigger.click()
-            pg.get_by_text(name, exact=True).locator("visible=true").last.click()
+            pick(pg, name)
             expect(trigger).to_contain_text(name)
             expect(on(pg, "host-picker-trigger")).to_have_count(0)
         shot(pg, "new-workspace-one-sandbox")
@@ -1565,7 +1581,7 @@ def by_account(pg, api):
 
     account_comes_and_goes(pg, api, "Holiday", lambda: pg.get_by_text("Holiday", exact=True).locator("visible=true"), account_page)
     account_page()
-    pg.get_by_text("Provided: DeepSeek", exact=True).last.click()
+    pick(pg, "Provided: DeepSeek")
     expect(tid("agent-controls-account")).to_contain_text("Provided: DeepSeek")
     tid("agent-controls-model").click()
     shot(pg, "phone-model-page")
