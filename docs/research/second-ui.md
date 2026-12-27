@@ -190,7 +190,7 @@ A thread of a removed account says `Provider instance "…" is disabled for proj
 
 **Projects as a job of the platform.** `POST workspaces/{name}/projects` with `{name, kind, url?, branch?}` records the wish; a small helper in the sandbox makes the folder or clone and registers it at each running server, on the spot (`paseo`, `t3 project add`, both tried from inside). `GET workspaces/{name}/projects` gives state and a plain reason. Then both frontends show the same projects, and a job goes on after a restart by itself; today it waits until a browser is opened (ADR 0034).
 
-Cost: M (API S, helper M, moving Paseo S). Paseo loses `plugin/server/projects.ts` (322 lines), patch 0014 (95) and `kaw-projects.json`, and "the plugin gets its connection from a call". The helper listens for the gateway only and gets no right it doesn't have: an agent in the sandbox can make folders anyway.
+Cost: M (API S, helper M, moving Paseo S). Paseo loses `plugin/server/projects.ts` (322 lines), patch 0014 (95) and `kaw-projects.json`, and "the plugin gets its connection from a call". The helper listens for the gateway only and gets no right it doesn't have: an agent in the sandbox can make folders anyway. **Built, without moving Paseo:** [ADR 0041](../adr/0041-projects-are-a-job-of-the-platform.md), [contract](projects-api.md).
 
 ### 3.6 One sandbox for both, or a kind per sandbox
 

@@ -78,8 +78,8 @@ spec:
       labels:
         {{- include "kaw.labels" (list . "-gateway") | nindent 8 }}
         kube-vnet/net.{{ .Values.config.home.gatewayNetwork }}: egress
-        {{- if .Values.secondUI.enabled }}
         kube-vnet/net.boxes: egress
+        {{- if .Values.secondUI.enabled }}
         kube-vnet/net.second-ui: egress
         {{- end }}
         {{- if include "kaw.accounts" . }}
