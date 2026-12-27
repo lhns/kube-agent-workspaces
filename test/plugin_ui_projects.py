@@ -27,6 +27,7 @@ def run(pg, api, on_a_phone):
     # The browser's own box never comes up.
     native = []
     pg.on("dialog", lambda d: (native.append(d.message), d.dismiss()))
+    schedule_without_a_project(pg)
     first_project(pg, api)
     technical_error(pg, api)
     refused_after_creating(pg, api)
@@ -47,6 +48,22 @@ def run(pg, api, on_a_phone):
     typed_servers(pg, api)
     git_accounts(pg, api)
     assert not native, f"the browser's own box: {native}"
+
+
+def schedule_without_a_project(pg):
+    """A schedule runs in a project: with none anywhere, the first one is offered in place of a
+    grey "Create"."""
+    pg.goto(ui.HOME + "/schedules")
+    on(pg, "schedules-empty-new").or_(on(pg, "schedules-new")).first.click(timeout=60000)
+    offer = on(pg, "schedule-new-project")
+    expect(offer).to_be_visible()
+    expect(on(pg, "schedule-form-submit")).to_have_count(0)
+    look(pg, "schedule-without-a-project")
+    offer.click()
+    ui.sheet(pg)
+    ui.close_sheet(pg)
+    ui.start(pg)
+    expect(on(pg, "kaw-new")).to_be_visible()
 
 
 def size(pg):
