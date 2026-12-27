@@ -100,7 +100,7 @@ def content(c, pg, before):
         pg.wait_for_timeout(8000)
 
     def render():
-        pg.get_by_text("Hostile render 2", exact=True).first.click()
+        pg.get_by_text("Hostile render", exact=True).first.click()
 
         def drawn():
             for f in pg.frames[1:]:
@@ -123,9 +123,9 @@ def content(c, pg, before):
             pg.keyboard.press("Enter")
             pg.wait_for_timeout(6000)
             expect(pg.get_by_text(name, exact=True).first).to_be_visible()
-            # A viewer of the app's own that doesn't start would show nothing to test.
-            if name == "doc.pdf":
-                expect(pg.locator("canvas").first).to_be_visible()
+            # The app's own files must have loaded, or a viewer would show nothing to test. This
+            # browser is too old to draw the PDF itself: the viewer says so.
+            expect(pg.get_by_text("dynamically imported module")).to_have_count(0)
 
         return step
 

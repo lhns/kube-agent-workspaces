@@ -76,11 +76,11 @@ func (s *hostile) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		n := s.issued
 		s.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		fmt.Fprintf(w, `{"access_token":"t%d","expires_in":3600}`, n)
+		_, _ = fmt.Fprintf(w, `{"access_token":"t%d","expires_in":3600}`, n)
 		return
 	case "/api/auth/session":
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprintf(w, `{"authenticated":%v}`, !forgotten)
+		_, _ = fmt.Fprintf(w, `{"authenticated":%v}`, !forgotten)
 		return
 	case "/api/assets/redirect":
 		http.Redirect(w, r, "http://outside.invalid/", http.StatusFound)

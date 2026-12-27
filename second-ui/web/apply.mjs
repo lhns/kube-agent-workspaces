@@ -156,6 +156,8 @@ sub(
 
 const about = `${web}/components/settings/SettingsPanels.tsx`;
 sub(about, `        <MobileAppSettingsRow />\n`, ``);
+// No update check of upstream's hosted app: ours changes with the chart.
+sub(about, `        {isElectron || HOSTED_APP_CHANNEL ? (\n          <AboutVersionSection />`, `        {isElectron ? (\n          <AboutVersionSection />`);
 sub(about, `      <SettingsSection id="legal" title={gt\`Legal\`}>`, `      <Based />\n      <SettingsSection id="legal" title={gt\`Legal\`}>`);
 sub(about, `export function AboutSettingsPanel() {`, `import { Based } from "~/kaw/About";\nexport function AboutSettingsPanel() {`);
 
