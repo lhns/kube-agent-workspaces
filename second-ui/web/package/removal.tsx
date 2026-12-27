@@ -50,7 +50,8 @@ function Going({ sandboxes, ticked, days }: { sandboxes: Workspace[]; ticked: Se
         <Check
           key={sandbox.name}
           label={one ? "Delete the sandbox too" : `Delete the sandbox ${sandbox.name} too`}
-          {...(one ? { hint: `${sandbox.name} has no other project.` } : {})}
+          // Removing is not carried over to Paseo (ADR 0043).
+          hint={`${sandbox.name} has no other project here. Paseo may still list some.`}
           checked={on.has(sandbox.name)}
           onChange={(tick) => {
             if (tick) ticked.add(sandbox.name);

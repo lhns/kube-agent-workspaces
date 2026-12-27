@@ -83,7 +83,7 @@ for device in ${KAW_DEVICES:-computer phone}; do
   sandbox a
   sandbox b
   run "$device" empty ""
-  run "$device" outdated "old=http://127.0.0.1:1" old
+  run "$device" outdated "old=http://127.0.0.1:1,silent=http://127.0.0.1:1" old
   project a web-shop "Web shop"
   project a notes "Notes"
   run "$device" nobody "a=http://a:3773,off"

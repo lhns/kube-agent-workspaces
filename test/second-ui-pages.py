@@ -371,6 +371,7 @@ def removal(pg):
     tick = d.get_by_role("checkbox")
     expect(tick).to_be_checked()
     expect(d).to_contain_text("Delete the sandbox too")
+    expect(d).to_contain_text("a has no other project here. Paseo may still list some.")
     look(pg, "remove-last-project")
     press(d, "Remove")
     # The sandbox is deleted once the project is gone: the page stays until then.
@@ -422,7 +423,11 @@ def outdated(pg):
     row = pg.locator('[data-outdated="old"]')
     expect(row).to_contain_text(OUTDATED, timeout=60000)
     shot(pg, "home")
+    # Silent, but not said to be from before: it is starting, as far as anyone knows.
+    expect(pg.locator('[data-outdated="silent"]')).to_have_count(0)
     goto(pg, "/settings/sandboxes")
+    expect(card(pg, "silent")).to_contain_text("Waiting for the interface in the sandbox.")
+    expect(card(pg, "silent").get_by_role("button", name="Restart")).to_have_count(0)
     card_ = card(pg, "old")
     expect(card_).to_contain_text(OUTDATED, timeout=60000)
     look(pg, "sandboxes")

@@ -89,6 +89,11 @@ func main() {
 		if on {
 			ws.Spec.PowerState, ws.Status.Phase = v1alpha1.PowerOn, v1alpha1.PhaseRunning
 		}
+		if slices.Contains(strings.Split(*old, ","), name) {
+			// As the controller says of a running pod from before the second interface.
+			ws.Status.Conditions = []metav1.Condition{{Type: v1alpha1.ConditionSecondUI, Status: metav1.ConditionFalse,
+				Reason: v1alpha1.ReasonRestartNeeded, LastTransitionTime: metav1.Now()}}
+		}
 		objects = append(objects, ws)
 	}
 	for _, entry := range strings.Split(*list, ",") {
@@ -124,7 +129,6 @@ func main() {
 		gw = control(h, addresses)
 	}
 	var mu sync.Mutex
-	before := newBefore(*old)
 	changes := []string{}
 	check(serve(*listen, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -153,13 +157,6 @@ func main() {
 				return
 			}
 			r.Header.Set("Remote-User", "alice")
-		}
-		if r.URL.Path == "/.kaw/api/v1/workspaces" && r.Method == http.MethodGet {
-			before.say(gw, w, r)
-			return
-		}
-		if name, ok := strings.CutPrefix(r.URL.Path, "/.kaw/api/v1/workspaces/"); ok && r.Method == http.MethodPatch {
-			before.restarted(name)
 		}
 		if strings.HasPrefix(r.URL.Path, "/.kaw/") && r.Method != http.MethodGet {
 			rec := &status{ResponseWriter: w, code: http.StatusOK}

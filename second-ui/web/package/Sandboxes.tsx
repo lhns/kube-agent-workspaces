@@ -194,7 +194,7 @@ function Card({ workspace, projects, canAccess, onDone, ask }: {
   const said = outdated
     ? OUTDATED
     : (answers ? "" : shownMessage(workspace.message ?? "")) ||
-    (waiting ? "Waiting for the interface in the sandbox. If that takes over a minute, stop and start it." : "");
+    (waiting ? "Waiting for the interface in the sandbox." : "");
   const variant = workspace.waitsForRoom ? "warning" : phase === "Error" ? "error" : phase === "Running" ? "success" : "secondary";
   return (
     <li className="space-y-2 rounded-xl border p-4" data-sandbox={name}>

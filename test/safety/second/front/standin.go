@@ -98,6 +98,8 @@ func (s *standin) reconcile(ctx context.Context) {
 		switch {
 		case ws.Spec.PowerState == v1alpha1.PowerOff:
 			ws.Status.Phase = v1alpha1.PhaseOff
+			// Its pod is gone, and the next one has the second interface.
+			meta.RemoveStatusCondition(&ws.Status.Conditions, v1alpha1.ConditionSecondUI)
 		case ws.Status.Phase == "" || ws.Status.Phase == v1alpha1.PhaseOff:
 			ws.Status.Phase = v1alpha1.PhaseStarting
 		case ws.Status.Phase == v1alpha1.PhaseStarting && len(ws.Status.Conditions) == 0:

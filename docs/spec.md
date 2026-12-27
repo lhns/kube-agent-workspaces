@@ -135,7 +135,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 | Second interface: removing a project is one short question; for a sandbox's last project it has "Delete the sandbox too", ticked | P3 | new; the same |
 | Second interface: an Accounts page for model and Git accounts, the Git account per sandbox under "Access"; the model picker's "Manage accounts" leads there, and without an account it has one button | A1, A2, A4 to A7, C1 | new; the same; no real account |
 | Second interface: New project (from every "New project"), one request for sandbox and project, shown at once with what went wrong and "Try again" | P1, P2, A5 | new; the same, the sandbox's helper stood in for |
-| Second interface: a sandbox from before it was switched on says so, with "Restart" | F2, R6 | new; waits for the gateway's field `secondUI` |
+| Second interface: a sandbox from before it was switched on says so, with "Restart" | F2, R6 | new; the same |
 
 ## Order
 
