@@ -97,9 +97,45 @@ def platforms(pg):
     expect(tid(pg, "provider-installation-version")).to_be_visible(timeout=60000)
     pg.wait_for_timeout(5000)
     expect(pg.get_by_test_id("provider-updates")).to_have_count(0)
+    # Nor its switch: the provided model's entry would stay on.
+    expect(tid(pg, "provider-detail").get_by_text("Enabled", exact=True)).to_have_count(0)
     shot(pg, "states-provider")
     pg.goto(back)
     expect(message_box(pg)).to_be_visible(timeout=60000)
+
+
+def providers(pg, api):
+    """Settings > Providers: each installed agent once, whatever the accounts, which have a page of
+    their own."""
+    back, accounts = pg.url, api.accounts
+    for count, name in enumerate(("none", "one", "two")):
+        touch("notes", f"accounts={name}")
+        api.accounts = accounts[:count]
+        pg.goto(f"{ui.HOME}/settings/hosts/{ui.notes_id}/providers")
+        rows = pg.locator('[data-testid^="provider-row-"]')
+        expect(tid(pg, "provider-row-claude")).to_be_visible(timeout=60000)
+        # "stub" is test/plugin-ui.sh's own; the others have no program in this image.
+        expect(rows).to_have_count(3, timeout=30000)
+        for agent in ("codex", "stub"):
+            expect(tid(pg, f"provider-row-{agent}")).to_be_visible()
+        for gone in ("provider-list-add", "provider-list-add-row"):
+            expect(pg.get_by_test_id(gone)).to_have_count(0)
+        # The provided model's entry is Claude Code's too: off would not turn Claude off.
+        expect(tid(pg, "provider-row-claude").get_by_role("switch")).to_have_count(0)
+        expect(tid(pg, "provider-row-codex").get_by_role("switch")).to_have_count(1)
+        both(pg, f"states-providers-{name}")
+    tid(pg, "provider-list-accounts").click()
+    pg.wait_for_url(ui.ACCOUNTS)
+    expect(tid(pg, "kaw-accounts-screen")).to_be_visible()
+    pg.goto(back)
+    expect(message_box(pg)).to_be_visible(timeout=60000)
+
+    # The picker offers the accounts as before, without a way to their entries.
+    open_agent(pg, "claude")
+    tid(pg, f"model-account-{SECOND}").click()
+    expect(pg.locator(f'[data-testid^="model-row-kaw-claude-{SECOND}-"]').first).to_be_visible()
+    expect(pg.locator('[data-testid^="selector-header-settings-kaw-"]')).to_have_count(0)
+    close_picker(pg)
 
 
 def power(pg, api, state):
@@ -165,6 +201,7 @@ def run(pg, api):
     chat(pg)
     stopped(pg, api)
     platforms(pg)
+    providers(pg, api)
     new_tab(pg)
     import_chats(pg)
     ui.wanted()

@@ -572,7 +572,7 @@ catalog=$(run sh -c 'codex -c "model_catalog_json=\"$HOME/.kaw/codex-models.json
 grep -q '"slug":"vendor/first"' <<<"$catalog" || fail "the model isn't in Codex's catalog"
 edit "c.agents.providers['kaw-codex-vendor-first'].enabled=false;c.agents.providers.mine={extends:'codex',label:'mine'}"
 start "${llm[@]}" -e "$offered"
-[ "$(entry "p['kaw-codex-vendor-first'].enabled")" = false ] || fail "a switched-off entry came back"
+[ "$(entry "p['kaw-codex-vendor-first'].enabled")" != false ] || fail "an entry stayed off that nobody can switch on"
 start "${llm[@]}" -e 'KAW_LLM_MODELS=[{"name":"vendor/first","maxOutputTokens":1000}]'
 [ "$(entry "[Object.keys(p).filter(k=>k.startsWith('kaw-')).length,p.mine.label].join()")" = 0,mine ] ||
   fail "entries of a model no longer offered: $(entry 'JSON.stringify(p)')"

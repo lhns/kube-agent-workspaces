@@ -298,6 +298,7 @@ while sleep 1; do
       also=()
       [ -z "${file#live=}" ] || also=("$(account a000000000004 "${file#live=}")")
       follow_accounts "$at" "$(account a000000000001 Work)" "$(account a000000000003 Claude)" ${also[@]+"${also[@]}"} ;;
+    accounts=none) follow_accounts "$at" ;;
     accounts=one) follow_accounts "$at" "$(account a000000000001 Claude)" ;;
     accounts=two) follow_accounts "$at" "$(account a000000000001 Claude)" "$(account a000000000002 Work)" ;;
     # The sandbox's own login of Claude Code, and whether the vendor takes an account's token.
