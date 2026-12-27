@@ -234,6 +234,27 @@ index 8a2b904..2a5878a 100644
      </View>
    );
  }
+diff --git a/packages/app/src/components/sidebar/phone/internal/use-recent-project-combos.ts b/packages/app/src/components/sidebar/phone/internal/use-recent-project-combos.ts
+index 9a09e0f..29fb9da 100644
+--- a/packages/app/src/components/sidebar/phone/internal/use-recent-project-combos.ts
++++ b/packages/app/src/components/sidebar/phone/internal/use-recent-project-combos.ts
+@@ -4,6 +4,7 @@ import { useSidebarRowItems } from "@/components/sidebar/display-preferences/mod
+ import { shouldShowSidebarHostLabels } from "@/hooks/use-sidebar-workspaces-list";
+ import type { HostBadgeModel } from "@/hosts/appearance";
+ import { useHostBadges } from "@/hosts/use-host-badges";
++import { useToldHostBadges } from "@/hosts/use-told-host-badges";
+ import { createProjectIconTarget, type ProjectIconTarget } from "@/projects/icon-target";
+ import { useProjectIcons } from "@/projects/icons";
+ import { useHostFeatureMap } from "@/runtime/host-features";
+@@ -71,7 +72,7 @@ export function useRecentProjectCombos(): readonly RecentProjectComboViewModel[]
+     () => rowItems.host && shouldShowSidebarHostLabels({ projects, unownedWorkspaces: [] }),
+     [projects, rowItems.host],
+   );
+-  const hostBadgeByServerId = useHostBadges({ enabled: showHostBadges });
++  const hostBadgeByServerId = useToldHostBadges(useHostBadges({ enabled: showHostBadges }));
+ 
+   const iconTargets = useMemo<ProjectIconTarget[]>(() => {
+     const targets: ProjectIconTarget[] = [];
 diff --git a/packages/app/src/components/sidebar/workspaces/internal/model-provider.tsx b/packages/app/src/components/sidebar/workspaces/internal/model-provider.tsx
 index b420f59..a4068c0 100644
 --- a/packages/app/src/components/sidebar/workspaces/internal/model-provider.tsx
@@ -652,3 +673,26 @@ index ca7aa73..4579f02 100644
    const showProject = subtitle !== null && (isSubtitleDistinct || isCompact);
    if (!showProject && !hostBadge) {
      return null;
+diff --git a/packages/app/src/workspace-switcher/internal/workspace-switcher-hud.tsx b/packages/app/src/workspace-switcher/internal/workspace-switcher-hud.tsx
+index 8a6723e..dc3f455 100644
+--- a/packages/app/src/workspace-switcher/internal/workspace-switcher-hud.tsx
++++ b/packages/app/src/workspace-switcher/internal/workspace-switcher-hud.tsx
+@@ -27,6 +27,7 @@ import { useCompactTimeAgo } from "@/hooks/use-time-ago";
+ import type { HostBadgeModel } from "@/hosts/appearance";
+ import { HostBadge, HOST_BADGE_ICON_SIZE } from "@/hosts/host-badge";
+ import { useHostBadges } from "@/hosts/use-host-badges";
++import { useToldHostBadges } from "@/hosts/use-told-host-badges";
+ import {
+   createChordMatcher,
+   getDisplayPlatform,
+@@ -188,7 +189,9 @@ export function WorkspaceSwitcherHud() {
+   });
+ 
+   const hosts = useHosts();
+-  const hostBadgeByServerId = useHostBadges({ enabled: visible && hosts.length > 1 });
++  const hostBadgeByServerId = useToldHostBadges(
++    useHostBadges({ enabled: visible && hosts.length > 1 }),
++  );
+   const iconTargets = useMemo(() => {
+     if (!visible) return [];
+     const seen = new Set<string>();
