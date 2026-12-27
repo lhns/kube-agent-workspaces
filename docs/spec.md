@@ -64,7 +64,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 ## A second interface
 
 - **F1.** Beside Paseo, an interface built from the source of T3 Code, under a name and icon of its own, off unless the administrator turns it on. The same sandboxes, projects and accounts work in both; each keeps its own chats.
-- **F2.** First a small version: the sandboxes with their state, a project, a chat through the user's account. After some weeks of use the owner decides whether the rest of this spec is built for it too.
+- **F2.** First a small version: the sandboxes with their state, a project, a chat through the user's account. Then, without waiting for a decision: the Sandboxes page with delete and restore (S1 to S5), one dialog to remove a project with the sandbox as a checkbox (P3), the accounts page with models and Git (A1, A2, A4 to A7), and New project (P1). The rest after some weeks of use.
 - **F3.** The rules here hold for it as well. A wish names the interface it is for.
 
 ## Safety

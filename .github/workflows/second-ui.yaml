@@ -1,12 +1,13 @@
 # The second interface (ADR 0040): its web app, its sandbox image and the safety test. Published
 # only from main, after the tests. Upstream's tooling runs in the first job, with a token that can
-# only read and no secret; the job that may push runs none of it.
+# only read and no secret; the job that may push runs it only inside containers without the token.
 name: second-ui
 
 on:
   pull_request:
     paths: &paths [second-ui/**, image/**, internal/gateway/**, test/second-ui-safety.*, test/safety/second/**, test/no-avx2-emulated.sh,
       test/harness-requests/**, test/litellm/filter_alone.py, charts/kube-agent-workspaces/files/**,
+      internal/accounts/accounts.go, plugin/client/signin/signin.ts, .github/workflows/image.yaml,
       go.mod, .github/workflows/second-ui.yaml]
   push:
     branches: [main]
@@ -69,13 +70,11 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       # The web app as tested.
       - run: |
           gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n second-ui-web -D /tmp
           docker load </tmp/second-ui-web.tar.gz
           docker tag second-ui-web:test "$IMAGES/second-ui:$GITHUB_SHA"
-          docker push "$IMAGES/second-ui:$GITHUB_SHA"
       # On the published workspace image, so that a node has most of it already. The same push may
       # still be building that one.
       - run: |
@@ -86,4 +85,9 @@ jobs:
           echo "on workspace $workspace" >>"$GITHUB_STEP_SUMMARY"
           for _ in $(seq 100); do docker manifest inspect "$IMAGES/workspace:$workspace" >/dev/null 2>&1 && break; sleep 30; done
           docker build --build-arg "WORKSPACE_IMAGE=$IMAGES/workspace:$workspace" -t "$IMAGES/workspace-second-ui:$GITHUB_SHA" second-ui/box
+      # Built again on the published image, so tested again, before the login.
+      - run: bash second-ui/box/test.sh "$IMAGES/workspace-second-ui:$GITHUB_SHA"
+      - run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - run: |
+          docker push "$IMAGES/second-ui:$GITHUB_SHA"
           docker push "$IMAGES/workspace-second-ui:$GITHUB_SHA"
