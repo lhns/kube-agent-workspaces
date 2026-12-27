@@ -164,7 +164,29 @@ sub(about, `export function AboutSettingsPanel() {`, `import { Based } from "~/k
 // Upstream's privacy policy is about upstream's service.
 cut(about, `        <SettingsRow\n          {...setting("privacy-policy")}`, `        <SettingsRow\n          {...setting("open-source-licenses")}`);
 
-for (const file of ["api.ts", "credentials.ts", "environments.ts", "Sandboxes.tsx", "NoSandbox.tsx", "About.tsx"]) add(file);
+for (const file of [
+  "api.ts",
+  "credentials.ts",
+  "environments.ts",
+  "projects.ts",
+  "ui.tsx",
+  "Sandboxes.tsx",
+  "SandboxDialogs.tsx",
+  "NoSandbox.tsx",
+  "About.tsx",
+]) add(file);
+
+// Our pages, among the settings. Their routes are files, which the build finds.
+for (const page of ["sandboxes"]) add(`routes/_chat.settings.${page}.tsx`, `${web}/routes/_chat.settings.${page}.tsx`);
+sub(search, `  | "/settings/secrets"\n`, `  | "/settings/secrets"\n  | "/settings/sandboxes"\n`);
+sub(search, `  "/settings/secrets": msg("Secrets"),\n`, `  "/settings/secrets": msg("Secrets"),\n  "/settings/sandboxes": msg("Sandboxes"),\n`);
+sub(search, `  {\n    heading: msg("Code"),`, `  {\n    heading: msg("Platform"),\n    paths: ["/settings/sandboxes"],\n  },\n  {\n    heading: msg("Code"),`);
+sub(search, `  "/settings/secrets": null,\n`, `  "/settings/secrets": null,\n  "/settings/sandboxes": null,\n`);
+const nav = `${web}/components/settings/SettingsSidebarNav.tsx`;
+sub(nav, `  "/settings/secrets": KeyRoundIcon,\n`, `  "/settings/secrets": KeyRoundIcon,\n  "/settings/sandboxes": ServerIcon,\n`);
+// They are about no one environment.
+sub(`${web}/components/settings/SettingsScopeSentence.tsx`, `  "/settings/about",\n`, `  "/settings/about",\n  "/settings/sandboxes",\n`);
+
 // The rules Paseo's plugin has too (plugin/), in the same folders, so that their imports hold.
 for (const file of [
   "client/api.ts",
