@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "organization": "This platform",
+  "settings": {
+    "enableProviderUpdateChecks": {"value": false, "locked": true},
+    "autoUpdateProviders": {"value": false, "locked": true},
+    "enableAgentBrowserAccess": {"value": false, "locked": true},
+    "enablePreviewTunnel": {"value": false, "locked": true},
+    "enableAgentDeviceAccess": {"value": false, "locked": true},
+    "enableDeviceSupport": {"value": false, "locked": true},
+    "guestSharingEnabled": {"value": false, "locked": true},
+    "agentFeedback.mode": {"value": "off", "locked": true},
+    "defaultRuntimeMode": {"value": "auto", "locked": false}
+  },
+  "limits": {
+    "connect": false, "webhookTasks": false, "browserCookieImport": false, "previewTunnel": false,
+    "telemetry": false, "linkedEnvironments": false,
+    "providers": {"allowedDrivers": ["claudeAgent", "codex", "opencode", "acpRegistry"]},
+    "updates": {"mode": "off"}
+  }
+}

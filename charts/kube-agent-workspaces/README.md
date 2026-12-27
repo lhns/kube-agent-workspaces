@@ -112,6 +112,64 @@ config:
 - The storage limit is soft by a moment: a disk counts once the controller has listed it. Limit
   the total with a `ResourceQuota`.
 
+## A second interface
+
+Beside Paseo, over the same sandboxes: an interface built from the source of T3 Code, under a name
+of its own ([ADR 0040](../../docs/adr/0040-a-second-frontend-beside-paseo.md)). Off by default; with
+it off nothing differs. Accounts are added in Paseo and count in both. Chats are each
+interface's own.
+
+```yaml
+secondUI:
+  enabled: true
+  host: agents-app.example.com      # its web app
+  boxesHost: boxes.example.com      # its sandboxes
+  web:
+    image: ...                      # built from second-ui/web
+config:
+  profiles:
+    default:
+      image: ghcr.io/lhns/kube-agent-workspaces/workspace:<commit>
+      secondUIImage: ...            # built from second-ui/box on that workspace image
+```
+
+Neither image is published yet: build both, the sandbox's with
+`--build-arg WORKSPACE_IMAGE=<the profile's image>`.
+
+What you set up before it:
+
+1. Two DNS names with certificates, leading to the gateway's Service like `gateway.publicHost`,
+   with the same rules for the route: `Host` passed on, identity headers replaced, WebSockets.
+   **No CORS, framing or policy headers of the reverse proxy's own** on either.
+2. The sign-in proxy's session cookie for the domain above all three names (Authelia:
+   `session.cookies[].domain`), and the same access rule for them.
+3. One more rule, before that one, because a browser never sends cookies with a preflight and
+   Authelia would answer it with a redirect, which browsers refuse. The gateway answers it with
+   constants and forwards none:
+
+```yaml
+access_control:
+  rules:
+    - domain: boxes.example.com
+      methods: [OPTIONS]
+      policy: bypass
+    - domain: [agents.example.com, agents-app.example.com, boxes.example.com]
+      policy: one_factor
+```
+
+Without that rule the app opens, lists the sandboxes and connects to none of them.
+
+- A sandbox gets the second interface at its next start, if its profile names an image for it. It
+  needs 0.3 to 0.7 GB more: the pod requests 512Mi more. With a memory limit below 4Gi, one of
+  the two interfaces may run out of it, which ends the sandbox.
+- The server's database in a sandbox only moves forward: after an update of the image, the older
+  one can't read it.
+- With kube-vnet the chart makes the networks `boxes` (gateway to sandboxes, port 3773) and
+  `second-ui` (gateway to the web app).
+- A sandbox is taken as hostile: only listed paths and headers pass the gateway, both ways. Pages
+  that agents draw are static, as in Paseo.
+- In OpenCode, the default mode asks you before each command and edit.
+
 ## Private repositories
 
 A user adds a Git account once and chooses it for each sandbox that needs one

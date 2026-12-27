@@ -6,7 +6,7 @@ Served by the gateway under `/.kaw/api/v1/`, JSON only. The caller is the signed
 | --- | --- |
 | `GET me` | `{"name", "csrf", "cost"?: {"spend", "budget"}}`; also sets the CSRF cookie |
 | `GET options` | `{"profiles": [{"name", "storage"}], "grants": [{"name", "hosts"}], "maxNameLength"}`, only what the caller may use; never secret names |
-| `GET workspaces` | `{"workspaces": [Workspace]}`, only the caller's |
+| `GET workspaces` | `{"workspaces": [Workspace]}`, only the caller's; on the second interface's host also `"boxes"`, the address of its sandboxes' host ([ADR 0040](adr/0040-a-second-frontend-beside-paseo.md)) |
 | `POST workspaces` | creates one: `{"name", "repository"?: {"url", "ref"?}, "profile"?, "storage"?, "grants"?, "gitServers"?, "gitAccounts"?, "restore"?}`, answers 201 with the Workspace |
 | `GET workspaces/{name}` | one Workspace |
 | `PATCH workspaces/{name}` | `{"powerState"?, "storage"?, "grants"?, "gitServers"?, "gitAccounts"?}` |

@@ -1,0 +1,22 @@
+[
+  {
+    "id": "a000000000001",
+    "label": "Personal",
+    "harnesses": ["claude"],
+    "atAnthropic": true,
+    "key": "placeholder_a000000000001",
+    "models": [
+      { "name": "claude-sonnet-5-6", "contextWindow": 1000000, "maxOutputTokens": 128000, "efforts": ["low", "medium", "high"], "defaultEffort": "medium" },
+      { "name": "claude-haiku-5-5", "contextWindow": 200000, "maxOutputTokens": 64000 }
+    ]
+  },
+  {
+    "id": "a000000000002",
+    "label": "Work",
+    "harnesses": ["claude", "codex", "opencode", "omp"],
+    "key": "placeholder_a000000000002",
+    "models": [
+      { "name": "deepseek-v4", "label": "DeepSeek V4", "contextWindow": 128000, "maxOutputTokens": 32000, "efforts": ["high", "max"], "defaultEffort": "high" }
+    ]
+  }
+]

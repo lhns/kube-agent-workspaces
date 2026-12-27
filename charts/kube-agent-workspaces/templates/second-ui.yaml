@@ -1,0 +1,71 @@
+{{- /* The second interface's web app (ADR 0040): static files, the same for all users. The
+       gateway is its only client and adds its policy. */}}
+{{- if .Values.secondUI.enabled }}
+{{- $name := include "kaw.secondui.name" . }}
+{{- $web := .Values.secondUI.web }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "kaw.labels" (list . "-second-ui") | nindent 4 }}
+spec:
+  selector:
+    {{- include "kaw.selector" (list . "-second-ui") | nindent 4 }}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "kaw.labels" (list . "-second-ui") | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "kaw.selector" (list . "-second-ui") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "kaw.labels" (list . "-second-ui") | nindent 8 }}
+        kube-vnet/net.second-ui: ingress
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: web
+          image: {{ required "secondUI.enabled needs secondUI.web.image" $web.image }}
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /, port: http}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          {{- with $web.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+      {{- with include "kaw.placement" . | trim }}
+        {{- . | nindent 6 }}
+      {{- end }}
+{{- end }}

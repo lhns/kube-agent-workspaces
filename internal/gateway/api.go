@@ -305,7 +305,17 @@ func (h *Handler) list(r *http.Request, user string) (int, any, error) {
 		return 0, nil, err
 	}
 	slices.SortFunc(out, func(a, b Workspace) int { return cmp.Compare(a.Name, b.Name) })
-	return http.StatusOK, map[string]any{"workspaces": out}, nil
+	answer := map[string]any{"workspaces": out}
+	// Only its web app asks on its host.
+	if h.second != nil && h.second.isApp(r) {
+		answer["boxes"] = h.second.boxesURL()
+		for i := range out {
+			if h.o.Config.Profiles[out[i].Profile].SecondUIImage == "" {
+				out[i].Message = noSecondUI
+			}
+		}
+	}
+	return http.StatusOK, answer, nil
 }
 
 // decode reads exactly one JSON object with known fields.

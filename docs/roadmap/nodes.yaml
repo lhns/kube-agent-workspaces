@@ -1881,6 +1881,138 @@
   plain: The disk of a deleted sandbox can be restored for 14 days and is then deleted for good.
   notes: 'Line S5 of docs/spec.md, decided by the owner. Not tried on the cluster yet.'
 
+- id: accounts-full-requests
+  title: Claude Code gets all its features
+  track: accounts
+  kind: feature
+  state: done
+  outcome: unrated
+  evidence:
+  - PR 24
+  - docs/adr/0037-anthropic-accounts-get-all-of-claude-code.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - accounts-own-keys
+  replaced_by: []
+  lane: local
+  start: 2026-12-26
+  end: 2026-12-27
+  folded: []
+  overview: false
+  plain: The gateway lets through what current Claude Code sends, so that auto mode is checked at the vendor and web search works.
+  notes: 'Line A10 of docs/spec.md, after a message in the chat of the owner. The agents of the image run against the filter in CI. Only a real account can prove web search and auto mode; not tried on the cluster yet.'
+
+- id: accounts-live
+  title: Accounts without a restart
+  track: accounts
+  kind: feature
+  state: done
+  outcome: unrated
+  evidence:
+  - PR 26
+  - docs/adr/0038-running-sandboxes-follow-the-accounts.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - accounts-own-keys
+  replaced_by: []
+  lane: local
+  start: 2026-12-26
+  end: 2026-12-27
+  folded: []
+  overview: false
+  plain: A new, changed or removed account counts in running sandboxes within seconds, and running answers go on.
+  notes: 'Line A9 of docs/spec.md. Measured in the test cluster: 1.7 s from adding an account to its first answer. Not tried on the cluster of the owner yet.'
+
+- id: frontend-honest-signins
+  title: The interface says sign-ins truly
+  track: frontend
+  kind: feature
+  state: done
+  outcome: unrated
+  evidence:
+  - PR 25
+  - docs/spec.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-projects-apart
+  replaced_by: []
+  lane: local
+  start: 2026-12-26
+  end: 2026-12-27
+  folded: []
+  overview: false
+  plain: The model selector lists only sign-ins that exist, and a missing one is a sentence with a button instead of an error.
+  notes: 'Lines A1, A7, A8 and P4 of docs/spec.md, from screenshots of the owner. Merged with PR 26, not tried on the cluster yet.'
+
+- id: frontend-one-look
+  title: The same name and icon everywhere
+  track: frontend
+  kind: feature
+  state: done
+  outcome: unrated
+  evidence:
+  - PR 27
+  - docs/spec.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-honest-signins
+  replaced_by: []
+  lane: local
+  start: 2026-12-26
+  end: 2026-12-27
+  folded: []
+  overview: false
+  plain: An agent looks the same in tabs, sidebar and settings, and a sandbox is not named where it repeats the project.
+  notes: 'Line R7 of docs/spec.md, first step after an audit of the whole interface with 25 findings. Not tried on the cluster yet.'
+
+- id: frontend-true-states
+  title: Only show what is so
+  track: frontend
+  kind: feature
+  state: in-progress
+  outcome: unrated
+  evidence:
+  - docs/spec.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-one-look
+  replaced_by: []
+  lane: local
+  start: 2026-12-27
+  end: ''
+  folded: []
+  overview: false
+  plain: A stopped sandbox says so and can be started from the chat, and a new tab keeps the chosen account.
+  notes: 'Second step after the audit. Done when: merged and tried on the cluster.'
+
+- id: frontend-second-ui
+  title: A second interface beside Paseo
+  track: frontend
+  kind: feature
+  state: in-progress
+  outcome: unrated
+  evidence:
+  - PR 28
+  - docs/adr/0040-a-second-frontend-beside-paseo.md
+  - docs/research/second-ui.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-plugin
+  replaced_by: []
+  lane: local
+  start: 2026-12-26
+  end: ''
+  folded: []
+  overview: false
+  plain: An interface built from the source of T3 Code works on the same sandboxes and accounts, and is off by default.
+  notes: 'Lines F1 to F3 of docs/spec.md, asked for by the owner. The small version is merged; its image is not published. Measured on the cluster: two containers of one pod can not share locks on a volume under gVisor, so both servers run in one. Done when: the owner used it on the cluster and decided whether the rest is built.'
+
 - id: frontend-voice
   title: Speak to the agents
   track: frontend
