@@ -255,7 +255,7 @@ with sync_playwright() as p:
         row = lambda n: pg.locator(f'[data-sandbox="{n}"]')
         expect(row("a")).to_contain_text("Running")
         expect(row("rogue")).to_contain_text("Waiting for the interface")
-        expect(row("off")).to_contain_text("Off")
+        expect(row("off")).to_contain_text("Stopped")
         ok("it can't pose as another sandbox", True)
         if not control:
             row("off").get_by_role("button", name="Start").click()
@@ -264,6 +264,8 @@ with sync_playwright() as p:
         pg.keyboard.press("Escape")
 
     check("the list of sandboxes", sandboxes, pg)
+    # Also where the check failed: the dialog would cover the rest.
+    pg.keyboard.press("Escape")
     if control:
         # Without the rules the same things do get through: what is checked below is real.
         def leaks():

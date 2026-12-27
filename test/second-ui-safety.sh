@@ -79,6 +79,9 @@ docker cp "$files/files/." "$name-ui:/tmp/demo"
 docker exec "$name-ui" tar -C /tmp/demo -cf /tmp/demo.tar .
 docker exec "$name-ui" cat /tmp/demo.tar | docker exec -i "$name-box" sh -c 'mkdir -p ~/demo && tar -C ~/demo -xf -'
 docker exec "$name-box" sh -c 'cd ~/demo && git init -q && git add -A && git -c user.name=a -c user.email=a@b commit -qm demo'
+# Full access, the most a user may set: the stand-in can't judge a tool call as "auto" asks.
+docker exec "$name-box" node -e 'const fs=require("fs"),f="/home/paseo/.t3/userdata/settings.json",s=JSON.parse(fs.readFileSync(f));s.defaultRuntimeMode="full-access";fs.writeFileSync(f,JSON.stringify(s))'
+sleep 5
 t3() { docker exec -e HOME=/home/paseo "$name-box" timeout 90 /opt/second-ui/t3 "$@"; }
 t3 project add /home/paseo/demo --title Demo
 thread() { # TITLE PROMPT
