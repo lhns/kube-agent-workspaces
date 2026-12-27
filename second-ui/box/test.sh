@@ -17,6 +17,7 @@ cleanup
 
 fail() {
   echo "FAIL: $*" >&2
+  [ -z "${looked:-}" ] || echo "$looked offers: $(run node /tmp/shown.js "$looked" 2>&1 | head -c 300)" >&2
   run sh -c 'cd ~/.t3; grep -H -E "checkedAt|\"slug\"|\"status\"|\"message\"" caches/kaw-omp-*.json; grep -c KAW userdata/settings.json; cat ~/.kaw/omp.json' >&2 2>/dev/null || true
   docker logs --tail 40 "$name" 2>&1 | cut -c1-300 >&2 || true
   exit 1
@@ -35,6 +36,9 @@ within() {
 paseo() { run curl -fsS http://127.0.0.1:6767/api/health; }
 second() { run curl -fsS -m 3 http://127.0.0.1:3773/.well-known/t3/environment; }
 
+# As on a cloud's machine (CI's runners are Amazon's): omp and OpenCode then list that cloud's
+# models, which are no account's.
+cloud=(-e AWS_ACCESS_KEY_ID=made-up -e AWS_SECRET_ACCESS_KEY=made-up)
 # start [docker run options]
 start() {
   cleanup
@@ -43,7 +47,7 @@ start() {
     -c 'printf %s "$LIST" >/a/accounts.json && chown -R 1000:1000 /a'
   docker run -d --name "$name" --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges \
     --memory "${KAW_TEST_MEMORY:-6g}" -e PASEO_SERVER_ID=srv_test -e LITELLM_BASE_URL=http://127.0.0.1:8999/v1 \
-    -e LITELLM_API_KEY=placeholder -e "KAW_ACCOUNTS=$(cat "$here/accounts.sample.json")" "$@" \
+    -e LITELLM_API_KEY=placeholder -e "KAW_ACCOUNTS=$(cat "$here/accounts.sample.json")" "${cloud[@]}" "$@" \
     -v "$name-accounts:/etc/kaw/accounts" "$image" >/dev/null
   within 120 "Paseo doesn't answer" paseo
 }
@@ -69,13 +73,18 @@ const { models } = JSON.parse(fs.readFileSync(`${base}caches/${id}.json`));
 console.log(models.map((m) => m.slug).filter((m) => !hidden.includes(m)).sort().join(" "));
 JS
 docker cp "$(cd /tmp && { pwd -W 2>/dev/null || pwd; })/shown.js" "$name:/tmp/shown.js"
-shown() { [ "$(run node /tmp/shown.js "$1" 2>/dev/null)" = "$2" ]; }
+shown() { looked=$1; [ "$(run node /tmp/shown.js "$1" 2>/dev/null)" = "$2" ]; }
+# Only once they have answered does "no other" say something.
+for id in kaw-omp-a000000000002 kaw-opencode; do
+  within 120 "$id hasn't listed the cloud's models: the check below would show nothing" \
+    run grep -q amazon-bedrock "/home/paseo/.t3/caches/$id.json"
+done
 for expected in "kaw-omp-a000000000002=kaw-a000000000002/deepseek-v4" "kaw-claude-a000000000001=claude-haiku-5-5 claude-sonnet-5-6" "kaw-claude-a000000000002=deepseek-v4" \
   "kaw-codex-a000000000002=deepseek-v4" "kaw-opencode=kaw-a000000000002/deepseek-v4"; do
-  within 60 "${expected%%=*} offers $(run node /tmp/shown.js "${expected%%=*}" 2>&1 | head -c 300), not ${expected#*=}" \
+  within 60 "${expected%%=*} doesn't offer ${expected#*=}" \
     shown "${expected%%=*}" "${expected#*=}"
 done
-ok "each instance offers its account's models and no other"
+ok "each instance offers its account's models and no other, also on a cloud's machine"
 
 list() { run node -e 'const fs=require("fs"),a=JSON.parse(process.env.KAW_ACCOUNTS);'"$1"';fs.writeFileSync("/etc/kaw/accounts/accounts.json",JSON.stringify(a))'; }
 
@@ -129,3 +138,20 @@ start -e KAW_SECOND_UI_MAX_MB=1
 within 60 "the memory guard doesn't act" sh -c "docker logs $name 2>&1 | grep 'starts again'"
 paseo >/dev/null || fail "Paseo ended with the guard"
 ok "a second server over its memory starts again, Paseo untouched"
+
+# A machine so busy that omp and OpenCode start too slowly for the server's check of them
+# (slow-start.sh, as root to put its wrappers in place).
+cleanup
+docker create --name "$name" --user 0 -e PASEO_SERVER_ID=srv_test -e LITELLM_BASE_URL=http://127.0.0.1:8999/v1 \
+  -e LITELLM_API_KEY=placeholder -e "KAW_ACCOUNTS=$(cat "$here/accounts.sample.json")" \
+  --entrypoint /usr/bin/tini "$image" -- sh /tmp/slow-start.sh >/dev/null
+docker cp "$here/slow-start.sh" "$name:/tmp/slow-start.sh"
+docker start "$name" >/dev/null
+docker cp "$(cd /tmp && { pwd -W 2>/dev/null || pwd; })/shown.js" "$name:/tmp/shown.js"
+# The image's user, whose home it reads.
+run() { docker exec -u paseo -e HOME=/home/paseo "$name" "$@"; }
+within 120 "the second server doesn't answer" second
+within 30 "a slow omp: its account's models aren't offered" shown kaw-omp-a000000000002 kaw-a000000000002/deepseek-v4
+ok "a slow omp's models are offered before it has answered"
+within 240 "a slow OpenCode stays without its models" shown kaw-opencode kaw-a000000000002/deepseek-v4
+ok "a slow OpenCode gets its models once it answers, not minutes later"

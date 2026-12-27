@@ -8,7 +8,8 @@ const fs = require("fs");
 const path = require("path");
 
 const { HOME, T3CODE_HOME, KAW_ACCOUNTS, KAW_ACCOUNTS_FILE, LITELLM_BASE_URL: baseURL } = process.env;
-const file = path.join(T3CODE_HOME || path.join(HOME, ".t3"), "userdata/settings.json");
+const base = T3CODE_HOME || path.join(HOME, ".t3");
+const file = path.join(base, "userdata/settings.json");
 const accountsFile = KAW_ACCOUNTS_FILE || "/etc/kaw/accounts/accounts.json";
 // The server adds its own list of models to every instance: what an account lacks is hidden.
 const known = Object.fromEntries(
@@ -29,6 +30,19 @@ const mark = (file) => crypto.createHash("sha256").update(read(file) ?? "").dige
 // An account's instance has a colour, so that the picker shows whose it is even where it is the
 // only one of its agent.
 const colour = "#64748b";
+
+// The models the server last found for an instance, and when it last failed to find any.
+function found(id) {
+  try {
+    const c = JSON.parse(read(path.join(base, `caches/${id}.json`)));
+    return { models: c.models.map((m) => m.slug), failed: c.status === "error" && !c.models.length ? c.checkedAt : undefined };
+  } catch {
+    return { models: [] };
+  }
+}
+// omp and OpenCode also offer whatever else they come across, such as a cloud's models on a machine
+// of that cloud: all but the accounts' is hidden (A7).
+const only = (own, ...others) => ({ hiddenModels: [...new Set(others.flat())].filter((m) => !own.includes(m)), modelOrder: own });
 
 // omp asks for its models only when an instance starts: one per account, so that a change of one
 // ends no other's answers. Each gets every provider of the file and hides the others'.
@@ -119,6 +133,7 @@ function codex(a) {
   };
 }
 
+// Also returns which instances' lists are cut down to "own".
 function ours(accounts) {
   const instances = {};
   const models = {};
@@ -134,7 +149,12 @@ function ours(accounts) {
     }
   }
   // One for all: the accounts are its providers, in the file litellm-setup.js writes.
-  if (accounts.some((a) => a.harnesses.includes("opencode")))
+  const shared = accounts.filter((a) => a.harnesses.includes("opencode"));
+  if (shared.length) {
+    const own = shared.flatMap((a) => (a.models ?? []).map((m) => `kaw-${a.id}/${m.name}`));
+    const listed = found("kaw-opencode").models;
+    // The administrator's too.
+    models["kaw-opencode"] = only([...own, ...listed.filter((m) => m.startsWith("litellm/"))], listed);
     instances["kaw-opencode"] = {
       driver: "opencode",
       displayName: "OpenCode",
@@ -142,6 +162,7 @@ function ours(accounts) {
       environment: env({ OPENCODE_CONFIG_CONTENT: JSON.stringify({ disabled_providers: ["opencode"] }) }),
       config: { binaryPath: "/usr/local/bin/opencode" },
     };
+  }
   const providers = ompFile();
   for (const a of accounts) {
     if (!a.models?.length || !a.harnesses.includes("omp")) continue;
@@ -150,12 +171,19 @@ function ours(accounts) {
       driver: "acpRegistry",
       displayName: `omp · ${a.label}`,
       accentColor: colour,
-      environment: env({ KAW_CATALOG: ompMark(a, providers) }),
-      config: { source: "local", commandPath: "/opt/harness/bin/omp", commandArgs: ["acp"] },
+      // On a machine of Amazon's omp would take its cloud's models for usable.
+      environment: env({ KAW_CATALOG: ompMark(a, providers), AWS_EC2_METADATA_DISABLED: "true" }),
+      config: {
+        source: "local",
+        commandPath: "/opt/harness/bin/omp",
+        commandArgs: ["acp"],
+        customModels: a.models.map((m) => ({ slug: `kaw-${a.id}/${m.name}`, name: m.label ?? m.name })),
+      },
     };
     const own = a.models.map((m) => `kaw-${a.id}/${m.name}`);
     const all = Object.entries(providers).flatMap(([name, p]) => p.models.map((m) => `${name}/${m.id}`));
-    models[id] = { hiddenModels: all.filter((m) => !own.includes(m)), modelOrder: own };
+    // "default" stands for them until omp has answered.
+    models[id] = only(own, all, found(id).models, "default");
   }
   return { instances, models };
 }
@@ -172,6 +200,14 @@ function apply(accounts) {
     // Whether it shows, and in which colour, is the user's to say.
     instance.enabled = old[id]?.enabled ?? true;
     if (old[id]?.accentColor) instance.accentColor = old[id].accentColor;
+    // An OpenCode that started too slowly offers nothing until the server looks again, minutes
+    // later. A changed instance is looked at at once, and one without models has no answer to
+    // end. At most once a minute.
+    if (id !== "kaw-opencode") continue;
+    const last = old[id]?.environment?.find((e) => e.name === "KAW_RETRY")?.value;
+    const { failed } = found(id);
+    const retry = failed && !(Date.parse(failed) - Date.parse(last) < 60000) ? failed : last;
+    if (retry) instance.environment = [...instance.environment, ...env({ KAW_RETRY: retry })];
   }
   settings.providerInstances = { ...notOurs(old), ...instances };
   // The server's own instances use a sign-in made inside the sandbox, of which there is none:
@@ -201,7 +237,11 @@ function step(atOnce) {
   const listed = list();
   const accounts = JSON.parse(listed);
   const providers = ompFile();
-  const state = [listed, ...accounts.map((a) => mark(catalog(a)) + ompMark(a, providers))].join("\n");
+  const state = [
+    listed,
+    ...accounts.map((a) => mark(catalog(a)) + ompMark(a, providers)),
+    ...ids.map((id) => JSON.stringify(found(id))),
+  ].join("\n");
   if (state === applied) {
     const has = JSON.parse(read(file) ?? "{}").providerInstances ?? {};
     if (ids.every((id) => id in has)) return;
