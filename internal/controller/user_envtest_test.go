@@ -105,9 +105,13 @@ func TestOwnerGetsHomeServer(t *testing.T) {
 	if strings.Contains(hostList(t, carol), "dave") || strings.Contains(hostList(t, dave), "carol") {
 		t.Error("another user's workspace is listed")
 	}
-	// The workspace joins its owner's network and no shared one.
+	// The workspace joins its owner's network, and of the shared ones only the gateway's, where
+	// sandboxes accept and never connect, so they don't reach each other (ADR 0041).
 	labels, _, _ := unstructured.NestedStringMap(sandboxSpec(t, "carol-one"), "spec", "podTemplate", "metadata", "labels")
 	for k, v := range labels {
+		if k == "kube-vnet/net.boxes" && v == "ingress" {
+			continue
+		}
 		if strings.HasPrefix(k, "kube-vnet/") && k != "kube-vnet/net.carol-one-proxy" && (k != "kube-vnet/net."+names.Home(carol) || v != "ingress") {
 			t.Errorf("label %s=%s", k, v)
 		}

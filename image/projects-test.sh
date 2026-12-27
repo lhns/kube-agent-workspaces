@@ -30,7 +30,7 @@ within() { # SECONDS WHAT COMMAND...
     sleep 1
   done
 }
-# As the gateway asks.
+# As the gateway asks. The proxy's variables are set as in a pod, so nothing here may go there.
 state() { run curl -fsS -m 5 http://127.0.0.1:3775/; }
 said() { grep -qF -- "$1" <<<"$(state)"; }
 list() { docker exec -i "$name" sh -c 'cat >/etc/kaw/projects/projects.json' <<<"$1"; }
@@ -51,6 +51,7 @@ docker run --rm --name "$name" --user 0 -v "$name-list:/l" --mount "type=volume,
   --mount "type=volume,src=$name-work,dst=/w,volume-nocopy" -e "LIST=[$folder]" --entrypoint sh "$image" \
   -c 'printf %s "$LIST" >/l/projects.json && chown -R 1000:1000 /l /h /w'
 docker run -d --name "$name" --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges --memory "${KAW_TEST_MEMORY:-6g}" \
+  -e HTTPS_PROXY=http://127.0.0.1:9 -e HTTP_PROXY=http://127.0.0.1:9 -e 'NO_PROXY=localhost,127.0.0.1,0.0.0.0,::1,[::1]' \
   -e PASEO_SERVER_ID=srv_projects -e GIT_SSL_CAINFO=/home/paseo/git/ca.pem -v "$name-list:/etc/kaw/projects" \
   --mount "type=volume,src=$name-home,dst=/home/paseo,volume-nocopy" --mount "type=volume,src=$name-work,dst=/workspace,volume-nocopy" \
   "$image" >/dev/null

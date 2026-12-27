@@ -35,11 +35,12 @@ class Failure extends Error {
   }
 }
 
-// By ID: {attempt, state, code?, text?, noBranch?, made?, firstTry?}. "made": the folder is this
+// By ID: {attempt, state, code?, text?, noBranch?, made?}. "made": the folder is this
 // project's own.
 let records = {};
 try {
-  records = JSON.parse(fs.readFileSync(recordFile, "utf8")) ?? {};
+  const kept = JSON.parse(fs.readFileSync(recordFile, "utf8"));
+  if (kept && typeof kept === "object") records = kept;
 } catch {
   // Missing or broken: nothing was done.
 }
@@ -59,6 +60,7 @@ function save() {
 // the signal comes or the time is over.
 function run(command, args, { signal, timeout, env } = {}) {
   return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(new Failure("other", "taken off the list"));
     const child = spawn(command, args, { detached: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...env } });
     let out = "";
     let late = false;
@@ -132,14 +134,15 @@ async function clone(entry, record, folder, signal) {
   if (record.made && !free() && !stat(beside)) return;
   record.made = false;
   try {
-    record.firstTry ??= Date.now();
+    // Not kept: at the next start the proxy is new again.
+    const began = Date.now();
     save();
     for (;;) {
       if (!free()) throw new Failure("exists");
       clear();
       const { code, out } = await git(["clone", "--", entry.url, beside], { signal, timeout: CLONE_MOST });
       if (code === 0) break;
-      const settling = (entry.accessChanged || noProxyYet(out)) && Date.now() - record.firstTry < SETTLING;
+      const settling = (entry.accessChanged || noProxyYet(out)) && Date.now() - began < SETTLING;
       if (!settling) throw failure(out);
       await pause(5 * SECOND);
       if (signal.aborted) return;
