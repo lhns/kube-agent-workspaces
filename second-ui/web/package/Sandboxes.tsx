@@ -9,7 +9,7 @@ import { Button } from "../components/ui/button";
 import { SidebarMenuButton, SidebarMenuItem } from "../components/ui/sidebar";
 import { answering, api } from "./api";
 import { useSandboxProjects } from "./projects";
-import { OUTDATED, RestartButton, useAnswering, useIsOutdated, useRestarting } from "./restart";
+import { isOutdated, OUTDATED, RestartButton, useAnswering, useRestarting } from "./restart";
 import type { Disk, Workspace } from "./rules/client/api";
 import {
   costText,
@@ -180,7 +180,7 @@ function Card({ workspace, projects, canAccess, onDone, ask }: {
   const { name, phase, cost, serverID, powerState } = workspace;
   const restarting = useRestarting(name);
   const answers = useAnswering(serverID);
-  const outdated = useIsOutdated(workspace) || Boolean(restarting);
+  const outdated = isOutdated(workspace) || Boolean(restarting);
   // Still listed for a while after it was deleted.
   if (isDeleting(localStorage, workspace)) {
     return (

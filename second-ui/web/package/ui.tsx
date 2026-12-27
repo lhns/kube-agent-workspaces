@@ -14,6 +14,7 @@ import {
 } from "../components/ui/dialog";
 import { Input, type InputProps } from "../components/ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../components/ui/select";
+import { Toggle, ToggleGroup } from "../components/ui/toggle-group";
 import { cn } from "../lib/utils";
 import { ApiError } from "./rules/client/api";
 
@@ -141,6 +142,32 @@ export function Choice({ label, value, options, onChange }: {
         </SelectPopup>
       </Select>
     </div>
+  );
+}
+
+// One of a few, as upstream's segmented control: not buttons, which would look like actions.
+export function Segmented<T extends string>({ label, value, options, onChange }: {
+  label: string;
+  value: T;
+  options: ReadonlyArray<{ value: T; label: string }>;
+  onChange(value: T): void;
+}) {
+  return (
+    <ToggleGroup
+      variant="segmented"
+      aria-label={label}
+      value={[value]}
+      onValueChange={(next) => {
+        const chosen = options.find((o) => o.value === next[0]);
+        if (chosen) onChange(chosen.value);
+      }}
+    >
+      {options.map((o) => (
+        <Toggle key={o.value} value={o.value}>
+          {o.label}
+        </Toggle>
+      ))}
+    </ToggleGroup>
   );
 }
 

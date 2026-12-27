@@ -70,9 +70,9 @@ accounts() { # BOX JSON
 account='{"id":"a000000000001","label":"Claude","harnesses":["claude"],"atAnthropic":true,"key":"placeholder_a000000000001",'
 account+='"models":[{"name":"claude-sonnet-5-6","contextWindow":1000000,"maxOutputTokens":128000}]}'
 
-run() { # DEVICE SCENARIO BOXES
+run() { # DEVICE SCENARIO BOXES [SANDBOXES FROM BEFORE THE SECOND INTERFACE]
   docker exec "$name-ui" sh -c 'pkill -x front; sleep 1' >/dev/null 2>&1 || true
-  docker exec -d "$name-ui" sh -c "exec /tmp/front -accounts -boxes '$3' >/tmp/front.log 2>&1"
+  docker exec -d "$name-ui" sh -c "exec /tmp/front -accounts -boxes '$3' -old '${4:-}' >/tmp/front.log 2>&1"
   sleep 2
   docker exec "$name-ui" python3 /tmp/pages.py "$1" "$2"
 }
@@ -83,7 +83,7 @@ for device in ${KAW_DEVICES:-computer phone}; do
   sandbox a
   sandbox b
   run "$device" empty ""
-  run "$device" outdated "old=http://127.0.0.1:1"
+  run "$device" outdated "old=http://127.0.0.1:1" old
   project a web-shop "Web shop"
   project a notes "Notes"
   run "$device" nobody "a=http://a:3773,off"
@@ -101,6 +101,8 @@ for device in ${KAW_DEVICES:-computer phone}; do
   docker exec -e HOME=/home/paseo "$name-a" timeout 90 /opt/second-ui/t3 project add /workspace/extra --title Extra
   wait $pages
   run "$device" one "a=http://a:3773,off"
+  # Removing a project leaves its files.
+  docker exec "$name-a" test -d /home/paseo/notes
   project a shop "Web shop"
   project b recipes "Recipes"
   project b garden "Garden planner"

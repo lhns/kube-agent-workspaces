@@ -53,6 +53,7 @@ func main() {
 	ids := flag.String("id", "", "print the server ID of this sandbox and stop")
 	naive := flag.Bool("naive", false, "the control: no rules")
 	beyond := flag.Bool("outside", false, "be the outside")
+	old := flag.String("old", "", "sandboxes that are from before the second interface, by name")
 	pages := flag.Bool("accounts", false, "with accounts and a little of the controller (standin.go)")
 	flag.Parse()
 	if *beyond {
@@ -123,6 +124,7 @@ func main() {
 		gw = control(h, addresses)
 	}
 	var mu sync.Mutex
+	before := newBefore(*old)
 	changes := []string{}
 	check(serve(*listen, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -151,6 +153,13 @@ func main() {
 				return
 			}
 			r.Header.Set("Remote-User", "alice")
+		}
+		if r.URL.Path == "/.kaw/api/v1/workspaces" && r.Method == http.MethodGet {
+			before.say(gw, w, r)
+			return
+		}
+		if name, ok := strings.CutPrefix(r.URL.Path, "/.kaw/api/v1/workspaces/"); ok && r.Method == http.MethodPatch {
+			before.restarted(name)
 		}
 		if strings.HasPrefix(r.URL.Path, "/.kaw/") && r.Method != http.MethodGet {
 			rec := &status{ResponseWriter: w, code: http.StatusOK}

@@ -36,6 +36,7 @@ jobs:
       - run: bash test/no-avx2-emulated.sh workspace-second-ui:test
       # Fails if a change no longer matches upstream's source, or its name or logo is left.
       - run: docker build --build-context rules=plugin -t second-ui-web:test second-ui/web
+      - run: docker build --build-context rules=plugin --target check --output type=cacheonly second-ui/web
       - run: CGO_ENABLED=0 go build -o /tmp/second-ui-front ./test/safety/second/front
       - run: bash test/second-ui-safety.sh second-ui-web:test workspace-second-ui:test /tmp/second-ui-front
       - run: bash test/second-ui-pages.sh second-ui-web:test workspace-second-ui:test /tmp/second-ui-front

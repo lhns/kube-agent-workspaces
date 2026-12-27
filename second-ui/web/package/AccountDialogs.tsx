@@ -13,7 +13,7 @@ import { otherKind, vendorChoices } from "./rules/client/account/vendors";
 import type { Account, Accounts, TestResult, Vendor } from "./rules/client/api";
 import { toggle } from "./rules/client/model";
 import { SignIn } from "./SignIn";
-import { Ask, Check, Choice, Field, Modal, Text, useAction } from "./ui";
+import { Ask, Check, Choice, Field, Modal, Segmented, Text, useAction } from "./ui";
 
 // Where a sign-in to a model account comes back to.
 export const HERE = "accounts";
@@ -129,20 +129,7 @@ export function AddAccountDialog({ accounts, onAdded, onClose }: { accounts: Acc
         }}
       />
       {choice && choice.ways.length > 1 ? (
-        <div className="flex gap-2" role="group" aria-label="Way">
-          {choice.ways.map((w) => (
-            <Button
-              key={w.provider.id}
-              type="button"
-              size="sm"
-              variant={w.provider.id === chosen ? "default" : "outline"}
-              aria-pressed={w.provider.id === chosen}
-              onClick={() => choose(w.provider.id)}
-            >
-              {w.label}
-            </Button>
-          ))}
-        </div>
+        <Segmented label="Way" value={chosen} options={choice.ways.map((w) => ({ value: w.provider.id, label: w.label }))} onChange={(id) => choose(id)} />
       ) : null}
       {signsIn ? (
         <>

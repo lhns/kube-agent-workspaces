@@ -37,6 +37,11 @@ RUN cd /src/apps/web && VITE_HOSTED_APP_CHANNEL=latest T3CODE_WEB_SOURCEMAP=0 pn
 
 RUN APP_NAME="$APP_NAME" node /kaw/brand.mjs /upstream /src/apps/web/dist
 
+# For CI (--target check): the build strips types without looking at them.
+FROM build AS check
+COPY typecheck.mjs /kaw/
+RUN node /kaw/typecheck.mjs
+
 FROM nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
 LABEL org.opencontainers.image.source=https://github.com/lhns/kube-agent-workspaces
 # Upstream's licence and notices go with the image, beside what is served.

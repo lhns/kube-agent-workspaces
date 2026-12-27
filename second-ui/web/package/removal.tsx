@@ -74,9 +74,13 @@ export async function confirmRemoval(message: string, members: ReadonlyArray<Rem
   const sandboxes = await emptied(members);
   const options = sandboxes.length ? await api.options().catch(() => undefined) : undefined;
   const ticked = new Set(sandboxes.map((s) => s.name));
+  // Upstream's question, without its path and what it says of its own workings, with the name
+  // users see, which apply.mjs puts in.
+  const [question] = message.split("\n");
   // Never the browser's own box (R6): without the app's there is no question, and no removal.
-  const confirmed = await requestConfirmDialog(message, {
+  const confirmed = await requestConfirmDialog(`${question}\nIts threads are deleted from {APP}. The files stay.`, {
     variant: "destructive",
+    confirmLabel: "Remove",
     ...(sandboxes.length
       ? { details: <Going sandboxes={sandboxes} ticked={ticked} days={options ? options.keptDiskDays : null} /> }
       : {}),

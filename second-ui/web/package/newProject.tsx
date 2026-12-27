@@ -32,7 +32,7 @@ import {
 } from "./rules/client/model";
 import { checkProject, placeFor, repositoryName } from "./rules/shared/project-rules";
 import { SandboxFields, useGitAccounts } from "./SandboxDialogs";
-import { Choice, Field, Modal, problem as said, Said, Text, useAction, useLoad } from "./ui";
+import { Choice, Field, Modal, problem as said, Said, Segmented, Text, useAction, useLoad } from "./ui";
 
 // Whether the dialog is open: it is asked for from many places and drawn once.
 let open = false;
@@ -266,13 +266,12 @@ function Form({ onMade, onClose }: { onMade(sandbox: Workspace, project: Project
       }
     >
       <Outdated />
-      <div className="flex gap-2" role="tablist" aria-label="Kind">
-        {[false, true].map((value) => (
-          <Button key={String(value)} type="button" role="tab" size="sm" aria-selected={git === value} variant={git === value ? "default" : "outline"} onClick={() => setGit(value)}>
-            {value ? "Git" : "Empty"}
-          </Button>
-        ))}
-      </div>
+      <Segmented
+        label="Kind"
+        value={git ? "git" : "empty"}
+        options={[{ value: "empty", label: "Empty" }, { value: "git", label: "Git" }]}
+        onChange={(kind) => setGit(kind === "git")}
+      />
       {git ? (
         <>
           <Field

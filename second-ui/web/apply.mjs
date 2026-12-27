@@ -17,6 +17,14 @@ function sub(file, from, to) {
   writeFileSync(path, text.replace(from, () => to));
 }
 
+// Every occurrence, of which there must be one: for words upstream uses in several places.
+function all(file, from, to) {
+  const path = join(root, file);
+  const text = readFileSync(path, "utf8");
+  if (!text.includes(from)) throw new Error(`${file}: no match of ${JSON.stringify(from)}`);
+  writeFileSync(path, text.replaceAll(from, () => to));
+}
+
 // Removes from the one match of "from" up to the one of "until", which stays.
 function cut(file, from, until) {
   const path = join(root, file);
@@ -117,7 +125,14 @@ sub(
 // Pages for what is off in a sandbox or isn't ours: sharing, devices, the browser, "Wrapped".
 const search = `${web}/components/settings/settingsSearch.ts`;
 sub(search, `      "/settings/browser",\n      "/settings/devices",\n`, ``);
-sub(search, `"/settings/connections", "/settings/access", "/settings/secrets"`, `"/settings/connections", "/settings/secrets"`);
+// Nor the page of environments: they are the sandboxes, which have their own (its route leads there).
+sub(search, `"/settings/connections", "/settings/access", "/settings/secrets"`, `"/settings/secrets"`);
+sub(
+  search,
+  `  return items.filter(\n    (item) =>\n      (!item.cloudOnly`,
+  `  return items.filter(\n    (item) =>\n      item.to !== "/settings/connections" &&\n      (!item.cloudOnly`,
+);
+sub(search, `  return settingsForThisPlatform(items)\n`, `  return settingsForThisPlatform(items.filter((item) => item.to !== "/settings/connections"))\n`);
 sub(
   chrome,
   `          <SidebarUtilityItem
@@ -186,7 +201,7 @@ for (const file of [
 ]) add(file);
 
 // Our pages, among the settings. Their routes are files, which the build finds.
-for (const page of ["sandboxes", "accounts"]) add(`routes/_chat.settings.${page}.tsx`, `${web}/routes/_chat.settings.${page}.tsx`);
+for (const page of ["sandboxes", "accounts", "connections"]) add(`routes/_chat.settings.${page}.tsx`, `${web}/routes/_chat.settings.${page}.tsx`);
 sub(search, `  | "/settings/secrets"\n`, `  | "/settings/secrets"\n  | "/settings/sandboxes"\n  | "/settings/accounts"\n`);
 sub(search, `  "/settings/secrets": msg("Secrets"),\n`, `  "/settings/secrets": msg("Secrets"),\n  "/settings/sandboxes": msg("Sandboxes"),\n  "/settings/accounts": msg("Accounts"),\n`);
 sub(search, `  {\n    heading: msg("Code"),`, `  {\n    heading: msg("Platform"),\n    paths: ["/settings/sandboxes", "/settings/accounts"],\n  },\n  {\n    heading: msg("Code"),`);
@@ -293,6 +308,47 @@ sub(
 `,
 );
 writeFileSync(join(root, hero), `import { Outdated } from "~/kaw/restart";\n${readFileSync(join(root, hero), "utf8")}`);
+
+// The one confirm that says what it does on its button: removing a project.
+const confirms = `${web}/confirmDialog.ts`;
+sub(confirms, `  readonly details?: ReactNode;\n};`, `  readonly details?: ReactNode;\n  readonly confirmLabel?: string;\n};`);
+sub(confirms, `  readonly details: ReactNode;\n};`, `  readonly details: ReactNode;\n  readonly confirmLabel: string | undefined;\n};`);
+sub(confirms, `details } = next;`, `details, confirmLabel } = next;`);
+sub(confirms, `initialFocus, details });`, `initialFocus, details, confirmLabel });`);
+sub(confirms, `          details: options?.details,\n`, `          details: options?.details,\n          confirmLabel: options?.confirmLabel,\n`);
+sub(
+  `${web}/components/ConfirmDialogHost.tsx`,
+  `            <Button variant={confirmVariant} onClick={onConfirm}>\n              <T>Confirm</T>`,
+  `            <Button variant={confirmVariant} onClick={onConfirm}>\n              {(state.status !== "idle" && state.confirmLabel) || <T>Confirm</T>}`,
+);
+sub(`${web}/kaw/removal.tsx`, `{APP}`, name);
+
+// "Add project" opens our New project: one name for it. And a sandbox is called one.
+for (const file of [
+  "components/chat/DraftHeroHeadline.tsx",
+  "components/Sidebar.tsx",
+  "components/settings/ProjectsSettings.tsx",
+  "components/NoProjectsHero.tsx",
+  "components/pullRequest/PullRequestListEmptyState.tsx",
+  "components/CommandPalette.tsx",
+  "components/sidebar/SidebarProjectScopeMenu.tsx",
+  "components/sidebar/SidebarFolderDrop.tsx",
+]) all(`${web}/${file}`, "Add project", "New project");
+for (const file of [
+  "components/chat/DraftHeroHeadline.tsx",
+  "components/NoProjectsHero.tsx",
+  "components/pullRequest/PullRequestListEmptyState.tsx",
+  "components/issue/IssuesPage.tsx",
+  "components/settings/ProjectSettingsPanel.tsx",
+  "components/settings/AcpSessionManagementSection.tsx",
+]) all(`${web}/${file}`, "Add a project", "Create a project");
+for (const file of [
+  "components/settings/SettingsScopeSentence.tsx",
+  "components/sidebar/SidebarEnvironmentFilter.tsx",
+  "components/sidebar/SidebarProjectScopeMenu.tsx",
+  "components/usage/UsagePage.tsx",
+  "components/usage/UsagePriceOverrides.tsx",
+]) all(`${web}/${file}`, "All environments", "All sandboxes");
 
 // The rules Paseo's plugin has too (plugin/), in the same folders, so that their imports hold.
 for (const file of [

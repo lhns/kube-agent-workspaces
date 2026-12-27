@@ -34,6 +34,8 @@ export interface Workspace {
   // The last start could not clone the repository.
   repositoryMissing?: boolean;
   cost?: Cost;
+  // "restart": the running sandbox is from before the second interface was switched on.
+  secondUI?: "restart";
   // Those asked for and not taken off the list yet (ADR 0041). A gateway from before doesn't say.
   projects?: AskedProject[];
 }

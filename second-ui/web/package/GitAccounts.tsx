@@ -10,7 +10,7 @@ import { pendingSignIn, type PendingSignIn } from "./rules/client/account/model"
 import { ApiError, type Accounts, type GitAccount, type Workspace } from "./rules/client/api";
 import { accountHost, accountName, typedServer, usedByText } from "./rules/client/model";
 import { SignIn } from "./SignIn";
-import { Ask, Field, Modal, Said, Text, useAction } from "./ui";
+import { Ask, Field, Modal, Said, Segmented, Text, useAction } from "./ui";
 
 const forgejoHelp =
   'Forgejo: under Settings, Applications, generate a token with access to all repositories and these permissions: repository "Read and write", issue "Read and write", user "Read".';
@@ -206,13 +206,12 @@ function AddGitAccountDialog({ signIn, onClose, onDone }: { signIn: boolean; onC
         </>
       }
     >
-      <div className="flex gap-2" role="group" aria-label="Server">
-        {[true, false].map((on) => (
-          <Button key={String(on)} type="button" size="sm" variant={github === on ? "default" : "outline"} aria-pressed={github === on} onClick={() => setGithub(on)}>
-            {on ? "GitHub" : "Other server"}
-          </Button>
-        ))}
-      </div>
+      <Segmented
+        label="Server"
+        value={github ? "github" : "git"}
+        options={[{ value: "github", label: "GitHub" }, { value: "git", label: "Other server" }]}
+        onChange={(kind) => setGithub(kind === "github")}
+      />
       {signsIn ? (
         <Button type="button" variant="ghost" size="sm" onClick={() => setPasting(true)}>
           Paste a token instead

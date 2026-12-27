@@ -6,5 +6,3 @@ export const api = createApi((url, init) => fetch(url, init));
 
 // The sandboxes whose interface has answered, by server ID.
 export const answering = new Set<string>();
-// Since when a running one hasn't, by server ID.
-export const unanswered = new Map<string, number>();

@@ -14,7 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
-import { answering, api, unanswered } from "./api";
+import { answering, api } from "./api";
 import type { Workspace as Sandbox } from "./rules/client/api";
 
 const known = new Map<string, PlatformConnectionRegistration>();
@@ -59,10 +59,6 @@ const read = Effect.gen(function* () {
       known.set(key(box), made.value);
       answering.add(box.serverID);
     }
-  }
-  for (const box of workspaces) {
-    if (box.phase !== "Running" || answering.has(box.serverID)) unanswered.delete(box.serverID);
-    else if (!unanswered.has(box.serverID)) unanswered.set(box.serverID, Date.now());
   }
 }).pipe(
   // The next round tries again.

@@ -131,6 +131,11 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 | Patch 0031: "New schedule" without any project offers "New project" | R6 | new; not yet tried on the cluster |
 | Patch 0032: no Fast switch for accounts' and provided models, where it changes nothing | R2, R6 | new; checked by a unit test only |
 | Patch 0033: Settings > Providers of a sandbox lists each installed agent once, without "+ Provider", and says where the accounts are | A4 | new; not yet tried on the cluster |
+| Second interface: a Sandboxes page in Settings, in place of upstream's "Environments": state and reason, start, stop, enlarge, delete, restore, kept disks and their day, projects and cost, "New sandbox" | F2, S1 to S5, C1 | new; browser test on a computer and a phone against stand-ins; not yet tried on the cluster |
+| Second interface: removing a project is one short question; for a sandbox's last project it has "Delete the sandbox too", ticked | P3 | new; the same |
+| Second interface: an Accounts page for model and Git accounts, the Git account per sandbox under "Access"; the model picker's "Manage accounts" leads there, and without an account it has one button | A1, A2, A4 to A7, C1 | new; the same; no real account |
+| Second interface: New project (from every "New project"), one request for sandbox and project, shown at once with what went wrong and "Try again" | P1, P2, A5 | new; the same, the sandbox's helper stood in for |
+| Second interface: a sandbox from before it was switched on says so, with "Restart" | F2, R6 | new; waits for the gateway's field `secondUI` |
 
 ## Order
 

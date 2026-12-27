@@ -90,6 +90,10 @@ def empty(pg):
     press(dialog(pg), "Create")
     closed(pg)
     expect(card(pg, "sandbox")).to_contain_text("Its projects show while it runs.")
+    # Upstream's page of environments leads to ours, and is in no menu.
+    goto(pg, "/settings/connections")
+    expect(pg).to_have_url(APP + "/settings/sandboxes")
+    expect(pg.get_by_role("button", name="Environments", exact=True)).to_have_count(0)
     goto(pg, "/settings/accounts")
     expect(pg.get_by_text("No model accounts yet.")).to_be_visible()
     expect(pg.get_by_text("No Git accounts yet.")).to_be_visible()
@@ -112,6 +116,9 @@ def picker(pg):
 
 def nobody(pg):
     picker(pg)
+    # Upstream's warning that a sandbox runs short of memory or disk, where it shows.
+    for warning in pg.locator("[data-host-pressure]").all():
+        print("warning:", warning.get_attribute("aria-label"))
     shot(pg, "composer")
     expect(pg.get_by_text("No account is signed in").first).to_be_visible()
     press(pg, "Add account")
@@ -345,7 +352,7 @@ def removal(pg):
     listed(pg, "Notes").wait_for(timeout=60000)
     if listed(pg, "Extra").count():
         d = trash(pg, "Extra")
-        press(d, "Confirm")
+        press(d, "Remove")
         expect(d).to_have_count(0)
         goto(pg, "/settings/projects")
         listed(pg, "Notes").wait_for(timeout=60000)
@@ -354,15 +361,18 @@ def removal(pg):
     d = trash(pg, "Notes")
     expect(d).to_contain_text('"Notes"')
     expect(d).not_to_contain_text("Delete the sandbox")
+    expect(d).to_contain_text("Its threads are deleted from Agents. The files stay.")
+    expect(d).not_to_contain_text("Path:")
+    expect(d).not_to_contain_text("Environment")
     look(pg, "remove-project")
-    press(d, "Confirm")
+    press(d, "Remove")
     expect(d).to_have_count(0)
     d = trash(pg, "Web shop")
     tick = d.get_by_role("checkbox")
     expect(tick).to_be_checked()
     expect(d).to_contain_text("Delete the sandbox too")
     look(pg, "remove-last-project")
-    press(d, "Confirm")
+    press(d, "Remove")
     # The sandbox is deleted once the project is gone: the page stays until then.
     until(pg, "the deletion", lambda: any("DELETE /.kaw/api/v1/workspaces/a 202" in x for x in get_changes(pg)))
     goto(pg, "/settings/sandboxes")
@@ -389,13 +399,13 @@ def several(pg):
     look(pg, "accounts")
     # Unticked, the sandbox stays.
     d = trash(pg, "Recipes")
-    press(d, "Confirm")
+    press(d, "Remove")
     expect(d).to_have_count(0)
     d = trash(pg, "Garden planner")
     d.get_by_role("checkbox").click()
     expect(d.get_by_role("checkbox")).not_to_be_checked()
     look(pg, "remove-unticked")
-    press(d, "Confirm")
+    press(d, "Remove")
     expect(d).to_have_count(0)
     goto(pg, "/settings/sandboxes")
     expect(card(pg, "b")).to_contain_text("No projects yet.", timeout=60000)
@@ -439,7 +449,8 @@ def say(pg, name, state="", code="", text=""):
 
 def open_new(pg):
     goto(pg, "/settings/projects")
-    pg.get_by_role("button", name="Add project").first.click()
+    expect(pg.get_by_role("button", name="Add project")).to_have_count(0)
+    pg.locator("[data-settings-page-scroll]").get_by_role("button", name="New project").click()
     expect(dialog(pg)).to_contain_text("New project")
     return dialog(pg)
 
@@ -486,7 +497,7 @@ def projects(pg):
     expect(pg.locator('[data-asked="Blog"]')).to_have_count(0)
 
     d = open_new(pg)
-    d.get_by_role("tab", name="Git").click()
+    press(d, "Git")
     d.get_by_label("Repository").fill("web")
     d.get_by_text("example/web-shop", exact=True).click()
     expect(d.get_by_role("combobox", name="Git account")).to_contain_text("alice-hub")

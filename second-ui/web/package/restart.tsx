@@ -1,10 +1,9 @@
-// Ours: restarting a sandbox, and the ones that must be restarted to be used here: those that run
-// and don't answer as an environment, being from before this interface was switched on.
+// Ours: restarting a sandbox, and the ones that must be restarted to be used here.
 import { useState, useSyncExternalStore } from "react";
 
 import { Button } from "../components/ui/button";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
-import { answering, api, unanswered } from "./api";
+import { answering, api } from "./api";
 import { restarter } from "./rules/client/account/model";
 import type { Workspace } from "./rules/client/api";
 import { Ask, problem, Text, useLoad } from "./ui";
@@ -12,18 +11,9 @@ import { Ask, problem, Text, useLoad } from "./ui";
 export const restart = restarter(api, (ms) => new Promise((resolve) => setTimeout(resolve, ms)));
 
 export const OUTDATED = "This sandbox is from before this interface. Restart it once to use it here.";
-// As the gateway says it (internal/gateway/secondui.go): no restart helps there.
-const NO_INTERFACE = "its profile has no image for this interface";
-// The user API doesn't say why a sandbox doesn't answer; one that is only starting does by then.
-const PATIENCE = 20000;
-// One made a moment ago isn't from before, however long its first start takes.
-const NEW = 5 * 60000;
 
-export function isOutdated({ phase, powerState, serverID, message, createdAt }: Workspace) {
-  const since = unanswered.get(serverID);
-  if (phase !== "Running" || powerState !== "On" || answering.has(serverID) || message === NO_INTERFACE) return false;
-  return since !== undefined && Date.now() - since > PATIENCE && !(Date.now() - Date.parse(createdAt) < NEW);
-}
+// The platform says so; nothing is guessed from how long a sandbox is silent.
+export const isOutdated = (box: Workspace) => box.secondUI === "restart";
 
 // What the module knows changes without the page hearing of it, and upstream's compiler draws only
 // what it sees change: these say it.
@@ -32,7 +22,6 @@ const everySecond = (changed: () => void) => {
   return () => clearInterval(timer);
 };
 export const useAnswering = (serverID: string) => useSyncExternalStore(everySecond, () => answering.has(serverID));
-export const useIsOutdated = (box: Workspace) => useSyncExternalStore(everySecond, () => isOutdated(box));
 
 export const useRestarting = (name: string) => useSyncExternalStore(restart.subscribe, () => restart.state(name));
 
