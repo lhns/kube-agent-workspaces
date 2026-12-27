@@ -25,7 +25,7 @@ kubectl get workspaces -n agent-workspaces
 From a checkout, set `image.tag` to a published commit.
 
 Helm does not upgrade the files in `crds/`; apply them when upgrading. The controller doesn't
-start without all of them. With an older `User` CRD the day a kept disk is deleted is not shown;
+start without all of them. With an older `User` CRD the day the files of a deleted sandbox are removed is not shown;
 it is deleted all the same.
 
 ## The gateway
@@ -93,7 +93,7 @@ sandboxes. All of these are optional:
 config:
   userLimits:
     sandboxes: 5      # at once, per user
-    storage: 200Gi    # per user: the volumes of their sandboxes and their kept disks
+    storage: 200Gi    # per user: the volumes of their sandboxes and of deleted ones
   profiles:
     big:
       image: ...
@@ -185,7 +185,7 @@ requests.
   chosen for any existing sandbox: each user adds theirs and chooses it under Access, and until
   then private repositories don't work in a restarted sandbox. A sandbox that was running needs
   one stop and start to use an account. A login made inside a sandbox is removed at its next
-  start (and ended at GitHub if it can be reached); a stopped sandbox and a kept disk hold theirs
+  start (and ended at GitHub if it can be reached); a stopped sandbox and a deleted one that is still kept hold theirs
   until then. To end them all at once, remove "GitHub CLI" at GitHub first.
 - **git LFS doesn't work on private repositories**: servers repeat the login in its answers, so
   the token never goes there. A grant that replaces a token for a Forgejo or Gitea host has that

@@ -80,7 +80,7 @@ config:
   # when a limit is lowered. With limits the gateway must have one replica.
   userLimits: {}
     # sandboxes: 5
-    # storage: 200Gi   # of all volumes, kept disks included
+    # storage: 200Gi   # of all volumes, deleted sandboxes included
   # A profile or grant with "groups" is only for members of one of them, for example
   # groups: [agents-admins]. It is checked when the gateway creates or changes a sandbox.
   profiles:

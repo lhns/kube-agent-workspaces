@@ -117,6 +117,11 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 | Browser's own boxes for confirming | against R6 | replaced by patch 0018; without the plugin and in Paseo's own apps they stay |
 | LiteLLM's filter lets through all that Claude Code sends, auto mode's checks included, and web search for Anthropic accounts; the image's CI runs the agents against it | A10 | new; not yet tried on the cluster or with a real account |
 | Limits of the cluster in plain words, retried every 10 s | R6, S4 | new; not yet tried on the cluster |
+| Patch 0024: an entry of ours has its agent's icon and name, also after its account is removed | R7 | new; owner to see before and after; not yet tried on the cluster |
+| Patch 0024: the model picker shows no grey `kaw-` or `litellm/` id | R6 | new; checked by a unit test only |
+| Patch 0024: no "Set up worktree scripts" card | N2 | new; not yet tried on the cluster |
+| Patch 0024: a workspace names its sandbox only where projects share it (also in the recent-project pills and the workspace switcher); New workspace offers every sandbox's projects and asks for the sandbox only where there is a choice; "New project" on a phone without the heading "Plugins" | R7, R3 | new; owner to see before and after; not yet tried on the cluster |
+| "Deleted sandboxes" for kept disks; "Remove" and "Replace key/token" for both kinds of account, their cards alike; "Extra services" over the grants; no sandbox name before there is one | R7, R6 | new; not yet tried on the cluster |
 
 ## Order
 

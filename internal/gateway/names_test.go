@@ -85,7 +85,7 @@ func TestDeletingOnesDiskLeavesAnothersOfThatName(t *testing.T) {
 	bob := homeUser("bob", true)
 	bob.Status.Disks = []v1alpha1.Disk{ownDisk("notes", "bob", "b")}
 	e := newEnv(t, nil, userWith(ownDisk("notes", "alice", "a")), bob)
-	expect(t, e.change("POST", "workspaces", `{"name":"notes"}`), 409, "kept disk")
+	expect(t, e.change("POST", "workspaces", `{"name":"notes"}`), 409, "deleted sandbox")
 	expect(t, e.change("DELETE", "disks/notes", ""), 202)
 	all := deletions(t, e)
 	want := v1alpha1.DiskDeletionSpec{User: names.User("alice"), Workspace: names.Object("notes", "alice"), VolumeUID: "uid-a"}

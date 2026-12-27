@@ -1,7 +1,7 @@
 // The user's Git accounts (ADR 0035): the section of the Accounts settings, and the dialog that
 // adds one, which New project and a project's page open too. A token is kept in the dialog only.
 import { openExternalUrl } from "@getpaseo/plugin/client";
-import { Modal, SettingsCard } from "@getpaseo/plugin/client/ui";
+import { Modal } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Text, View } from "react-native";
@@ -12,7 +12,7 @@ import { Dialog, Field } from "../dialogs";
 import { accountHost, accountName, forgeOf, typedServer, usedByText } from "../model";
 import { store } from "../open";
 import { useRefreshAccounts } from "./data";
-import { Section } from "./section";
+import { AccountCard, Section } from "./section";
 import { pendingSignIn, type PendingSignIn } from "./model";
 import { AccountSignIn } from "./sign-in";
 
@@ -44,28 +44,20 @@ export function GitAccounts({ theme, git }: { theme: Theme; git: NonNullable<Acc
         add={<Button testID="kaw-add-git-account" kind="primary" label="Add Git account" onPress={() => setAsked({ what: "add" })} />}
         empty={git.accounts.length ? null : { testID: "kaw-no-git-accounts", text: "No Git accounts yet." }}
       >
-        <SettingsCard>
-          {git.accounts.map((account) => (
-            <View
-              key={account.id}
-              testID={`kaw-git-account-${account.id}`}
-              style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, padding: 16 }}
-            >
-              <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220, gap: 4 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                  <GitIcon forge={forgeOf(account)} color={theme.colors.foregroundMuted} />
-                  <Note theme={theme} tone="normal">
-                    {accountName(account)}
-                  </Note>
-                </View>
-                <Note theme={theme}>{usedByText(sandboxes, account.id)}</Note>
-                {account.signInNeeded ? (
-                  <Note theme={theme} tone="danger" testID={`kaw-git-ended-${account.id}`}>
-                    {`${accountHost(account)} ended this sign-in.`}
-                  </Note>
-                ) : null}
-              </View>
-              <View style={{ flexDirection: "row", gap: 8 }}>
+        {git.accounts.map((account) => (
+          <AccountCard
+            key={account.id}
+            theme={theme}
+            testID={`kaw-git-account-${account.id}`}
+            name={accountName(account)}
+            icon={<GitIcon forge={forgeOf(account)} color={theme.colors.foregroundMuted} />}
+            state={{
+              testID: `kaw-git-state-${account.id}`,
+              text: account.signInNeeded ? "Problem" : "Ready",
+              color: account.signInNeeded ? theme.colors.statusDanger : theme.colors.statusSuccess,
+            }}
+            buttons={
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
                 {!account.pasted && git.signIn ? (
                   <Button
                     testID={`kaw-git-sign-in-${account.id}`}
@@ -73,13 +65,20 @@ export function GitAccounts({ theme, git }: { theme: Theme; git: NonNullable<Acc
                     onPress={() => setAsked({ what: "sign-in", pending: { at: here, provider: "github", label: account.login, account: account.id } })}
                   />
                 ) : (
-                  <Button testID={`kaw-git-key-${account.id}`} label="New token" onPress={() => setAsked({ what: "key", account })} />
+                  <Button testID={`kaw-git-key-${account.id}`} label="Replace token" onPress={() => setAsked({ what: "key", account })} />
                 )}
                 <Button testID={`kaw-git-remove-${account.id}`} kind="remove" label="Remove" onPress={() => setAsked({ what: "remove", account })} />
               </View>
-            </View>
-          ))}
-        </SettingsCard>
+            }
+          >
+            <Note theme={theme}>{usedByText(sandboxes, account.id)}</Note>
+            {account.signInNeeded ? (
+              <Note theme={theme} tone="danger" testID={`kaw-git-ended-${account.id}`}>
+                {`${accountHost(account)} ended this sign-in.`}
+              </Note>
+            ) : null}
+          </AccountCard>
+        ))}
       </Section>
       {asked?.what === "add" ? <AddGitAccountDialog theme={theme} signIn={git.signIn} at={here} onClose={close} /> : null}
       {asked?.what === "sign-in" ? <AccountSignIn theme={theme} pending={asked.pending} onClose={close} /> : null}
@@ -95,7 +94,7 @@ export function NewTokenDialog({ theme, account, onClose }: { theme: Theme; acco
   return (
     <Dialog
       theme={theme}
-      title={`New token for ${accountName(account)}`}
+      title={`Replace the token of ${accountName(account)}`}
       action="Replace"
       ready={key.trim() !== ""}
       onSubmit={async () => {

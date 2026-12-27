@@ -389,7 +389,7 @@ func (h *Handler) create(r *http.Request, u *v1alpha1.User) (int, any, error) {
 	i := diskNamed(user, u.Status.Disks, req.Name)
 	// Such a workspace would never start: the disk blocks the name.
 	if i >= 0 && !req.Restore {
-		return 0, nil, apiError{http.StatusConflict, codeConflict, "you have a kept disk of this name: restore it, delete it, or use another name"}
+		return 0, nil, apiError{http.StatusConflict, codeConflict, "you have a deleted sandbox of this name: restore it, delete it for good, or use another name"}
 	}
 	object := names.Object(req.Name, user)
 	var restore types.UID

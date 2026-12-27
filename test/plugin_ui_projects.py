@@ -83,6 +83,8 @@ def open_sidebar(pg):
         pg.goto(ui.HOME + "/")
         on(pg, "menu-button").first.click(timeout=60000)
         expect(ui.sidebar(pg, "new-project")).to_be_visible()
+        # Ours, without the heading that says whose it is.
+        expect(on(pg, "sidebar-plugins-header")).to_have_count(0)
 
 
 def close_sidebar(pg):
@@ -141,7 +143,7 @@ def sandboxes_menu(pg, api):
 
 def waiting_for_room(pg, api):
     """A quota of the cluster: the page says which, without a spinner, and goes on by itself."""
-    full = "There is no room for another disk: 8 of 8 are used. Delete a kept disk under Sandboxes, or ask the administrator for more."
+    full = "There is no room for another disk: 8 of 8 are used. Delete one of your deleted sandboxes for good under Sandboxes, or ask the administrator for more."
     api.full["roomy"] = full
     open_sheet(pg)
     on(pg, "new-project-name").fill("roomy")
@@ -272,6 +274,8 @@ def first_project(pg, api):
     primary = ui.background(on(pg, "kaw-new-project"))
     open_sheet(pg)
     assert ui.background(on(pg, "add-project-flow-submit")) == primary, primary
+    # Nothing is said of a sandbox's name before there is one.
+    expect(pg.get_by_test_id("new-project-note")).to_have_text("")
     # A new sandbox, named after the project.
     on(pg, "new-project-name").fill("Shop App")
     default_is_new(pg, "shop-app")
@@ -280,6 +284,7 @@ def first_project(pg, api):
     on(pg, "new-project-more").click()
     expect(on(pg, "new-project-sandbox")).to_contain_text("New sandbox")
     expect(on(pg, "kaw-storage")).to_be_visible()
+    expect(pg.get_by_text("Extra services", exact=True).locator("visible=true")).to_be_visible()
     expect(on(pg, "add-project-flow-submit")).to_be_in_viewport(ratio=1)
     look(pg, "new-project-empty-options")
     expect(on(pg, "new-project-more")).to_have_text("Fewer options")
@@ -646,7 +651,7 @@ def ask_to_remove_last(pg, api, key, sandbox):
     # What happens to the files changes with the box.
     message = on(pg, "confirm-dialog-message")
     expect(message).to_contain_text(
-        'The sandbox and its files go too. You can restore it for 14 days under "Kept disks", then the files are deleted for good.')
+        'The sandbox and its files go too. You can restore it for 14 days under "Deleted sandboxes", then the files are deleted for good.')
     expect(message).not_to_contain_text("Files on disk will not be changed.")
     box.click()
     expect(message).to_contain_text("Files on disk will not be changed.")
@@ -704,6 +709,7 @@ def remove_the_last(pg, api):
     hosts(api, *api.hosts)
     sid = api.hosts["solo"]
     opened(pg, sid)
+    sandbox_names(pg, api, sid)
     # Unticked: the sandbox stays.
     key = f"host:{sid}:/workspace/solo"
     box = ask_to_remove_last(pg, api, key, "solo")
@@ -742,6 +748,50 @@ def remove_the_last(pg, api):
     expect(on(pg, "kaw-state-solo")).to_have_count(0, timeout=40000)
     del api.hosts["solo"]
     hosts(api, *api.hosts)
+
+
+def sandbox_names(pg, api, sid):
+    """A workspace names its sandbox only where projects share it; New workspace asks for one only
+    where there is a choice."""
+    shared = api.hosts["shop-app"]
+    # Projects just added have no workspace yet, so no row.
+    ui.touch(ui_host(sid), "workspace=solo")
+    ui.touch(ui_host(shared), "workspace=docs")
+    rows = lambda i: pg.locator(f'[data-testid^="sidebar-workspace-row-{i}:"]').locator("visible=true")
+    badge = lambda i: on(pg, f"host-badge-{i}")
+    open_sidebar(pg)
+    expect(rows(sid).first).to_be_visible(timeout=60000)
+    expect(rows(shared).first).to_be_visible(timeout=60000)
+    expect(badge(shared).first).to_be_visible()
+    expect(badge(sid)).to_have_count(0)
+    shot(pg, "clicked-phone-sidebar-names" if phone else "sidebar-names")
+    if not phone:
+        rows(sid).first.hover()
+        expect(on(pg, "hover-card-workspace-host")).to_have_text("solo")
+        pg.mouse.move(600, 10)
+    else:
+        # The header says where a workspace is, as the sidebar is closed.
+        for server_id, count in ((shared, 1), (sid, 0)):
+            open_sidebar(pg)
+            rows(server_id).first.click()
+            expect(on(pg, "workspace-header-subtitle")).to_be_visible(timeout=60000)
+            expect(badge(server_id)).to_have_count(count)
+    open_sidebar(pg)
+    key = f"host:{sid}:/workspace/solo"
+    ui.project(pg, key).hover()
+    on(pg, f"sidebar-project-new-worktree-{key}").click()
+    trigger = on(pg, "new-workspace-project-picker-trigger")
+    expect(trigger).to_contain_text("solo")
+    expect(on(pg, "host-picker-trigger")).to_have_count(0)
+    # A project of another sandbox, which is in one too.
+    trigger.click()
+    pg.get_by_text("docs", exact=True).locator("visible=true").last.click()
+    expect(trigger).to_contain_text("docs")
+    expect(on(pg, "host-picker-trigger")).to_have_count(0)
+    shot(pg, "clicked-phone-new-workspace" if phone else "new-workspace")
+    close_sidebar(pg)
+    for server_id in (sid, shared):
+        ui.touch(ui_host(server_id), "unworkspace")
 
 
 def delete_and_restore(pg, api):
@@ -866,6 +916,11 @@ def reload_and_other_tabs(pg, api):
     shot(pg, "finished-while-away")
 
 
+def above(pg, upper, lower):
+    """Both measured at once: a phone's sheet may still be sliding up."""
+    return on(pg, upper).evaluate("(a, b) => a.getBoundingClientRect().y < b.getBoundingClientRect().y", on(pg, lower).element_handle())
+
+
 def git_accounts(pg, api):
     """Accounts on Git servers: added in the settings, chosen for a sandbox under Access and in
     New project, where a search finds private repositories without any sandbox."""
@@ -880,11 +935,11 @@ def git_accounts(pg, api):
     expect(on(pg, "kaw-git-accounts")).to_contain_text("Your sandboxes use only the accounts you choose for them, and never see the token.")
     # Model accounts first, Git accounts below, each with its button and a list or a line.
     expect(on(pg, "kaw-no-accounts")).to_have_text("No model accounts yet.")
-    assert on(pg, "kaw-model-accounts").bounding_box()["y"] < on(pg, "kaw-git-accounts").bounding_box()["y"]
+    assert above(pg, "kaw-model-accounts", "kaw-git-accounts")
     on(pg, "kaw-add-git-account").click()
     # GitHub first, with the button to sign in and the token as the second way.
     expect(on(pg, "kaw-sign-in")).to_be_visible()
-    assert on(pg, "kaw-sign-in").bounding_box()["y"] < on(pg, "kaw-paste").bounding_box()["y"]
+    assert above(pg, "kaw-sign-in", "kaw-paste")
     shot(pg, f"{prefix}git-add-github")
     on_a_phone_too(pg, "git-add-github")
     on(pg, "kaw-git-other").click()
