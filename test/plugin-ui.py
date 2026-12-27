@@ -1,6 +1,6 @@
 # Drives the Sandboxes plugin in a real Paseo web app. The user API is faked here, on the
 # home server's origin; test/plugin-ui.sh sets up the rest.
-# Usage: plugin-ui.py first|accounts|disabled|upgrade|projects|phone|signins <server IDs of the sandboxes "notes", "shop" and "vault" and of the home server>
+# Usage: plugin-ui.py first|accounts|disabled|upgrade|projects|phone|signins|states <server IDs of the sandboxes "notes", "shop" and "vault" and of the home server>
 import json, os, re, sys, time, traceback
 from urllib.parse import unquote
 from datetime import datetime, timedelta, timezone
@@ -1797,6 +1797,11 @@ def signins(pg, api):
     plugin_ui_signins.run(pg, api)
 
 
+def states(pg, api):
+    import plugin_ui_states  # it uses the helpers above
+    plugin_ui_states.run(pg, api)
+
+
 def upgrade(pg, api):
     # A new image: the new code runs, and nothing is asked again.
     asked = start(pg)
@@ -1819,7 +1824,7 @@ with sync_playwright() as playwright:
     pg.on("console", lambda m: log.append(f"{m.type}: {m.text}"))
     pg.on("pageerror", lambda e: log.append(f"pageerror: {e}"))
     try:
-        {"first": first, "accounts": by_account, "disabled": disabled, "upgrade": upgrade, "projects": projects, "phone": projects, "signins": signins}[phase](pg, api)
+        {"first": first, "accounts": by_account, "disabled": disabled, "upgrade": upgrade, "projects": projects, "phone": projects, "signins": signins, "states": states}[phase](pg, api)
     except Exception:
         traceback.print_exc()
         pg.screenshot(path=f"{SHOTS}/{phase}-failure.png")
