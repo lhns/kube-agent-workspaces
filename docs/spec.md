@@ -61,6 +61,12 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 
 - **C1.** Costs are counted wherever that is possible, and shown per account and per sandbox.
 
+## A second interface
+
+- **F1.** Beside Paseo, an interface built from the source of T3 Code, under a name and icon of its own, off unless the administrator turns it on. The same sandboxes, projects and accounts work in both; each keeps its own chats.
+- **F2.** First a small version: the sandboxes with their state, a project, a chat through the user's account. After some weeks of use the owner decides whether the rest of this spec is built for it too.
+- **F3.** The rules here hold for it as well. A wish names the interface it is for.
+
 ## Safety
 
 - **X1.** Nothing from a sandbox runs in the user's browser or reads their clipboard.

@@ -42,3 +42,4 @@ One file per decision that is hard to reverse or shapes the rest. An accepted de
 | [0036](0036-kept-disks-are-deleted-after-some-days.md) | Kept disks are deleted after some days | Proposed |
 | [0037](0037-anthropic-accounts-get-all-of-claude-code.md) | Anthropic accounts get all of Claude Code | Proposed |
 | [0038](0038-running-sandboxes-follow-the-accounts.md) | Running sandboxes follow the accounts | Proposed |
+| [0040](0040-a-second-frontend-beside-paseo.md) | A second frontend beside Paseo | Proposed |
