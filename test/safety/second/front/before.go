@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The field of a sandbox from before the second interface, which the gateway doesn't have yet
-// (secondUI: "restart"): added to its answer, until the sandbox is stopped or started.
+// (secondUI: "restart", of a running one): added to its answer, until the sandbox is stopped or started.
 package main
 
 import (
@@ -40,7 +40,7 @@ func (o *oldOnes) say(h http.Handler, w http.ResponseWriter, r *http.Request) {
 		list, _ := body["workspaces"].([]any)
 		o.mu.Lock()
 		for _, entry := range list {
-			if ws, ok := entry.(map[string]any); ok && o.names[ws["name"].(string)] {
+			if ws, ok := entry.(map[string]any); ok && o.names[ws["name"].(string)] && ws["phase"] == "Running" {
 				ws["secondUI"] = "restart"
 			}
 		}
