@@ -655,8 +655,8 @@ else
     in_live 'curl -sN --max-time 200 -w " %{http_code}" -H "Authorization: Bearer placeholder_account_'"$1"'" -H "Content-Type: application/json" \
       --data '"'"'{"model":"deepseek-v4-pro","stream":true,"messages":[{"role":"user","content":"'"$2"'"}]}'"'"' "$LITELLM_BASE_URL/chat/completions"'
   }
-  answers() { local out; out=$(account_call "$1" hi) && grep -q 'word3.* 200$' <<<"$(tr '\n' ' ' <<<"$out")"; }
-  refuses() { local out; out=$(account_call "$1" hi) && grep -q ' 401$' <<<"$(tr '\n' ' ' <<<"$out")"; }
+  answers() { local out; out=$(account_call "$1" hi) && grep -q 'word3.* 200$' <<<"${out//$'\n'/ }"; }
+  refuses() { local out; out=$(account_call "$1" hi) && grep -q ' 401$' <<<"${out//$'\n'/ }"; }
   listed_in() { local out; out=$(in_live "paseo provider $1") && grep -q "$2" <<<"$out"; }
   unlisted_in() { local out; out=$(in_live "paseo provider $1") && ! grep -q "$2" <<<"$out"; }
   add_account() {
