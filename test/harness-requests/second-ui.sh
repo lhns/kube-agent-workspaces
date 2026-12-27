@@ -55,7 +55,7 @@ wait
 run node -e 'const fs=require("fs"),f=process.env.HOME+"/.t3/userdata/settings.json",s=JSON.parse(fs.readFileSync(f));s.defaultRuntimeMode="full-access";fs.writeFileSync(f,JSON.stringify(s))'
 sleep 10
 thread kaw-opencode kaw-a2/gpt-6.2-sol go again &
-thread kaw-omp default go &
+thread kaw-omp kaw-a2/gpt-6.2-sol go &
 wait
 
 seen=$(run curl -fsS http://127.0.0.1:8999/_seen) || fail "the stand-in is gone: $(run tail -5 /tmp/kaw/standin.log)"
@@ -63,9 +63,10 @@ docker exec -i "$name" node -e '
 const { seen, refused } = JSON.parse(process.argv[1]);
 console.log(JSON.stringify(seen));
 const problems = new Set(refused.map((r) => `refused ${r.harness} on ${r.path} (${r.model}): ${r.why}`));
-// What each has to have sent, or the check checks nothing. The names are the harnesses own.
+// What each has to have sent, or the check checks nothing. The names are the harnesses'\'' own:
+// Codex calls itself after whoever started it, here "T3".
 const sent = (harness, f) => Object.keys(seen).some((k) => k.endsWith(`: ${f}`) && harness.test(k));
-const expected = [[/^claude-cli:/, "tool results"], [/^codex/, "tool results"], [/^opencode/, "tool results"], [/^omp/, "tool results"]];
+const expected = [[/^claude-cli:/, "tool results"], [/^T3:/, "tool results"], [/^opencode/, "tool results"], [/^omp/, "tool results"]];
 for (const [harness, f] of expected) if (!sent(harness, f)) problems.add(`${harness} sent no ${f}`);
 for (const p of problems) console.log("FAIL: " + p);
 process.exit(problems.size ? 1 : 0);' "$seen" || fail "see above"
