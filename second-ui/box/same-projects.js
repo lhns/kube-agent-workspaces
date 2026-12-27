@@ -19,7 +19,7 @@ const askedFile = KAW_PROJECTS_FILE || "/etc/kaw/projects/projects.json";
 const madeFile = path.join(HOME, ".kaw/projects.json");
 
 const SECOND = 1000;
-const EVERY = 3 * SECOND;
+const EVERY = 2 * SECOND;
 const LONGEST = 300 * SECOND;
 
 const run = (command, args) =>

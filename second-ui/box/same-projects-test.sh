@@ -107,11 +107,11 @@ within 20 "a project made again isn't in the other server" has in_second "ours /
 ok "a project removed in both and made again is new"
 
 # What looking costs while nothing happens: this process's time in 1/100 s, over 30 s.
-used() { run sh -c 'awk "{print \$14 + \$15 + \$16 + \$17}" /proc/$(pgrep -f "setup.js --follow")/stat'; }
+used() { run sh -c 'awk "{print \$14 + \$15 + \$16 + \$17}" /proc/$(pgrep -f "[s]etup.js --follow")/stat'; }
 sleep 10
 before=$(used)
 sleep 30
 spent=$(($(used) - before))
-echo "idle: $spent/100 s of CPU in 30 s, $(run sh -c 'awk "/VmRSS/{print \$2}" /proc/$(pgrep -f "setup.js --follow")/status') kB"
+echo "idle: $spent/100 s of CPU in 30 s, $(run sh -c 'awk "/VmRSS/{print \$2}" /proc/$(pgrep -f "[s]etup.js --follow")/status') kB"
 [ "$spent" -lt 60 ] || fail "looking costs too much"
 ok "looking costs little"
