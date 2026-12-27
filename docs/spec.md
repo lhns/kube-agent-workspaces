@@ -129,6 +129,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 | Patch 0029: a sandbox's agents offer no update: the image brings them | R2, R6 | new; not yet tried on the cluster |
 | Patch 0030: no "Remove host", "Add route" or "Add host" for sandboxes in Settings | R2, S2 | new; not yet tried on the cluster |
 | Patch 0031: "New schedule" without any project offers "New project" | R6 | new; not yet tried on the cluster |
+| Patch 0032: no Fast switch for accounts' and provided models, where it changes nothing | R2, R6 | new; checked by a unit test only |
 
 ## Order
 

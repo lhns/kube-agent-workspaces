@@ -1,0 +1,95 @@
+No Fast switch where it does nothing
+
+Base: Paseo v0.22.2, on top of 0031. Reason: the entries for accounts and provided models (kaw-) go through
+LiteLLM, where Paseo's Fast mode changes nothing.
+Apply with: git apply
+
+diff --git a/packages/app/src/agent-controls/policy.ts b/packages/app/src/agent-controls/policy.ts
+index 89a4a86..773ec86 100644
+--- a/packages/app/src/agent-controls/policy.ts
++++ b/packages/app/src/agent-controls/policy.ts
+@@ -4,6 +4,19 @@ export const PLAN_MODE_FEATURE_ID = "plan_mode";
+ export const FAST_MODE_FEATURE_ID = "fast_mode";
+ export const SPEED_FEATURE_ID = "service_tier";
+ 
++/**
++ * The controls of a provider's agent that do something. A sandbox's entries for accounts and
++ * provided models (kaw-) go through LiteLLM, where Fast mode changes nothing.
++ */
++export function workingControls<Control extends { key: string }>(
++  provider: string | null | undefined,
++  controls: Control[],
++): Control[] {
++  return provider?.startsWith("kaw-")
++    ? controls.filter((control) => control.key !== FAST_MODE_FEATURE_ID)
++    : controls;
++}
++
+ export function isPlanningAgentMode(mode: Pick<AgentMode, "id" | "colorTier">): boolean {
+   return mode.colorTier === "planning" || mode.id === "plan" || mode.id.endsWith("#plan");
+ }
+diff --git a/packages/app/src/hooks/use-draft-provider-options.ts b/packages/app/src/hooks/use-draft-provider-options.ts
+index 655dbea..bfc4d78 100644
+--- a/packages/app/src/hooks/use-draft-provider-options.ts
++++ b/packages/app/src/hooks/use-draft-provider-options.ts
+@@ -10,6 +10,7 @@ import {
+   viewDraftOptions,
+ } from "@/agent-controls/draft-options-model";
+ import type { ComposerOptionControls } from "@/agent-controls/option-controls";
++import { workingControls } from "@/agent-controls/policy";
+ import { useFetchQuery } from "@/data/query";
+ import { useHostRuntimeClient, useHostRuntimeIsConnected } from "@/runtime/host-runtime";
+ import { mergeProviderPreferences, useFormPreferences } from "./use-form-preferences";
+@@ -132,9 +133,13 @@ export function useDraftProviderOptions(input: {
+   const optionControls = useMemo<ComposerOptionControls | undefined>(
+     () =>
+       viewControls && viewOptions
+-        ? { controls: viewControls, options: viewOptions, onSetOption: setOption }
++        ? {
++            controls: workingControls(provider, viewControls),
++            options: viewOptions,
++            onSetOption: setOption,
++          }
+         : undefined,
+-    [setOption, viewControls, viewOptions],
++    [provider, setOption, viewControls, viewOptions],
+   );
+ 
+   // What the draft will create with, the plugin's own edits included, before the daemon answers.
+diff --git a/packages/app/src/utils/agent-snapshots.test.ts b/packages/app/src/utils/agent-snapshots.test.ts
+index a22df11..a6b0826 100644
+--- a/packages/app/src/utils/agent-snapshots.test.ts
++++ b/packages/app/src/utils/agent-snapshots.test.ts
+@@ -175,3 +175,14 @@ describe("the model of a sandbox's entry", () => {
+     expect(running("kaw-claude-a000000000001", null)).toBe("claude-opus-5");
+   });
+ });
++
++describe("Fast mode of a sandbox's entry", () => {
++  const fast = { type: "toggle" as const, key: "fast_mode", label: "Fast", defaultValue: false };
++  const offered = (provider: string) =>
++    normalizeAgentSnapshot(createSnapshot({ provider, controls: [fast] }), "server-1").controls;
++
++  it("is not offered where it changes nothing", () => {
++    expect(offered("kaw-claude-a000000000001")).toEqual([]);
++    expect(offered("claude")).toEqual([fast]);
++  });
++});
+diff --git a/packages/app/src/utils/agent-snapshots.ts b/packages/app/src/utils/agent-snapshots.ts
+index c03b9bb..e5a6d93 100644
+--- a/packages/app/src/utils/agent-snapshots.ts
++++ b/packages/app/src/utils/agent-snapshots.ts
+@@ -1,3 +1,4 @@
++import { workingControls } from "@/agent-controls/policy";
+ import type { AgentSnapshotPayload } from "@getpaseo/protocol/messages";
+ import type { AgentPermissionRequest } from "@getpaseo/protocol/agent-types";
+ import { getParentAddressFromLabels } from "@getpaseo/protocol/agent-labels";
+@@ -154,7 +155,7 @@ export function normalizeAgentSnapshot(snapshot: AgentSnapshotPayload, serverId:
+     workspaceId: snapshot.workspaceId,
+     model: snapshot.model ?? null,
+     options: snapshot.options,
+-    controls: snapshot.controls,
++    controls: snapshot.controls && workingControls(snapshot.provider, snapshot.controls),
+     thinkingOptionId: snapshot.thinkingOptionId ?? null,
+     requiresAttention: snapshot.requiresAttention ?? false,
+     attentionReason: snapshot.attentionReason ?? null,
