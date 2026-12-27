@@ -1,0 +1,8 @@
+{
+  "claude-signed-out": "[System Error] Not logged in · Please run /login\n\ncode: authentication_failed",
+  "claude-expired": "[System Error] Failed to authenticate: OAuth session expired and could not be refreshed\n\ncode: authentication_failed",
+  "claude-refused": "[System Error] Failed to authenticate. API Error: 401 OAuth access token is invalid.\n\ncode: authentication_failed",
+  "codex-signed-out": "[System Error] unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses\n\ncode: httpConnectionFailed",
+  "codex-refused": "[System Error] unexpected status 401 Unauthorized: Incorrect API key provided: sk-made. You can find your API key at https://platform.openai.com/account/api-keys., url: https://api.openai.com/v1/responses\n\ncode: httpConnectionFailed",
+  "codex-expired": "[System Error] Your access token could not be refreshed. Please log out and sign in again.\n\ncode: unauthorized"
+}

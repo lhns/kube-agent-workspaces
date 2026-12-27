@@ -33,7 +33,7 @@ export function SignInItem({ theme, host, layout }: PluginComposerItemProps) {
   });
   const [open, setOpen] = useState<Account | null>(null);
   const sandbox = sandboxes.data?.find((w) => w.serverID === host.id);
-  // With accounts the model picker has it, as "Sign in here".
+  // With accounts the model picker and the chat offer it.
   const kept = useAccounts(picks && Boolean(sandbox));
   if (!sandbox || (picks && (kept.isPending || kept.data?.enabled))) return null;
   const service = (account: Account) => services[account.id as keyof typeof services];

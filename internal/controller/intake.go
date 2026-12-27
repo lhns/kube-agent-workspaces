@@ -239,13 +239,24 @@ func (in *Intake) store(ctx context.Context, userName string, spec v1alpha1.Acco
 	}
 	spec.User = user.Name
 	acc := &v1alpha1.Account{ObjectMeta: metav1.ObjectMeta{Name: newAccountID(), Namespace: in.Namespace}, Spec: spec}
+	if !accounts.IsGit(spec.Provider) {
+		acc.Annotations = map[string]string{v1alpha1.AnnotationOmp: "true"}
+	}
 	if signedIn {
 		setSignedIn(acc, true)
 	}
 	if err := in.own(user, acc); err != nil {
 		return 0, nil, err
 	}
-	if err := in.Create(ctx, acc); err != nil {
+	err = in.Create(ctx, acc)
+	if apierrors.IsInvalid(err) && accounts.TakesOmp(&acc.Spec.Harnesses) {
+		// The CRD is still the one from before omp. Without the mark it gets omp once that is
+		// updated (offerInOmp).
+		slog.Info("account not offered in omp: apply the chart's CRDs")
+		delete(acc.Annotations, v1alpha1.AnnotationOmp)
+		err = in.Create(ctx, acc)
+	}
+	if err != nil {
 		return 0, nil, err
 	}
 	if err := in.writeSecret(ctx, acc, data); err != nil {

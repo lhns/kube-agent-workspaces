@@ -24,12 +24,14 @@ export function AccountSignIn({
   theme,
   pending,
   sandbox,
+  onSignedIn,
   onClose,
 }: {
   theme: Theme;
   pending: PendingSignIn;
   // The sandbox whose chat asked for it.
   sandbox?: Workspace | undefined;
+  onSignedIn?(): void;
   onClose(): void;
 }) {
   const refresh = useRefreshAccounts();
@@ -64,7 +66,10 @@ export function AccountSignIn({
         if (stopped) return;
         if (before === sent.current) setState(found);
         setProblem(null);
-        if (found.state === "done") return void refresh();
+        if (found.state === "done") {
+          onSignedIn?.();
+          return void refresh();
+        }
         if (found.state === "failed") return;
         if (found.state === "waiting") wait = 3000;
       } catch (e) {

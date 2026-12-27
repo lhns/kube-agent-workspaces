@@ -75,7 +75,7 @@ I confirm your proposal, with one change: with LiteLLM on, subscriptions go thro
 | Signed in again, key replaced, token refreshed | LiteLLM only; no proxy restart |
 | Account added or removed | the user's proxies restart once; a running answer can break off |
 
-Later, iron-proxy's `/v1/reload` can avoid that restart.
+Since then an account no longer touches the proxy at all, see section 14.
 
 ## 4. The filter comes first
 
@@ -227,9 +227,7 @@ LiteLLM becomes a single point of failure: one replica, 1.8 to 4.3 minutes to st
 - Another model of the same entry: direct.
 - Another harness or account: Paseo supports it by starting a new session. That gets at most the last 80 history entries, limited in length, not the full context.
 
-**Getting entries into running sandboxes**
-- The `host-sync` container writes Claude and Codex entries with `config.patch`. They apply without a restart.
-- OpenCode and omp read their models at sandbox start. Write OpenCode's as a Paseo entry with `OPENCODE_CONFIG_CONTENT` too. omp follows at the next start.
+**Getting entries into running sandboxes**: built another way, see section 14.
 
 **API**
 
@@ -305,3 +303,44 @@ Tests 3 to 7 need only mocks. Tests 1 and 2 need the owner's real accounts.
 - **LiteLLM upgrades** now affect every harness.
 - **Agents can use up** every account offered in their sandbox, though they can't take the secret away.
 
+
+## 14. Accounts in running sandboxes
+
+Spec line A9, decided in [ADR 0038](../adr/0038-running-sandboxes-follow-the-accounts.md). Tried with the real sandbox image, iron-proxy 0.65.0, agent-sandbox 1.0.15 on kind, and a stand-in for the model.
+
+**What lagged without a restart**
+
+| Part | Before | Now |
+|---|---|---|
+| Models and key in LiteLLM | registered at once, but the key 15 s later if its Secret wasn't there yet | the Secret comes with the sandbox |
+| Stand-in in the proxy | one entry and variable per account: a new pod, which cut every open answer | one entry for all |
+| Entries in Paseo, OpenCode, omp | written at the start only | written again when the list changes |
+
+**What takes a change while it runs**
+
+| | How | A running answer |
+|---|---|---|
+| Claude Code, Codex | Paseo's `daemon.config.reload` reads `config.json` again, removed entries included; each chat has a process of its own | goes on, also when its account is renamed or removed |
+| OpenCode 2.6.6 | its server reads the file named by `OPENCODE_CONFIG` again by itself, if it was there at its start; only Paseo's list of models has to be refreshed | goes on, same process |
+| omp 19.8.8 | reads its extension at every start of a chat; Paseo's list has to be refreshed | goes on; a chat that is open keeps its list |
+
+**How the list gets there**
+
+| Way | Measured |
+|---|---|
+| Annotation of the pod, copied by agent-sandbox, shown as a file by the downward API | 0.7 to 0.9 s; in gVisor 1.4 to 2.8 s |
+| Mounted ConfigMap | 62 s |
+| The home server or the controller talking to the sandbox | not measured: Codex's catalogs and OpenCode's file are in the sandbox, so something there has to write them anyway, and only the home server may reach a sandbox |
+
+From the changed file to the app, in the sandbox image with the real iron-proxy and LiteLLM 1.114.2: Claude Code and Codex 2 to 6 s, OpenCode 2 to 8 s, omp 4 to 14 s, on a computer busy with other tests. A call with the new account worked as soon as its entry was there; after the removal LiteLLM answered 401 at once, and bare calls and chats in Codex, OpenCode and omp that were answering went on to their end.
+
+iron-proxy's `/v1/reload` works for a changed file, but its new content would come by the same slow mount. It isn't needed: the proxy replaces a part of the header, so `placeholder_account` in `placeholder_account_<id>` becomes the start of the key.
+
+**After an account is removed**, its chats keep their history. The next message fails with what the app has to put into words: LiteLLM's 401 for Claude Code, Codex and omp (`Authentication Error, Invalid API key provided.`), `references unavailable provider 'kaw-…'` once the chat's process has ended, and `Model unavailable: kaw-…` in OpenCode.
+
+**Thinking levels**
+
+- Claude Code 2.1.354 takes low, medium, high, xhigh and max for all four suggested Claude models and sends medium if none is chosen. It ignores "Off" for Haiku 5.5, which Paseo offers by itself, so our entries don't.
+- LiteLLM 1.114.2 passes a level on to Anthropic, OpenAI and DeepSeek. For OpenRouter it sends "high" for everything above, from Claude Code. For `custom_openai/` it drops it, so an administrator's model has levels only if the chart names them.
+- Codex knows the levels of its own models, and its entry for them is used.
+- Fast mode does nothing behind LiteLLM: Claude Code sends it only to Anthropic's own address.

@@ -284,16 +284,9 @@ func (r *KeyReconciler) syncAccountKeys(ctx context.Context, ws *v1alpha1.Worksp
 	if err != nil || len(accs) == 0 {
 		return err
 	}
-	secret := &corev1.Secret{}
-	err = r.APIReader.Get(ctx, client.ObjectKey{Namespace: ws.Namespace, Name: names.LLMAccountsSecret(ws.Name)}, secret)
-	if apierrors.IsNotFound(err) {
-		return errors.New("the keys of your accounts have not been made yet")
-	}
+	accountsKey, err := r.ensureAccountsKey(ctx, ws)
 	if err != nil {
 		return err
-	}
-	if !metav1.IsControlledBy(secret, ws) {
-		return blockedf("Secret %s is not this sandbox's", secret.Name)
 	}
 	own := names.User(ws.Spec.Owner) + ownSuffix
 	if got, err := r.LLM.User(ctx, own); err != nil {
@@ -305,11 +298,6 @@ func (r *KeyReconciler) syncAccountKeys(ctx context.Context, ws *v1alpha1.Worksp
 	}
 	var errs []error
 	for _, acc := range accs {
-		value := string(secret.Data[acc.Name])
-		if value == "" {
-			errs = append(errs, errors.New("the keys of your accounts have not been made yet"))
-			continue
-		}
 		key := llm.Key{
 			Alias: ws.Name + "-" + string(ws.UID) + "-" + acc.Name, UserID: own, Routes: routes,
 			Aliases:  map[string]string{},
@@ -320,7 +308,7 @@ func (r *KeyReconciler) syncAccountKeys(ctx context.Context, ws *v1alpha1.Worksp
 			key.Models = append(key.Models, full)
 			key.Aliases[m] = full
 		}
-		errs = append(errs, r.ensureKey(ctx, value, key))
+		errs = append(errs, r.ensureKey(ctx, render.AccountKey(accountsKey, acc.Name), key))
 	}
 	return errors.Join(errs...)
 }

@@ -128,11 +128,11 @@ func withOutOfMemory(restart, message string) string {
 	return restart + " Also: " + message
 }
 
-// initMessage is what an init container that succeeded has to say, such as that the
-// repository was not cloned.
+// initMessage is what the clone container has to say if it succeeded: that the repository was
+// not cloned.
 func initMessage(p corev1.Pod) string {
 	for _, s := range p.Status.InitContainerStatuses {
-		if t := s.State.Terminated; t != nil && t.ExitCode == 0 && t.Message != "" {
+		if t := s.State.Terminated; s.Name == "clone" && t != nil && t.ExitCode == 0 && t.Message != "" {
 			return strings.TrimSpace(t.Message)
 		}
 	}

@@ -5,12 +5,13 @@ It offers chat completions only; other paths are logged and get 404.
 A task marked [tool] with tools in the request is answered with a tool call, then with its result.
 A marker in the last user message picks the behaviour of one request:
 [nousage] no usage at all, [midfail] drop the connection halfway, [stall] stop sending halfway,
-[slow] 20 chunks over about 5 s, [fail] HTTP 500, [echo] HTTP 400 that quotes the message.
+[slow] 20 chunks over about 5 s, [long] 480 over about 2 minutes, [fail] HTTP 500, [echo] HTTP 400 that quotes the message.
 A key with "refused" in it gets 401, the model "gone" 404.
 GET /_log returns what was received and sent, POST /_reset clears it.
 """
 import json
 import select
+import ssl
 import sys
 import threading
 import time
@@ -154,7 +155,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Transfer-Encoding", "chunked")
         self.end_headers()
-        count = 20 if "[slow]" in marker else 4
+        count = 480 if "[long]" in marker else 20 if "[slow]" in marker else 4
         deltas = ["word%d " % i for i in range(count)] if text == HELLO else [text]
         deltas = [{"role": "assistant", "content": d} for d in deltas]
         if call:
@@ -169,7 +170,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if i == 1 and "[stall]" in marker:
                 self.pause(600)
-            if "[slow]" in marker:
+            if "[slow]" in marker or "[long]" in marker:
                 self.pause(0.25)
         self.event(req, [{"index": 0, "delta": {}, "finish_reason": "tool_calls" if call else "stop"}])
         # Like the real APIs: usage only if asked for.
@@ -183,4 +184,9 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     ThreadingHTTPServer.request_queue_size = 100
-    ThreadingHTTPServer(("0.0.0.0", int(sys.argv[1]) if len(sys.argv) > 1 else 8000), Handler).serve_forever()
+    server = ThreadingHTTPServer(("0.0.0.0", int(sys.argv[1]) if len(sys.argv) > 1 else 8000), Handler)
+    if len(sys.argv) > 3:  # PORT CERTIFICATE KEY
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls.load_cert_chain(sys.argv[2], sys.argv[3])
+        server.socket = tls.wrap_socket(server.socket, server_side=True)
+    server.serve_forever()

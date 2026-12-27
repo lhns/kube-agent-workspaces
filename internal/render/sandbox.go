@@ -158,7 +158,26 @@ exit 0
 // notCloned becomes the sandbox's status message.
 const notCloned = "the repository was not cloned at the last start"
 
-const bundleScript = "cat /etc/ssl/certs/ca-certificates.crt " + caFile + " > " + bundleFile
+// bundleScript also says whether the image takes changed accounts while it runs: only the image
+// itself knows (TakesAccounts).
+const bundleScript = "cat /etc/ssl/certs/ca-certificates.crt " + caFile + " > " + bundleFile +
+	" && { [ ! -e /etc/kaw/accounts-live.sh ] || echo " + takesAccounts + " > /dev/termination-log; }"
+
+const (
+	bundleContainer = "ca-bundle"
+	takesAccounts   = "live-accounts"
+
+	accountsDir  = "/etc/kaw/accounts"
+	accountsFile = "accounts.json"
+)
+
+// TakesAccounts reports whether the running sandbox takes a changed list of accounts without a
+// restart: its pod shows the list and its image follows it.
+func TakesAccounts(p *corev1.Pod) bool {
+	return slices.ContainsFunc(p.Status.InitContainerStatuses, func(s corev1.ContainerStatus) bool {
+		return s.Name == bundleContainer && s.State.Terminated != nil && strings.TrimSpace(s.State.Terminated.Message) == takesAccounts
+	}) && slices.ContainsFunc(p.Spec.Volumes, func(v corev1.Volume) bool { return v.Name == "accounts" })
+}
 
 // Sandbox is the agent-sandbox object. proxyIP is the address of the proxy Service.
 func (w Workspace) Sandbox(running bool, proxyIP string) (*unstructured.Unstructured, error) {
@@ -252,9 +271,10 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 			corev1.EnvVar{Name: config.EnvLLMKey, Value: llmPlaceholder},
 			corev1.EnvVar{Name: config.EnvLLMModels, Value: string(models)},
 		)
-		if v := w.LLM.accounts(); v != "" {
+		// For images from before the file, which the others prefer.
+		if len(w.LLM.Accounts) > 0 {
 			// The labels are the user's: Kubernetes must not expand them.
-			env = append(env, escaped([]corev1.EnvVar{{Name: EnvAccounts, Value: v}})...)
+			env = append(env, escaped([]corev1.EnvVar{{Name: EnvAccounts, Value: w.LLM.accounts()}})...)
 		}
 	}
 
@@ -275,7 +295,7 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 			VolumeMounts: mounts,
 		}
 	}
-	bundle := container("ca-bundle", caMount, corev1.VolumeMount{Name: "bundle", MountPath: "/bundle"})
+	bundle := container(bundleContainer, caMount, corev1.VolumeMount{Name: "bundle", MountPath: "/bundle"})
 	bundle.Command = []string{"sh", "-c", bundleScript}
 	init := []corev1.Container{bundle}
 	if w.RepoURL != "" {
@@ -335,6 +355,19 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 			LocalObjectReference: corev1.LocalObjectReference{Name: names.Git(w.Name)},
 		}}})
 	}
+	// An annotation in place of a ConfigMap: agent-sandbox copies it to the running pod, and the
+	// kubelet shows the change within seconds, not after a minute (ADR 0038).
+	var annotations map[string]string
+	if w.LLM != nil && len(w.LLM.AccountsKey) > 0 {
+		annotations = map[string]string{names.AnnotationAccounts: w.LLM.accounts()}
+		mounts := &spec.Containers[0].VolumeMounts
+		*mounts = append(*mounts, corev1.VolumeMount{Name: "accounts", MountPath: accountsDir, ReadOnly: true})
+		spec.Volumes = append(spec.Volumes, corev1.Volume{Name: "accounts", VolumeSource: corev1.VolumeSource{DownwardAPI: &corev1.DownwardAPIVolumeSource{
+			Items: []corev1.DownwardAPIVolumeFile{{Path: accountsFile, FieldRef: &corev1.ObjectFieldSelector{
+				FieldPath: "metadata.annotations['" + names.AnnotationAccounts + "']",
+			}}},
+		}}})
+	}
 	// Shown by shells and the session server. Only where it differs, so that other pods stay.
 	if w.Plain != "" && w.Plain != w.Name && w.Plain != "localhost" {
 		spec.Hostname = w.Plain
@@ -342,17 +375,14 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 	if c := w.Profile.RuntimeClassName; c != "" {
 		spec.RuntimeClassName = &c
 	}
-	return corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: labels}, Spec: spec}
+	return corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: labels, Annotations: annotations}, Spec: spec}
 }
 
 // EnvAccounts lists the owner's accounts for the image (litellm-setup.js). Absent without any.
 const EnvAccounts = "KAW_ACCOUNTS"
 
-// accounts is the value of EnvAccounts, or "".
+// accounts is the list of the accounts as the image reads it, with stand-ins for their keys.
 func (l *LLM) accounts() string {
-	if len(l.Accounts) == 0 {
-		return ""
-	}
 	type account struct {
 		ID          string           `json:"id"`
 		Label       string           `json:"label"`

@@ -18,6 +18,7 @@ const (
 	HarnessClaude   = "claude"
 	HarnessCodex    = "codex"
 	HarnessOpenCode = "opencode"
+	HarnessOmp      = "omp"
 )
 
 // Who is billed for an account's calls.
@@ -40,6 +41,10 @@ type Model struct {
 	Label           string `json:"label,omitempty"`
 	ContextWindow   int    `json:"contextWindow"`
 	MaxOutputTokens int    `json:"maxOutputTokens"`
+	// Efforts are the thinking levels that make a difference, lowest first, and DefaultEffort the
+	// one of a new chat. Unknown for a model that isn't suggested. Codex knows its own models'.
+	Efforts       []string `json:"efforts,omitempty"`
+	DefaultEffort string   `json:"defaultEffort,omitempty"`
 	// Price is set where LiteLLM's own list, as it comes with LiteLLM, has none.
 	Price *Price `json:"-"`
 }
@@ -66,16 +71,26 @@ type Provider struct {
 	Harnesses, Defaults []string
 }
 
-var all = []string{HarnessClaude, HarnessCodex, HarnessOpenCode}
+var all = []string{HarnessClaude, HarnessCodex, HarnessOpenCode, HarnessOmp}
+
+// efforts of the vendors, as LiteLLM passes them on.
+var (
+	// Claude Code's own levels and default (image/test.sh compares them), and OpenAI's.
+	allEfforts = []string{"low", "medium", "high", "xhigh", "max"}
+	// api-docs.deepseek.com/guides/thinking_mode: it takes the others for one of these.
+	deepSeekEfforts = []string{"low", "high", "max"}
+	// LiteLLM sends OpenRouter nothing above "high" for Claude Code.
+	openRouterEfforts = []string{"low", "medium", "high"}
+)
 
 // The prices: platform.claude.com/docs/en/about-claude/pricing, December 2026.
 var claudeModels = []Model{
-	{Name: "claude-opus-5-6", Label: "Opus 5.6", ContextWindow: 1000000, MaxOutputTokens: 128000,
+	{Name: "claude-opus-5-6", Label: "Opus 5.6", ContextWindow: 1000000, MaxOutputTokens: 128000, Efforts: allEfforts, DefaultEffort: "medium",
 		Price: &Price{Input: 4, Output: 20, CacheWrite: 5, CacheWriteHour: 8, CacheRead: 0.2, WebSearch: 10}},
-	{Name: "claude-sonnet-5-6", Label: "Sonnet 5.6", ContextWindow: 1000000, MaxOutputTokens: 128000,
+	{Name: "claude-sonnet-5-6", Label: "Sonnet 5.6", ContextWindow: 1000000, MaxOutputTokens: 128000, Efforts: allEfforts, DefaultEffort: "medium",
 		Price: &Price{Input: 2, Output: 10, CacheWrite: 2.5, CacheWriteHour: 4, CacheRead: 0.1, WebSearch: 10}},
-	{Name: "claude-fable-5-2", Label: "Fable 5.2", ContextWindow: 1000000, MaxOutputTokens: 128000},
-	{Name: "claude-haiku-5-5", Label: "Haiku 5.5", ContextWindow: 1000000, MaxOutputTokens: 128000},
+	{Name: "claude-fable-5-2", Label: "Fable 5.2", ContextWindow: 1000000, MaxOutputTokens: 128000, Efforts: allEfforts, DefaultEffort: "medium"},
+	{Name: "claude-haiku-5-5", Label: "Haiku 5.5", ContextWindow: 1000000, MaxOutputTokens: 128000, Efforts: allEfforts, DefaultEffort: "medium"},
 }
 
 // Providers are those of this version, in the order a form shows them.
@@ -89,36 +104,36 @@ var Providers = []Provider{
 	{
 		ID: "anthropic", Label: "Anthropic", Prefix: "anthropic", APIBase: "https://api.anthropic.com",
 		Billing: BilledByVendor, Suggested: claudeModels, Test: "claude-haiku-5-5",
-		Harnesses: all, Defaults: []string{HarnessClaude, HarnessOpenCode},
+		Harnesses: all, Defaults: []string{HarnessClaude, HarnessOpenCode, HarnessOmp},
 	},
 	{
 		ID: "openai", Label: "OpenAI", Prefix: "openai", APIBase: "https://api.openai.com/v1",
 		Billing: BilledByVendor, Test: "gpt-6-luna",
 		Suggested: []Model{
-			{Name: "gpt-6.2-sol", Label: "GPT-6.2 Sol", ContextWindow: 922000, MaxOutputTokens: 128000},
-			{Name: "gpt-6.2-astra", Label: "GPT-6.2 Astra", ContextWindow: 922000, MaxOutputTokens: 128000},
-			{Name: "gpt-6-luna", Label: "GPT-6 Luna", ContextWindow: 922000, MaxOutputTokens: 128000},
+			{Name: "gpt-6.2-sol", Label: "GPT-6.2 Sol", ContextWindow: 922000, MaxOutputTokens: 128000, Efforts: allEfforts, DefaultEffort: "medium"},
+			{Name: "gpt-6.2-astra", Label: "GPT-6.2 Astra", ContextWindow: 922000, MaxOutputTokens: 128000, Efforts: allEfforts, DefaultEffort: "medium"},
+			{Name: "gpt-6-luna", Label: "GPT-6 Luna", ContextWindow: 922000, MaxOutputTokens: 128000, Efforts: allEfforts, DefaultEffort: "medium"},
 		},
-		Harnesses: all, Defaults: []string{HarnessCodex, HarnessOpenCode},
+		Harnesses: all, Defaults: []string{HarnessCodex, HarnessOpenCode, HarnessOmp},
 	},
 	{
 		ID: "deepseek", Label: "DeepSeek", Prefix: "deepseek", APIBase: "https://api.deepseek.com/v1",
 		Billing: BilledByVendor, Test: "deepseek-v4-flash",
 		Suggested: []Model{
-			{Name: "deepseek-v4-pro", Label: "DeepSeek V4 Pro", ContextWindow: 1000000, MaxOutputTokens: 393216},
-			{Name: "deepseek-v4-flash", Label: "DeepSeek V4 Flash", ContextWindow: 1000000, MaxOutputTokens: 393216},
+			{Name: "deepseek-v4-pro", Label: "DeepSeek V4 Pro", ContextWindow: 1000000, MaxOutputTokens: 393216, Efforts: deepSeekEfforts, DefaultEffort: "high"},
+			{Name: "deepseek-v4-flash", Label: "DeepSeek V4 Flash", ContextWindow: 1000000, MaxOutputTokens: 393216, Efforts: deepSeekEfforts, DefaultEffort: "high"},
 		},
-		Harnesses: all, Defaults: []string{HarnessOpenCode},
+		Harnesses: all, Defaults: []string{HarnessOpenCode, HarnessOmp},
 	},
 	{
 		ID: "openrouter", Label: "OpenRouter", Prefix: "openrouter", APIBase: "https://openrouter.ai/api/v1",
 		Billing: BilledByVendor, Test: "deepseek/deepseek-v4-pro",
 		Suggested: []Model{
-			{Name: "openai/gpt-6.2-sol", Label: "GPT-6.2 Sol", ContextWindow: 1050000, MaxOutputTokens: 128000},
-			{Name: "deepseek/deepseek-v4-pro", Label: "DeepSeek V4 Pro", ContextWindow: 1048576, MaxOutputTokens: 393216},
-			{Name: "anthropic/claude-fable-5.2", Label: "Fable 5.2", ContextWindow: 1000000, MaxOutputTokens: 128000},
+			{Name: "openai/gpt-6.2-sol", Label: "GPT-6.2 Sol", ContextWindow: 1050000, MaxOutputTokens: 128000, Efforts: openRouterEfforts, DefaultEffort: "medium"},
+			{Name: "deepseek/deepseek-v4-pro", Label: "DeepSeek V4 Pro", ContextWindow: 1048576, MaxOutputTokens: 393216, Efforts: openRouterEfforts, DefaultEffort: "high"},
+			{Name: "anthropic/claude-fable-5.2", Label: "Fable 5.2", ContextWindow: 1000000, MaxOutputTokens: 128000, Efforts: openRouterEfforts, DefaultEffort: "medium"},
 		},
-		Harnesses: all, Defaults: []string{HarnessOpenCode},
+		Harnesses: all, Defaults: []string{HarnessOpenCode, HarnessOmp},
 	},
 }
 
@@ -215,6 +230,15 @@ func CheckModels(models []string) error {
 		}
 	}
 	return nil
+}
+
+// TakesOmp takes omp out of the list and reports whether it was there: an Account CRD from before
+// it refuses the whole account. Helm doesn't update CRDs.
+func TakesOmp(harnesses *[]string) bool {
+	left := slices.DeleteFunc(slices.Clone(*harnesses), func(h string) bool { return h == HarnessOmp })
+	found := len(left) < len(*harnesses)
+	*harnesses = left
+	return found
 }
 
 // CheckHarnesses checks where an account is to be offered. None is allowed: stored, not offered.
