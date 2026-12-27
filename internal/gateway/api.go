@@ -492,9 +492,16 @@ func (h *Handler) create(r *http.Request, u *v1alpha1.User) (int, any, error) {
 	if err := h.checkNew(r.Context(), u, ws); err != nil {
 		return 0, nil, err
 	}
-	err = h.o.Client.Create(r.Context(), ws)
+	var strict []client.CreateOption
+	if req.Project != nil {
+		strict = append(strict, strictFields)
+	}
+	err = h.o.Client.Create(r.Context(), ws, strict...)
 	if apierrors.IsAlreadyExists(err) {
 		return 0, nil, apiError{http.StatusConflict, codeConflict, "this name is taken"}
+	}
+	if fromOldCRD(err) {
+		return 0, nil, errOldDefinitions
 	}
 	if err != nil {
 		return 0, nil, err
@@ -676,7 +683,15 @@ func (h *Handler) write(ctx context.Context, ws *v1alpha1.Workspace, spec map[st
 		return err
 	}
 	uid, key := ws.UID, client.ObjectKeyFromObject(ws)
-	if err := h.o.Client.Patch(ctx, ws, client.RawPatch(types.MergePatchType, b)); err != nil {
+	var strict []client.PatchOption
+	_, projects := spec["projects"]
+	if projects {
+		strict = append(strict, strictFields)
+	}
+	if err := h.o.Client.Patch(ctx, ws, client.RawPatch(types.MergePatchType, b), strict...); err != nil {
+		if fromOldCRD(err) {
+			return errOldDefinitions
+		}
 		// Another UID is refused as an invalid change of an immutable field.
 		cur := &v1alpha1.Workspace{}
 		if got := h.o.Client.Get(ctx, key, cur); apierrors.IsNotFound(got) || got == nil && cur.UID != uid {

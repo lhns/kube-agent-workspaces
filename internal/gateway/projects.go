@@ -49,6 +49,18 @@ const (
 	stateFailed  = "failed"
 )
 
+// Helm never updates CRDs. With old ones the cluster would drop a project without a word, unless
+// told to refuse what it doesn't know.
+const strictFields = client.FieldValidation(metav1.FieldValidationStrict)
+
+var errOldDefinitions = apiError{http.StatusServiceUnavailable, codeUnavailable, "Projects can't be set up yet: the administrator has to update the platform's CRDs."}
+
+// fromOldCRD reports whether that is why the cluster refused a write. It answers a creation and a
+// change with different codes, but with the same text.
+func fromOldCRD(err error) bool {
+	return err != nil && strings.Contains(err.Error(), `unknown field "spec.projects"`)
+}
+
 // newProject is what a user asks for.
 type newProject struct {
 	Kind   v1alpha1.ProjectKind `json:"kind"`

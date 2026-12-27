@@ -28,5 +28,5 @@ Alternatives:
 - The state of a stopped sandbox isn't known, and the answer says so.
 - An agent can claim any state, for its own sandbox only.
 - The gateway doesn't know projects made inside an interface. A name that is taken there shows as a failed project, with a way to use the folder.
-- The administrator has to update the CRD of `Workspace` by hand; without it the field is dropped and no project is made. Sandboxes that run during the update need one stop and start.
+- The administrator has to update the CRD of `Workspace` by hand; until then a request with a project is refused, and a sandbox without one is created as before. Sandboxes that run during the update need one stop and start.
 - The helper runs only while something is on the list: about 50 MB.

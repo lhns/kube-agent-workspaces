@@ -76,6 +76,7 @@ After a change of servers or accounts the sandbox's new proxy may take up to two
 | 409 `conflict`, `name` | SANDBOX already has a project named NAME. Choose another name or another sandbox. (`clone`: only "Choose another sandbox.") |
 | 409 `conflict` | SANDBOX already has 20 projects waiting: take one off the list first. |
 | 409 `conflict` | This project hasn't failed. (retry of one that waits, works or is done) |
+| 503 `unavailable` | Projects can't be set up yet: the administrator has to update the platform's CRDs. (nothing was created) |
 | 404 `not_found` | no such sandbox, or no such project |
 
 The server knows the projects asked for here, not those made in an interface. A client that has its server's list should check a name against it first; otherwise the project fails with `exists`. An ssh address such as `git@HOST:PATH` is refused: turn it into the https one before sending, as Paseo's plugin does.

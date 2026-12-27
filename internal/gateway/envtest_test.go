@@ -19,6 +19,7 @@ import (
 	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
@@ -202,6 +203,25 @@ func TestAgainstAPIServer(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+
+	// The CRD of a version before projects, which would drop them without a word.
+	old := &unstructured.Unstructured{}
+	old.SetAPIVersion("apiextensions.k8s.io/v1")
+	old.SetKind("CustomResourceDefinition")
+	must(t, admin.Get(ctx, client.ObjectKey{Name: "workspaces.workspaces.lhns.github.io"}, old))
+	versions, _, _ := unstructured.NestedSlice(old.Object, "spec", "versions")
+	unstructured.RemoveNestedField(versions[0].(map[string]any), "schema", "openAPIV3Schema", "properties", "spec", "properties", "projects")
+	must(t, unstructured.SetNestedSlice(old.Object, versions, "spec", "versions"))
+	must(t, admin.Update(ctx, old))
+	deadline = time.Now().Add(20 * time.Second)
+	for e.change("POST", "workspaces/proj/projects", `{"kind":"folder","name":"late"}`).Code != 503 {
+		if time.Now().After(deadline) {
+			t.Fatal("a project that isn't kept is accepted")
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	expect(t, e.change("POST", "workspaces", `{"name":"late","project":{"kind":"folder","name":"late"}}`), 503, "update the platform's CRDs")
+	expect(t, e.do("GET", "/.kaw/api/v1/workspaces/late", ""), 404)
 }
 
 // staleGet answers the first read with what was there before.
