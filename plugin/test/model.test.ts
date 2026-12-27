@@ -290,6 +290,18 @@ test("the sandboxes as the menu lists them", () => {
   ]);
 });
 
+test("the menu says what was asked for before it is seen, and why one waits", () => {
+  const of = (w: Parameters<typeof ws>[0]) => menuSandboxes([ws(w)], undefined)[0]!;
+  // Just asked to start, or to stop.
+  assert.equal(of({ powerState: "On", phase: "Off" }).state, "Starting…");
+  assert.equal(of({ powerState: "On", phase: "Off" }).tone, "busy");
+  assert.equal(of({ powerState: "Off", phase: "Running" }).state, "Stopping…");
+  assert.equal(of({ phase: "Starting", waitsForRoom: true, message: "no room for more memory" }).note, "No room for more memory.");
+  assert.equal(of({ phase: "Error", message: "it broke" }).note, "It broke.");
+  // What a starting one is waiting for says nothing the state doesn't.
+  assert.equal(of({ phase: "Starting", message: "waiting for the sandbox" }).note, undefined);
+});
+
 test("says when a kept disk goes", () => {
   const now = Date.parse("2026-12-26T12:00:00Z");
   const day = 86400000;

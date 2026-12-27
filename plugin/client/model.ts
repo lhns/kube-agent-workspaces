@@ -20,6 +20,8 @@ export interface MenuSandbox {
   label: string;
   state: string;
   tone: "running" | "busy" | "stopped" | "problem";
+  // Why it waits or what is wrong, where there is something to say.
+  note?: string;
 }
 
 const tones = { Off: "stopped", Starting: "busy", Running: "running", Stopping: "busy", Error: "problem" } as const;
@@ -29,7 +31,18 @@ export function menuSandboxes(workspaces: Workspace[], store: Store | undefined)
   return workspaces
     .filter((w) => !isDeleting(store, w))
     .sort((a, b) => a.name.localeCompare(b.name))
-    .map((w) => ({ id: w.serverID, label: w.name, state: stateText(w), tone: tones[w.phase] }));
+    .map((w) => {
+      const phase = awaited(w);
+      const note = w.waitsForRoom || phase === "Error" ? shownMessage(w.message ?? "") : "";
+      return { id: w.serverID, label: w.name, state: stateText({ ...w, phase }), tone: tones[phase], ...(note ? { note } : {}) };
+    });
+}
+
+// The phase, counting what was asked for and isn't seen yet: a sandbox just started isn't stopped.
+function awaited({ powerState, phase }: Pick<Workspace, "powerState" | "phase">): Phase {
+  if (powerState === "On" && phase === "Off") return "Starting";
+  if (powerState === "Off" && phase === "Running") return "Stopping";
+  return phase;
 }
 
 // Often while something is on its way, else now and then.

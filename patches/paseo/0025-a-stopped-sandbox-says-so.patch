@@ -1,0 +1,314 @@
+A stopped sandbox says so
+
+Base: Paseo v0.22.2, on top of 0024. Reason: a chat of a stopped sandbox said "Reconnecting" for ever and the
+sidebar kept its green dot. Where the plugin says a sandbox is not running, the chat says that in
+its place, with Start, and goes on by itself; a sandbox that cannot be reached shows no status.
+Apply with: git apply
+
+diff --git a/packages/app/src/agent-presentation/index.ts b/packages/app/src/agent-presentation/index.ts
+index 0b14f3d..ea07074 100644
+--- a/packages/app/src/agent-presentation/index.ts
++++ b/packages/app/src/agent-presentation/index.ts
+@@ -1,3 +1,4 @@
++import { useUnreachableSandboxes } from "@/hosts/stopped-sandbox";
+ import { useShallow } from "zustand/shallow";
+ import { useTranslation } from "react-i18next";
+ import { i18n } from "@/i18n/i18next";
+@@ -53,7 +54,9 @@ export function useAgentDescriptor(
+     }),
+   );
+   const icon = useProviderIcon(descriptorState.provider, context.serverId);
+-  return buildAgentDescriptor({ ...descriptorState, icon });
++  const unreachable = useUnreachableSandboxes().has(context.serverId);
++  const descriptor = buildAgentDescriptor({ ...descriptorState, icon });
++  return unreachable ? { ...descriptor, statusBucket: null } : descriptor;
+ }
+ 
+ /**
+diff --git a/packages/app/src/hooks/use-sidebar-workspace-entries.ts b/packages/app/src/hooks/use-sidebar-workspace-entries.ts
+index 23a74e3..60535fc 100644
+--- a/packages/app/src/hooks/use-sidebar-workspace-entries.ts
++++ b/packages/app/src/hooks/use-sidebar-workspace-entries.ts
+@@ -1,5 +1,6 @@
+ import { useMemo, useRef } from "react";
+ import { useStoreWithEqualityFn } from "zustand/traditional";
++import { useUnreachableSandboxes } from "@/hosts/stopped-sandbox";
+ import { useCreateFlowStore } from "@/stores/create-flow-store";
+ import { useSessionStore } from "@/stores/session-store";
+ import {
+@@ -36,10 +37,12 @@ export function useSidebarWorkspaceEntries(
+   const previousEntriesRef =
+     useRef<ReadonlyMap<string, SidebarWorkspaceEntry>>(initialPreviousEntries);
+ 
++  const unreachable = useUnreachableSandboxes();
++
+   // Collection ownership is intentional: retained sidebars have one cheap
+   // subscription to structurally shared indexes, never one session-store
+   // subscription per mounted row.
+-  return useMemo(() => {
++  const built = useMemo(() => {
+     if (!enabled) {
+       return previousEntriesRef.current;
+     }
+@@ -56,4 +59,23 @@ export function useSidebarWorkspaceEntries(
+     previousEntriesRef.current = entries;
+     return entries;
+   }, [enabled, pendingCreateAttempts, placements, sessions]);
++  return useMemo(() => withoutStatus(built, unreachable), [built, unreachable]);
++}
++
++// Nothing is running or finished anew in a sandbox that can't be reached.
++function withoutStatus(
++  entries: ReadonlyMap<string, SidebarWorkspaceEntry>,
++  unreachable: ReadonlySet<string>,
++): ReadonlyMap<string, SidebarWorkspaceEntry> {
++  if (
++    ![...entries.values()].some((e) => unreachable.has(e.serverId) && e.statusBucket !== "done")
++  ) {
++    return entries;
++  }
++  return new Map(
++    [...entries].map(([key, entry]) => [
++      key,
++      unreachable.has(entry.serverId) ? { ...entry, statusBucket: "done" as const } : entry,
++    ]),
++  );
+ }
+diff --git a/packages/app/src/hosts/stopped-sandbox.tsx b/packages/app/src/hosts/stopped-sandbox.tsx
+new file mode 100644
+index 0000000..e7b83a5
+--- /dev/null
++++ b/packages/app/src/hosts/stopped-sandbox.tsx
+@@ -0,0 +1,112 @@
++import type { PluginSandbox } from "@getpaseo/plugin/client";
++import { useCallback, useEffect, useMemo, useState } from "react";
++import { Text, View } from "react-native";
++import { StyleSheet } from "react-native-unistyles";
++import { Button } from "@/components/ui/button";
++import { usePluginSandboxesStore } from "@/plugins/sandboxes/store";
++import {
++  useHostRuntimeConnectionStatuses,
++  useHostRuntimeIsConnected,
++} from "@/runtime/host-runtime";
++import { useSandboxesEntry } from "./work-hosts";
++
++// How often a sandbox that can't be reached is looked at: stopped and started elsewhere, too.
++const LOOK_EVERY_MS = 3_000;
++
++/** The sandboxes that can't be reached: what they showed last is old. */
++export function useUnreachableSandboxes(): ReadonlySet<string> {
++  const { hosts, openSandboxes } = useSandboxesEntry();
++  const sandboxed = openSandboxes !== null;
++  const ids = useMemo(
++    () => (sandboxed ? hosts.map((host) => host.serverId) : []),
++    [hosts, sandboxed],
++  );
++  const statuses = useHostRuntimeConnectionStatuses(ids);
++  return useMemo(() => new Set(ids.filter((id) => statuses.get(id) !== "online")), [ids, statuses]);
++}
++
++/** The sandbox that can't be reached because it isn't running, as our plugin knows it. */
++export function useSandboxDown(serverId: string | null): PluginSandbox | null {
++  const connected = useHostRuntimeIsConnected(serverId ?? "");
++  const source = usePluginSandboxesStore((state) => state.source);
++  const watching = serverId !== null && !connected && source !== null;
++  useEffect(() => {
++    if (!watching) return;
++    const look = () => usePluginSandboxesStore.getState().source?.refresh();
++    look();
++    const timer = setInterval(look, LOOK_EVERY_MS);
++    return () => clearInterval(timer);
++  }, [watching]);
++  if (!watching) return null;
++  const sandbox = source.sandboxes.find((entry) => entry.id === serverId);
++  return sandbox && sandbox.tone !== "running" ? sandbox : null;
++}
++
++function downText({ tone, state }: PluginSandbox): string {
++  if (tone === "stopped") return "This sandbox is stopped.";
++  if (tone === "problem") return "This sandbox has a problem.";
++  // Starting, stopping or waiting, as its state says.
++  return state === "Waiting for room" ? "This sandbox is waiting for room." : state;
++}
++
++/** In place of "Reconnecting": why, and what helps. */
++export function SandboxDownNotice({ sandbox }: { sandbox: PluginSandbox }) {
++  const [starting, setStarting] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++  const start = useCallback(() => {
++    setStarting(true);
++    setError(null);
++    usePluginSandboxesStore
++      .getState()
++      .source?.start(sandbox.id)
++      .catch((failed) => setError(failed instanceof Error ? failed.message : String(failed)))
++      .finally(() => setStarting(false));
++  }, [sandbox.id]);
++  const waits = sandbox.state === "Waiting for room";
++  return (
++    <View style={styles.notice} testID="sandbox-down">
++      <Text style={styles.text}>{downText(sandbox)}</Text>
++      {sandbox.note ? <Text style={styles.note}>{sandbox.note}</Text> : null}
++      {waits ? <Text style={styles.note}>It starts by itself once there is room.</Text> : null}
++      {sandbox.tone === "stopped" ? (
++        <Button size="sm" onPress={start} loading={starting} testID="sandbox-down-start">
++          Start
++        </Button>
++      ) : null}
++      {error ? <Text style={styles.note}>{error}</Text> : null}
++    </View>
++  );
++}
++
++const styles = StyleSheet.create((theme) => ({
++  // As small as the "Reconnecting" it stands for, where there is only one thing to say.
++  notice: {
++    alignSelf: "center",
++    flexDirection: "row",
++    flexWrap: "wrap",
++    alignItems: "center",
++    justifyContent: "center",
++    columnGap: theme.spacing[3],
++    rowGap: theme.spacing[1],
++    maxWidth: 420,
++    marginHorizontal: theme.spacing[4],
++    paddingHorizontal: theme.spacing[3],
++    paddingVertical: theme.spacing[1],
++    minHeight: 40,
++    borderRadius: theme.borderRadius.lg,
++    borderWidth: theme.borderWidth[1],
++    borderColor: theme.colors.border,
++    backgroundColor: theme.colors.surface1,
++  },
++  text: {
++    color: theme.colors.foreground,
++    fontSize: theme.fontSize.base,
++    textAlign: "center",
++  },
++  note: {
++    width: "100%",
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.sm,
++    textAlign: "center",
++  },
++}));
+diff --git a/packages/app/src/panels/agent-panel.tsx b/packages/app/src/panels/agent-panel.tsx
+index 9a98185..fdc7de3 100644
+--- a/packages/app/src/panels/agent-panel.tsx
++++ b/packages/app/src/panels/agent-panel.tsx
+@@ -82,6 +82,7 @@ import { useStableEvent } from "@/hooks/use-stable-event";
+ import { useContainerWidthBelow } from "@/hooks/use-container-width";
+ import { reconcileMissingAgentStateWithPresentAgent } from "@/panels/agent-panel-load-state";
+ import { TimelineSyncStatus } from "@/timeline/sync-status";
++import { SandboxDownNotice, useSandboxDown } from "@/hosts/stopped-sandbox";
+ import { usePaneContext, usePaneFocus } from "@/panels/pane-context";
+ import type { PaneHost } from "@/panels/panel-manifest";
+ import { useAgentFactsLine } from "@/panels/agent-facts-line";
+@@ -1441,7 +1442,12 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
+         showInitialHistoryOverlay={isInitialHistoryHidden}
+       />
+ 
+-      <TimelineSyncStatus sync={timelineSync} toast={toast} onDismiss={dismiss} />
++      <TimelineSyncStatus
++        serverId={serverId}
++        sync={timelineSync}
++        toast={toast}
++        onDismiss={dismiss}
++      />
+     </>
+   );
+ 
+@@ -2145,6 +2151,17 @@ function AgentSessionUnavailableState({
+ }) {
+   const switchDestination = useSwitchDestination();
+   useSwitchDestinationReport(switchDestination, SWITCH_ERROR_CONTENT);
++  const down = useSandboxDown(serverId);
++
++  if (down) {
++    return (
++      <View style={styles.container}>
++        <View style={styles.centerState}>
++          <SandboxDownNotice sandbox={down} />
++        </View>
++      </View>
++    );
++  }
+ 
+   if (isUnknownDaemon) {
+     return (
+diff --git a/packages/app/src/timeline/sync-status.tsx b/packages/app/src/timeline/sync-status.tsx
+index 6bcd06b..c89b041 100644
+--- a/packages/app/src/timeline/sync-status.tsx
++++ b/packages/app/src/timeline/sync-status.tsx
+@@ -5,16 +5,21 @@ import { useTranslation } from "react-i18next";
+ import { withUnistyles } from "react-native-unistyles";
+ import { ToastViewport, type ToastState } from "@/components/toast-host";
+ import { LoadingSpinner } from "@/components/ui/loading-spinner";
++import { SandboxDownNotice, useSandboxDown } from "@/hosts/stopped-sandbox";
++import { StyleSheet } from "react-native-unistyles";
++import { View } from "react-native";
+ 
+ const spinnerColor = (theme: Theme) => ({ color: theme.colors.foreground });
+ const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
+ const keepUntilSynchronized = () => {};
+ 
+ export function TimelineSyncStatus({
++  serverId,
+   sync,
+   toast,
+   onDismiss,
+ }: {
++  serverId: string;
+   sync: AgentScreenReadySyncState | null;
+   toast: ToastState | null;
+   onDismiss: (id: number) => void;
+@@ -39,6 +44,14 @@ export function TimelineSyncStatus({
+         : null,
+     [state, label],
+   );
++  const down = useSandboxDown(sync ? serverId : null);
++  if (down && !toast) {
++    return (
++      <View style={styles.top} pointerEvents="box-none">
++        <SandboxDownNotice sandbox={down} />
++      </View>
++    );
++  }
+   return (
+     <ToastViewport
+       toast={toast ?? syncToast}
+@@ -47,3 +60,12 @@ export function TimelineSyncStatus({
+     />
+   );
+ }
++
++const styles = StyleSheet.create((theme) => ({
++  top: {
++    position: "absolute",
++    top: theme.spacing[3],
++    left: 0,
++    right: 0,
++  },
++}));
+diff --git a/packages/plugin/src/client/sandboxes.ts b/packages/plugin/src/client/sandboxes.ts
+index 8ba2e30..7a67df8 100644
+--- a/packages/plugin/src/client/sandboxes.ts
++++ b/packages/plugin/src/client/sandboxes.ts
+@@ -5,6 +5,8 @@ export interface PluginSandbox {
+   /** In words, such as "Stopped". */
+   state: string;
+   tone: "running" | "busy" | "stopped" | "problem";
++  /** Why it waits or what is wrong, where there is something to say. */
++  note?: string;
+ }
+ 
+ export interface PluginDeletableSandbox {
+@@ -21,6 +23,8 @@ export interface PluginSandboxes {
+   refresh(): void;
+   /** Its place on the plugin's page. */
+   show(id: string): void;
++  /** Turns a stopped one on. */
++  start(id: string): Promise<void>;
+   /** Asks for a new one. */
+   create(): void;
+   /** The plugin's page. */

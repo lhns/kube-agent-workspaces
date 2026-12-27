@@ -1,11 +1,12 @@
-// What our Paseo's own controls show and do with sandboxes (patches/paseo/0019, 0020): the list in
-// its Hosts menu, a new one from there, and deleting one with its last project.
+// What our Paseo's own controls show and do with sandboxes (patches/paseo/0019, 0020, 0025): the
+// list in its Hosts menu, a new one from there, starting one from its chat, and deleting one with its
+// last project.
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { projectsState } from "../shared/projects";
 import type { Disk, Workspace } from "./api";
 import type { Theme } from "./controls";
-import { api, useServer } from "./data";
+import { api, useRefresh, useServer } from "./data";
 import { NewSandboxDialog, useDeleteSandbox } from "./dialogs";
 import { keptFor, menuSandboxes, type MenuSandbox } from "./model";
 import { openSandboxes, store } from "./open";
@@ -15,6 +16,7 @@ export interface Sandboxes {
   sandboxes: MenuSandbox[];
   refresh(): void;
   show(id: string): void;
+  start(id: string): Promise<void>;
   create(): void;
   manage(): void;
   deletable(ids: readonly string[]): Promise<{ id: string; label: string; kept: string }[]>;
@@ -26,6 +28,7 @@ export function ProvideSandboxes({ theme, provide }: { theme: Theme; provide(san
   const { data, refetch } = useQuery({ queryKey: ["sandbox-menu"], queryFn: api.workspaces, retry: false });
   const state = useServer(projectsState);
   const remove = useDeleteSandbox();
+  const refresh = useRefresh();
   const [creating, setCreating] = useState<{ workspaces: Workspace[]; disks: Disk[] } | null>(null);
 
   const source = useMemo<Sandboxes>(() => {
@@ -34,6 +37,12 @@ export function ProvideSandboxes({ theme, provide }: { theme: Theme; provide(san
       sandboxes: menuSandboxes(data ?? [], store()),
       refresh: () => void refetch(),
       show: (id) => openSandboxes((data ?? []).find((w) => w.serverID === id)?.name),
+      start: async (id) => {
+        const workspace = await find(id);
+        if (!workspace) throw new Error("This sandbox no longer exists.");
+        await api.patch(workspace.name, { powerState: "On" });
+        await Promise.all([refetch(), refresh()]);
+      },
       manage: () => openSandboxes(),
       // Without the lists there is no name to propose: the page says why.
       create: () =>
@@ -64,7 +73,7 @@ export function ProvideSandboxes({ theme, provide }: { theme: Theme; provide(san
         if (workspace) await remove(workspace);
       },
     };
-  }, [data, refetch, state, remove]);
+  }, [data, refetch, state, remove, refresh]);
 
   useEffect(() => provide(source), [provide, source]);
 
