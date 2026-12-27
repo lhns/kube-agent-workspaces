@@ -20,6 +20,8 @@ flowchart TB
     accounts_chatgpt_shared["○ Share one ChatGPT<br/>login"]
     accounts_own_keys["▶ Own API keys for<br/>models"]
     accounts_github_once["▶ Git accounts, GitHub<br/>and Forgejo"]
+    accounts_full_requests["✔ Claude Code gets all<br/>its features"]
+    accounts_live["✔ Accounts without a<br/>restart"]
     accounts_per_user["⛔ Sign in once for all<br/>sandboxes"]
     accounts_switcher["▶ Several accounts of<br/>one provider"]
     accounts_per_sandbox ~~~ accounts_login_buttons
@@ -33,8 +35,11 @@ flowchart TB
     accounts_model_selector ~~~ accounts_own_keys
     accounts_any_model ~~~ accounts_own_keys
     accounts_chatgpt_shared ~~~ accounts_github_once
-    accounts_own_keys ~~~ accounts_per_user
-    accounts_own_keys ~~~ accounts_switcher
+    accounts_own_keys ~~~ accounts_full_requests
+    accounts_own_keys ~~~ accounts_live
+    accounts_github_once ~~~ accounts_per_user
+    accounts_full_requests ~~~ accounts_switcher
+    accounts_live ~~~ accounts_switcher
     accounts_per_sandbox -.-> accounts_per_user
     accounts_per_sandbox --> accounts_login_buttons
     accounts_login_buttons --> accounts_github
@@ -47,6 +52,8 @@ flowchart TB
     accounts_any_model --> accounts_own_keys
     accounts_own_keys --> accounts_github_once
     accounts_login_buttons --> accounts_github_once
+    accounts_own_keys --> accounts_full_requests
+    accounts_own_keys --> accounts_live
     accounts_per_user_decision --> accounts_per_user
     accounts_sign_in_dialog --> accounts_per_user
     accounts_own_keys --> accounts_per_user
@@ -65,7 +72,7 @@ flowchart TB
     classDef decided fill:#ece0f7,stroke:#7b3fb5,stroke-dasharray:2 2,color:#111
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
-    class accounts_per_sandbox,accounts_login_buttons,accounts_github,accounts_any_model unrated
+    class accounts_per_sandbox,accounts_login_buttons,accounts_github,accounts_any_model,accounts_full_requests,accounts_live unrated
     class accounts_dialog_decision,accounts_per_user_decision decided
     class accounts_sign_in_dialog,accounts_model_selector,accounts_own_keys,accounts_github_once,accounts_switcher inprog
     class accounts_chatgpt_shared next
@@ -91,6 +98,8 @@ flowchart TB
 | `accounts-chatgpt-shared` | Share one ChatGPT login | research | none | next | unrated |  |  | accounts-per-user-decision |  |  |  |  |
 | `accounts-any-model` | Any model in any agent | feature | local | done | unrated | 2026-12-24 | 2026-12-25 | spawn-cost |  |  |  | PR 13; commit d97b17b |
 | `accounts-own-keys` | Own API keys for models | feature | local | in-progress | unrated |  |  | spawn-cost, secrets-proxy, accounts-any-model |  |  |  | session record 2026-12-24; PR 15 |
+| `accounts-full-requests` | Claude Code gets all its features | feature | local | done | unrated | 2026-12-26 | 2026-12-27 | accounts-own-keys |  |  |  | PR 24; docs/adr/0037-anthropic-accounts-get-all-of-claude-code.md |
+| `accounts-live` | Accounts without a restart | feature | local | done | unrated | 2026-12-26 | 2026-12-27 | accounts-own-keys |  |  |  | PR 26; docs/adr/0038-running-sandboxes-follow-the-accounts.md |
 
 ### Details per node
 
@@ -109,6 +118,8 @@ flowchart TB
 | `accounts-chatgpt-shared` | Share one ChatGPT login |  |  | Codex allows a login file on one machine only, so handing one login to all sandboxes needs another way. Until then Codex is signed in per sandbox. | Way to try: the controller alone renews the login and gives LiteLLM only the short-lived access token. Found by reading the source, not tried. Done when: that works with a real account, or the limit is accepted. |  |  |  |  |
 | `accounts-any-model` | Any model in any agent |  |  | Claude Code and Codex can use the same models as OpenCode, for example DeepSeek. LiteLLM translates between the formats and counts the costs. | Merged with PR 13, off for every model until the administrator names it. On the owner's cluster Claude Code and Codex each did a small task with the real DeepSeek, and the cost was counted (2026-12-25). Open: whether Claude Code's automatic mode works with another vendor's model, and a longer real session. Done when: both finish a small task with a shared model and its cost is counted. |  |  |  |  |
 | `accounts-own-keys` | Own API keys for models |  |  | A user adds a provider's address and key once and can use its models in all their sandboxes, without an agent seeing the key. | Built and merged in PR 15, not tried with a real vendor yet. Designed: through LiteLLM by default, so that costs are counted, under names only this user's sandboxes may call; without LiteLLM the proxy adds the key. The user's own spending does not count against the administrator's budget. Done when: a model behind a user's own key answers in that user's sandboxes only. |  |  |  |  |
+| `accounts-full-requests` | Claude Code gets all its features |  |  | The gateway lets through what current Claude Code sends, so that auto mode is checked at the vendor and web search works. | Line A10 of docs/spec.md, after a message in the chat of the owner. The agents of the image run against the filter in CI. Only a real account can prove web search and auto mode; not tried on the cluster yet. |  |  |  |  |
+| `accounts-live` | Accounts without a restart |  |  | A new, changed or removed account counts in running sandboxes within seconds, and running answers go on. | Line A9 of docs/spec.md. Measured in the test cluster: 1.7 s from adding an account to its first answer. Not tried on the cluster of the owner yet. |  |  |  |  |
 
 ### Folded items per node
 
