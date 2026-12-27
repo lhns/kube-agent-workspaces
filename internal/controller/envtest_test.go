@@ -584,7 +584,7 @@ func TestRefusedByQuota(t *testing.T) {
 	ctx := need(t)
 	quota := volumeQuota(t, "0")
 	check(suite.c.Create(ctx, newWS("quota")))
-	ws := waitPhase(t, "quota", v1alpha1.PhaseStarting, "There is no room for another disk: 0 of 0 are used. Delete a kept disk")
+	ws := waitPhase(t, "quota", v1alpha1.PhaseStarting, "There is no room for another disk: 0 of 0 are used. Delete one of your deleted sandboxes")
 	if c := meta.FindStatusCondition(ws.Status.Conditions, v1alpha1.ConditionReady); c == nil || c.Reason != reasonNoRoom {
 		t.Errorf("condition: %+v", c)
 	}

@@ -66,7 +66,7 @@ func TestNameOfAKeptDiskNeedsRestore(t *testing.T) {
 	bob := homeUser("bob", true)
 	bob.Status.Disks = []v1alpha1.Disk{disk("theirs", "2")}
 	e := newEnv(t, nil, userWith(disk("demo", "1")), bob)
-	expect(t, e.change("POST", "workspaces", `{"name":"demo"}`), 409, codeConflict, "kept disk")
+	expect(t, e.change("POST", "workspaces", `{"name":"demo"}`), 409, codeConflict, "deleted sandbox")
 	// Another's kept disk is no business of alice's.
 	expect(t, e.change("POST", "workspaces", `{"name":"theirs"}`), 201)
 }
@@ -197,7 +197,7 @@ func TestStorageLimitWithMoreDisksThanListed(t *testing.T) {
 		many = append(many, d)
 	}
 	e := newEnv(t, withConfig(t, limited), userWith(many...))
-	expect(t, e.change("POST", "workspaces", `{"name":"a","storage":"1Gi"}`), 403, "too many kept disks")
+	expect(t, e.change("POST", "workspaces", `{"name":"a","storage":"1Gi"}`), 403, "too many deleted sandboxes")
 }
 
 // The app adds the first project with the ID of the answer to the creation, when the controller

@@ -285,8 +285,8 @@ function KeptDisks({
 }) {
   return (
     <View testID="kaw-kept" style={{ gap: 8, marginTop: 8 }}>
-      <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.lg ?? 16, fontWeight: "600" }}>Kept disks</Text>
-      <Note theme={theme}>The files of deleted sandboxes.</Note>
+      <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.lg ?? 16, fontWeight: "600" }}>Deleted sandboxes</Text>
+      <Note theme={theme}>Their files are kept, so that you can restore them.</Note>
       <SettingsCard>
         {disks.map((disk) => (
           <View

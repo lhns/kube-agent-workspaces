@@ -16,7 +16,7 @@ import { useAccounts, useRefreshAccounts, useRestarting } from "./data";
 import { agentList, agentNames, pendingSignIn, spentText, type PendingSignIn } from "./model";
 import { RestartNotice } from "./restart";
 import { vendorName } from "./vendors";
-import { Section } from "./section";
+import { AccountCard, Section } from "./section";
 import { AccountSignIn } from "./sign-in";
 
 type What = "rename" | "models" | "agents" | "key" | "delete";
@@ -140,14 +140,40 @@ function Card({ theme, account, providers, ask, signIn }: { theme: Theme; accoun
   };
   const color = { Pending: theme.colors.statusWarning, Ready: theme.colors.statusSuccess, Failed: theme.colors.statusDanger }[account.phase];
   return (
-    <SettingsCard testID={id("account")}>
-      <View style={{ padding: 16, gap: 8 }}>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-          <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.lg ?? 16, fontWeight: "600", flexShrink: 1 }}>{account.label}</Text>
-          <Text testID={id("state")} style={{ color, fontSize: theme.fontSize?.base ?? 14, fontWeight: "500" }}>
-            {stateText[account.phase]}
-          </Text>
-        </View>
+    <AccountCard
+      theme={theme}
+      testID={id("account")}
+      name={account.label}
+      state={{ testID: id("state"), text: stateText[account.phase], color }}
+      buttons={
+        <>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
+            <Button testID={id("rename")} label="Rename" onPress={() => ask("rename")} />
+            <Button testID={id("edit-models")} label="Models" onPress={() => ask("models")} />
+            <Button testID={id("edit-agents")} label="Agents" onPress={() => ask("agents")} />
+            {signIn && !refused ? <Button testID={id("sign-in")} label="Sign in again" onPress={signInAgain} /> : null}
+            <Button testID={id("more")} label={more ? "Less" : "More"} onPress={() => setMore(!more)} />
+            <Button testID={id("delete")} kind="remove" label="Remove" onPress={() => ask("delete")} />
+          </View>
+          {more ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              <Button testID={id("key")} label={account.provider === "claude" ? "Replace token" : "Replace key"} onPress={() => ask("key")} />
+              <Button
+                testID={id("test")}
+                label={busy ? "Testing…" : "Test"}
+                disabled={busy}
+                onPress={() =>
+                  run(async () => {
+                    setTested(null);
+                    setTested(await api.testAccount({ id: account.id }));
+                  })
+                }
+              />
+            </View>
+          ) : null}
+        </>
+      }
+    >
         <Note theme={theme} testID={id("vendor")}>
           {kind}
         </Note>
@@ -179,32 +205,7 @@ function Card({ theme, account, providers, ask, signIn }: { theme: Theme; accoun
             {error}
           </Note>
         ) : null}
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
-          <Button testID={id("rename")} label="Rename" onPress={() => ask("rename")} />
-          <Button testID={id("edit-models")} label="Models" onPress={() => ask("models")} />
-          <Button testID={id("edit-agents")} label="Agents" onPress={() => ask("agents")} />
-          {signIn && !refused ? <Button testID={id("sign-in")} label="Sign in again" onPress={signInAgain} /> : null}
-          <Button testID={id("more")} label={more ? "Less" : "More"} onPress={() => setMore(!more)} />
-        </View>
-        {more ? (
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            <Button testID={id("key")} label="Replace key" onPress={() => ask("key")} />
-            <Button
-              testID={id("test")}
-              label={busy ? "Testing…" : "Test"}
-              disabled={busy}
-              onPress={() =>
-                run(async () => {
-                  setTested(null);
-                  setTested(await api.testAccount({ id: account.id }));
-                })
-              }
-            />
-            <Button testID={id("delete")} kind="remove" label="Delete" onPress={() => ask("delete")} />
-          </View>
-        ) : null}
-      </View>
-    </SettingsCard>
+    </AccountCard>
   );
 }
 
@@ -275,7 +276,7 @@ function Change({ theme, data, asked, onClose }: { theme: Theme; data: Accounts;
   }
   if (what === "key") {
     return (
-      <Dialog theme={theme} title={`Replace the key of ${account.label}`} action="Replace" ready={key.trim() !== ""} onSubmit={submit(() => api.replaceKey(account.id, key.trim()))} onClose={onClose}>
+      <Dialog theme={theme} title={`Replace the ${account.provider === "claude" ? "token" : "key"} of ${account.label}`} action="Replace" ready={key.trim() !== ""} onSubmit={submit(() => api.replaceKey(account.id, key.trim()))} onClose={onClose}>
         <PasteHint theme={theme} subscription={account.provider === "claude"} />
         <Field theme={theme} testID="kaw-key" label={account.provider === "claude" ? "Token" : "API key"} secureTextEntry autoFocus value={key} onChangeText={setKey} />
         <Note theme={theme}>Running sandboxes use it at once.</Note>
@@ -283,7 +284,7 @@ function Change({ theme, data, asked, onClose }: { theme: Theme; data: Accounts;
     );
   }
   return (
-    <Dialog theme={theme} title={`Delete ${account.label}?`} action="Delete" kind="danger" onSubmit={submit(() => api.deleteAccount(account.id))} onClose={onClose}>
+    <Dialog theme={theme} title={`Remove ${account.label}?`} action="Remove" kind="danger" onSubmit={submit(() => api.deleteAccount(account.id))} onClose={onClose}>
       <Note theme={theme} tone="normal">
         Its key is removed, and agents can no longer use it. This can't be undone.
       </Note>

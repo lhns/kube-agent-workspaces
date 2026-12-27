@@ -173,7 +173,7 @@ function Provide({ theme, provide }: { theme: Theme; provide: NewProjectProps["p
         const failed = accounts.find((a) => a.id === problem?.account);
         const renew: Action | undefined =
           failed && problem?.code === "conflict"
-            ? { label: failed.pasted || !git?.signIn ? "New token" : "Sign in again", run: () => setAsked({ what: "renew", account: failed }) }
+            ? { label: failed.pasted || !git?.signIn ? "Replace token" : "Sign in again", run: () => setAsked({ what: "renew", account: failed }) }
             : undefined;
         return {
           repositories: repositories.map((r) => {
@@ -225,7 +225,9 @@ function Provide({ theme, provide }: { theme: Theme; provide: NewProjectProps["p
       if (!workspace) {
         const uses = account ? `, which can use ${accountName(account)}` : "";
         const opens = host && !account && !isOpen({}, host) ? opensText(host) : "";
-        return { note: [`It gets its own sandbox, called ${newName(project)}${uses}.`, opens].filter(Boolean).join(" "), action: "Create project" };
+        // Nothing to name it after yet.
+        const its = projectName(input) ? `It gets its own sandbox, called ${newName(project)}${uses}.` : "";
+        return { note: [its, opens].filter(Boolean).join(" "), action: "Create project" };
       }
       const change = sandboxChange(accounts, workspace, host, account);
       const stopped = workspace.powerState === "Off" ? "It is stopped and will be started." : "";

@@ -80,9 +80,9 @@ func (h *Handler) checkTotal(u *v1alpha1.User, before, after []v1alpha1.Workspac
 	case has.Cmp(had) <= 0:
 		return nil
 	case len(u.Status.Disks) >= listedDisks:
-		return forbidden("you have too many kept disks to count: delete some first")
+		return forbidden("you have too many deleted sandboxes to count: delete some first")
 	case has.Cmp(limit) > 0:
-		return forbidden("your sandboxes and kept disks would have %s of storage, more than the %s one user may have: delete some first", has.String(), most)
+		return forbidden("your sandboxes, deleted ones included, would have %s of storage, more than the %s one user may have: delete some first", has.String(), most)
 	}
 	return nil
 }
