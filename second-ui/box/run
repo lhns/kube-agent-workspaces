@@ -1,0 +1,57 @@
+#!/bin/bash
+# The second interface's server, beside Paseo, which stays the container's process: if it ends,
+# only it starts again, later each time. Started in the background, as the user of the sandbox.
+# It needs PASEO_SERVER_ID; agents get the PATH in KAW_PATH.
+set -u
+home=${T3CODE_HOME:-$HOME/.t3}
+port=${KAW_SECOND_UI_PORT:-3773}
+max=${KAW_SECOND_UI_MAX_MB:-1536} # of the server's own memory
+export T3CODE_HOME=$home T3CODE_TELEMETRY_ENABLED=false DO_NOT_TRACK=1 T3CODE_PORT_DISCOVERY=0
+export T3CODE_ENVIRONMENT_LABEL=${T3CODE_ENVIRONMENT_LABEL:-$(hostname)} T3CODE_LOG_LEVEL=warning
+# Of the server's output, without the pairing code it prints at the start: nobody can use it, and
+# nobody should think they can.
+log() { sed -u -e '/^[[:space:]]*$/d;/[Pp]airing\|Token:\|Connection string\|plain HTTP\|token and control\|you trust\|▀\|▄\|█/d' -e 's/^/second-ui: /'; }
+
+umask 077
+mkdir -p "$home/userdata"
+# The web app knows a sandbox by this ID, and takes no other.
+[ -e "$home/userdata/environment-id" ] || [ -z "${PASEO_SERVER_ID:-}" ] ||
+  printf '%s\n' "$PASEO_SERVER_ID" >"$home/userdata/environment-id"
+
+# The accounts as providers, before the first start and then as they change.
+node=/usr/local/bin/node
+$node /opt/second-ui/setup.js || echo "second-ui: the accounts were not set up" >&2
+follow() { while :; do $node /opt/second-ui/setup.js --follow; sleep 10; done; }
+follow 2>&1 | log &
+
+cd /workspace 2>/dev/null || cd "$HOME"
+wait_=2
+while :; do
+  began=$SECONDS
+  # A group of its own, so that its agents end with it. The credential is no secret: only the
+  # gateway reaches the port (internal/gateway/secondui.go has it too).
+  PATH=${KAW_PATH:-$PATH} setsid /opt/second-ui/t3 serve --mode web --host 0.0.0.0 --port "$port" --bootstrap-fd 3 \
+    > >(log) 2>&1 3<<JSON &
+{"mode":"desktop","noBrowser":true,"port":$port,"host":"0.0.0.0","desktopBootstrapToken":"kaw-gateway","tailscaleServeEnabled":false,"tailscaleServePort":443}
+JSON
+  pid=$!
+  while kill -0 $pid 2>/dev/null; do
+    sleep 5
+    mb=$(awk '/^VmRSS/{print int($2/1024)}' /proc/$pid/status 2>/dev/null)
+    if [ "${mb:-0}" -gt "$max" ]; then
+      echo "second-ui: the server uses $mb MB and starts again"
+      kill $pid
+      for _ in $(seq 10); do kill -0 $pid 2>/dev/null || break; sleep 1; done
+      kill -9 $pid 2>/dev/null
+    fi
+  done
+  wait $pid
+  code=$?
+  # Whatever of its agents is left.
+  kill -9 -- -$pid 2>/dev/null
+  [ $((SECONDS - began)) -lt 300 ] || wait_=2
+  echo "second-ui: the server ended with $code, next start in ${wait_}s"
+  sleep $wait_
+  wait_=$((wait_ * 2))
+  [ $wait_ -le 60 ] || wait_=60
+done

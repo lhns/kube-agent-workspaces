@@ -47,6 +47,18 @@ type Config struct {
 	// GitServers are those on private networks or with a CA of their own that users may open
 	// (ADR 0035). Public ones need no entry, and an entry opens nothing by itself.
 	GitServers []GitServer `json:"gitServers,omitempty"`
+	// SecondUI, if set, is the second interface beside Paseo (ADR 0040).
+	SecondUI *SecondUI `json:"secondUI,omitempty"`
+}
+
+// SecondUI is where the second interface is reached.
+type SecondUI struct {
+	// Host serves its web app and BoxesHost its sandboxes. They are the host names browsers
+	// use, with a port only if it isn't 443.
+	Host      string `json:"host"`
+	BoxesHost string `json:"boxesHost"`
+	// Web is the address of the server of the web app's files.
+	Web string `json:"web"`
 }
 
 // Accounts says where the gateway hands the controller what it may not store itself.
@@ -144,6 +156,9 @@ type Profile struct {
 	AllowedHosts []string `json:"allowedHosts"`
 	// Groups, if set, are the groups whose members alone may use it through the gateway.
 	Groups []string `json:"groups,omitempty"`
+	// SecondUIImage is the image of its sandboxes while the second interface is on: Image with
+	// that interface's server (second-ui/box). Without one they don't have it.
+	SecondUIImage string `json:"secondUIImage,omitempty"`
 }
 
 // Grant opens hosts, optionally with a secret that only the proxy gets.
@@ -188,6 +203,7 @@ var reservedEnv = []string{
 var (
 	envName    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	headerName = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
+	secondHost = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$`)
 	// Model names end up in variables and YAML.
 	modelName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]*$`)
 )
@@ -258,6 +274,19 @@ func (c *Config) validate() error {
 	}
 	if h := c.Home.PublicHost; h != "" && len(validation.IsDNS1123Subdomain(h)) > 0 {
 		fail("home: publicHost %q is not a host name (no scheme, no port)", h)
+	}
+	if s := c.SecondUI; s != nil {
+		for _, host := range []string{s.Host, s.BoxesHost} {
+			if !secondHost.MatchString(host) || strings.HasSuffix(host, ":443") {
+				fail("secondUI: %q is not a host name (no scheme, no port 443)", host)
+			}
+		}
+		if s.Host == s.BoxesHost || s.Host == c.Home.PublicHost || s.BoxesHost == c.Home.PublicHost {
+			fail("secondUI: its two hosts must differ from each other and from the first interface's")
+		}
+		if u, err := url.Parse(s.Web); err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
+			fail("secondUI: web %q is not an address", s.Web)
+		}
 	}
 	if len(c.Profiles) == 0 {
 		fail("no profiles")

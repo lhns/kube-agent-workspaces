@@ -26,6 +26,14 @@ const (
 
 	sandboxUID = 1000 // the image's paseo user
 
+	// SecondUIPort is where the second interface's server listens, and SecondUINetwork the
+	// kube-vnet network through which the gateway reaches it (ADR 0040). Sandboxes and home
+	// servers never share a network.
+	SecondUIPort    = 3773
+	SecondUINetwork = "boxes"
+	// secondUIMemory is what that server needs in a sandbox beside everything else.
+	secondUIMemory = "512Mi"
+
 	// EnvAllowedHosts tells the agents which hosts they can reach (image/agent-notes.md).
 	EnvAllowedHosts = "KAW_ALLOWED_HOSTS"
 
@@ -53,6 +61,8 @@ type Workspace struct {
 	PullSecrets []corev1.LocalObjectReference
 	// LLM is nil without LiteLLM.
 	LLM *LLM
+	// SecondUI: the second interface is on.
+	SecondUI bool
 
 	// RepoURL, RepoRef and RepoDir are empty without a repository.
 	RepoURL, RepoRef, RepoDir string
@@ -247,6 +257,11 @@ func escaped(env []corev1.EnvVar) []corev1.EnvVar {
 // PodTemplate is the sandbox pod. It has no DNS, through which data could leave past the
 // proxy: the names it needs are in its hosts file and the proxy resolves the rest.
 func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
+	// A profile without an image for it has no second interface.
+	second := w.SecondUI && w.Profile.SecondUIImage != ""
+	if second {
+		w.Profile.Image = w.Profile.SecondUIImage
+	}
 	env := append(w.proxyEnv(),
 		corev1.EnvVar{Name: "PASEO_SERVER_ID", Value: names.ServerID(w.UID)},
 		corev1.EnvVar{Name: "PASEO_RELAY_ENABLED", Value: "false"},
@@ -326,6 +341,11 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 	labels := w.labels(names.RoleSandbox)
 	labels[names.NetworkLabel(names.Proxy(w.Name))] = "egress"
 	labels[names.NetworkLabel(w.HomeNetwork)] = "ingress"
+	if second {
+		labels[names.NetworkLabel(SecondUINetwork)] = "ingress"
+		session.Ports = append(session.Ports, corev1.ContainerPort{Name: "second-ui", ContainerPort: SecondUIPort, Protocol: corev1.ProtocolTCP})
+		session.Resources = moreMemory(session.Resources, resource.MustParse(secondUIMemory))
+	}
 
 	spec := corev1.PodSpec{
 		ImagePullSecrets:             w.PullSecrets,
@@ -376,6 +396,23 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 		spec.RuntimeClassName = &c
 	}
 	return corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: labels, Annotations: annotations}, Spec: spec}
+}
+
+// moreMemory raises a request of memory, but never over the limit. Without a request there is
+// nothing to raise: the limit is then what is requested.
+func moreMemory(r corev1.ResourceRequirements, more resource.Quantity) corev1.ResourceRequirements {
+	// The profile's maps are shared by all its sandboxes.
+	r = *r.DeepCopy()
+	request, ok := r.Requests[corev1.ResourceMemory]
+	if !ok {
+		return r
+	}
+	request.Add(more)
+	if limit, ok := r.Limits[corev1.ResourceMemory]; ok && request.Cmp(limit) > 0 {
+		request = limit
+	}
+	r.Requests[corev1.ResourceMemory] = request
+	return r
 }
 
 // EnvAccounts lists the owner's accounts for the image (litellm-setup.js). Absent without any.

@@ -53,5 +53,9 @@ if [ -n "${HTTPS_PROXY:-}" ] && [ -n "${SSL_CERT_FILE:-}" ]; then
   fi
 fi
 
+# The second interface's server, only in the image that has it (second-ui/box, ADR 0040). Here,
+# so that it gets the proxy's variables, and beside Paseo, which stays the container's process.
+[ ! -x /opt/second-ui/run ] || $as /opt/second-ui/run &
+
 # It runs on this PATH too, and hands KAW_PATH to what it starts (Dockerfile).
 exec /usr/local/bin/paseo-docker-entrypoint "$@"

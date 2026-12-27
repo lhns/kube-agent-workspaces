@@ -5,6 +5,13 @@
 {{- end }}
 {{- $_ := set $config.home "publicHost" (required "gateway.enabled needs gateway.publicHost" .Values.gateway.publicHost) }}
 {{- end }}
+{{- $_ := unset $config "secondUI" }}
+{{- if .Values.secondUI.enabled }}
+{{- if not .Values.gateway.enabled }}
+{{- fail "secondUI.enabled needs gateway.enabled" }}
+{{- end }}
+{{- $_ := set $config "secondUI" (dict "host" (required "secondUI.enabled needs secondUI.host" .Values.secondUI.host) "boxesHost" (required "secondUI.enabled needs secondUI.boxesHost" .Values.secondUI.boxesHost) "web" (printf "http://%s:8080" (include "kaw.secondui.name" .))) }}
+{{- end }}
 {{- with $config.keptDisks }}
 {{- if hasKey . "days" }}
 {{- if not (and (regexMatch "^[0-9]{1,4}$" (toString .days)) (le (int .days) 3650)) }}

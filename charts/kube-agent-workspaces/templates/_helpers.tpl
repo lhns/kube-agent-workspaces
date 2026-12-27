@@ -72,6 +72,11 @@ true
 {{- end -}}
 {{- end }}
 
+{{- /* The second interface's web app. */}}
+{{- define "kaw.secondui.name" -}}
+{{- printf "%s-second-ui" (include "kaw.name" . | trunc 53 | trimSuffix "-") -}}
+{{- end }}
+
 {{- define "kaw.litellm.name" -}}
 {{- printf "%s-litellm" (include "kaw.name" . | trunc 55 | trimSuffix "-") -}}
 {{- end }}

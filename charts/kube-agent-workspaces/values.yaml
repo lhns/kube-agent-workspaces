@@ -34,6 +34,21 @@ gateway:
   # With kube-vnet, join the sign-in proxy's network here, so that it may reach the gateway.
   podLabels: {}
 
+# A second interface beside Paseo, over the same sandboxes (ADR 0040). Off by default; with it
+# off nothing differs. It needs the gateway, two more host names before it, both behind the
+# sign-in proxy, and profiles with a secondUIImage. README.md says what to set up.
+secondUI:
+  enabled: false
+  # The host names browsers use, without a scheme: one for the web app, one for its sandboxes.
+  # Both differ from gateway.publicHost. Required.
+  host: ""
+  boxesHost: ""
+  web:
+    image: ""   # the web app of this release (second-ui/web). Required.
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {memory: 128Mi}
+
 # The configuration of the controller and the gateway, checked when they start.
 # Workspaces name profiles and grants.
 config:
@@ -71,6 +86,10 @@ config:
   profiles:
     default:
       image: ghcr.io/getpaseo/paseo:0.22.2
+      # The image of these sandboxes while secondUI is on: "image" with the second interface's
+      # server (second-ui/box), built from it. Without one they don't have that interface. Their
+      # request of memory is then 512Mi higher; a limit below 4Gi is tight for both.
+      # secondUIImage: ""
       runtimeClassName: gvisor   # empty for the cluster's default runtime
       storageClassName: ""       # empty for the cluster's default class
       storage: 20Gi              # home directory, repository and caches
