@@ -39,6 +39,16 @@ const ConditionModelsReady = "ModelsReady"
 // It exists only for a workspace with a repository.
 const ConditionRepositoryCloned = "RepositoryCloned"
 
+// ConditionProjectsFollowed is False while projects are asked for and the running sandbox can't
+// make them: it is from before they could be (reason RestartNeeded), or its image can't
+// (ImageUnable). Otherwise it is absent.
+const ConditionProjectsFollowed = "ProjectsFollowed"
+
+const (
+	ReasonRestartNeeded = "RestartNeeded"
+	ReasonImageUnable   = "ImageUnable"
+)
+
 // Cost is what has been spent on models and may be spent, in dollars.
 type Cost struct {
 	Spend  string `json:"spend"`
@@ -56,6 +66,55 @@ type Repository struct {
 	// +kubebuilder:validation:Pattern=`^[^-\s][^\s]*$`
 	// +optional
 	Ref string `json:"ref,omitempty"`
+}
+
+// ProjectKind says where a project's folder comes from.
+// +kubebuilder:validation:Enum=folder;clone;existing
+type ProjectKind string
+
+const (
+	ProjectFolder   ProjectKind = "folder"
+	ProjectClone    ProjectKind = "clone"
+	ProjectExisting ProjectKind = "existing"
+)
+
+// Project is a project asked for in the sandbox, which makes it once and adds it to every
+// session server it runs (ADR 0041). The gateway writes it; it goes when the user takes it off
+// the list, and the project itself stays then.
+// +kubebuilder:validation:XValidation:rule="self.kind != 'clone' || has(self.url)",message="a clone needs a url"
+type Project struct {
+	// +kubebuilder:validation:Pattern=`^p[0-9a-f]{12}$`
+	ID   string      `json:"id"`
+	Kind ProjectKind `json:"kind"`
+	// Name is what the project is called.
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=100
+	Name string `json:"name"`
+	// Folder is its folder directly below /workspace.
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=100
+	// +kubebuilder:validation:Pattern=`^[^/\\\x00-\x1f\x7f]+$`
+	// +kubebuilder:validation:XValidation:rule="self != '.' && self != '..'",message="folder must be below /workspace"
+	Folder string `json:"folder"`
+	// URL is cloned, https only, without credentials. It stays with a clone that failed and then
+	// took the folder that was there.
+	// +kubebuilder:validation:MaxLength=2048
+	// +kubebuilder:validation:Pattern=`^https://[^\s@?#]+$`
+	// +optional
+	URL string `json:"url,omitempty"`
+	// Branch to switch to; empty means the repository's default one.
+	// +kubebuilder:validation:MaxLength=255
+	// +kubebuilder:validation:Pattern=`^[^-\s][^\s]*$`
+	// +optional
+	Branch string `json:"branch,omitempty"`
+	// Attempt counts up with every retry.
+	// +kubebuilder:validation:Minimum=1
+	Attempt int32 `json:"attempt"`
+	// AccessChanged: what the sandbox may reach was changed with it, so its new proxy may not be
+	// there yet when it is tried.
+	// +optional
+	AccessChanged bool        `json:"accessChanged,omitempty"`
+	CreatedAt     metav1.Time `json:"createdAt"`
 }
 
 // WorkspaceSpec is what a user asks for.
@@ -105,6 +164,13 @@ type WorkspaceSpec struct {
 	// +listType=set
 	// +optional
 	GitAccounts []string `json:"gitAccounts,omitempty"`
+	// Projects are those asked for and not yet taken off the list, in the order they are made.
+	// Only the user API sets it (ADR 0041).
+	// +listType=map
+	// +listMapKey=id
+	// +kubebuilder:validation:MaxItems=20
+	// +optional
+	Projects []Project `json:"projects,omitempty"`
 	// Budget is the most the workspace's models may cost over its life, in dollars. Empty means
 	// the installation's default.
 	// +kubebuilder:validation:MaxLength=16

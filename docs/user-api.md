@@ -7,10 +7,11 @@ Served by the gateway under `/.kaw/api/v1/`, JSON only. The caller is the signed
 | `GET me` | `{"name", "csrf", "cost"?: {"spend", "budget"}}`; also sets the CSRF cookie |
 | `GET options` | `{"profiles": [{"name", "storage"}], "grants": [{"name", "hosts"}], "maxNameLength"}`, only what the caller may use; never secret names |
 | `GET workspaces` | `{"workspaces": [Workspace]}`, only the caller's; on the second interface's host also `"boxes"`, the address of its sandboxes' host ([ADR 0040](adr/0040-a-second-frontend-beside-paseo.md)) |
-| `POST workspaces` | creates one: `{"name", "repository"?: {"url", "ref"?}, "profile"?, "storage"?, "grants"?, "gitServers"?, "gitAccounts"?, "restore"?}`, answers 201 with the Workspace |
+| `POST workspaces` | creates one: `{"name", "repository"?: {"url", "ref"?}, "profile"?, "storage"?, "grants"?, "gitServers"?, "gitAccounts"?, "project"?, "restore"?}`, answers 201 with the Workspace |
 | `GET workspaces/{name}` | one Workspace |
 | `PATCH workspaces/{name}` | `{"powerState"?, "storage"?, "grants"?, "gitServers"?, "gitAccounts"?}` |
 | `DELETE workspaces/{name}` | 202 with `{"volume"}`, the volume that stays |
+| `…/workspaces/{name}/projects` | projects made in the sandbox with the browser closed: asking for one, their state, retrying; see [projects-api.md](research/projects-api.md) |
 | `GET disks` | `{"disks": [{"name", "storage", "createdAt", "deletesAt"?, "repository"?: {"url", "ref"?}}]}`, the caller's kept disks |
 | `DELETE disks/{name}` | 202; the disk is deleted shortly after, for good |
 | `POST git/check` | `{"url"}`, answers `{"host", "state", "to"?}`; see [Git servers](#git-servers) |
@@ -26,7 +27,7 @@ Served by the gateway under `/.kaw/api/v1/`, JSON only. The caller is the signed
 | `POST accounts/sign-in/code` | `{"id", "code"}`, answers a SignIn |
 | `POST accounts/sign-in/cancel` | `{"id"}`, answers a SignIn |
 
-`Workspace`: `{"name", "repository", "profile", "storage", "grants", "gitServers", "gitAccounts", "powerState", "phase", "message", "serverID", "createdAt", "repositoryMissing"?, "restartNeeded"?, "waitsForRoom"?, "cost"?: {"spend", "budget"}}`. `waitsForRoom`: a quota or the cluster has no room for it yet; `message` says which, and it is tried again by itself.
+`Workspace`: `{"name", "repository", "profile", "storage", "grants", "gitServers", "gitAccounts", "powerState", "phase", "message", "serverID", "createdAt", "projects", "repositoryMissing"?, "restartNeeded"?, "waitsForRoom"?, "cost"?: {"spend", "budget"}}`. `waitsForRoom`: a quota or the cluster has no room for it yet; `message` says which, and it is tried again by itself.
 
 ## Git servers
 

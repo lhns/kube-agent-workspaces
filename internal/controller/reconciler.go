@@ -189,6 +189,7 @@ func (r *Reconciler) workspace(ws *v1alpha1.Workspace) (render.Workspace, error)
 		HomeNetwork: names.Home(names.User(ws.Spec.Owner)),
 		PullSecrets: r.Config.ImagePullSecrets,
 		SecondUI:    r.Config.SecondUI != nil,
+		Projects:    ws.Spec.Projects,
 	}
 	if err := errors.Join(names.Check(ws.Namespace, ws.Name), names.CheckHome(ws.Namespace, names.User(ws.Spec.Owner))); err != nil {
 		return w, blocked{err.Error()}

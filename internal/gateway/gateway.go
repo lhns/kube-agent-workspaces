@@ -66,6 +66,8 @@ type Options struct {
 	Home func(user string) *url.URL
 	// Box is the address of the second interface's server in a sandbox; nil means its Service.
 	Box func(*v1alpha1.Workspace) *url.URL
+	// Projects is where a sandbox tells about its projects; nil means its Service.
+	Projects func(*v1alpha1.Workspace) *url.URL
 }
 
 // Handler is the gateway's HTTP handler.
@@ -80,6 +82,8 @@ type Handler struct {
 	recent   map[string][]time.Time
 	// second is nil without the second interface.
 	second *secondUI
+	// projectsClient asks sandboxes about their projects.
+	projectsClient *http.Client
 }
 
 type targetKey struct{}
@@ -110,7 +114,7 @@ func New(o Options) (*Handler, error) {
 			return u
 		}
 	}
-	h := &Handler{o: o}
+	h := &Handler{o: o, projectsClient: newProjectsClient()}
 	for _, c := range o.TrustedCIDRs {
 		p, err := netip.ParsePrefix(strings.TrimSpace(c))
 		if err != nil {

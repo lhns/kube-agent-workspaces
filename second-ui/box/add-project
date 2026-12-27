@@ -1,0 +1,11 @@
+#!/bin/bash
+# Adds a folder to the second interface's server as a project: add-project FOLDER NAME.
+# image/projects.js calls it, and again while it fails.
+export T3CODE_HOME=${T3CODE_HOME:-$HOME/.t3} T3CODE_TELEMETRY_ENABLED=false DO_NOT_TRACK=1
+# Without a running server the command writes the database itself and keeps the server from
+# starting meanwhile: only through the server.
+curl -q -fsS -m 5 --noproxy '*' -o /dev/null "http://127.0.0.1:${KAW_SECOND_UI_PORT:-3773}/.well-known/t3/environment" || exit 1
+said=$(/opt/second-ui/t3 project add "$1" --title="$2" 2>&1) && exit 0
+case $said in *"already exists for"*) exit 0 ;; esac
+printf '%s\n' "$said" >&2
+exit 1

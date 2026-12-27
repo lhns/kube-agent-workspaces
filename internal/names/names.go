@@ -45,6 +45,9 @@ const (
 	// image as a file (ADR 0038).
 	AnnotationAccounts = prefix + "accounts"
 
+	// AnnotationProjects lists the projects asked for in the same way (ADR 0041).
+	AnnotationProjects = prefix + "projects"
+
 	RoleSandbox = "sandbox"
 	RoleProxy   = "proxy"
 	RoleHome    = "home"

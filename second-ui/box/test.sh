@@ -155,3 +155,5 @@ within 30 "a slow omp: its account's models aren't offered" shown kaw-omp-a00000
 ok "a slow omp's models are offered before it has answered"
 within 240 "a slow OpenCode stays without its models" shown kaw-opencode kaw-a000000000002/deepseek-v4
 ok "a slow OpenCode gets its models once it answers, not minutes later"
+
+bash "$here/../../image/projects-test.sh" "$image"

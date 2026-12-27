@@ -10,12 +10,18 @@ import (
 	"github.com/lhns/kube-agent-workspaces/internal/config"
 )
 
-// Off, the chart has nothing of the second interface; on, its web app, its two networks and a
+// Off, the chart has nothing of the second interface; on, its web app, its network and a
 // configuration the gateway and the controller take. Needs helm.
 func TestChartSecondUI(t *testing.T) {
 	off, err := renderChart(t, gatewayValues...)
-	if err != nil || strings.Contains(off, "second-ui") || strings.Contains(off, "secondUI") || strings.Contains(off, "net.boxes") {
+	if err != nil || strings.Contains(off, "second-ui") || strings.Contains(off, "secondUI") {
 		t.Fatal("something of it while off", err)
+	}
+	// The gateway asks sandboxes about their projects either way.
+	for _, want := range []string{"kube-vnet/net.boxes: egress", "  name: boxes\n"} {
+		if !strings.Contains(off, want) {
+			t.Error("off misses", want)
+		}
 	}
 	on := append(slices.Clone(gatewayValues), "--set", "secondUI.enabled=true", "--set", "secondUI.host=app.example.com",
 		"--set", "secondUI.boxesHost=boxes.example.com", "--set", "secondUI.web.image=web:1",

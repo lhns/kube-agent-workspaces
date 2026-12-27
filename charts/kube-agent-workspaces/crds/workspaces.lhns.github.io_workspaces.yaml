@@ -119,6 +119,83 @@ spec:
                 description: Profile names an entry in the controller's configuration.
                 minLength: 1
                 type: string
+              projects:
+                description: |-
+                  Projects are those asked for and not yet taken off the list, in the order they are made.
+                  Only the user API sets it (ADR 0041).
+                items:
+                  description: |-
+                    Project is a project asked for in the sandbox, which makes it once and adds it to every
+                    session server it runs (ADR 0041). The gateway writes it; it goes when the user takes it off
+                    the list, and the project itself stays then.
+                  properties:
+                    accessChanged:
+                      description: |-
+                        AccessChanged: what the sandbox may reach was changed with it, so its new proxy may not be
+                        there yet when it is tried.
+                      type: boolean
+                    attempt:
+                      description: Attempt counts up with every retry.
+                      format: int32
+                      minimum: 1
+                      type: integer
+                    branch:
+                      description: Branch to switch to; empty means the repository's
+                        default one.
+                      maxLength: 255
+                      pattern: ^[^-\s][^\s]*$
+                      type: string
+                    createdAt:
+                      format: date-time
+                      type: string
+                    folder:
+                      description: Folder is its folder directly below /workspace.
+                      maxLength: 100
+                      minLength: 1
+                      pattern: ^[^/\\\x00-\x1f\x7f]+$
+                      type: string
+                      x-kubernetes-validations:
+                      - message: folder must be below /workspace
+                        rule: self != '.' && self != '..'
+                    id:
+                      pattern: ^p[0-9a-f]{12}$
+                      type: string
+                    kind:
+                      description: ProjectKind says where a project's folder comes
+                        from.
+                      enum:
+                      - folder
+                      - clone
+                      - existing
+                      type: string
+                    name:
+                      description: Name is what the project is called.
+                      maxLength: 100
+                      minLength: 1
+                      type: string
+                    url:
+                      description: |-
+                        URL is cloned, https only, without credentials. It stays with a clone that failed and then
+                        took the folder that was there.
+                      maxLength: 2048
+                      pattern: ^https://[^\s@?#]+$
+                      type: string
+                  required:
+                  - attempt
+                  - createdAt
+                  - folder
+                  - id
+                  - kind
+                  - name
+                  type: object
+                  x-kubernetes-validations:
+                  - message: a clone needs a url
+                    rule: self.kind != 'clone' || has(self.url)
+                maxItems: 20
+                type: array
+                x-kubernetes-list-map-keys:
+                - id
+                x-kubernetes-list-type: map
               repository:
                 description: Repository is optional and immutable.
                 properties:

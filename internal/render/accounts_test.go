@@ -33,7 +33,7 @@ func TestAccounts(t *testing.T) {
 	if !reflect.DeepEqual(files(none), files(some)) || hash(none) != hash(some) || !reflect.DeepEqual(none.Deployment(1, "h"), some.Deployment(1, "h")) {
 		t.Fatal("an account changes the proxy")
 	}
-	if off := llmWorkspace(); strings.Contains(files(off)[configFileTLS], accountsPlaceholder) || hash(off) == hash(none) || off.PodTemplate("10.0.0.9").Annotations != nil {
+	if off := llmWorkspace(); strings.Contains(files(off)[configFileTLS], accountsPlaceholder) || hash(off) == hash(none) || off.PodTemplate("10.0.0.9").Annotations[names.AnnotationAccounts] != "" {
 		t.Error("with accounts off")
 	}
 
