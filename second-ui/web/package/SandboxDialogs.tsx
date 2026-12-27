@@ -2,11 +2,14 @@
 import { useState } from "react";
 
 import { api } from "./api";
-import type { Disk, Options, Workspace } from "./rules/client/api";
+import type { Disk, GitAccount, Options, Workspace } from "./rules/client/api";
 import {
+  accountHost,
+  accountsOn,
   addDeleting,
   defaultOptions,
   deletionText,
+  heldAccount,
   keptFor,
   keptNameText,
   newWorkspace,
@@ -17,9 +20,10 @@ import {
   toggle,
   typedServer,
   unlisted,
+  withAccount,
   type SandboxOptions,
 } from "./rules/client/model";
-import { Ask, Check, Choice, Field, Text } from "./ui";
+import { Ask, Check, Choice, Field, Text, useLoad } from "./ui";
 import { Button } from "../components/ui/button";
 
 interface Closing {
@@ -51,6 +55,36 @@ function Grants({ options, chosen, onChange }: { options: Options; chosen: strin
   );
 }
 
+// The user's Git accounts, none without accounts here.
+function useGitAccounts(): GitAccount[] {
+  return useLoad(api.accounts).data?.git?.accounts ?? [];
+}
+
+// Which account a sandbox uses on each server the user has one on: "None" or one of them.
+function GitAccountChoices({ accounts, chosen, onChange }: { accounts: GitAccount[]; chosen: string[]; onChange(accounts: string[]): void }) {
+  const hosts = [...new Set(accounts.map(accountHost))].sort();
+  if (!hosts.length) return null;
+  return (
+    <div className="space-y-2" data-testid="kaw-git-choices">
+      <div className="font-medium text-sm">Git accounts</div>
+      {hosts.map((host) => (
+        <Choice
+          key={host}
+          label={host}
+          value={heldAccount(accounts, { gitAccounts: chosen }, host)?.id ?? "none"}
+          options={[{ value: "none", label: "None" }, ...accountsOn(accounts, host).map((a) => ({ value: a.id, label: a.login }))]}
+          onChange={(id) => {
+            const account = accounts.find((a) => a.id === id);
+            const others = accountsOn(accounts, host).map((a) => a.id);
+            onChange(account ? withAccount(accounts, chosen, account) : chosen.filter((c) => !others.includes(c)));
+          }}
+        />
+      ))}
+      <Text>Agents in this sandbox can do on a server all the chosen account can do there.</Text>
+    </div>
+  );
+}
+
 const profileOf = (options: Options | undefined, chosen: string) => {
   const profiles = options?.profiles ?? [];
   return { profiles, profile: profiles.find((p) => p.name === (chosen || "default")) ?? profiles[0] };
@@ -68,6 +102,8 @@ export function NewSandboxDialog({ options, workspaces, disks, ...closing }: Clo
   const [offered] = useState(() => sandboxName("", [...workspaces, ...disks]));
   const [typed, setTyped] = useState<string | null>(null);
   const [form, setForm] = useState<SandboxOptions>(defaultOptions);
+  const gitAccounts = useGitAccounts();
+  const [accounts, setAccounts] = useState<string[]>([]);
   const set = (change: Partial<SandboxOptions>) => setForm((f) => ({ ...f, ...change }));
   const name = (typed ?? offered).trim();
   const kept = disks.some((disk) => disk.name === name);
@@ -78,13 +114,14 @@ export function NewSandboxDialog({ options, workspaces, disks, ...closing }: Clo
       title="New sandbox"
       action="Create"
       ready={name !== "" && !kept && !taken}
-      onSubmit={() => api.create(newWorkspace(name, form))}
+      onSubmit={() => api.create(newWorkspace(name, form, [], accounts))}
       {...closing}
     >
       <Field label="Name" hint="Lower-case letters, numbers and dashes" value={typed ?? offered} onChange={(e) => setTyped(e.target.value)} />
       {kept || taken ? (
         <Text tone="danger">{kept ? keptNameText(name) : `You already have a sandbox named ${name}.`}</Text>
       ) : null}
+      <GitAccountChoices accounts={gitAccounts} chosen={accounts} onChange={setAccounts} />
       {options ? <Grants options={options} chosen={form.grants} onChange={(grants) => set({ grants })} /> : null}
       {profiles.length > 1 && profile ? <Type profiles={profiles} value={profile.name} onChange={(p) => set({ profile: p })} /> : null}
       <Field
@@ -102,6 +139,8 @@ export function NewSandboxDialog({ options, workspaces, disks, ...closing }: Clo
 export function RestoreDialog({ disk, options, ...closing }: Closing & { disk: Disk; options: Options | undefined }) {
   const [chosen, setChosen] = useState("");
   const [grants, setGrants] = useState<string[]>([]);
+  const gitAccounts = useGitAccounts();
+  const [accounts, setAccounts] = useState<string[]>([]);
   const { profiles, profile } = profileOf(options, chosen);
   return (
     <Ask
@@ -113,6 +152,7 @@ export function RestoreDialog({ disk, options, ...closing }: Closing & { disk: D
           restore: true,
           ...(profile ? { profile: profile.name } : {}),
           ...(grants.length ? { grants } : {}),
+          ...(accounts.length ? { gitAccounts: accounts } : {}),
         })
       }
       {...closing}
@@ -121,6 +161,7 @@ export function RestoreDialog({ disk, options, ...closing }: Closing & { disk: D
       {disk.repository ? <Text>{`Repository: ${repositoryText(disk.repository)}`}</Text> : null}
       {disk.deletesAt ? <Text>{`${deletionText(disk.deletesAt)} unless restored before.`}</Text> : null}
       {profiles.length > 1 && profile ? <Type profiles={profiles} value={profile.name} onChange={setChosen} /> : null}
+      <GitAccountChoices accounts={gitAccounts} chosen={accounts} onChange={setAccounts} />
       {options ? <Grants options={options} chosen={grants} onChange={setGrants} /> : null}
     </Ask>
   );
@@ -184,6 +225,9 @@ export function AccessDialog({ workspace, options, ...closing }: Closing & { wor
   const [grants, setGrants] = useState(workspace.grants);
   const [servers, setServers] = useState(workspace.gitServers ?? []);
   const [address, setAddress] = useState("");
+  const gitAccounts = useGitAccounts();
+  // Null until changed: then the list is left as it is.
+  const [accounts, setAccounts] = useState<string[] | null>(null);
   const save = async () => {
     // What was typed counts, also without "Open".
     const typed = address.trim() ? typedServer(address) : null;
@@ -194,11 +238,13 @@ export function AccessDialog({ workspace, options, ...closing }: Closing & { wor
     const change = {
       ...(same(grants, workspace.grants) ? {} : { grants }),
       ...(same(gitServers, workspace.gitServers ?? []) ? {} : { gitServers }),
+      ...(accounts === null || same(accounts, workspace.gitAccounts ?? []) ? {} : { gitAccounts: accounts }),
     };
     if (Object.keys(change).length) await api.patch(workspace.name, change);
   };
   return (
     <Ask title={`Access of ${workspace.name}`} action="Save" onSubmit={save} {...closing}>
+      <GitAccountChoices accounts={gitAccounts} chosen={accounts ?? workspace.gitAccounts ?? []} onChange={setAccounts} />
       <GitServers servers={servers} address={address} onAddress={setAddress} onChange={setServers} />
       <Grants options={options} chosen={grants} onChange={setGrants} />
       <Text>All projects in this sandbox can use these. After saving, running agents may have to repeat a request.</Text>

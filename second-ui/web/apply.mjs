@@ -172,21 +172,26 @@ for (const file of [
   "ui.tsx",
   "Sandboxes.tsx",
   "SandboxDialogs.tsx",
+  "Accounts.tsx",
+  "AccountDialogs.tsx",
+  "GitAccounts.tsx",
+  "SignIn.tsx",
   "removal.tsx",
+  "picker.tsx",
   "NoSandbox.tsx",
   "About.tsx",
 ]) add(file);
 
 // Our pages, among the settings. Their routes are files, which the build finds.
-for (const page of ["sandboxes"]) add(`routes/_chat.settings.${page}.tsx`, `${web}/routes/_chat.settings.${page}.tsx`);
-sub(search, `  | "/settings/secrets"\n`, `  | "/settings/secrets"\n  | "/settings/sandboxes"\n`);
-sub(search, `  "/settings/secrets": msg("Secrets"),\n`, `  "/settings/secrets": msg("Secrets"),\n  "/settings/sandboxes": msg("Sandboxes"),\n`);
-sub(search, `  {\n    heading: msg("Code"),`, `  {\n    heading: msg("Platform"),\n    paths: ["/settings/sandboxes"],\n  },\n  {\n    heading: msg("Code"),`);
-sub(search, `  "/settings/secrets": null,\n`, `  "/settings/secrets": null,\n  "/settings/sandboxes": null,\n`);
+for (const page of ["sandboxes", "accounts"]) add(`routes/_chat.settings.${page}.tsx`, `${web}/routes/_chat.settings.${page}.tsx`);
+sub(search, `  | "/settings/secrets"\n`, `  | "/settings/secrets"\n  | "/settings/sandboxes"\n  | "/settings/accounts"\n`);
+sub(search, `  "/settings/secrets": msg("Secrets"),\n`, `  "/settings/secrets": msg("Secrets"),\n  "/settings/sandboxes": msg("Sandboxes"),\n  "/settings/accounts": msg("Accounts"),\n`);
+sub(search, `  {\n    heading: msg("Code"),`, `  {\n    heading: msg("Platform"),\n    paths: ["/settings/sandboxes", "/settings/accounts"],\n  },\n  {\n    heading: msg("Code"),`);
+sub(search, `  "/settings/secrets": null,\n`, `  "/settings/secrets": null,\n  "/settings/sandboxes": null,\n  "/settings/accounts": null,\n`);
 const nav = `${web}/components/settings/SettingsSidebarNav.tsx`;
-sub(nav, `  "/settings/secrets": KeyRoundIcon,\n`, `  "/settings/secrets": KeyRoundIcon,\n  "/settings/sandboxes": ServerIcon,\n`);
+sub(nav, `  "/settings/secrets": KeyRoundIcon,\n`, `  "/settings/secrets": KeyRoundIcon,\n  "/settings/sandboxes": ServerIcon,\n  "/settings/accounts": KeyRoundIcon,\n`);
 // They are about no one environment.
-sub(`${web}/components/settings/SettingsScopeSentence.tsx`, `  "/settings/about",\n`, `  "/settings/about",\n  "/settings/sandboxes",\n`);
+sub(`${web}/components/settings/SettingsScopeSentence.tsx`, `  "/settings/about",\n`, `  "/settings/about",\n  "/settings/sandboxes",\n  "/settings/accounts",\n`);
 
 // One dialog removes a project and, ticked, the sandbox left without one (P3).
 const removal = `${web}/hooks/useRemoveProjectMembers.ts`;
@@ -216,6 +221,31 @@ sub(
     return isWholeGroup && !hasOtherMembers;\n`,
 );
 sub(removal, `import { readLocalApi } from "../localApi";\n`, `import { confirmRemoval } from "../kaw/removal";\n`);
+
+// Where the model is chosen, "Manage accounts" leads to our page (A4).
+const composer = `${web}/components/chat/ChatComposer.tsx`;
+sub(composer, `        onAddProvider={canAddProvider ? openAddProvider : undefined}\n`, `        onAddProvider={manageAccounts}\n`);
+sub(
+  composer,
+  `  const openAddProvider = useStableCallback(() => setAddProviderRequest({ environmentId }));\n`,
+  `  const openAddProvider = useStableCallback(() => setAddProviderRequest({ environmentId }));
+  const manageAccounts = useManageAccounts();\n`,
+);
+sub(composer, `gt\`Enable a provider in Settings\`\n`, `gt\`No model is available here\`\n`);
+sub(composer, `gt\`Enable a provider in Settings to send a message\``, `gt\`No model is available here\``);
+sub(composer, `export const ChatComposer`, `import { useManageAccounts } from "~/kaw/picker";\nexport const ChatComposer`);
+const rail = `${web}/components/chat/ModelPickerSidebar.tsx`;
+sub(rail, `aria-label={m(msg("Add provider"))}`, `aria-label={m(msg("Manage accounts"))}`);
+sub(rail, `<T>Add provider</T>`, `<T>Manage accounts</T>`);
+// Nothing is signed in: one button, and no models that can't work (A7).
+const controls = `${web}/components/chat/ComposerControlsBar.tsx`;
+sub(controls, `  return showProviderUnavailable ? (\n    <ComposerControl\n`, `  return showProviderUnavailable ? (\n    <NoAccount>\n    <ComposerControl\n`);
+sub(
+  controls,
+  `gt\`No provider available\`}\n    </ComposerControl>\n`,
+  `gt\`No provider available\`}\n    </ComposerControl>\n    </NoAccount>\n`,
+);
+writeFileSync(join(root, controls), `import { NoAccount } from "~/kaw/picker";\n${readFileSync(join(root, controls), "utf8")}`);
 
 // The rules Paseo's plugin has too (plugin/), in the same folders, so that their imports hold.
 for (const file of [
