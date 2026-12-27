@@ -44,6 +44,10 @@ const ConditionRepositoryCloned = "RepositoryCloned"
 // (ImageUnable). Otherwise it is absent.
 const ConditionProjectsFollowed = "ProjectsFollowed"
 
+// ConditionSecondUI is False (reason RestartNeeded) while the running sandbox is from before the
+// second interface was on for it. Otherwise it is absent.
+const ConditionSecondUI = "SecondUI"
+
 const (
 	ReasonRestartNeeded = "RestartNeeded"
 	ReasonImageUnable   = "ImageUnable"

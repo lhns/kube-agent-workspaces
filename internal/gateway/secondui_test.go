@@ -20,6 +20,8 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
 	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
 	"github.com/lhns/kube-agent-workspaces/internal/config"
 )
@@ -497,5 +499,21 @@ func TestAppHost(t *testing.T) {
 	// The first interface's host names no sandboxes' host.
 	if rec := e.do("GET", "/.kaw/api/v1/workspaces", ""); strings.Contains(rec.Body.String(), "boxes") {
 		t.Error(rec.Body)
+	}
+}
+
+// The web app offers a restart where one brings the interface, and only then.
+func TestSecondUINeedsARestart(t *testing.T) {
+	old := metav1.Condition{Type: v1alpha1.ConditionSecondUI, Status: metav1.ConditionFalse, Reason: v1alpha1.ReasonRestartNeeded}
+	behind, off, there := workspace("behind", "alice"), workspace("off", "alice"), workspace("there", "alice")
+	behind.Status.Phase, behind.Status.Conditions = v1alpha1.PhaseRunning, []metav1.Condition{old}
+	off.Status.Phase, off.Status.Conditions = v1alpha1.PhaseOff, []metav1.Condition{old}
+	there.Status.Phase = v1alpha1.PhaseRunning
+	e := newEnv(t, nil, homeUser("alice", true), behind, off, there)
+	expect(t, e.do("GET", "/.kaw/api/v1/workspaces/behind", ""), 200, `"secondUI":"restart"`)
+	for _, name := range []string{"off", "there"} {
+		if rec := e.do("GET", "/.kaw/api/v1/workspaces/"+name, ""); rec.Code != 200 || strings.Contains(rec.Body.String(), "secondUI") {
+			t.Error(name, rec.Body)
+		}
 	}
 }

@@ -157,3 +157,4 @@ within 240 "a slow OpenCode stays without its models" shown kaw-opencode kaw-a00
 ok "a slow OpenCode gets its models once it answers, not minutes later"
 
 bash "$here/../../image/projects-test.sh" "$image"
+bash "$here/same-projects-test.sh" "$image"

@@ -24,7 +24,7 @@ RUN curl -q -fsSL -o /tmp/server.tar.gz "https://github.com/pingdotgg/t3code/rel
 # Read by the server only; an agent can replace the server, so it is tidiness, not a boundary.
 COPY --chmod=0644 policy.json /etc/t3code/policy.json
 COPY --chmod=0755 run add-project /opt/second-ui/
-COPY --chmod=0644 setup.js /opt/second-ui/setup.js
+COPY --chmod=0644 setup.js same-projects.js /opt/second-ui/
 
 RUN chmod -R go-w /opt/second-ui \
  && writable=$(find /opt/second-ui ! -type l \( ! -user root -o -perm /022 \) -print) \

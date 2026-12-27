@@ -204,6 +204,13 @@ func hasVolume(p *corev1.Pod, name string) bool {
 	return slices.ContainsFunc(p.Spec.Volumes, func(v corev1.Volume) bool { return v.Name == name })
 }
 
+// HasSecondUI reports whether the pod was made with the second interface.
+func HasSecondUI(p *corev1.Pod) bool {
+	return slices.ContainsFunc(p.Spec.Containers, func(c corev1.Container) bool {
+		return slices.ContainsFunc(c.Ports, func(p corev1.ContainerPort) bool { return p.ContainerPort == SecondUIPort })
+	})
+}
+
 // TakesProjects reports whether the running sandbox is shown the projects asked for, and
 // whether its image can make them. Before the image has said so, it is taken to.
 func TakesProjects(p *corev1.Pod) (shown, able bool) {

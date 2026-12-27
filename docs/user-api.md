@@ -27,7 +27,7 @@ Served by the gateway under `/.kaw/api/v1/`, JSON only. The caller is the signed
 | `POST accounts/sign-in/code` | `{"id", "code"}`, answers a SignIn |
 | `POST accounts/sign-in/cancel` | `{"id"}`, answers a SignIn |
 
-`Workspace`: `{"name", "repository", "profile", "storage", "grants", "gitServers", "gitAccounts", "powerState", "phase", "message", "serverID", "createdAt", "projects", "repositoryMissing"?, "restartNeeded"?, "waitsForRoom"?, "cost"?: {"spend", "budget"}}`. `waitsForRoom`: a quota or the cluster has no room for it yet; `message` says which, and it is tried again by itself.
+`Workspace`: `{"name", "repository", "profile", "storage", "grants", "gitServers", "gitAccounts", "powerState", "phase", "message", "serverID", "createdAt", "projects", "repositoryMissing"?, "restartNeeded"?, "secondUI"?, "waitsForRoom"?, "cost"?: {"spend", "budget"}}`. `secondUI` is `"restart"` for a running sandbox from before the second interface was switched on for it: it gets the interface at its next stop and start. It is absent where that isn't so: the sandbox has it, is off, or its profile has no image for it, or the interface is off. It says nothing about whether the server in the sandbox answers yet. `waitsForRoom`: a quota or the cluster has no room for it yet; `message` says which, and it is tried again by itself.
 
 ## Git servers
 

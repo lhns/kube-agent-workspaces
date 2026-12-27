@@ -204,6 +204,18 @@ func projectsFollowed(ws *v1alpha1.Workspace, pod *corev1.Pod) {
 	})
 }
 
+// hasSecondUI says where a restart would bring the second interface, if the sandbox is to have it.
+func hasSecondUI(ws *v1alpha1.Workspace, pod *corev1.Pod, wanted bool) {
+	if !wanted || pod == nil || render.HasSecondUI(pod) {
+		meta.RemoveStatusCondition(&ws.Status.Conditions, v1alpha1.ConditionSecondUI)
+		return
+	}
+	meta.SetStatusCondition(&ws.Status.Conditions, metav1.Condition{
+		Type: v1alpha1.ConditionSecondUI, Status: metav1.ConditionFalse, Reason: v1alpha1.ReasonRestartNeeded,
+		Message: "stop and start the sandbox to get the second interface", ObservedGeneration: ws.Generation,
+	})
+}
+
 func readyMessage(sandbox *unstructured.Unstructured) string {
 	if sandbox == nil {
 		return ""
@@ -279,6 +291,7 @@ func (r *Reconciler) updateStatus(ctx context.Context, ws *v1alpha1.Workspace, o
 		accountsApplied(ws, obs.sandbox, in.sandbox)
 	}
 	projectsFollowed(ws, in.sandbox)
+	hasSecondUI(ws, in.sandbox, r.Config.SecondUI != nil && r.Config.Profiles[ws.Spec.Profile].SecondUIImage != "")
 	st.ServerID = names.ServerID(string(ws.UID))
 	st.URL = fmt.Sprintf("http://%s.%s.svc:%d", ws.Name, ws.Namespace, render.SessionPort)
 	st.PodName = ""
