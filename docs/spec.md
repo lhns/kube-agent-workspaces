@@ -122,6 +122,14 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 | Patch 0024: no "Set up worktree scripts" card | N2 | new; not yet tried on the cluster |
 | Patch 0024: a workspace names its sandbox only where projects share it (also in the recent-project pills and the workspace switcher); New workspace offers every sandbox's projects and asks for the sandbox only where there is a choice; "New project" on a phone without the heading "Plugins" | R7, R3 | new; owner to see before and after; not yet tried on the cluster |
 | "Deleted sandboxes" for kept disks; "Remove" and "Replace key/token" for both kinds of account, their cards alike; "Extra services" over the grants; no sandbox name before there is one | R7, R6 | new; not yet tried on the cluster |
+| Patch 0025: a chat of a stopped sandbox says so in place of "Reconnecting", with Start, "Starting…" and "waiting for room", and goes on by itself; a sandbox that can't be reached shows no status dot | S2, R6 | new; owner to see before and after; not yet tried on the cluster |
+| Patch 0026: an account or agent chosen inside a chat is what the next new chat starts with | A3, A7 | new; not yet tried on the cluster |
+| Patch 0027: a chat on an account shows its model, not the shorter name the sandbox's Paseo makes of it (claude-opus-5 for 5.6) | R7, R6 | new; not yet tried on the cluster |
+| Patch 0028: "Import session" lists each chat once, under its agent, without the history a switched chat was given | R6, R7 | new; owner to see before and after; not yet tried on the cluster |
+| Patch 0029: a sandbox's agents offer no update: the image brings them | R2, R6 | new; not yet tried on the cluster |
+| Patch 0030: no "Remove host", "Add route" or "Add host" for sandboxes in Settings | R2, S2 | new; not yet tried on the cluster |
+| Patch 0031: "New schedule" without any project offers "New project" | R6 | new; not yet tried on the cluster |
+| Patch 0032: no Fast switch for accounts' and provided models, where it changes nothing | R2, R6 | new; checked by a unit test only |
 
 ## Order
 

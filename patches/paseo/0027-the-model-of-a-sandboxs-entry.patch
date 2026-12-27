@@ -1,0 +1,155 @@
+The model of a sandbox's entry is the one shown
+
+Base: Paseo v0.22.2, on top of 0026. Reason: the sandbox's Paseo reads Claude Code's reported model
+by its own list and calls claude-opus-5-6 "claude-opus-5". Sandboxes run the image's Paseo, which no
+patch reaches, so the app keeps the chosen model of an entry (kaw-), and where none was chosen, or in
+"Switched from …", takes the short name for the one model of the entry it stands for.
+Apply with: git apply
+
+diff --git a/packages/app/src/components/message.tsx b/packages/app/src/components/message.tsx
+index 1dee642..4d847c7 100644
+--- a/packages/app/src/components/message.tsx
++++ b/packages/app/src/components/message.tsx
+@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
+ import { LoadingSpinner } from "@/components/ui/loading-spinner";
+ import { useIsCompactFormFactor } from "@/constants/layout";
+ import { isNative, isWeb } from "@/constants/platform";
++import { findModelById } from "@/composer/agent-controls/utils";
+ import { useProvidersSnapshot } from "@/hooks/use-providers-snapshot";
+ import { usePointerCapabilities } from "@/hooks/pointer-capabilities";
+ import { useRevealsWithoutHover } from "@/hooks/hover-reveal";
+@@ -1388,7 +1389,7 @@ function resolveProviderSwitchModelLabel(
+ ): string | null {
+   if (!modelId) return null;
+   const entry = entries?.find((candidate) => candidate.provider === provider);
+-  return entry?.models?.find((model) => model.id === modelId)?.label ?? modelId;
++  return findModelById(entry?.models ?? null, modelId)?.label ?? modelId;
+ }
+ 
+ function formatProviderSwitchEndpoint(providerLabel: string, modelLabel: string | null): string {
+diff --git a/packages/app/src/composer/agent-controls/utils.test.ts b/packages/app/src/composer/agent-controls/utils.test.ts
+index cf0cf79..9fb627d 100644
+--- a/packages/app/src/composer/agent-controls/utils.test.ts
++++ b/packages/app/src/composer/agent-controls/utils.test.ts
+@@ -302,3 +302,27 @@ describe("shortModelLabel", () => {
+     );
+   });
+ });
++
++describe("a model an account's chat reports by a shorter name", () => {
++  const shown = (provider: string, ...ids: string[]) =>
++    resolveAgentModelSelection({
++      models: ids.map((id) => ({ provider, id, label: id })),
++      runtimeModelId: "claude-opus-5",
++      configuredModelId: null,
++      runtimeThinkingOptionId: null,
++      explicitThinkingOptionId: null,
++    }).displayModel;
++
++  it("is the entry's", () => {
++    expect(shown("kaw-claude-a000000000001", "claude-opus-5-6", "claude-haiku-5-5")).toBe(
++      "claude-opus-5-6",
++    );
++  });
++
++  it("stays as reported where it could be either of two, or the entry is Paseo's own", () => {
++    expect(shown("kaw-claude-a000000000001", "claude-opus-5-6", "claude-opus-5-5")).toBe(
++      "claude-opus-5",
++    );
++    expect(shown("claude", "claude-opus-5-5")).toBe("claude-opus-5");
++  });
++});
+diff --git a/packages/app/src/composer/agent-controls/utils.ts b/packages/app/src/composer/agent-controls/utils.ts
+index ff56c6b..0c1a142 100644
+--- a/packages/app/src/composer/agent-controls/utils.ts
++++ b/packages/app/src/composer/agent-controls/utils.ts
+@@ -65,7 +65,7 @@ export function resolveProviderSnapshotEntry(
+   return entries.find((entry) => entry.provider === provider) ?? null;
+ }
+ 
+-function findModelById(
++export function findModelById(
+   models: AgentModelDefinition[] | null,
+   modelId: string | null,
+ ): AgentModelDefinition | null {
+@@ -75,10 +75,23 @@ function findModelById(
+   return (
+     models.find((model) => model.id === modelId) ??
+     models.find((model) => model.aliases?.includes(modelId)) ??
+-    null
++    findShortened(models, modelId)
+   );
+ }
+ 
++// A sandbox's Paseo calls claude-opus-5-6, as a chat reports it, "claude-opus-5": its own list
++// ends there. In an entry for an account (kaw-) that is the one model of that family and number.
++function findShortened(
++  models: AgentModelDefinition[],
++  modelId: string,
++): AgentModelDefinition | null {
++  if (!/^claude-[a-z]+-\d+$/.test(modelId)) return null;
++  const longer = models.filter(
++    (model) => model.provider.startsWith("kaw-") && model.id.startsWith(`${modelId}-`),
++  );
++  return longer.length === 1 ? longer[0]! : null;
++}
++
+ function getFallbackModel(models: AgentModelDefinition[] | null): AgentModelDefinition | null {
+   return models?.find((model) => model.isDefault) ?? models?.[0] ?? null;
+ }
+diff --git a/packages/app/src/utils/agent-snapshots.test.ts b/packages/app/src/utils/agent-snapshots.test.ts
+index 17f4fd8..a22df11 100644
+--- a/packages/app/src/utils/agent-snapshots.test.ts
++++ b/packages/app/src/utils/agent-snapshots.test.ts
+@@ -155,3 +155,23 @@ describe("normalizeAgentSnapshot", () => {
+     expect(nonString.parentAgentId).toBeNull();
+   });
+ });
++
++describe("the model of a sandbox's entry", () => {
++  const running = (provider: string, model: string | null) =>
++    normalizeAgentSnapshot(
++      {
++        ...createSnapshot({ provider, model }),
++        runtimeInfo: { provider, sessionId: "s", model: "claude-opus-5" },
++      },
++      "server-1",
++    ).runtimeInfo?.model;
++
++  it("is the one shown, whatever the sandbox's Paseo made of Claude Code's report", () => {
++    expect(running("kaw-claude-a000000000001", "claude-opus-5-6")).toBe("claude-opus-5-6");
++  });
++
++  it("leaves other entries, and an entry without a chosen model, as reported", () => {
++    expect(running("claude", "claude-opus-5-6")).toBe("claude-opus-5");
++    expect(running("kaw-claude-a000000000001", null)).toBe("claude-opus-5");
++  });
++});
+diff --git a/packages/app/src/utils/agent-snapshots.ts b/packages/app/src/utils/agent-snapshots.ts
+index c06293c..c03b9bb 100644
+--- a/packages/app/src/utils/agent-snapshots.ts
++++ b/packages/app/src/utils/agent-snapshots.ts
+@@ -102,6 +102,14 @@ export function projectAgentSnapshot(agent: Agent): AgentSnapshotPayload {
+   };
+ }
+ 
++// A sandbox's entry for an account (kaw-) names its models itself. The sandbox's Paseo reads what
++// Claude Code reports by its own list, and calls claude-opus-5-6 "claude-opus-5": the model of the
++// entry is what is running.
++function shownRuntimeInfo({ provider, model, runtimeInfo }: AgentSnapshotPayload) {
++  if (!runtimeInfo || !model || !provider.startsWith("kaw-")) return runtimeInfo;
++  return { ...runtimeInfo, model };
++}
++
+ export function normalizeAgentSnapshot(snapshot: AgentSnapshotPayload, serverId: string) {
+   const createdAt = new Date(snapshot.createdAt);
+   const updatedAt = new Date(snapshot.updatedAt);
+@@ -136,7 +144,7 @@ export function normalizeAgentSnapshot(snapshot: AgentSnapshotPayload, serverId:
+     availableModes: snapshot.availableModes ?? [],
+     pendingPermissions: snapshot.pendingPermissions ?? [],
+     persistence: snapshot.persistence ?? null,
+-    runtimeInfo: snapshot.runtimeInfo,
++    runtimeInfo: shownRuntimeInfo(snapshot),
+     usageScopeKey: snapshot.usageScopeKey,
+     lastUsage: snapshot.lastUsage,
+     sessionMetrics: snapshot.sessionMetrics,

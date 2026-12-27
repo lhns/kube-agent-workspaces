@@ -1,0 +1,162 @@
+A sandbox is not removed as a host
+
+Base: Paseo v0.22.2, on top of 0029. Reason: "Remove host" on a sandbox took its projects from the sidebar until the
+next load. A sandbox's host has no Remove, no route to add or remove, and there is no "Add host".
+Apply with: git apply
+
+diff --git a/packages/app/src/screens/settings-screen.tsx b/packages/app/src/screens/settings-screen.tsx
+index 09a4cdd..5bd6876 100644
+--- a/packages/app/src/screens/settings-screen.tsx
++++ b/packages/app/src/screens/settings-screen.tsx
+@@ -67,6 +67,7 @@ import {
+   type Settings as EffectiveSettings,
+ } from "@/hooks/use-settings";
+ import { useHosts } from "@/runtime/host-runtime";
++import { useSandboxesEntry } from "@/hosts/work-hosts";
+ import {
+   orderHostsLocalFirst,
+   resolveActiveHostServerId,
+@@ -1052,6 +1053,7 @@ function HostPicker({
+   enableBuiltInDaemonOption,
+   layout,
+ }: HostPickerProps) {
++  const sandboxes = useSandboxesEntry().openSandboxes !== null;
+   const { t } = useTranslation();
+   const isCompact = useIsCompactFormFactor();
+   const [isOpen, setIsOpen] = useState(false);
+@@ -1111,7 +1113,7 @@ function HostPicker({
+       open={isOpen}
+       onOpenChange={setIsOpen}
+       anchorRef={triggerRef}
+-      includeAddHost
++      includeAddHost={!sandboxes}
+       onAddHost={onAddHost}
+       includeEnableBuiltInDaemon={enableBuiltInDaemonOption.visible}
+       onEnableBuiltInDaemon={enableBuiltInDaemonOption.onPress}
+diff --git a/packages/app/src/screens/settings/client-hosts-page.tsx b/packages/app/src/screens/settings/client-hosts-page.tsx
+index 70263d6..8057a9a 100644
+--- a/packages/app/src/screens/settings/client-hosts-page.tsx
++++ b/packages/app/src/screens/settings/client-hosts-page.tsx
+@@ -27,6 +27,7 @@ import { resolveHostIcon } from "@/hosts/appearance";
+ import { describeDisplayedConnection, describeHostConnection } from "@/hosts/connection-display";
+ import { HostIconGlyph } from "@/hosts/host-icon-glyph";
+ import { resolveHostRefusal } from "@/hosts/host-refusal";
++import { useIsSandbox, useSandboxesEntry } from "@/hosts/work-hosts";
+ import { useHostMutations, useHostRuntimeSnapshot, useHosts } from "@/runtime/host-runtime";
+ import { HostAppearanceSection } from "@/screens/settings/host-appearance-section";
+ import { HostConnectionError } from "@/screens/settings/host-page";
+@@ -153,6 +154,8 @@ export function ClientHostsSection({
+ }) {
+   const { t } = useTranslation();
+   const hosts = useHosts();
++  // Where the platform has sandboxes, they are the hosts and there is none to add.
++  const sandboxes = useSandboxesEntry().openSandboxes !== null;
+   const localServerId = useLocalDaemonServerId();
+   const sortedHosts = useMemo(
+     () => orderHostsLocalFirst(hosts, localServerId),
+@@ -175,11 +178,13 @@ export function ClientHostsSection({
+             onSelectHost={onSelectHost}
+           />
+         ))}
+-        <SettingsAddRow
+-          label={t("settings.addHost")}
+-          onPress={onAddHost}
+-          testID="client-hosts-add-row"
+-        />
++        {sandboxes ? null : (
++          <SettingsAddRow
++            label={t("settings.addHost")}
++            onPress={onAddHost}
++            testID="client-hosts-add-row"
++          />
++        )}
+         {enableBuiltInDaemonOption.visible ? (
+           <SettingsDetailRow
+             label={t("settings.enableBuiltInDaemon")}
+@@ -210,7 +215,8 @@ function ClientHostRouteRow({
+   latencyMs: number | null | undefined;
+   latencyLoading: boolean;
+   latencyError: boolean;
+-  onRemove: (connection: HostConnection) => void;
++  /** Absent for a route that can't be removed. */
++  onRemove?: (connection: HostConnection) => void;
+ }) {
+   const { t } = useTranslation();
+   const { kind, endpoint } = describeHostConnection(connection, { isLocalHost, hosts }).detail;
+@@ -224,7 +230,7 @@ function ClientHostRouteRow({
+   })();
+ 
+   const handlePressRemove = useCallback(() => {
+-    onRemove(connection);
++    onRemove?.(connection);
+   }, [onRemove, connection]);
+ 
+   const activeBadge = useMemo(
+@@ -239,9 +245,11 @@ function ClientHostRouteRow({
+     <SettingsRow label={title} labelAccessory={activeBadge} hint={endpoint}>
+       <View style={styles.routeTrailing}>
+         <Text style={latencyError ? styles.latencyError : styles.latencyText}>{latencyText}</Text>
+-        <Button variant="ghost" textStyle={styles.destructiveText} onPress={handlePressRemove}>
+-          {t("settings.host.connections.removeAction")}
+-        </Button>
++        {onRemove ? (
++          <Button variant="ghost" textStyle={styles.destructiveText} onPress={handlePressRemove}>
++            {t("settings.host.connections.removeAction")}
++          </Button>
++        ) : null}
+       </View>
+     </SettingsRow>
+   );
+@@ -258,6 +266,7 @@ function ClientHostRoutesSection({
+ }) {
+   const { t } = useTranslation();
+   const hosts = useHosts();
++  const isSandbox = useIsSandbox(host.serverId);
+   const { removeConnection } = useHostMutations();
+   const snapshot = useHostRuntimeSnapshot(host.serverId);
+   const probeByConnectionId = snapshot?.probeByConnectionId ?? new Map();
+@@ -328,7 +337,7 @@ function ClientHostRoutesSection({
+     <SettingsSection
+       title={t("settings.clientHosts.routesTitle")}
+       info={t("settings.clientHosts.routesInfo")}
+-      trailing={addRouteButton}
++      trailing={isSandbox ? undefined : addRouteButton}
+     >
+       <SettingsCard testID="host-page-connections-card">
+         {host.connections.map((conn) => {
+@@ -343,7 +352,7 @@ function ClientHostRoutesSection({
+               latencyMs={probe?.status === "available" ? probe.latencyMs : undefined}
+               latencyLoading={!probe || probe.status === "pending"}
+               latencyError={probe?.status === "unavailable" && !snapshot?.helloRejection}
+-              onRemove={handleRequestRemove}
++              onRemove={isSandbox ? undefined : handleRequestRemove}
+             />
+           );
+         })}
+@@ -570,6 +579,7 @@ export function ClientHostDetailPage({
+   const isCompact = useIsCompactFormFactor();
+   const hosts = useHosts();
+   const host = hosts.find((entry) => entry.serverId === serverId) ?? null;
++  const isSandbox = useIsSandbox(serverId);
+   const isLocalDaemon = useIsLocalDaemon(serverId);
+   const detectedMachineKind = useSessionStore(
+     (state) => state.sessions[serverId]?.serverInfo?.machineKind ?? null,
+@@ -623,11 +633,13 @@ export function ClientHostDetailPage({
+       <HostConnectionError serverId={serverId} />
+       <ClientHostRoutesSection host={host} isLocalHost={isLocalDaemon} onAddHost={onAddHost} />
+       <HostAppearanceSection host={host} />
+-      <RemoveClientHostSection
+-        host={host}
+-        isLocalDaemon={isLocalDaemon}
+-        onRemoved={onHostRemoved}
+-      />
++      {isSandbox ? null : (
++        <RemoveClientHostSection
++          host={host}
++          isLocalDaemon={isLocalDaemon}
++          onRemoved={onHostRemoved}
++        />
++      )}
+     </View>
+   );
+ }

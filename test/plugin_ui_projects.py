@@ -7,7 +7,7 @@ phone run clicks through flows 1, 2 and 7 at a phone's size."""
 import re
 import time
 import __main__ as ui
-from playwright.sync_api import TimeoutError, expect
+from playwright.sync_api import expect
 
 SHOP = "https://github.com/someone/online-shop.git"
 on, shot = ui.on, ui.shot
@@ -27,6 +27,7 @@ def run(pg, api, on_a_phone):
     # The browser's own box never comes up.
     native = []
     pg.on("dialog", lambda d: (native.append(d.message), d.dismiss()))
+    schedule_without_a_project(pg)
     first_project(pg, api)
     technical_error(pg, api)
     refused_after_creating(pg, api)
@@ -47,6 +48,22 @@ def run(pg, api, on_a_phone):
     typed_servers(pg, api)
     git_accounts(pg, api)
     assert not native, f"the browser's own box: {native}"
+
+
+def schedule_without_a_project(pg):
+    """A schedule runs in a project: with none anywhere, the first one is offered in place of a
+    grey "Create"."""
+    pg.goto(ui.HOME + "/schedules")
+    on(pg, "schedules-empty-new").or_(on(pg, "schedules-new")).first.click(timeout=60000)
+    offer = on(pg, "schedule-new-project")
+    expect(offer).to_be_visible()
+    expect(on(pg, "schedule-form-submit")).to_have_count(0)
+    look(pg, "schedule-without-a-project")
+    offer.click()
+    ui.sheet(pg)
+    ui.close_sheet(pg)
+    ui.start(pg)
+    expect(on(pg, "kaw-new")).to_be_visible()
 
 
 def size(pg):
@@ -225,20 +242,8 @@ def add_on_card(pg, sandbox):
 def choose_sandbox(pg, label):
     more_options(pg)
     on(pg, "new-project-sandbox").click()
-    # The page and the sheet behind the list can say the same: the row is the one that takes a click.
-    found = pg.get_by_text(label, exact=True).locator("visible=true")
-    end = time.time() + 30
-    while time.time() < end:
-        for i in reversed(range(found.count())):
-            try:
-                # Long enough for a slow run: a click given up on can still land, and the next
-                # one would open the list again.
-                found.nth(i).click(timeout=5000)
-            except TimeoutError:
-                continue
-            return expect(on(pg, "new-project-sandbox")).to_contain_text(label)
-        pg.wait_for_timeout(200)
-    raise AssertionError(f"no {label} to choose")
+    ui.pick(pg, label)
+    expect(on(pg, "new-project-sandbox")).to_contain_text(label)
 
 
 def paste(pg, url):
@@ -553,7 +558,7 @@ def account_field(pg, chosen):
 
 def choose_account(pg, label):
     on(pg, "new-project-account").click()
-    pg.get_by_text(label, exact=True).locator("visible=true").last.click()
+    ui.pick(pg, label)
 
 
 def private_repository(pg, api):
@@ -785,7 +790,7 @@ def sandbox_names(pg, api, sid):
     expect(on(pg, "host-picker-trigger")).to_have_count(0)
     # A project of another sandbox, which is in one too.
     trigger.click()
-    pg.get_by_text("docs", exact=True).locator("visible=true").last.click()
+    ui.pick(pg, "docs")
     expect(trigger).to_contain_text("docs")
     expect(on(pg, "host-picker-trigger")).to_have_count(0)
     shot(pg, "clicked-phone-new-workspace" if phone else "new-workspace")
@@ -985,7 +990,7 @@ def git_accounts(pg, api):
     to_sandboxes(pg)
     ui.act(pg, "access", "shop-app")
     on(pg, "kaw-git-account-on-git.example.org").get_by_text("None").click()
-    pg.get_by_text("ann", exact=True).locator("visible=true").last.click()
+    ui.pick(pg, "ann")
     shot(pg, f"{prefix}access-git-accounts")
     on_a_phone_too(pg, "access-git-accounts")
     on(pg, "kaw-confirm").click()
