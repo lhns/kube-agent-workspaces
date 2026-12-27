@@ -133,8 +133,8 @@ config:
       secondUIImage: ...            # built from second-ui/box on that workspace image
 ```
 
-Neither image is published yet: build both, the sandbox's with
-`--build-arg WORKSPACE_IMAGE=<the profile's image>`.
+The images are `ghcr.io/lhns/kube-agent-workspaces/second-ui:<commit>` and
+`…/workspace-second-ui:<commit>`, the second built on the workspace image of the same state.
 
 What you set up before it:
 
