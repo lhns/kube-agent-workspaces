@@ -197,3 +197,24 @@ func TestProjectsFollowed(t *testing.T) {
 		t.Error("without projects", got)
 	}
 }
+
+// Only a running pod from before the interface was on for it needs a restart.
+func TestHasSecondUI(t *testing.T) {
+	w := render.Workspace{Name: "demo"}
+	w.Profile.SecondUIImage = "img:2"
+	before := &corev1.Pod{Spec: w.PodTemplate("10.0.0.9").Spec}
+	w.SecondUI = true
+	after := &corev1.Pod{Spec: w.PodTemplate("10.0.0.9").Spec}
+	ws := &v1alpha1.Workspace{}
+	for _, tc := range []struct {
+		name   string
+		pod    *corev1.Pod
+		wanted bool
+		want   bool
+	}{{"before", before, true, true}, {"after", after, true, false}, {"before again", before, true, true}, {"off", nil, true, false}, {"not wanted", before, false, false}} {
+		hasSecondUI(ws, tc.pod, tc.wanted)
+		if got := meta.IsStatusConditionFalse(ws.Status.Conditions, v1alpha1.ConditionSecondUI); got != tc.want {
+			t.Error(tc.name, got)
+		}
+	}
+}
