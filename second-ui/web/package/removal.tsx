@@ -1,0 +1,85 @@
+// Ours: upstream's one dialog for removing a project offers to delete the sandboxes that are left
+// without one (spec P3), ticked, as a deleted sandbox can be restored.
+import { useState } from "react";
+
+import { requestConfirmDialog } from "../confirmDialog";
+import { stackedThreadToast, toastManager } from "../components/ui/toast";
+import { readProjects } from "../state/entities";
+import { api } from "./api";
+import { projectsOf } from "./projects";
+import type { Workspace } from "./rules/client/api";
+import { keptFor } from "./rules/client/model";
+import { deleteSandbox } from "./SandboxDialogs";
+import { Check, problem, Text } from "./ui";
+
+interface Removed {
+  readonly environmentId: string;
+  readonly id: string;
+}
+
+// The sandboxes this removal leaves without a project. Which sandbox is which comes from the
+// platform's list, never from what a sandbox says. If it can't be read, they just stay.
+async function emptied(members: ReadonlyArray<Removed>): Promise<Workspace[]> {
+  const projects = readProjects();
+  const gone = new Set(members.map((m) => `${m.environmentId} ${m.id}`));
+  const ids = [...new Set(members.map((m) => m.environmentId))].filter((id) =>
+    projectsOf(projects, id).every((p) => gone.has(`${p.environmentId} ${p.id}`)),
+  );
+  if (!ids.length) return [];
+  const workspaces = await api.workspaces().catch(() => []);
+  return workspaces.filter((w) => ids.includes(w.serverID));
+}
+
+function Going({ sandboxes, ticked, days }: { sandboxes: Workspace[]; ticked: Set<string>; days: number | undefined | null }) {
+  const [, setRound] = useState(0);
+  const one = sandboxes.length === 1;
+  return (
+    <div className="space-y-2" data-testid="kaw-going">
+      {sandboxes.map((sandbox) => (
+        <Check
+          key={sandbox.name}
+          label={one ? "Delete the sandbox too" : `Delete the sandbox ${sandbox.name} too`}
+          {...(one ? { hint: `${sandbox.name} has no other project.` } : {})}
+          checked={ticked.has(sandbox.name)}
+          onChange={(on) => {
+            if (on) ticked.add(sandbox.name);
+            else ticked.delete(sandbox.name);
+            setRound((n) => n + 1);
+          }}
+        />
+      ))}
+      <Text>
+        {days === null
+          ? "A deleted sandbox can be restored on the Sandboxes page."
+          : `Its files, chats and sign-ins are kept${keptFor(days)}, and you can restore it on the Sandboxes page.`}
+      </Text>
+    </div>
+  );
+}
+
+// Asks in place of upstream's confirm. False: not confirmed. Otherwise what is left to do once the
+// project is gone.
+export async function confirmRemoval(message: string, members: ReadonlyArray<Removed>): Promise<false | (() => Promise<void>)> {
+  const sandboxes = await emptied(members);
+  const options = sandboxes.length ? await api.options().catch(() => undefined) : undefined;
+  const ticked = new Set(sandboxes.map((s) => s.name));
+  // Never the browser's own box (R6): without the app's there is no question, and no removal.
+  const confirmed = await requestConfirmDialog(message, {
+    variant: "destructive",
+    ...(sandboxes.length
+      ? { details: <Going sandboxes={sandboxes} ticked={ticked} days={options ? options.keptDiskDays : null} /> }
+      : {}),
+  });
+  if (!confirmed) return false;
+  return async () => {
+    for (const sandbox of sandboxes.filter((s) => ticked.has(s.name))) {
+      try {
+        await deleteSandbox(sandbox);
+      } catch (error) {
+        toastManager.add(
+          stackedThreadToast({ type: "error", title: `The sandbox ${sandbox.name} couldn't be deleted`, description: problem(error) }),
+        );
+      }
+    }
+  };
+}

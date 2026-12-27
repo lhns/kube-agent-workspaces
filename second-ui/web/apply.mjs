@@ -172,6 +172,7 @@ for (const file of [
   "ui.tsx",
   "Sandboxes.tsx",
   "SandboxDialogs.tsx",
+  "removal.tsx",
   "NoSandbox.tsx",
   "About.tsx",
 ]) add(file);
@@ -186,6 +187,35 @@ const nav = `${web}/components/settings/SettingsSidebarNav.tsx`;
 sub(nav, `  "/settings/secrets": KeyRoundIcon,\n`, `  "/settings/secrets": KeyRoundIcon,\n  "/settings/sandboxes": ServerIcon,\n`);
 // They are about no one environment.
 sub(`${web}/components/settings/SettingsScopeSentence.tsx`, `  "/settings/about",\n`, `  "/settings/about",\n  "/settings/sandboxes",\n`);
+
+// One dialog removes a project and, ticked, the sandbox left without one (P3).
+const removal = `${web}/hooks/useRemoveProjectMembers.ts`;
+sub(
+  removal,
+  `    const api = readLocalApi();
+    if (!api) return false;
+
+`,
+  ``,
+);
+sub(
+  removal,
+  `    const confirmed = await settlePromise(() =>
+      api.dialogs.confirm(confirmationMessage, { variant: "destructive" }),
+    );
+    if (confirmed._tag === "Failure" || !confirmed.value) return false;
+`,
+  `    const confirmed = await settlePromise(() => confirmRemoval(confirmationMessage, members));
+    if (confirmed._tag === "Failure" || !confirmed.value) return false;
+`,
+);
+sub(
+  removal,
+  `    return isWholeGroup && !hasOtherMembers;\n`,
+  `    await confirmed.value();
+    return isWholeGroup && !hasOtherMembers;\n`,
+);
+sub(removal, `import { readLocalApi } from "../localApi";\n`, `import { confirmRemoval } from "../kaw/removal";\n`);
 
 // The rules Paseo's plugin has too (plugin/), in the same folders, so that their imports hold.
 for (const file of [
