@@ -1,0 +1,42 @@
+# The second interface (ADR 0040): its web app, its sandbox image and the safety test.
+# Builds and tests only: nothing is published yet. Upstream's tooling runs here, with a token that
+# can only read and no secret.
+name: second-ui
+
+on:
+  pull_request:
+    paths: &paths [second-ui/**, image/**, internal/gateway/**, test/second-ui-safety.*, test/safety/second/**, test/no-avx2-emulated.sh,
+      go.mod, .github/workflows/second-ui.yaml]
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  second-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      # The sandbox image goes with the workspace image of the same build.
+      - run: docker build -t workspace:test image
+      - run: docker build --build-arg WORKSPACE_IMAGE=workspace:test -t workspace-second-ui:test second-ui/box
+      - run: bash second-ui/box/test.sh workspace-second-ui:test
+      - run: bash test/no-avx2-emulated.sh workspace-second-ui:test
+      # Fails if a change no longer matches upstream's source, or its name or logo is left.
+      - run: docker build -t second-ui-web:test second-ui/web
+      - run: CGO_ENABLED=0 go build -o /tmp/second-ui-front ./test/safety/second/front
+      - run: bash test/second-ui-safety.sh second-ui-web:test workspace-second-ui:test /tmp/second-ui-front
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: second-ui-screenshots
+          path: second-ui-screenshots
+          retention-days: 7

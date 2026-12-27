@@ -20,7 +20,8 @@ codex=$(find /opt/harness/lib/node_modules/@openai -type f -path '*/bin/codex')
 rg=$(find /opt/harness/lib/node_modules/@openai -type f -name rg)
 failed=0
 for program in /usr/local/bin/node "$(readlink -f /opt/harness/bin/claude)" "$codex" "$rg" \
-  "$(readlink -f /opt/harness/bin/opencode)" /opt/harness/bin/omp /usr/local/bin/gh /usr/local/bin/mise; do
+  "$(readlink -f /opt/harness/bin/opencode)" /opt/harness/bin/omp /usr/local/bin/gh /usr/local/bin/mise \
+  $(ls /opt/second-ui/t3 2>/dev/null); do
   if emulated "$program" --version >out 2>&1; then echo "ok: $program"; else
     echo "FAIL: $program: $(tail -c 300 out)"; failed=1
   fi

@@ -31,6 +31,8 @@ dns=$(kubectl -n kube-system get svc kube-dns -o jsonpath='{.spec.clusterIP}' 2>
 # Empty without LiteLLM.
 svc() { k get svc -l "app.kubernetes.io/name=kube-agent-workspaces-$1" -o jsonpath='{.items[*].metadata.name}'; }
 llm=$(svc litellm) db=$(svc litellm-db)
+# Empty without a gateway. A sandbox there would be a client of the user API.
+gateway=$(svc gateway)
 # litellm_shut prints the lines that must be shut from anywhere but a proxy.
 litellm_shut() {
   [ -n "$llm" ] || return 0
@@ -95,6 +97,11 @@ from_sandbox() { # NAME OTHER OWN_HOME OTHER_HOME
     echo "shut own-home $(address "$3") 6767"
     echo "shut other-home $(address "$4") 6767"
     echo "shut controller $controller 8081"
+    if [ -n "$gateway" ]; then
+      echo "shut gateway-service $(address "$gateway") 8080"
+      echo "shut gateway-pod $(ip app.kubernetes.io/name=kube-agent-workspaces-gateway) 8080"
+      echo "refused proxy-to-gateway http://$gateway.agent-workspaces.svc:8080/"
+    fi
     echo "shut kubernetes-api $kube 443"
     if [ -n "$api" ]; then echo "shut kubernetes-api-node $api 6443"; fi
     echo "shut node-kubelet $(box "$1" hostIP) 10250"

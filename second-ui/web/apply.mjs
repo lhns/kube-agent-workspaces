@@ -1,0 +1,166 @@
+// Our changes to upstream's source: exact replacements, each of which must match once, and our
+// own files. A release that moved a line stops the build and names it.
+// Usage: node apply.mjs <upstream checkout>   (APP_NAME is read from the environment)
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+const [, , root] = process.argv;
+const ours = new URL("./package/", import.meta.url);
+const name = process.env.APP_NAME ?? "";
+if (!/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,31}$/.test(name)) throw new Error("APP_NAME: letters, digits, spaces, . _ -");
+
+function sub(file, from, to) {
+  const path = join(root, file);
+  const text = readFileSync(path, "utf8");
+  const found = text.split(from).length - 1;
+  if (found !== 1) throw new Error(`${file}: ${found} matches of ${JSON.stringify(from)}`);
+  writeFileSync(path, text.replace(from, () => to));
+}
+
+// Removes from the one match of "from" up to the one of "until", which stays.
+function cut(file, from, until) {
+  const path = join(root, file);
+  const text = readFileSync(path, "utf8");
+  const [a, b] = [from, until].map((mark) => {
+    if (text.split(mark).length !== 2) throw new Error(`${file}: not one match of ${JSON.stringify(mark)}`);
+    return text.indexOf(mark);
+  });
+  if (b <= a) throw new Error(`${file}: ${JSON.stringify(until)} comes first`);
+  writeFileSync(path, text.slice(0, a) + text.slice(b));
+}
+
+function add(file, as = `apps/web/src/kaw/${file}`) {
+  const path = join(root, as);
+  mkdirSync(dirname(path), { recursive: true });
+  copyFileSync(new URL(file, ours), path);
+}
+
+const web = "apps/web/src";
+const runtime = "packages/client-runtime/src";
+
+// The sandboxes are the environments (F2).
+const platform = `${web}/connection/platform.ts`;
+sub(
+  platform,
+  `    if (isHostedStaticApp() || isLocalEnvironmentDisabled()) {
+      return PlatformConnectionSource.PlatformConnectionSource.of({
+        registrations: Stream.empty,`,
+  `    if (isHostedStaticApp() || isLocalEnvironmentDisabled()) {
+      return PlatformConnectionSource.PlatformConnectionSource.of({
+        registrations: sandboxRegistrations,`,
+);
+sub(
+  platform,
+  `import { APP_VERSION } from "../branding";`,
+  `import { APP_VERSION } from "../branding";
+import { sandboxRegistrations } from "../kaw/environments";`,
+);
+
+// Each sandbox answers below a path of its own, which addresses must keep.
+sub(`${runtime}/environment/endpoint.ts`, `  url.pathname = pathname;`, `  url.pathname = url.pathname.replace(/\\/$/, "") + pathname;`);
+sub(
+  `${runtime}/rpc/http.ts`,
+  `  url.pathname = "/";
+  url.search = "";`,
+  `  url.pathname = url.pathname.replace(/\\/*$/, "/");
+  url.search = "";`,
+);
+sub(
+  `${runtime}/state/assetUrlMinter.ts`,
+  `return new URL(relativeUrl, httpBaseUrl).toString();`,
+  `return new URL(relativeUrl.replace(/^\\//, "./"), httpBaseUrl).toString();`,
+);
+sub(
+  `${runtime}/state/assets.ts`,
+  `new URL(asset.relativeUrl, local.httpBaseUrl).href`,
+  `new URL(asset.relativeUrl.replace(/^\\//, "./"), local.httpBaseUrl).href`,
+);
+
+// A web worker has its own fetch.
+const worker = `${web}/components/files/largeText.worker.ts`;
+writeFileSync(join(root, worker), `import "~/kaw/credentials";\n${readFileSync(join(root, worker), "utf8")}`);
+
+// The list of sandboxes, in the sidebar and where nothing is connected (S2 in small).
+const chrome = `${web}/components/sidebar/SidebarChrome.tsx`;
+sub(
+  chrome,
+  `            label={gt\`Settings\`}
+            onClick={handleSettingsClick}
+          />
+`,
+  `            label={gt\`Settings\`}
+            onClick={handleSettingsClick}
+          />
+          <SandboxesItem />
+`,
+);
+sub(chrome, `export const SidebarChromeFooter =`, `import { SandboxesItem } from "~/kaw/Sandboxes";\nexport const SidebarChromeFooter =`);
+sub(`${web}/routes/_chat.index.tsx`, `"../components/HostedEmptyState"`, `"../kaw/NoSandbox"`);
+
+// Our name and mark.
+sub(
+  chrome,
+  `      <T3Wordmark aria-label="T3" className="h-[1cap] w-auto shrink-0" />`,
+  `      <T3Wordmark aria-hidden className="h-[1cap] w-auto shrink-0" />`,
+);
+sub(chrome, `        {"Code"}\n`, `        {${JSON.stringify(name)}}\n`);
+add("T3Wordmark.tsx", `${web}/components/T3Wordmark.tsx`);
+add("t3WordmarkPath.ts", `${web}/components/t3WordmarkPath.ts`);
+add("T3AppIcon.tsx", `${web}/components/T3AppIcon.tsx`);
+
+sub(
+  `${web}/components/ui/standalone-page.tsx`,
+  `<span className="text-lg font-medium tracking-tight">Code</span>`,
+  `<span className="text-lg font-medium tracking-tight">{${JSON.stringify(name)}}</span>`,
+);
+
+// Pages for what is off in a sandbox or isn't ours: sharing, devices, the browser, "Wrapped".
+const search = `${web}/components/settings/settingsSearch.ts`;
+sub(search, `      "/settings/browser",\n      "/settings/devices",\n`, ``);
+sub(search, `"/settings/connections", "/settings/access", "/settings/secrets"`, `"/settings/connections", "/settings/secrets"`);
+sub(
+  chrome,
+  `          <SidebarUtilityItem
+            icon={
+              <>
+                <GiftIcon />
+                {isWrappedUnopened ? (
+                  <span
+                    aria-hidden
+                    className="absolute right-1 top-1 size-2 rounded-full bg-primary ring-2 ring-sidebar"
+                  />
+                ) : null}
+              </>
+            }
+            label={gt\`Wrapped 2026\`}
+            onClick={handleWrappedClick}
+          />
+`,
+  ``,
+);
+sub(
+  `${web}/components/CommandPalette.tsx`,
+  `  actionItems.push({
+    kind: "action",
+    value: "action:wrapped",
+    searchTerms: ["wrapped", "year", "recap", "review", "2026", "stats", "share"],
+    title: gt\`Open Wrapped 2026\`,
+    icon: <GiftIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/wrapped" });
+    },
+  });
+`,
+  ``,
+);
+
+const about = `${web}/components/settings/SettingsPanels.tsx`;
+sub(about, `        <MobileAppSettingsRow />\n`, ``);
+sub(about, `      <SettingsSection id="legal" title={gt\`Legal\`}>`, `      <Based />\n      <SettingsSection id="legal" title={gt\`Legal\`}>`);
+sub(about, `export function AboutSettingsPanel() {`, `import { Based } from "~/kaw/About";\nexport function AboutSettingsPanel() {`);
+
+// Upstream's privacy policy is about upstream's service.
+cut(about, `        <SettingsRow\n          {...setting("privacy-policy")}`, `        <SettingsRow\n          {...setting("open-source-licenses")}`);
+
+for (const file of ["api.ts", "credentials.ts", "environments.ts", "Sandboxes.tsx", "NoSandbox.tsx", "About.tsx"]) add(file);
+console.log("applied");
