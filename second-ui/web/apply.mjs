@@ -178,6 +178,9 @@ for (const file of [
   "SignIn.tsx",
   "removal.tsx",
   "picker.tsx",
+  "restart.tsx",
+  "asked.tsx",
+  "newProject.tsx",
   "NoSandbox.tsx",
   "About.tsx",
 ]) add(file);
@@ -246,6 +249,50 @@ sub(
   `gt\`No provider available\`}\n    </ComposerControl>\n    </NoAccount>\n`,
 );
 writeFileSync(join(root, controls), `import { NoAccount } from "~/kaw/picker";\n${readFileSync(join(root, controls), "utf8")}`);
+
+// New project is our dialog, from wherever upstream offers to add one (P1).
+const bus = `${web}/commandPaletteBus.ts`;
+sub(
+  bus,
+  `export function openCommandPalette(detail: CommandPaletteOpenDetail = {}): void {\n`,
+  `export function openCommandPalette(detail: CommandPaletteOpenDetail = {}): void {
+  if (detail.open === "add-project") return openNewProject();\n`,
+);
+sub(bus, `import type { DraftId } from "./composerDraftStore";\n`, `import type { DraftId } from "./composerDraftStore";\nimport { openNewProject } from "./kaw/newProject";\n`);
+const palette = `${web}/components/CommandPalette.tsx`;
+sub(
+  palette,
+  `    keepOpen: true,
+    run: async () => {
+      openAddProjectFlow();
+    },`,
+  `    run: async () => {
+      openNewProject();
+    },`,
+);
+writeFileSync(join(root, palette), `import { openNewProject } from "~/kaw/newProject";\n${readFileSync(join(root, palette), "utf8")}`);
+const app = `${web}/routes/__root.tsx`;
+sub(app, `      <AddProjectToMachineDialogHost />\n`, `      <AddProjectToMachineDialogHost />\n      <NewProjectHost />\n`);
+writeFileSync(join(root, app), `import { NewProjectHost } from "~/kaw/newProject";\n${readFileSync(join(root, app), "utf8")}`);
+// The projects being set up, above the sidebar's buttons, with a spinner (P1).
+const sidebar = `${web}/components/Sidebar.tsx`;
+sub(sidebar, `      <SidebarChromeFooter isElectron={isElectron} />\n`, `      <PendingProjects />\n      <SidebarChromeFooter isElectron={isElectron} />\n`);
+writeFileSync(join(root, sidebar), `import { PendingProjects } from "~/kaw/asked";\n${readFileSync(join(root, sidebar), "utf8")}`);
+// Sandboxes to restart, where a chat's sandbox is chosen.
+const hero = `${web}/components/chat/DraftHeroHeadline.tsx`;
+sub(
+  hero,
+  `          <span className="min-w-0 truncate">{gt\`In group \${{ name: groupName }}\`}</span>
+        </p>
+      )}
+`,
+  `          <span className="min-w-0 truncate">{gt\`In group \${{ name: groupName }}\`}</span>
+        </p>
+      )}
+      <Outdated />
+`,
+);
+writeFileSync(join(root, hero), `import { Outdated } from "~/kaw/restart";\n${readFileSync(join(root, hero), "utf8")}`);
 
 // The rules Paseo's plugin has too (plugin/), in the same folders, so that their imports hold.
 for (const file of [

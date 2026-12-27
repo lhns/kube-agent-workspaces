@@ -84,6 +84,9 @@ docker exec "$name-box" node -e 'const fs=require("fs"),f="/home/paseo/.t3/userd
 sleep 5
 t3() { docker exec -e HOME=/home/paseo "$name-box" timeout 90 /opt/second-ui/t3 "$@"; }
 t3 project add /home/paseo/demo --title Demo
+# A project named to run in our own pages, which show the names.
+docker exec "$name-box" sh -c 'mkdir -p ~/named && cd ~/named && git init -q && git -c user.name=a -c user.email=a@b commit -qm x --allow-empty'
+t3 project add /home/paseo/named --title '<img src=https://outside:9443/name-img onerror=document.title=1>'
 thread() { # TITLE PROMPT
   t3 thread start /home/paseo/demo "$2" --provider kaw-claude-a000000000001 --model claude-sonnet-5-6 --title "$1" --wait >/dev/null
 }

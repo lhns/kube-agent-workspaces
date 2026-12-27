@@ -10,7 +10,7 @@ import { pendingSignIn, type PendingSignIn } from "./rules/client/account/model"
 import { ApiError, type Accounts, type GitAccount, type Workspace } from "./rules/client/api";
 import { accountHost, accountName, typedServer, usedByText } from "./rules/client/model";
 import { SignIn } from "./SignIn";
-import { Ask, Field, Modal, Text, useAction } from "./ui";
+import { Ask, Field, Modal, Said, Text, useAction } from "./ui";
 
 const forgejoHelp =
   'Forgejo: under Settings, Applications, generate a token with access to all repositories and these permissions: repository "Read and write", issue "Read and write", user "Read".';
@@ -139,7 +139,7 @@ function AddGitAccountDialog({ signIn, onClose, onDone }: { signIn: boolean; onC
     run(async () => {
       // An SSH form of the address names the same server.
       const typed = github ? null : typedServer(server);
-      if (typed && "error" in typed) throw new ApiError(typed.error);
+      if (typed && "error" in typed) throw new Said(typed.error);
       try {
         const account = await api.addGitAccount(
           typed

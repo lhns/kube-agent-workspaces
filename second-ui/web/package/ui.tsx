@@ -17,9 +17,12 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { cn } from "../lib/utils";
 import { ApiError } from "./rules/client/api";
 
-// Never the technical text of anything but the platform's own sentences.
+// A sentence of ours, to be shown as it is.
+export class Said extends Error {}
+
+// Never the technical text of anything but the platform's own sentences and ours.
 export const problem = (error: unknown) =>
-  error instanceof ApiError ? error.message : "Something went wrong here. Try again.";
+  error instanceof ApiError || error instanceof Said ? error.message : "Something went wrong here. Try again.";
 
 // One read, again every so often; "reload" after a change.
 export function useLoad<T>(load: () => Promise<T>, every: (data: T | undefined) => number | false = () => false) {

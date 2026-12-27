@@ -23,7 +23,7 @@ import {
   withAccount,
   type SandboxOptions,
 } from "./rules/client/model";
-import { Ask, Check, Choice, Field, Text, useLoad } from "./ui";
+import { Ask, Check, Choice, Field, Said, Text, useLoad } from "./ui";
 import { Button } from "../components/ui/button";
 
 interface Closing {
@@ -56,7 +56,7 @@ function Grants({ options, chosen, onChange }: { options: Options; chosen: strin
 }
 
 // The user's Git accounts, none without accounts here.
-function useGitAccounts(): GitAccount[] {
+export function useGitAccounts(): GitAccount[] {
   return useLoad(api.accounts).data?.git?.accounts ?? [];
 }
 
@@ -94,6 +94,25 @@ function Type({ profiles, value, onChange }: { profiles: Options["profiles"]; va
   return <Choice label="Type" value={value} options={profiles.map((p) => ({ value: p.name, label: p.name }))} onChange={onChange} />;
 }
 
+// Access, type and disk of a sandbox to be made.
+export function SandboxFields({ options, value, onChange }: { options: Options; value: SandboxOptions; onChange(value: SandboxOptions): void }) {
+  const set = (change: Partial<SandboxOptions>) => onChange({ ...value, ...change });
+  const { profiles, profile } = profileOf(options, value.profile);
+  return (
+    <>
+      <Grants options={options} chosen={value.grants} onChange={(grants) => set({ grants })} />
+      {profiles.length > 1 && profile ? <Type profiles={profiles} value={profile.name} onChange={(p) => set({ profile: p })} /> : null}
+      <Field
+        label="Disk space in GB"
+        inputMode="numeric"
+        placeholder={profile ? sizeText(profile.storage) : ""}
+        value={value.storage}
+        onChange={(e) => set({ storage: e.target.value })}
+      />
+    </>
+  );
+}
+
 export function NewSandboxDialog({ options, workspaces, disks, ...closing }: Closing & {
   options: Options | undefined;
   workspaces: Workspace[];
@@ -104,11 +123,9 @@ export function NewSandboxDialog({ options, workspaces, disks, ...closing }: Clo
   const [form, setForm] = useState<SandboxOptions>(defaultOptions);
   const gitAccounts = useGitAccounts();
   const [accounts, setAccounts] = useState<string[]>([]);
-  const set = (change: Partial<SandboxOptions>) => setForm((f) => ({ ...f, ...change }));
   const name = (typed ?? offered).trim();
   const kept = disks.some((disk) => disk.name === name);
   const taken = workspaces.some((workspace) => workspace.name === name);
-  const { profiles, profile } = profileOf(options, form.profile);
   return (
     <Ask
       title="New sandbox"
@@ -122,15 +139,7 @@ export function NewSandboxDialog({ options, workspaces, disks, ...closing }: Clo
         <Text tone="danger">{kept ? keptNameText(name) : `You already have a sandbox named ${name}.`}</Text>
       ) : null}
       <GitAccountChoices accounts={gitAccounts} chosen={accounts} onChange={setAccounts} />
-      {options ? <Grants options={options} chosen={form.grants} onChange={(grants) => set({ grants })} /> : null}
-      {profiles.length > 1 && profile ? <Type profiles={profiles} value={profile.name} onChange={(p) => set({ profile: p })} /> : null}
-      <Field
-        label="Disk space in GB"
-        inputMode="numeric"
-        placeholder={profile ? sizeText(profile.storage) : ""}
-        value={form.storage}
-        onChange={(e) => set({ storage: e.target.value })}
-      />
+      {options ? <SandboxFields options={options} value={form} onChange={setForm} /> : null}
     </Ask>
   );
 }
@@ -231,7 +240,7 @@ export function AccessDialog({ workspace, options, ...closing }: Closing & { wor
   const save = async () => {
     // What was typed counts, also without "Open".
     const typed = address.trim() ? typedServer(address) : null;
-    if (typed && "error" in typed) throw new Error(typed.error);
+    if (typed && "error" in typed) throw new Said(typed.error);
     const gitServers = typed ? toggle(servers, typed.server, true) : servers;
     const same = (a: string[], b: string[]) => a.join(" ") === b.join(" ");
     // Only what changed, so that closing a server doesn't need the access to be offered still.

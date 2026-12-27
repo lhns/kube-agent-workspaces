@@ -31,7 +31,8 @@ async function emptied(members: ReadonlyArray<Removed>): Promise<Workspace[]> {
 }
 
 function Going({ sandboxes, ticked, days }: { sandboxes: Workspace[]; ticked: Set<string>; days: number | undefined | null }) {
-  const [, setRound] = useState(0);
+  // A state of its own: upstream's compiler wouldn't draw a changed set again.
+  const [on, setOn] = useState<ReadonlySet<string>>(() => new Set(ticked));
   const one = sandboxes.length === 1;
   return (
     <div className="space-y-2" data-testid="kaw-going">
@@ -40,11 +41,11 @@ function Going({ sandboxes, ticked, days }: { sandboxes: Workspace[]; ticked: Se
           key={sandbox.name}
           label={one ? "Delete the sandbox too" : `Delete the sandbox ${sandbox.name} too`}
           {...(one ? { hint: `${sandbox.name} has no other project.` } : {})}
-          checked={ticked.has(sandbox.name)}
-          onChange={(on) => {
-            if (on) ticked.add(sandbox.name);
+          checked={on.has(sandbox.name)}
+          onChange={(tick) => {
+            if (tick) ticked.add(sandbox.name);
             else ticked.delete(sandbox.name);
-            setRound((n) => n + 1);
+            setOn(new Set(ticked));
           }}
         />
       ))}

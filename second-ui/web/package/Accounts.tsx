@@ -1,6 +1,6 @@
 // Ours: the Accounts page (spec A1, A2, A4 to A7): what the accounts are, what they cost, and
 // everything that can be changed.
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 
 import { SettingsPageContainer, SettingsSection } from "../components/settings/settingsLayout";
 import { Badge } from "../components/ui/badge";
@@ -8,13 +8,12 @@ import { Button } from "../components/ui/button";
 import { AddAccountDialog, ChangeAccountDialog, HERE, type What } from "./AccountDialogs";
 import { api } from "./api";
 import { GitAccounts } from "./GitAccounts";
-import { agentList, pendingSignIn, restarter, spentText, type PendingSignIn } from "./rules/client/account/model";
+import { restart, useRestarting } from "./restart";
+import { agentList, pendingSignIn, spentText, type PendingSignIn } from "./rules/client/account/model";
 import { vendorName } from "./rules/client/account/vendors";
 import type { Account, TestResult, Vendor } from "./rules/client/api";
 import { SignIn } from "./SignIn";
 import { problem, Text, useAction, useLoad } from "./ui";
-
-const restart = restarter(api, (ms) => new Promise((resolve) => setTimeout(resolve, ms)));
 
 type Asked = { what: What; account: Account } | { what: "add" } | { what: "sign-in"; pending: PendingSignIn } | null;
 
@@ -112,7 +111,7 @@ export function AccountsPage() {
 
 // A running sandbox from an older image gets the accounts at its next start.
 function Restart({ name }: { name: string }) {
-  const state = useSyncExternalStore(restart.subscribe, () => restart.state(name));
+  const state = useRestarting(name);
   const { error, run } = useAction();
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-4">

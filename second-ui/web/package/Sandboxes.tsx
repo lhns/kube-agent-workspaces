@@ -9,6 +9,7 @@ import { Button } from "../components/ui/button";
 import { SidebarMenuButton, SidebarMenuItem } from "../components/ui/sidebar";
 import { answering, api } from "./api";
 import { useSandboxProjects } from "./projects";
+import { isOutdated, OUTDATED, RestartButton, useRestarting } from "./restart";
 import type { Disk, Workspace } from "./rules/client/api";
 import {
   costText,
@@ -177,6 +178,8 @@ function Card({ workspace, projects, canAccess, onDone, ask }: {
 }) {
   const { busy, error, run } = useAction();
   const { name, phase, cost, serverID, powerState } = workspace;
+  const restarting = useRestarting(name);
+  const outdated = isOutdated(workspace) || Boolean(restarting);
   // Still listed for a while after it was deleted.
   if (isDeleting(localStorage, workspace)) {
     return (
@@ -187,8 +190,9 @@ function Card({ workspace, projects, canAccess, onDone, ask }: {
     );
   }
   const waiting = phase === "Running" && powerState === "On" && !answering.has(serverID);
-  const said =
-    (answering.has(serverID) ? "" : shownMessage(workspace.message ?? "")) ||
+  const said = outdated
+    ? OUTDATED
+    : (answering.has(serverID) ? "" : shownMessage(workspace.message ?? "")) ||
     (waiting ? "Waiting for the interface in the sandbox. If that takes over a minute, stop and start it." : "");
   const variant = workspace.waitsForRoom ? "warning" : phase === "Error" ? "error" : phase === "Running" ? "success" : "secondary";
   return (
@@ -210,8 +214,15 @@ function Card({ workspace, projects, canAccess, onDone, ask }: {
       <Text>{[cost ? `Model costs: ${costText(cost)}` : "", `Disk: ${sizeText(workspace.storage)}`].filter(Boolean).join(" · ")}</Text>
       {workspace.repositoryMissing && phase === "Running" ? <Text tone="normal">{missingText}</Text> : null}
       {error ? <Text tone="danger">{error}</Text> : null}
+      {workspace.projects?.some((p) => !projects?.includes(p.name)) ? (
+        <Text tone="normal">{`Being set up: ${workspace.projects
+          .filter((p) => !projects?.includes(p.name))
+          .map((p) => p.name)
+          .join(", ")}`}</Text>
+      ) : null}
       <div className="flex flex-wrap gap-2 pt-1">
-        {powerState === "On" ? (
+        {outdated ? <RestartButton name={name} /> : null}
+        {restarting ? null : powerState === "On" ? (
           <Button size="sm" variant="outline" onClick={() => ask("stop")}>
             Stop
           </Button>
@@ -249,10 +260,10 @@ export const SandboxesItem = () => {
   );
 };
 
-export const SandboxesButton = () => {
+export const SandboxesButton = ({ variant = "default" }: { variant?: "default" | "outline" }) => {
   const navigate = useNavigate();
   return (
-    <Button size="sm" onClick={() => void navigate({ to: "/settings/sandboxes" })}>
+    <Button size="sm" variant={variant} onClick={() => void navigate({ to: "/settings/sandboxes" })}>
       Show sandboxes
     </Button>
   );

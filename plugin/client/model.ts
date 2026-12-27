@@ -329,6 +329,30 @@ export function sandboxChange(
 export const opensText = (host: string, stopped = false) =>
   stopped ? `It will be started, and its agents can connect to ${host}.` : `Its agents will be able to connect to ${host}.`;
 
+// What is said under a new project's fields of where it goes, and what the button is then called.
+// `workspace`: the sandbox chosen, none for one of its own, called `newName` ("" while there is
+// nothing to name it after). `host`: of the repository's server, where it can be created from.
+export function destinationText(
+  accounts: readonly GitAccount[],
+  workspace: (Pick<Workspace, "name" | "gitServers" | "gitAccounts"> & { powerState?: Workspace["powerState"] }) | undefined,
+  host: string | null,
+  account: GitAccount | undefined,
+  newName: string,
+  costs: boolean,
+): { note: string; action: string } {
+  if (!workspace) {
+    const uses = account ? `, which can use ${accountName(account)}` : "";
+    const opens = host && !account && !isOpen({}, host) ? opensText(host) : "";
+    const its = newName ? `It gets its own sandbox, called ${newName}${uses}.` : "";
+    return { note: [its, opens].filter(Boolean).join(" "), action: "Create project" };
+  }
+  const change = sandboxChange(accounts, workspace, host, account);
+  const stopped = workspace.powerState === "Off" ? "It is stopped and will be started." : "";
+  // Where a server is opened that says it all.
+  const rest = change.opens ? [change.note] : [change.note, stopped, sharedText(costs)];
+  return { note: [`It goes into the sandbox ${workspace.name}.`, ...rest].filter(Boolean).join(" "), action: change.action };
+}
+
 // What the accounts are searched for: for a typed address, its repository.
 export function searchQuery(typed: string): string {
   if (!serverOf(typed)) return typed.trim();
