@@ -165,3 +165,35 @@ func TestAccountsApplied(t *testing.T) {
 		t.Error("the user is told", initMessage(*pod))
 	}
 }
+
+// Waiting for projects doesn't help where the pod isn't shown them or the image can't make them.
+func TestProjectsFollowed(t *testing.T) {
+	ws := &v1alpha1.Workspace{Spec: v1alpha1.WorkspaceSpec{Projects: []v1alpha1.Project{{ID: "p000000000001"}}}}
+	reason := func(ws *v1alpha1.Workspace, pod *corev1.Pod) string {
+		projectsFollowed(ws, pod)
+		if c := meta.FindStatusCondition(ws.Status.Conditions, v1alpha1.ConditionProjectsFollowed); c != nil {
+			return c.Reason
+		}
+		return ""
+	}
+	says := func(message string) *corev1.Pod {
+		return &corev1.Pod{Spec: render.Workspace{Name: "demo"}.PodTemplate("10.0.0.9").Spec, Status: corev1.PodStatus{InitContainerStatuses: []corev1.ContainerStatus{
+			{Name: "ca-bundle", State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{Message: message}}},
+		}}}
+	}
+	starting := says("")
+	starting.Status = corev1.PodStatus{}
+	for want, pod := range map[string]*corev1.Pod{v1alpha1.ReasonRestartNeeded: {}, v1alpha1.ReasonImageUnable: says("live-accounts\n")} {
+		if got := reason(ws, pod); got != want {
+			t.Error(got, "for", want)
+		}
+	}
+	for name, pod := range map[string]*corev1.Pod{"able": says("live-accounts\nprojects\n"), "starting": starting, "off": nil} {
+		if got := reason(ws, pod); got != "" {
+			t.Error(name, got)
+		}
+	}
+	if got := reason(&v1alpha1.Workspace{}, &corev1.Pod{}); got != "" {
+		t.Error("without projects", got)
+	}
+}

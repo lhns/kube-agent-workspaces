@@ -73,7 +73,7 @@ home_paseo() {
 hosts() {
   home_paseo "$1" ls --json | node_in_front 'for (const h of JSON.parse(require("fs").readFileSync(0))) console.log(h.label, h.status, h.serverId)'
 }
-node_in_front() { docker exec -i "$NODE" kubectl --kubeconfig /etc/kubernetes/admin.conf -n "$NS" exec -i front -- node -e "$1"; }
+node_in_front() { docker exec -i "$NODE" kubectl --kubeconfig /etc/kubernetes/admin.conf -n "$NS" exec -i front -- node -e "$@"; }
 host_is() { local list; list=$(hosts "$1") && grep -q "^$2 $3 " <<<"$list"; }
 no_host() { local list; list=$(hosts "$1") && ! grep -q "^$2 " <<<"$list"; }
 ws_is() { local ws; ws=$(as_user "$1" "$api/workspaces/$2") && grep -q "\"phase\":\"$3\"" <<<"$ws"; }
@@ -831,6 +831,36 @@ EOF
   out=$(change alice PATCH workspaces/e2e-git "{\"gitAccounts\":[\"$id\"]}")
   wait_for 180 "with it again" fetches
   [ "$(k get pod "$box" -o jsonpath='{.metadata.uid}')" = "$uid" ] || fail "sandbox restarted"
+  # Asked for in one request with the sandbox, and nobody asks again: made in the real Paseo.
+  if ! in_sandbox test -e /etc/kaw/projects.js; then
+    echo "NOT PROVEN: $PASEO makes no projects"
+  else
+    out=$(change alice POST workspaces '{"name":"e2e-proj","storage":"1Gi","project":{"kind":"folder","name":"My Things"}}')
+    grep -qx 201 <<<"$out" && grep -q '"path":"/workspace/my-things"' <<<"$out" || fail "create with a project: $out"
+    proj=$(obj alice e2e-proj)
+    # lists NAME PATH: Paseo in the sandbox has the project, once.
+    lists() {
+      docker exec "$NODE" kubectl --kubeconfig /etc/kubernetes/admin.conf -n "$NS" exec "$proj" -c session-server -- paseo project ls --json |
+        node_in_front 'const [name, path] = process.argv.slice(1); const l = JSON.parse(require("fs").readFileSync(0)).filter((p) => p.path === path); process.exit(l.length === 1 && l[0].name === name ? 0 : 1)' "$@"
+    }
+    wait_for 300 "the project asked for with the sandbox" lists "My Things" /workspace/my-things
+    states() { [ "$(as_user alice "$api/workspaces/e2e-proj/projects" | grep -o '"state":"[a-z]*"' | tr -d '\n')" = "$1" ]; }
+    wait_for 30 "the gateway says so" states '"state":"done"'
+    # A private repository in the running sandbox, with its account: through the new proxy.
+    out=$(change alice POST workspaces/e2e-proj/projects "{\"kind\":\"clone\",\"url\":\"https://$forgejo:3443/ann/priv.git\",\"gitAccounts\":[\"$id\"]}")
+    grep -qx 201 <<<"$out" || fail "a project from the private server: $out"
+    wait_for 240 "the private repository as a project" lists priv /workspace/priv
+    k exec "$proj" -c session-server -- test -f /workspace/priv/README.md || fail "the clone is empty"
+    # The one that was done made room.
+    wait_for 30 "the gateway says so" states '"state":"done"'
+    grep -qx 200 <<<"$(change alice PATCH workspaces/e2e-proj '{"powerState":"Off"}')" || fail "stop"
+    wait_for 120 "e2e-proj Off" ws_is alice e2e-proj Off
+    grep -q '"answered":false' <<<"$(as_user alice "$api/workspaces/e2e-proj/projects")" || fail "a stopped sandbox answered"
+    grep -qx 200 <<<"$(change alice PATCH workspaces/e2e-proj '{"powerState":"On"}')" || fail "start"
+    wait_for 300 "it is known after a restart" states '"state":"done"'
+    lists priv /workspace/priv || fail "the project is gone after a restart"
+    grep -qx 202 <<<"$(change alice DELETE workspaces/e2e-proj)" || fail "delete e2e-proj"
+  fi
   grep -qx 202 <<<"$(change alice DELETE "accounts/$id")" || fail "removing the account"
   wait_for 180 "the removed account is gone from the proxy" fetches_not
   grep -q '"gitAccounts":\[\]' <<<"$(as_user alice "$api/workspaces/e2e-git")" || fail "the removed account is still listed"

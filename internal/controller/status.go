@@ -183,6 +183,27 @@ func missingVariables(desired *unstructured.Unstructured, pod *corev1.Pod) []str
 	return missing
 }
 
+// projectsFollowed says where waiting for the projects asked for doesn't help.
+func projectsFollowed(ws *v1alpha1.Workspace, pod *corev1.Pod) {
+	reason, message := "", ""
+	if pod != nil && len(ws.Spec.Projects) > 0 {
+		switch shown, able := render.TakesProjects(pod); {
+		case !shown:
+			reason, message = v1alpha1.ReasonRestartNeeded, "stop and start the sandbox to set its projects up"
+		case !able:
+			reason, message = v1alpha1.ReasonImageUnable, "the sandbox's image can't set projects up"
+		}
+	}
+	if reason == "" {
+		meta.RemoveStatusCondition(&ws.Status.Conditions, v1alpha1.ConditionProjectsFollowed)
+		return
+	}
+	meta.SetStatusCondition(&ws.Status.Conditions, metav1.Condition{
+		Type: v1alpha1.ConditionProjectsFollowed, Status: metav1.ConditionFalse, Reason: reason,
+		Message: message, ObservedGeneration: ws.Generation,
+	})
+}
+
 func readyMessage(sandbox *unstructured.Unstructured) string {
 	if sandbox == nil {
 		return ""
@@ -257,6 +278,7 @@ func (r *Reconciler) updateStatus(ctx context.Context, ws *v1alpha1.Workspace, o
 	} else if obs.sandbox != nil {
 		accountsApplied(ws, obs.sandbox, in.sandbox)
 	}
+	projectsFollowed(ws, in.sandbox)
 	st.ServerID = names.ServerID(string(ws.UID))
 	st.URL = fmt.Sprintf("http://%s.%s.svc:%d", ws.Name, ws.Namespace, render.SessionPort)
 	st.PodName = ""

@@ -768,4 +768,6 @@ left=$(run sh -c 'ls /tmp; pgrep -af "[g]h auth" || true')
 [ -z "$left" ] || fail "the sign-in left: $left"
 ok "gh auth login gives the sign-in service a code and its page"
 
+bash "$here/projects-test.sh" "$image"
+
 echo PASS
