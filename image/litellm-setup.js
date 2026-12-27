@@ -246,9 +246,10 @@ const providers = { ...config.agents?.providers };
 const ours = entries();
 for (const id of Object.keys(providers)) {
   if (!/^kaw-(claude|codex)-/.test(id)) continue;
-  // Whether it shows, and where, is the user's to say.
-  const { enabled, order } = providers[id];
-  if (ours[id]) Object.assign(ours[id], enabled !== undefined && { enabled }, order !== undefined && { order });
+  // Where it shows is the user's to say. Not whether: the app has no switch for it any more, so
+  // one that was off would stay so.
+  const { order } = providers[id];
+  if (ours[id] && order !== undefined) ours[id].order = order;
   delete providers[id];
 }
 config.agents = { ...config.agents, providers: { ...providers, ...ours } };
