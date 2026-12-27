@@ -350,6 +350,15 @@ for (const file of [
   "components/usage/UsagePriceOverrides.tsx",
 ]) all(`${web}/${file}`, "All environments", "All sandboxes");
 
+// The rest of the picker of what settings apply to.
+const scope = `${web}/components/settings/SettingsScopeSentence.tsx`;
+for (const [from, to] of [
+  ["Environment scope", "Sandbox scope"],
+  ["Unavailable environment", "Unavailable sandbox"],
+  ["No environments", "No sandboxes"],
+  ["Search environments", "Search sandboxes"],
+]) all(scope, `gt\`${from}\``, `gt\`${to}\``);
+
 // The rules Paseo's plugin has too (plugin/), in the same folders, so that their imports hold.
 for (const file of [
   "client/api.ts",
