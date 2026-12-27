@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 
 	"github.com/go-logr/logr"
@@ -78,7 +79,7 @@ func main() {
 	f.StringVar(&o.IntakeAddr, "intake-addr", ":8082", "listen address of the accounts' intake")
 
 	var g gateway.Options
-	var addr, healthAddr string
+	var addr, healthAddr, appHost, boxesHost, webURL string
 	gw := &cobra.Command{
 		Use:   "gateway",
 		Short: "The front door: the user API and each user's home server",
@@ -89,6 +90,9 @@ func main() {
 				return err
 			}
 			g.Config, g.Namespace, g.AccountsToken = cfg, namespace, os.Getenv(tokenEnv)
+			if g.SecondUI, err = secondUI(appHost, boxesHost, webURL); err != nil {
+				return err
+			}
 			return gateway.Run(ctrl.SetupSignalHandler(), restCfg, g, addr, healthAddr)
 		},
 	}
@@ -99,11 +103,27 @@ func main() {
 	f.StringSliceVar(&g.RequiredGroups, "required-group", nil, "groups of which every user must be in one")
 	f.StringVar(&g.UserHeader, "user-header", "Remote-User", "header with the user name")
 	f.StringVar(&g.GroupsHeader, "groups-header", "Remote-Groups", "header with the comma-separated groups")
+	f.StringVar(&appHost, "second-ui-host", "", "public host of the second interface's web app; off without")
+	f.StringVar(&boxesHost, "second-ui-boxes-host", "", "public host of the sandboxes behind the second interface")
+	f.StringVar(&webURL, "second-ui-web", "", "address of the server of the second interface's web app")
 	cmd.AddCommand(gw)
 
 	if err := cmd.Execute(); err != nil {
 		os.Exit(1)
 	}
+}
+
+// secondUI is the second interface as the flags name it, nil with none of them.
+func secondUI(appHost, boxesHost, web string) (*gateway.SecondUI, error) {
+	if appHost == "" && boxesHost == "" && web == "" {
+		return nil, nil
+	}
+	u, err := url.Parse(web)
+	if err != nil {
+		return nil, fmt.Errorf("--second-ui-web: %w", err)
+	}
+	// Whatever is missing, the gateway says.
+	return &gateway.SecondUI{AppHost: appHost, BoxesHost: boxesHost, Web: u}, nil
 }
 
 // tokenEnv holds the token of the accounts' intake, which both processes get.

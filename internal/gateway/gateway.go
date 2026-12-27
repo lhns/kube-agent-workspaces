@@ -64,6 +64,8 @@ type Options struct {
 	Users client.Reader
 	// Home is the address of a User's home server; nil means its Service.
 	Home func(user string) *url.URL
+	// SecondUI, if set, serves the second interface on its two hosts (ADR 0040).
+	SecondUI *SecondUI
 }
 
 // Handler is the gateway's HTTP handler.
@@ -76,6 +78,8 @@ type Handler struct {
 	// recent are the times of what each user did lately, see may.
 	recentMu sync.Mutex
 	recent   map[string][]time.Time
+	// second is nil without the second interface.
+	second *secondUI
 }
 
 type targetKey struct{}
@@ -133,6 +137,13 @@ func New(o Options) (*Handler, error) {
 			MaxIdleConnsPerHost: 32,
 			IdleConnTimeout:     90 * time.Second,
 		},
+	}
+	if o.SecondUI != nil {
+		s, err := newSecondUI(h, *o.SecondUI)
+		if err != nil {
+			return nil, err
+		}
+		h.second = s
 	}
 	return h, nil
 }
@@ -196,6 +207,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, codeForbidden, "this address may not use the gateway")
 		return
 	}
+	// By host: the sandboxes' one has no user API and no home server.
+	if h.second != nil && h.second.isBoxes(r) {
+		h.second.serveBoxes(w, r)
+		return
+	}
 	user := h.identity(r)
 	if user == "" {
 		writeError(w, http.StatusUnauthorized, codeForbidden, "no user was identified")
@@ -231,6 +247,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	if own {
 		h.api(w, r, u, rest)
+		return
+	}
+
+	if h.second != nil && h.second.isApp(r) {
+		h.second.serveApp(w, r)
 		return
 	}
 
