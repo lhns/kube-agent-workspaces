@@ -45,3 +45,4 @@ One file per decision that is hard to reverse or shapes the rest. An accepted de
 | [0040](0040-a-second-frontend-beside-paseo.md) | A second frontend beside Paseo | Proposed |
 | [0041](0041-projects-are-a-job-of-the-platform.md) | Projects are a job of the platform | Accepted |
 | [0042](0042-general-changes-live-in-a-paseo-fork.md) | General changes to Paseo live in a fork | Accepted |
+| [0043](0043-projects-are-in-both-servers-of-a-sandbox.md) | Projects are in both servers of a sandbox | Accepted |

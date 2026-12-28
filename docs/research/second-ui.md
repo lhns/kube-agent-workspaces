@@ -341,19 +341,19 @@ For Sonnet workers. Decisions are made above; `work/` holds working stand-ins (`
 
 ## 6. Then, in order
 
-| Step | What | Size | Also helps Paseo |
-|---|---|---|---|
-| 1 | Thin slice | L | – |
-| 2 | Projects as a job of the platform (3.5) | M | yes: less code, survives restarts |
-| 3 | Shared package `kaw-client` | S | same behaviour in both |
-| 4 | New project and the Sandboxes page (P1, S1 to S5, C1, A5) | L | – |
-| 5 | One remove dialog (P3) | S | – |
-| 6 | Accounts (A1, A2, A4, A7, U) | M | – |
-| 7 | The chat's sentence and button when a sign-in is missing (A8) | S | the wording |
-| 8 | Git accounts (A6) | M | – |
-| 9 | Dictation (V1) | M | perhaps the same speech service |
+| Step | What | Size | Also helps Paseo | State |
+|---|---|---|---|---|
+| 1 | Thin slice | L | – | done |
+| 2 | Projects as a job of the platform (3.5) | M | yes: less code, survives restarts | done for this interface (ADR 0041) |
+| 3 | Shared rules | S | same behaviour in both | done |
+| 4 | New project and the Sandboxes page (P1, S1 to S5, C1, A5) | L | – | done |
+| 5 | One remove dialog (P3) | S | – | done |
+| 6 | Accounts (A1, A2, A4, A7, U) | M | – | done, but for own setup (U) |
+| 7 | The chat's sentence and button when a sign-in is missing (A8) | S | the wording | open |
+| 8 | Git accounts (A6) | M | – | done |
+| 9 | Dictation (V1) | M | perhaps the same speech service | open |
 
-**Shared package:** `plugin/client/api.ts` (288 lines), `model.ts` (402), `account/model.ts` (171), `signin/signin.ts` (144) and the rules in `shared/projects.ts` (142, without its two `defineRpc` parts). Together 1,147 of the plugin's 5,342 lines. They have no React and no Paseo in them, but the tests for them move along. The screens can't be shared: Paseo's are React Native, T3's are web components with Tailwind.
+**Shared rules:** not a package of their own. `client/api.ts`, `client/model.ts`, `client/account/model.ts`, `client/account/vendors.ts`, `client/signin/signin.ts` and `shared/project-rules.ts` stay in `plugin/`, with their tests; the web app's build takes them as a second build context. The screens can't be shared: Paseo's are React Native, T3's are web components with Tailwind.
 
 ## 7. What each later wish costs with two frontends
 

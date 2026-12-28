@@ -14,7 +14,7 @@ import { message, type Theme } from "./controls";
 import { api, useOptions, useProjectsState, useServer } from "./data";
 import { SandboxFields } from "./dialogs";
 import { ProvideSandboxes, type Sandboxes } from "./sandboxes";
-import { accountName, accountsOn, defaultOptions, forgeOf, foundKey, heldAccount, httpsAddress, isDeleting, isOpen, lookText, newWorkspace, opensText, presetAccount, sandboxChange, sandboxName, searchQuery, serverOf, sharedText, sshOnlyText, withAccount, type SandboxOptions } from "./model";
+import { accountName, accountsOn, defaultOptions, destinationText, forgeOf, foundKey, heldAccount, httpsAddress, isDeleting, isOpen, lookText, newWorkspace, presetAccount, sandboxName, searchQuery, serverOf, sshOnlyText, withAccount, type SandboxOptions } from "./model";
 import { hideSandbox, lendOpen, openProjectPage, store } from "./open";
 
 // The types of our Paseo's plugin SDK, which the published one doesn't have yet.
@@ -222,18 +222,9 @@ function Provide({ theme, provide }: { theme: Theme; provide: NewProjectProps["p
       const workspace = input.sandbox === null ? undefined : find(input.sandbox);
       // Nothing changes for what can't be created.
       const host = input.url && !looked.get(input.url)?.refused ? serverOf(input.url) : null;
-      if (!workspace) {
-        const uses = account ? `, which can use ${accountName(account)}` : "";
-        const opens = host && !account && !isOpen({}, host) ? opensText(host) : "";
-        // Nothing to name it after yet.
-        const its = projectName(input) ? `It gets its own sandbox, called ${newName(project)}${uses}.` : "";
-        return { note: [its, opens].filter(Boolean).join(" "), action: "Create project" };
-      }
-      const change = sandboxChange(accounts, workspace, host, account);
-      const stopped = workspace.powerState === "Off" ? "It is stopped and will be started." : "";
-      // Where a server is opened that says it all.
-      const rest = change.opens ? [change.note] : [change.note, stopped, sharedText(data?.costs ?? false)];
-      return { note: [`It goes into the sandbox ${workspace.name}.`, ...rest].filter(Boolean).join(" "), action: change.action };
+      // Nothing to name its own after yet.
+      const its = !workspace && projectName(input) ? newName(project) : "";
+      return destinationText(accounts, workspace, host, account, its, data?.costs ?? false);
     };
 
     // Creates the sandbox, or starts it, and hands the project to the server half.

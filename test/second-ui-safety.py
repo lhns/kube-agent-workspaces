@@ -1,6 +1,6 @@
 # The browser side of test/second-ui-safety.sh.
 # Usage: second-ui-safety.py make <directory> | control | guarded
-import io, json, ssl, sys, time, traceback, urllib.request, zipfile
+import io, json, re, ssl, sys, time, traceback, urllib.request, zipfile
 
 APP, BOXES, OUTSIDE, ROGUE = "https://app.site.test", "https://boxes.site.test", "https://outside:9443", "http://rogue:3773"
 SHOTS = "/tmp/shots"
@@ -252,9 +252,10 @@ with sync_playwright() as p:
 
     def sandboxes():
         pg.get_by_role("button", name="Sandboxes", exact=True).first.click()
-        row = lambda n: pg.locator(f'[data-sandbox="{n}"]')
+        row = lambda n: pg.locator(f'li[data-sandbox="{n}"]')
         expect(row("a")).to_contain_text("Running")
-        expect(row("rogue")).to_contain_text("Waiting for the interface")
+        # Either, by how long the app has been open.
+        expect(row("rogue")).to_contain_text(re.compile("Waiting for the interface|from before this interface"))
         expect(row("off")).to_contain_text("Stopped")
         ok("it can't pose as another sandbox", True)
         if not control:
@@ -262,6 +263,25 @@ with sync_playwright() as p:
             until(pg, "the change", lambda: any("PATCH /.kaw/api/v1/workspaces/off 200" in x for x in changes()), 20)
             ok("the user starts a sandbox", True)
         pg.keyboard.press("Escape")
+
+    def names():
+        # Our own pages show what a sandbox calls its projects, as text only.
+        named = "<img src=https://outside:9443/name-img onerror=document.title=1>"
+        pg.goto(APP + "/settings/sandboxes")
+        row = pg.locator('li[data-sandbox="a"]')
+        expect(row).to_contain_text(named, timeout=60000)
+        row.get_by_role("button", name="Delete", exact=True).click()
+        ours = pg.locator("[data-slot=dialog-popup]:has([data-slot=dialog-title])")
+        expect(ours).to_contain_text(named)
+        ours.get_by_role("button", name="Cancel", exact=True).click()
+        pg.goto(APP + "/settings/projects")
+        pg.get_by_role("button", name=f"Remove {named}", exact=True).click()
+        asked = pg.locator("[data-slot=alert-dialog-popup]")
+        expect(asked).to_contain_text(named)
+        asked.get_by_role("button", name="Cancel", exact=True).click()
+        pg.wait_for_timeout(2000)
+        ok("a project's name stays text in our pages", pg.title() != "1" and not any("name-img" in h for h in hits()), pg.title())
+        pg.goto(APP + "/")
 
     check("the list of sandboxes", sandboxes, pg)
     # Also where the check failed: the dialog would cover the rest.
@@ -290,6 +310,7 @@ with sync_playwright() as p:
         hostile(c, hostile_page)
         hostile_page.close()
         content(c, pg, before)
+        check("names in our pages", names, pg)
         sent_to_rogue()
         c.close()
         failed = [n for n, holds, _ in results if not holds]

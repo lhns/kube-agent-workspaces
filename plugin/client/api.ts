@@ -34,6 +34,52 @@ export interface Workspace {
   // The last start could not clone the repository.
   repositoryMissing?: boolean;
   cost?: Cost;
+  // "restart": the running sandbox is from before the second interface was switched on.
+  secondUI?: "restart";
+  // Those asked for and not taken off the list yet (ADR 0041). A gateway from before doesn't say.
+  projects?: AskedProject[];
+}
+
+// A project asked of the platform (docs/research/projects-api.md).
+export interface NewProject {
+  kind: "folder" | "clone" | "existing";
+  // Left out with a repository: the repository's name.
+  name?: string;
+  url?: string;
+  branch?: string;
+}
+
+export interface AskedProject {
+  id: string;
+  kind: NewProject["kind"];
+  name: string;
+  folder: string;
+  // Where a server in the sandbox has it.
+  path: string;
+  url?: string;
+  branch?: string;
+  createdAt: string;
+}
+
+export interface Project extends AskedProject {
+  state: "waiting" | "working" | "done" | "failed";
+  // Done, but the branch wasn't there.
+  noBranch?: boolean;
+  // "text" comes from the sandbox and is shown as text only.
+  failure?: { code: string; message: string; text?: string };
+}
+
+export interface Projects {
+  projects: Project[];
+  // False: the sandbox didn't answer, and every state says "waiting".
+  answered: boolean;
+  problem?: "restart" | "image";
+}
+
+// What a sandbox is given along with a project.
+export interface ProjectAccess {
+  gitServers?: string[];
+  gitAccounts?: string[];
 }
 
 // A disk kept from a deleted workspace, under that workspace's name.
@@ -157,6 +203,8 @@ export interface NewWorkspace {
   gitAccounts?: string[];
   // Takes over the kept disk of this name, with its repository.
   restore?: boolean;
+  // Made as soon as the sandbox runs, in the same request.
+  project?: NewProject;
 }
 
 export interface Change {
@@ -255,9 +303,16 @@ export function createApi(fetch: Fetch) {
     me,
     options: () => request<Options>("GET", "options"),
     workspaces: async () => (await request<{ workspaces: Workspace[] }>("GET", "workspaces")).workspaces,
+    // With the address of the sandboxes' host, which the second interface is told (ADR 0040).
+    listed: () => request<{ workspaces: Workspace[]; boxes?: string }>("GET", "workspaces"),
     create: (w: NewWorkspace) => change<Workspace>("POST", "workspaces", w),
     patch: (name: string, c: Change) => change<Workspace>("PATCH", one(name), c),
     remove: (name: string) => change<{ volume: string }>("DELETE", one(name)),
+    projects: (name: string) => request<Projects>("GET", `${one(name)}/projects`),
+    addProject: (name: string, p: NewProject & ProjectAccess & { powerState?: "On" }) => change<Project>("POST", `${one(name)}/projects`, p),
+    retryProject: (name: string, id: string, p: ProjectAccess & { kind?: "existing" }) =>
+      change<Project>("POST", `${one(name)}/projects/${encodeURIComponent(id)}/retry`, p),
+    forgetProject: (name: string, id: string) => change<unknown>("DELETE", `${one(name)}/projects/${encodeURIComponent(id)}`),
     checkGit: (url: string) => change<GitCheck>("POST", "git/check", { url }),
     disks: async () => (await request<{ disks: Disk[] }>("GET", "disks")).disks,
     deleteDisk: (name: string) => change<unknown>("DELETE", `disks/${encodeURIComponent(name)}`),

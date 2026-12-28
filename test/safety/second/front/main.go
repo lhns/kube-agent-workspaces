@@ -53,6 +53,8 @@ func main() {
 	ids := flag.String("id", "", "print the server ID of this sandbox and stop")
 	naive := flag.Bool("naive", false, "the control: no rules")
 	beyond := flag.Bool("outside", false, "be the outside")
+	old := flag.String("old", "", "sandboxes that are from before the second interface, by name")
+	pages := flag.Bool("accounts", false, "with accounts and a little of the controller (standin.go)")
 	flag.Parse()
 	if *beyond {
 		check(serve(*listen, outside()))
@@ -62,8 +64,13 @@ func main() {
 		return
 	}
 
+	extra := ""
+	if *pages {
+		extra = fmt.Sprintf("litellm: {service: litellm, workspaceBudget: \"10\", userBudget: \"50\", models: [{name: shared-model, maxOutputTokens: 1000}]}\naccounts: {intake: http://%s, signIn: http://%s}\nkeptDisks: {days: %d}\n"+
+			"grants: [{name: registry, hosts: [registry.example.org]}]\n", intakeAddress, intakeAddress, keptDays)
+	}
 	cfg, err := config.Parse(fmt.Appendf(nil, "profiles:\n  default: {image: img:1, storage: 2Gi, secondUIImage: img:2}\n"+
-		"home: {publicHost: home.site.test}\nsecondUI: {host: %s, boxesHost: %s, web: %q}\n", app, boxes, *web))
+		"home: {publicHost: home.site.test}\nsecondUI: {host: %s, boxesHost: %s, web: %q}\n%s", app, boxes, *web, extra))
 	check(err)
 	scheme, err := v1alpha1.Scheme()
 	check(err)
@@ -74,16 +81,25 @@ func main() {
 	}}
 	add := func(name, owner string, on bool) {
 		ws := &v1alpha1.Workspace{
-			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns, UID: types.UID(name)},
-			Spec:       v1alpha1.WorkspaceSpec{Owner: owner, Profile: "default", PowerState: v1alpha1.PowerOff},
-			Status:     v1alpha1.WorkspaceStatus{Phase: v1alpha1.PhaseOff},
+			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns, UID: types.UID(name),
+				CreationTimestamp: metav1.NewTime(time.Now().Add(-24 * time.Hour))},
+			Spec:   v1alpha1.WorkspaceSpec{Owner: owner, Profile: "default", PowerState: v1alpha1.PowerOff},
+			Status: v1alpha1.WorkspaceStatus{Phase: v1alpha1.PhaseOff},
 		}
 		if on {
 			ws.Spec.PowerState, ws.Status.Phase = v1alpha1.PowerOn, v1alpha1.PhaseRunning
 		}
+		if slices.Contains(strings.Split(*old, ","), name) {
+			// As the controller says of a running pod from before the second interface.
+			ws.Status.Conditions = []metav1.Condition{{Type: v1alpha1.ConditionSecondUI, Status: metav1.ConditionFalse,
+				Reason: v1alpha1.ReasonRestartNeeded, LastTransitionTime: metav1.Now()}}
+		}
 		objects = append(objects, ws)
 	}
 	for _, entry := range strings.Split(*list, ",") {
+		if entry == "" {
+			continue
+		}
 		name, address, on := strings.Cut(entry, "=")
 		add(name, "alice", on)
 		if on {
@@ -92,11 +108,19 @@ func main() {
 		}
 	}
 	add("bobs", "bob", true)
-	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).Build()
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).WithStatusSubresource(&v1alpha1.User{}).Build()
+	stand := &standin{c: c}
+	if *pages {
+		stand.run()
+	}
 	h, err := gateway.New(gateway.Options{
 		Namespace: ns, Config: cfg, TrustedCIDRs: []string{"127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"},
 		Client: c, Users: c,
-		Box: func(ws *v1alpha1.Workspace) *url.URL { return addresses[ws.Name] },
+		AccountsToken: "t",
+		Projects: func(ws *v1alpha1.Workspace) *url.URL {
+			return &url.URL{Scheme: "http", Host: intakeAddress, Path: "/report/" + ws.Name}
+		},
+		Box: func(ws *v1alpha1.Workspace) *url.URL { return boxOf(addresses, names.Plain(ws.Name, ws.Spec.Owner)) },
 	})
 	check(err)
 
@@ -116,6 +140,13 @@ func main() {
 			mu.Lock()
 			defer mu.Unlock()
 			_ = json.NewEncoder(w).Encode(slices.Clone(changes))
+			return
+		case "/_seed": // ?as=none, one or several
+			stand.seed(r.Context(), r.URL.Query().Get("as"))
+			return
+		case "/_say": // ?name=SANDBOX&state=&code=&text=
+			q := r.URL.Query()
+			stand.say(q.Get("name"), q.Get("state"), q.Get("code"), q.Get("text"))
 			return
 		}
 		r.Header.Del("Remote-User")
@@ -137,6 +168,14 @@ func main() {
 		}
 		gw.ServeHTTP(w, r)
 	})))
+}
+
+// One made during a test has no server: nothing answers there.
+func boxOf(addresses map[string]*url.URL, name string) *url.URL {
+	if at := addresses[name]; at != nil {
+		return at
+	}
+	return &url.URL{Scheme: "http", Host: "127.0.0.1:1"}
 }
 
 func serve(listen string, h http.Handler) error {

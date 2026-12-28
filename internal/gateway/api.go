@@ -99,6 +99,8 @@ type Workspace struct {
 	RepositoryMissing bool `json:"repositoryMissing,omitempty"`
 	// RestartNeeded: the running sandbox gets the owner's accounts at its next start.
 	RestartNeeded bool `json:"restartNeeded,omitempty"`
+	// SecondUI is "restart" where the running sandbox gets the second interface at its next start.
+	SecondUI string `json:"secondUI,omitempty"`
 	// WaitsForRoom: a quota or the cluster has no room for it yet; the message says which.
 	WaitsForRoom bool `json:"waitsForRoom,omitempty"`
 	// Cost is shown, never taken: budgets are the administrator's, so requests have no field for one.
@@ -156,6 +158,9 @@ func (h *Handler) view(ws *v1alpha1.Workspace) Workspace {
 		v.RepositoryMissing = meta.IsStatusConditionFalse(ws.Status.Conditions, v1alpha1.ConditionRepositoryCloned)
 	}
 	v.RestartNeeded = meta.IsStatusConditionFalse(ws.Status.Conditions, v1alpha1.ConditionAccountsApplied)
+	if ws.Status.Phase == v1alpha1.PhaseRunning && meta.IsStatusConditionFalse(ws.Status.Conditions, v1alpha1.ConditionSecondUI) {
+		v.SecondUI = "restart"
+	}
 	if v.Storage == "" {
 		v.Storage = h.o.Config.Profiles[ws.Spec.Profile].Storage
 	}

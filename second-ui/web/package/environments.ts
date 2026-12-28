@@ -14,7 +14,8 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
-import { answering, list, type Sandbox } from "./api";
+import { answering, api } from "./api";
+import type { Workspace as Sandbox } from "./rules/client/api";
 
 const known = new Map<string, PlatformConnectionRegistration>();
 // A name may come to a new sandbox.
@@ -42,7 +43,9 @@ const registration = (boxes: string, box: Sandbox) =>
   });
 
 const read = Effect.gen(function* () {
-  const { boxes, workspaces } = yield* Effect.tryPromise(list);
+  const { boxes, workspaces } = yield* Effect.tryPromise(api.listed);
+  // Only the app's own host is told it.
+  if (!boxes) return;
   const listed = new Set(workspaces.map(key));
   for (const [id, made] of known) {
     if (listed.has(id)) continue;

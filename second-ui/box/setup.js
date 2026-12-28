@@ -254,6 +254,8 @@ function step(atOnce) {
 }
 
 if (process.argv.includes("--follow")) {
+  // In this process, as another one would take memory.
+  require("./same-projects.js").follow();
   setInterval(() => {
     try {
       step(false);
