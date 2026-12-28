@@ -79,23 +79,25 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 
 ## Our changes, checked against this
 
+The app is built on [our fork of Paseo](https://github.com/lhns/paseo). "Fork" below: the change is there and has no patch here any more, or only the part named.
+
 | Change | Line | What happens to it |
 | --- | --- | --- |
 | Patch 0001: no plugins from sandboxes | X1 | stays |
 | Patch 0002: our plugin runs without asking | asked for by the owner | stays |
 | Patch 0003: no work on the home server | N1 | stays |
 | Patch 0003: "Add project" makes a sandbox | against R1, P1, P2 | gone; not yet tried on the cluster |
-| Patch 0004: no clipboard reads, no icons from sandboxes | X1 | stays |
+| Patch 0004: no icons from sandboxes. No clipboard reads: fork | X1 | stays |
 | Patch 0005: account button in the message bar | twice, with A3 | goes once ChatGPT accounts work |
 | Patch 0006: no `localhost` links | N1 | stays |
-| Patch 0007: no voice buttons where voice is off | against V1, V2 | goes once voice works |
+| No voice buttons where voice is off: fork | against V1, V2 | shows nothing any more once voice works |
 | Patch 0008: a way out of a deleted sandbox | S2 | stays |
 | Kept disks go after 14 days, with the day shown | S5 | new; not yet tried on the cluster |
 | Patch 0009: removing the last project deletes the sandbox | P3 | only works out which sandboxes a removal empties |
-| Patch 0018: Paseo's confirmations are drawn in the app | R6, P3 | new, every confirmation of the web app where the plugin runs; owner to see before and after; not yet tried on the cluster |
+| Paseo's confirmations are drawn in the app: fork. Patch 0018: they can have checkboxes and stay while they work | R6, P3 | new, every confirmation of the web app; owner to see before and after; not yet tried on the cluster |
 | Patch 0019: one dialog removes a project and, ticked, its sandbox | P3 | new; owner to see before and after; not yet tried on the cluster |
 | Patch 0020: the Hosts menu lists the sandboxes | S2, R1 | new; owner to see before and after; not yet tried on the cluster |
-| Patch 0010: "Done" in Agent settings | M3 | as wide as the sheet; not yet tried on the cluster |
+| "Done" in Agent settings: fork | M3 | as wide as the sheet; not yet tried on the cluster |
 | Patch 0011: plugins learn the chosen model | only for 0005 | goes with it |
 | Patch 0012: a deleted sandbox leaves the sidebar at once | S2 | stays |
 | Patch 0013: selector by agent and account | A3, M1, M3 | opens as in the original at every width, plus the account; not yet tried on the cluster |
@@ -109,28 +111,30 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 | Patch 0015: Paseo's "Add project" sheet creates in a sandbox | P1, P2, S1 | new; not yet tried on the cluster |
 | A typed public Git address works, also in a running sandbox; "Access" lists and closes the opened servers | A5 | new; not yet tried on the cluster |
 | Patch 0017: plugins can use Paseo's button | R3 | new: all our buttons are Paseo's own; not yet tried on the cluster |
-| Patch 0022: the selector, its pill and the chat say sign-ins as they are | A7, A8 | new; owner to see before and after; not tried on the cluster or with a real sign-in |
-| Patch 0023: "Projects" as the heading; each project's row has its "+", the one at the top is gone | P4 | new; owner to see before and after; not yet tried on the cluster |
+| Patches 0013 and 0022: the selector, its pill and the chat say sign-ins as they are | A7, A8 | new; owner to see before and after; not tried on the cluster or with a real sign-in |
+| "Projects" as the heading; each project's row has its "+", the one at the top is gone: fork | P4 | new; owner to see before and after; not yet tried on the cluster |
 | "Add account" lists each vendor once, subscription or API key in the next step | A1 | new; not yet tried on the cluster |
 | What an account has used no longer reads like a price | C1 | new; not yet tried on the cluster |
 
-| Browser's own boxes for confirming | against R6 | replaced by patch 0018; without the plugin and in Paseo's own apps they stay |
+| Browser's own boxes for confirming | against R6 | replaced in the web and desktop app: fork; phones keep their own |
 | LiteLLM's filter lets through all that Claude Code sends, auto mode's checks included, and web search for Anthropic accounts; the image's CI runs the agents against it | A10 | new; not yet tried on the cluster or with a real account |
 | Limits of the cluster in plain words, retried every 10 s | R6, S4 | new; not yet tried on the cluster |
-| Patch 0024: an entry of ours has its agent's icon and name, also after its account is removed | R7 | new; owner to see before and after; not yet tried on the cluster |
-| Patch 0024: the model picker shows no grey `kaw-` or `litellm/` id | R6 | new; checked by a unit test only |
-| Patch 0024: no "Set up worktree scripts" card | N2 | new; not yet tried on the cluster |
+| An account's entry has its agent's icon and name: fork. Patch 0024: also from a sandbox with an older Paseo, and after its account is removed | R7 | new; owner to see before and after; not yet tried on the cluster |
+| Patch 0013: the model picker shows no grey `kaw-` or `litellm/` id | R6 | new; checked by a unit test only |
+| No "Set up worktree scripts" card: fork | N2 | new; not yet tried on the cluster |
 | Patch 0024: a workspace names its sandbox only where projects share it (also in the recent-project pills and the workspace switcher); New workspace offers every sandbox's projects and asks for the sandbox only where there is a choice; "New project" on a phone without the heading "Plugins" | R7, R3 | new; owner to see before and after; not yet tried on the cluster |
 | "Deleted sandboxes" for kept disks; "Remove" and "Replace key/token" for both kinds of account, their cards alike; "Extra services" over the grants; no sandbox name before there is one | R7, R6 | new; not yet tried on the cluster |
 | Patch 0025: a chat of a stopped sandbox says so in place of "Reconnecting", with Start, "Starting…" and "waiting for room", and goes on by itself; a sandbox that can't be reached shows no status dot | S2, R6 | new; owner to see before and after; not yet tried on the cluster |
-| Patch 0026: an account or agent chosen inside a chat is what the next new chat starts with | A3, A7 | new; not yet tried on the cluster |
-| Patch 0027: a chat on an account shows its model, not the shorter name the sandbox's Paseo makes of it (claude-opus-5 for 5.6) | R7, R6 | new; not yet tried on the cluster |
-| Patch 0028: "Import session" lists each chat once, under its agent, without the history a switched chat was given | R6, R7 | new; owner to see before and after; not yet tried on the cluster |
+| An account or agent chosen inside a chat is what the next new chat starts with: fork | A3, A7 | new; not yet tried on the cluster |
+| Patch 0027: a chat on an account shows its model, not the shorter name that a sandbox's Paseo before 0.22.3 makes of it (claude-opus-5 for 5.6) | R7, R6 | new; not yet tried on the cluster |
+| "Import session" lists each chat once: fork. Patch 0028: under its agent, without the history a switched chat was given | R6, R7 | new; owner to see before and after; not yet tried on the cluster |
 | Patch 0029: a sandbox's agents offer no update: the image brings them | R2, R6 | new; not yet tried on the cluster |
 | Patch 0030: no "Remove host", "Add route" or "Add host" for sandboxes in Settings | R2, S2 | new; not yet tried on the cluster |
-| Patch 0031: "New schedule" without any project offers "New project" | R6 | new; not yet tried on the cluster |
+| "New schedule" without any project offers one: fork. Patch 0031: under our sheet's name, "New project" | R6, R7 | new; not yet tried on the cluster |
 | Patch 0032: no Fast switch for accounts' and provided models, where it changes nothing | R2, R6 | new; checked by a unit test only |
-| Patch 0033: Settings > Providers of a sandbox lists each installed agent once, without "+ Provider", and says where the accounts are | A4 | new; not yet tried on the cluster |
+| Patch 0033: Settings > Providers of a sandbox lists each installed agent once, without its accounts and "+ Provider", and says where the accounts are | A4 | new; not yet tried on the cluster |
+| Patch 0035: "Done" in Agent settings is the main button, and the tooltip of a project's "+" names the project | M3, P4 | goes once the fork has it |
+| Patch 0034: the fork's own accounts page, sign-ins, "Add account" and notice don't show for sandboxes and the home server, whose accounts are the user's | A4, A7 | new; not yet tried on the cluster |
 | Second interface: a Sandboxes page in Settings, in place of upstream's "Environments": state and reason, start, stop, enlarge, delete, restore, kept disks and their day, projects and cost, "New sandbox" | F2, S1 to S5, C1 | new; browser test on a computer and a phone against stand-ins; not yet tried on the cluster |
 | Second interface: removing a project is one short question; for a sandbox's last project it has "Delete the sandbox too", ticked | P3 | new; the same |
 | Second interface: an Accounts page for model and Git accounts, the Git account per sandbox under "Access"; the model picker's "Manage accounts" leads there, and without an account it has one button | A1, A2, A4 to A7, C1 | new; the same; no real account |

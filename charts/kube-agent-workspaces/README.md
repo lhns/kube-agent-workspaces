@@ -42,7 +42,7 @@ gateway:
   requiredGroup: agents
 config:
   home:
-    image: ghcr.io/lhns/kube-agent-workspaces/paseo:0.22.2-<commit>
+    image: ghcr.io/lhns/kube-agent-workspaces/paseo:0.22.4-<commit>
 ```
 
 ### The Sandboxes plugin
@@ -68,8 +68,8 @@ removed the user is asked whether it goes too
 
 ### What you provide
 
-- A Paseo image with [`patches/paseo`](../../patches/paseo) applied, as `config.home.image`:
-  `ghcr.io/lhns/kube-agent-workspaces/paseo:0.22.2-<commit>`.
+- [Our fork of Paseo](https://github.com/lhns/paseo) with [`patches/paseo`](../../patches/paseo) applied, as `config.home.image`:
+  `ghcr.io/lhns/kube-agent-workspaces/paseo:0.22.4-<commit>`.
   Without the patch a sandbox can run code in the user's browser and so use the user API.
 - A route (Ingress or HTTPRoute, not part of this chart) to the Service `<release>-gateway`, port
   8080, with TLS, sign-in and WebSockets. It must pass on `Host` and `X-Forwarded-Proto`, and

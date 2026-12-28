@@ -1,7 +1,7 @@
 No localhost links for hosts reached through another daemon.
 
-Base: Paseo v0.22.2, on top of 0005. Reason: a sandbox's http://localhost:<port> opened in the web
-app is the user's own computer. Its services get no link, and a loopback address clicked in the
+Base: lhns/paseo, v0.22.4, on top of 0005. Reason: a sandbox's http://localhost:<port> opened in the
+web app is the user's own computer. Its services get no link, and a loopback address clicked in the
 terminal or the chat says so instead of opening, also while the sandbox is offline. The desktop app
 tunnels these and is unchanged.
 Apply with: git apply

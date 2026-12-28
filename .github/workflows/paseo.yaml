@@ -1,4 +1,4 @@
-# Our Paseo build for the home servers: the upstream release plus patches/paseo and our plugin.
+# Our Paseo build for the home servers: our fork of Paseo plus patches/paseo and our plugin.
 # Published only from main, after the browser tests.
 name: paseo
 
@@ -15,8 +15,9 @@ permissions:
 
 env:
   IMAGE: ghcr.io/lhns/kube-agent-workspaces/paseo
-  VERSION: 0.22.2
-  COMMIT: 9e2f43e3f0a61fbfe9745934d6b805b0875ccd9b # tag v0.22.2
+  # Of github.com/lhns/paseo: the commit, and the release of Paseo it is based on.
+  VERSION: 0.22.4
+  COMMIT: 730f49ed588467453dd3c7704a98daf1c9b04932
 
 jobs:
   # The patched Paseo without the plugin (hack/paseo-base.sh), unless it is already published.

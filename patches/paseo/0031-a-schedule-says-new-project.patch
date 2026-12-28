@@ -1,0 +1,56 @@
+A schedule without any project offers "New project"
+
+Base: lhns/paseo, v0.22.4, on top of 0030. Reason: the fork offers "Add project" there, and our
+sheet is called "New project".
+Apply with: git apply
+
+diff --git a/packages/app/src/components/schedules/schedule-form-sheet.tsx b/packages/app/src/components/schedules/schedule-form-sheet.tsx
+index c56b7d3..7f709c5 100644
+--- a/packages/app/src/components/schedules/schedule-form-sheet.tsx
++++ b/packages/app/src/components/schedules/schedule-form-sheet.tsx
+@@ -44,6 +44,7 @@ import {
+ import { useScheduleMutations } from "@/hooks/use-schedule-mutations";
+ import { useAggregatedAgents } from "@/hooks/use-aggregated-agents";
+ import { useProjects } from "@/hooks/use-projects";
++import { useNewProjectStore } from "@/plugins/new-project/store";
+ import { useAddProjectFlowStore } from "@/stores/add-project-flow-store";
+ import { useWorkHosts } from "@/hosts/work-hosts";
+ import { useSessionStore } from "@/stores/session-store";
+@@ -287,6 +288,9 @@ function OpenScheduleFormSheet({
+     state.targetKind !== "agent" &&
+     !isLoadingProjects &&
+     projectTargets.length === 0;
++  // As our plugin's sheet, which it opens, calls it.
++  const createsProjects = useNewProjectStore((store) => store.entry !== null);
++  const addProjectLabel = createsProjects ? "New project" : t("sidebar.actions.addProject");
+   const handleAddProject = useCallback(() => {
+     onClose();
+     useAddProjectFlowStore.getState().open();
+@@ -442,7 +446,7 @@ function OpenScheduleFormSheet({
+             onPress={handleAddProject}
+             testID="schedule-add-project"
+           >
+-            {t("sidebar.actions.addProject")}
++            {addProjectLabel}
+           </Button>
+         ) : (
+           <Button
+@@ -458,7 +462,17 @@ function OpenScheduleFormSheet({
+         )}
+       </View>
+     ),
+-    [canSubmit, handleAddProject, handleSubmitPress, isSubmitting, mode, needsProject, onClose, t],
++    [
++      addProjectLabel,
++      canSubmit,
++      handleAddProject,
++      handleSubmitPress,
++      isSubmitting,
++      mode,
++      needsProject,
++      onClose,
++      t,
++    ],
+   );
+ 
+   return (

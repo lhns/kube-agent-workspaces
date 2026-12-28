@@ -1,6 +1,7 @@
 Never run plugins of hosts reached through another daemon.
 
-Base: Paseo v0.22.2. Reason: docs/test-results.md, C5. Apply with: git apply
+Base: lhns/paseo, v0.22.4. Reason: docs/test-results.md, C5.
+Apply with: git apply
 
 diff --git a/packages/app/src/plugins/catalog-sync.test.ts b/packages/app/src/plugins/catalog-sync.test.ts
 index 2987169..0f859c7 100644

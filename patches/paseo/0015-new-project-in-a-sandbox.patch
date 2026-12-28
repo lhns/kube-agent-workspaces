@@ -1,10 +1,11 @@
 New project in a sandbox, where a plugin says where new projects go
 
-Base: Paseo v0.22.2, on top of 0014. Reason: a project is created in a sandbox, and the sandbox may
-have to be created or started first, which Paseo's "Add project" sheet knows nothing of. With a
-source from addNewProject the sheet has the tabs Empty and Git and a Sandbox field, and the plugin
-does the creating; without one Paseo's sheet is unchanged.
+Base: lhns/paseo, v0.22.4, on top of 0014. Reason: a project is created in a sandbox, and the
+sandbox may have to be created or started first, which Paseo's "Add project" sheet knows nothing of.
+With a source from addNewProject the sheet has the tabs Empty and Git and a Sandbox field, and the
+plugin does the creating; without one Paseo's sheet is unchanged.
 Apply with: git apply
+
 diff --git a/packages/app/src/add-project-flow/clone-tab.tsx b/packages/app/src/add-project-flow/clone-tab.tsx
 index 03563df..870618a 100644
 --- a/packages/app/src/add-project-flow/clone-tab.tsx
@@ -52,10 +53,10 @@ index eb5d415..153b84d 100644
 +export { styles as addProjectStyles };
 diff --git a/packages/app/src/add-project-flow/new-project-sheet.tsx b/packages/app/src/add-project-flow/new-project-sheet.tsx
 new file mode 100644
-index 0000000..fad79af
+index 0000000..8fff7bc
 --- /dev/null
 +++ b/packages/app/src/add-project-flow/new-project-sheet.tsx
-@@ -0,0 +1,859 @@
+@@ -0,0 +1,858 @@
 +import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 +import { Text, View } from "react-native";
 +import { StyleSheet, withUnistyles } from "react-native-unistyles";
@@ -122,8 +123,7 @@ index 0000000..fad79af
 +const gitIcon = <ThemedGitBranch size={ICON_SIZE.md} uniProps={mutedColor} />;
 +
 +/** A forge's own mark only where the plugin names it; git's for any other address. */
-+const forgeIcon = (forge: string | undefined) =>
-+  forge ? getForgeIconComponent(forge) : GitBranch;
++const forgeIcon = (forge: string | undefined) => (forge ? getForgeIconComponent(forge) : GitBranch);
 +
 +function tabOptions(isMac: boolean): SegmentedControlOption<Tab>[] {
 +  const os = isMac ? "mac" : "non-mac";
@@ -957,20 +957,20 @@ index 59599eb..ff17e29 100644
      flexShrink: 1,
      minHeight: 0,
 diff --git a/packages/app/src/app/_layout.tsx b/packages/app/src/app/_layout.tsx
-index 179052a..64d8ef6 100644
+index 390f22d..05e82f7 100644
 --- a/packages/app/src/app/_layout.tsx
 +++ b/packages/app/src/app/_layout.tsx
-@@ -73,6 +73,7 @@ import { WorkspaceExplorerOpenGesture } from "@/mobile-panels/explorer-open-gest
- import { WorkspaceSwitchDeck } from "@/mobile-panels/switch-cover";
- import { ProviderSettingsHost } from "@/components/provider-settings-host";
+@@ -74,6 +74,7 @@ import { ProviderSettingsHost } from "@/components/provider-settings-host";
+ import { ConfirmDialogHost } from "@/components/confirm-dialog/host";
+ import { AccountDialogHost } from "@/provider-accounts";
  import { PluginModelAccountsHosts } from "@/plugins/model-accounts/host";
 +import { PluginNewProjectHost } from "@/plugins/new-project/host";
  import { WorkspaceSetupDialog } from "@/components/workspace-setup-dialog";
  import { WorkspaceShortcutTargetsSubscriber } from "@/components/workspace-shortcut-targets-subscriber";
  import { FloatingPanelPortalHost } from "@/components/ui/floating-panel-portal";
-@@ -582,6 +583,7 @@ function AppContainer({ children, chromeEnabled: chromeEnabledOverride }: AppCon
-         <McpServerApprovalPrompts />
-         <ProviderSettingsHost />
+@@ -584,6 +585,7 @@ function AppContainer({ children, chromeEnabled: chromeEnabledOverride }: AppCon
+         <AccountDialogHost />
+         <ConfirmDialogHost />
          <PluginModelAccountsHosts />
 +        <PluginNewProjectHost />
          <WorkspaceSetupDialog />
@@ -1111,103 +1111,6 @@ index a6c0ffc..4ddca77 100644
      composerPillItems: collector.composerPillItems,
      newWorkspaceItems: collector.newWorkspaceItems,
      workspacePanels: collector.workspacePanels as EvaluatedPlugin["workspacePanels"],
-diff --git a/packages/app/src/plugins/model-accounts/host.tsx b/packages/app/src/plugins/model-accounts/host.tsx
-index 4139912..4ae4a5f 100644
---- a/packages/app/src/plugins/model-accounts/host.tsx
-+++ b/packages/app/src/plugins/model-accounts/host.tsx
-@@ -1,12 +1,13 @@
- import { useCallback, useEffect, useMemo } from "react";
--import type { PluginHostProps, PluginModelAccounts } from "@getpaseo/plugin/client";
--import { withUnistyles } from "react-native-unistyles";
-+import type {
-+  PluginHostProps,
-+  PluginModelAccounts,
-+  PluginModelAccountsContribution,
-+} from "@getpaseo/plugin/client";
- import { useHosts } from "@/runtime/host-runtime";
- import { splitHome } from "../bundled";
--import { pluginThemeMapping, renderNothing, usePluginItemHost } from "../item-host";
--import { PluginEnvironmentProvider } from "../popover";
-+import { PluginRoot } from "../plugin-root";
- import { useInstalledPlugins } from "../registry";
--import { SurfaceErrorBoundary } from "../surface-error-boundary";
- import type { InstalledPlugin } from "../types";
- import { useModelAccountsStore } from "./store";
- 
-@@ -24,45 +25,42 @@ export function PluginModelAccountsHosts() {
-       host.connections.some((c) => c.type === "routed" && c.originServerId === home),
-     )
-     .map((host) => (
--      <ThemedModelAccounts
--        key={host.serverId}
--        plugin={plugin}
--        serverId={host.serverId}
--        uniProps={pluginThemeMapping}
--      />
-+      <ModelAccountsHost key={host.serverId} plugin={plugin} serverId={host.serverId} />
-     ));
- }
- 
--function ModelAccountsHost({
--  plugin,
--  serverId,
--  theme,
--}: {
--  plugin: InstalledPlugin;
--  serverId: string;
--  theme: PluginHostProps["theme"];
--}) {
--  const { environment, props } = usePluginItemHost(plugin, theme, serverId);
-+function ModelAccountsHost({ plugin, serverId }: { plugin: InstalledPlugin; serverId: string }) {
-   const onAccounts = useCallback(
-     (accounts: PluginModelAccounts | null) =>
-       useModelAccountsStore.getState().set(serverId, accounts),
-     [serverId],
-   );
-   useEffect(() => () => onAccounts(null), [onAccounts]);
--  return (
--    <PluginEnvironmentProvider environment={environment}>
--      {plugin.modelAccounts?.map(({ id, Component }) => (
--        <SurfaceErrorBoundary
--          key={id}
--          installation={plugin}
--          Surface={Component}
--          renderError={renderNothing}
--        >
--          <Component {...props} onAccounts={onAccounts} />
--        </SurfaceErrorBoundary>
--      ))}
--    </PluginEnvironmentProvider>
--  );
-+  return plugin.modelAccounts?.map(({ id, Component }) => (
-+    <ModelAccountsRoot
-+      key={id}
-+      plugin={plugin}
-+      serverId={serverId}
-+      Component={Component}
-+      onAccounts={onAccounts}
-+    />
-+  ));
- }
- 
--const ThemedModelAccounts = withUnistyles(ModelAccountsHost);
-+function ModelAccountsRoot({
-+  plugin,
-+  serverId,
-+  Component,
-+  onAccounts,
-+}: {
-+  plugin: InstalledPlugin;
-+  serverId: string;
-+  Component: PluginModelAccountsContribution["Component"];
-+  onAccounts: (accounts: PluginModelAccounts | null) => void;
-+}) {
-+  const render = useCallback(
-+    (props: PluginHostProps) => <Component {...props} onAccounts={onAccounts} />,
-+    [Component, onAccounts],
-+  );
-+  return <PluginRoot plugin={plugin} serverId={serverId} Surface={Component} render={render} />;
-+}
 diff --git a/packages/app/src/plugins/new-project/host.tsx b/packages/app/src/plugins/new-project/host.tsx
 new file mode 100644
 index 0000000..fe57ad6
@@ -1375,11 +1278,11 @@ index fe2f56d..4a3ce63 100644
    addFilePanel(contribution: PluginFilePanelContribution<PluginText>): PluginCleanup;
    addChatFooterItem(contribution: PluginChatFooterItemContribution): PluginCleanup;
 diff --git a/packages/plugin/src/client/index.ts b/packages/plugin/src/client/index.ts
-index 14218e8..5f2ae4f 100644
+index e45da1e..0587f1c 100644
 --- a/packages/plugin/src/client/index.ts
 +++ b/packages/plugin/src/client/index.ts
-@@ -214,3 +214,13 @@ export type {
-   PluginModelAccountsContribution,
+@@ -216,3 +216,13 @@ export type {
+   PluginSignInNotice,
    PluginModelAccountsProps,
  } from "./model-accounts.js";
 +export type {

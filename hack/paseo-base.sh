@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# The patched Paseo without our plugin, which takes half an hour to build. It is published from
-# main under a tag of everything that goes into it, so other runs can take it from the registry.
-# Needs IMAGE, VERSION and COMMIT.
+# Our fork of Paseo (ADR 0042) with patches/paseo and without our plugin, which takes half an hour to
+# build. It is published from main under a tag of everything that goes into it, so other runs can
+# take it from the registry.
+# Needs IMAGE, and of the fork COMMIT and the VERSION of Paseo it is based on.
 # Usage: hack/paseo-base.sh tag | find | build
 #   tag    the tag for the inputs as they are here
 #   find   prints the published image by digest, or nothing
@@ -10,7 +11,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 tag() {
-  # The inputs: the patches, the release, and these build steps.
+  # The inputs: the patches, the fork, and these build steps.
   local sum
   sum=$({ echo "$VERSION $COMMIT"; sha256sum hack/paseo-base.sh patches/paseo/*; } | sha256sum)
   echo "$VERSION-base-${sum:0:16}"
@@ -27,7 +28,7 @@ case ${1:?tag, find or build} in
   build)
     src=$(mktemp -d)
     git -C "$src" init -q
-    git -C "$src" fetch -q --depth 1 https://github.com/getpaseo/paseo "$COMMIT"
+    git -C "$src" fetch -q --depth 1 https://github.com/lhns/paseo "$COMMIT"
     git -C "$src" checkout -q FETCH_HEAD
     # One by one: given all at once, some versions of git lose track of a file several of them change.
     for patch in "$PWD"/patches/paseo/*.patch; do git -C "$src" apply "$patch"; done

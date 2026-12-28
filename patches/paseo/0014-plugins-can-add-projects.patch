@@ -1,7 +1,8 @@
 Let plugins add projects.
 
-Base: Paseo v0.22.2, on top of 0013. Reason: a project is added to a running sandbox by our plugin's
-server half (ADR 0034), and the plugin SDK only lists projects. Each method is Paseo's own request.
+Base: lhns/paseo, v0.22.4, on top of 0013. Reason: a project is added to a running sandbox by our
+plugin's server half (ADR 0034), and the plugin SDK only lists projects. Each method is Paseo's own
+request.
 Apply with: git apply
 
 diff --git a/packages/client/src/index.test.ts b/packages/client/src/index.test.ts

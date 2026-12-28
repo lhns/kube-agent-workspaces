@@ -1,13 +1,14 @@
 The Hosts menu lists the sandboxes
 
-Base: Paseo v0.22.2, on top of 0019. Reason: the sidebar had Paseo's Hosts menu and, beside it, an
-icon of ours for the sandboxes. Where the plugin says which sandboxes there are, the menu is called
-"Sandboxes", lists them with their state, opens their card, and ends in "New sandbox" and "Manage
-sandboxes". New workspace's host chooser then has no "Add host". Without the plugin, Paseo's menu.
+Base: lhns/paseo, v0.22.4, on top of 0019. Reason: the sidebar had Paseo's Hosts menu and, beside
+it, an icon of ours for the sandboxes. Where the plugin says which sandboxes there are, the menu is
+called "Sandboxes", lists them with their state, opens their card, and ends in "New sandbox" and
+"Manage sandboxes". New workspace's host chooser then has no "Add host". Without the plugin, Paseo's
+menu.
 Apply with: git apply
 
 diff --git a/packages/app/src/components/left-sidebar.tsx b/packages/app/src/components/left-sidebar.tsx
-index 9358680..d1aba49 100644
+index 4685ef8..0871a46 100644
 --- a/packages/app/src/components/left-sidebar.tsx
 +++ b/packages/app/src/components/left-sidebar.tsx
 @@ -54,6 +54,7 @@ import {
@@ -18,7 +19,7 @@ index 9358680..d1aba49 100644
  import {
    SidebarFooterOverflowMenu,
    type SidebarFooterOverflowEntry,
-@@ -708,10 +709,12 @@ function SidebarFooterHostPicker({
+@@ -712,10 +713,12 @@ function SidebarFooterHostPicker({
    const triggerRef = useRef<View | null>(null);
    const [isOpen, setIsOpen] = useState(false);
    const handleOpen = useCallback(() => setIsOpen(true), []);
@@ -32,7 +33,7 @@ index 9358680..d1aba49 100644
        open={isOpen}
        onOpenChange={setIsOpen}
        anchorRef={triggerRef}
-@@ -723,10 +726,10 @@ function SidebarFooterHostPicker({
+@@ -727,10 +730,10 @@ function SidebarFooterHostPicker({
          buttonRef={triggerRef}
          onPress={handleOpen}
          testID="sidebar-hosts-trigger"
@@ -47,7 +48,7 @@ index 9358680..d1aba49 100644
      </SidebarHostPicker>
    );
 diff --git a/packages/app/src/components/sidebar/phone/index.tsx b/packages/app/src/components/sidebar/phone/index.tsx
-index 9600ce9..6a876d6 100644
+index b2ca987..c5db8a2 100644
 --- a/packages/app/src/components/sidebar/phone/index.tsx
 +++ b/packages/app/src/components/sidebar/phone/index.tsx
 @@ -1,3 +1,4 @@
@@ -282,10 +283,10 @@ index 96ce6f7..7898139 100644
        hosts={hosts}
 diff --git a/packages/app/src/components/sidebar/sidebar-sandbox-picker.tsx b/packages/app/src/components/sidebar/sidebar-sandbox-picker.tsx
 new file mode 100644
-index 0000000..9b7ffa3
+index 0000000..f87fd9c
 --- /dev/null
 +++ b/packages/app/src/components/sidebar/sidebar-sandbox-picker.tsx
-@@ -0,0 +1,157 @@
+@@ -0,0 +1,155 @@
 +import type { PluginSandbox, PluginSandboxes } from "@getpaseo/plugin/client";
 +import { useCallback, useEffect, useMemo, type ReactElement, type ReactNode } from "react";
 +import { View, type View as ViewType } from "react-native";
@@ -374,9 +375,7 @@ index 0000000..9b7ffa3
 +          active={active}
 +          onPress={onPress}
 +          testID={
-+            sandbox
-+              ? `sidebar-sandbox-row-${sandbox.label}`
-+              : `sidebar-sandbox-${option.id.trim()}`
++            sandbox ? `sidebar-sandbox-row-${sandbox.label}` : `sidebar-sandbox-${option.id.trim()}`
 +          }
 +        />
 +      );

@@ -1,175 +1,87 @@
 One look and one name for what a sandbox adds, and less that says nothing
 
-Base: Paseo v0.22.2, on top of 0023. Reason: docs/spec.md R3, R6, R7 and N2.
-- An entry "kaw-<agent>-..." has its agent's icon and, where a name is made from the id, the
-  agent's name. By the id alone, so that the chats of a removed account keep both. A sandbox can
-  pick one of the built-in icons this way, and still bring none of its own (0004).
+Base: lhns/paseo, v0.22.4, on top of 0022. Reason: docs/spec.md R3, R6 and R7.
+- The fork gives an entry that extends an agent its agent's icon and name. A sandbox's entry
+  "kaw-<agent>-..." says it by its id too: its Paseo may not tell what an entry extends, and the
+  chats of a removed account have no entry any more.
 - A removed project's dialog calls kept disks "Deleted sandboxes".
-- The model picker shows no grey id that leads with "kaw-" or "litellm/".
-- Where our plugin runs: no "Set up worktree scripts" card; on a phone our own sidebar items stand
-  without the heading "Plugins"; a workspace names its sandbox only if the sandbox holds several
-  projects or the project is in several (the hover card still does), and so do the recent-project
-  pills and the workspace switcher; New workspace offers every sandbox's projects, moves to the
-  chosen one's sandbox, and has the sandbox's picker only if there is a choice.
+- Where our plugin runs: on a phone our own sidebar items stand without the heading "Plugins"; a
+  workspace names its sandbox only if the sandbox holds several projects or the project is in
+  several (the hover card still does), and so do the recent-project pills and the workspace
+  switcher; New workspace offers every sandbox's projects, moves to the chosen one's sandbox, and
+  has the sandbox's picker only if there is a choice.
 Apply with: git apply
 
 diff --git a/packages/app/src/agent-presentation/index.ts b/packages/app/src/agent-presentation/index.ts
-index d8aec29..0b14f3d 100644
+index 2f6c220..5f773f0 100644
 --- a/packages/app/src/agent-presentation/index.ts
 +++ b/packages/app/src/agent-presentation/index.ts
-@@ -1,6 +1,7 @@
- import { useShallow } from "zustand/shallow";
- import { useTranslation } from "react-i18next";
+@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
  import { i18n } from "@/i18n/i18next";
-+import { sandboxAgentName } from "@/components/provider-icon-name";
  import { useProviderIcon } from "@/components/provider-icons";
+ import { AGENT_PROVIDER_DEFINITIONS } from "@getpaseo/protocol/provider-manifest";
+-import { providerSnapshotAgents } from "@/data/provider-icons";
++import { agentOfEntry, providerSnapshotAgents } from "@/data/provider-icons";
  import type { PanelDescriptor } from "@/panels/panel-registry";
  import { resolveAgentLabel } from "@/panels/tab-labels";
-@@ -14,6 +15,8 @@ function formatProviderLabel(provider: Agent["provider"]): string {
-   if (!provider) {
-     return "Agent";
-   }
-+  const sandboxed = sandboxAgentName(provider);
-+  if (sandboxed) return sandboxed;
-   return provider
-     .split(/[-_\s]+/)
-     .filter((part) => part.length > 0)
-diff --git a/packages/app/src/components/model-accounts.test.ts b/packages/app/src/components/model-accounts.test.ts
-index af3f924..bbfed76 100644
---- a/packages/app/src/components/model-accounts.test.ts
-+++ b/packages/app/src/components/model-accounts.test.ts
-@@ -151,6 +151,29 @@ describe("models by agent and account", () => {
-     expect(firstUsableAccount(agentOf([signedOut]))).toBeUndefined();
-   });
- 
-+  it("shows no id that leads with a sandbox's own entry", () => {
-+    // As the app lists them: the id stands beside the name, which reads otherwise.
-+    const described = entry("opencode", "OpenCode", ["free/big", "kaw-x/big", "litellm/a"]);
-+    const rows = described.modelSelection.rows.map((row) => ({
-+      ...row,
-+      modelLabel: "Some name",
-+      description: row.modelId,
-+    }));
-+    const shown = groupModelAccounts(
-+      [...providers.slice(0, 4), { ...described, modelSelection: { kind: "models", rows } }],
-+      accounts,
-+    )
-+      .agents.get("opencode")!
-+      .accounts.flatMap((account) => account.models)
-+      .map(({ row }) => [row.modelId, row.description]);
-+
-+    expect(Object.fromEntries(shown)).toEqual({
-+      "free/big": "free/big",
-+      "kaw-x/big": undefined,
-+      "litellm/a": undefined,
-+    });
-+  });
-+
-   it("names the account only where there is more than one", () => {
-     expect(accountName(grouped, "work", "sonnet")).toBe("Work");
-     expect(accountName(grouped, "opencode", "litellm/a")).toBe("Shared");
-diff --git a/packages/app/src/components/model-accounts.ts b/packages/app/src/components/model-accounts.ts
-index 1e3f555..406cf84 100644
---- a/packages/app/src/components/model-accounts.ts
-+++ b/packages/app/src/components/model-accounts.ts
-@@ -157,11 +157,13 @@ export function groupModelAccounts(
-   };
+ import { useSessionStore, selectAgentTurnPresentation, type Agent } from "@/stores/session-store";
+@@ -57,7 +57,7 @@ export function useAgentDescriptor(
+   );
+   const icon = useProviderIcon(descriptorState.provider, context.serverId);
+   const accountOf = useStore(providerSnapshotAgents, (state) =>
+-    state.get(context.serverId)?.get(descriptorState.provider),
++    agentOfEntry(state, context.serverId, descriptorState.provider),
+   );
+   return buildAgentDescriptor({ ...descriptorState, accountOf, icon });
  }
+diff --git a/packages/app/src/components/provider-icons.ts b/packages/app/src/components/provider-icons.ts
+index 8d6098c..e8e85c2 100644
+--- a/packages/app/src/components/provider-icons.ts
++++ b/packages/app/src/components/provider-icons.ts
+@@ -1,5 +1,5 @@
+ import { useStore } from "zustand";
+-import { providerSnapshotAgents, providerSnapshotIcons } from "@/data/provider-icons";
++import { agentOfEntry, providerSnapshotAgents, providerSnapshotIcons } from "@/data/provider-icons";
+ import Bot from "lucide-react-native/icons/bot";
+ import { createElement, useCallback, type ComponentType } from "react";
+ import { SvgXml } from "react-native-svg";
+@@ -102,7 +102,7 @@ function resolveProviderIcon(provider: string, svg?: string): ProviderIconCompon
  
--// An id that only spells out the name again, with what told the accounts apart, says nothing.
-+// An id that only spells out the name again, with what told the accounts apart, says nothing. Nor
-+// does one that leads with a sandbox's own entry, which is not for reading.
- function unlessRepeated(row: ProviderSelectionModelRow, name: string): string | undefined {
--  const repeats =
--    row.description === row.modelId && name.toLowerCase() === row.modelLabel.toLowerCase();
--  return repeats ? undefined : row.description;
-+  const saysNothing =
-+    row.description === row.modelId &&
-+    (name.toLowerCase() === row.modelLabel.toLowerCase() || /^(kaw-|litellm\/)/.test(row.modelId));
-+  return saysNothing ? undefined : row.description;
+ export function useProviderIcon(provider: string, serverId?: string | null): ProviderIconComponent {
+   const agent = useStore(providerSnapshotAgents, (state) =>
+-    serverId ? state.get(serverId)?.get(provider) : undefined,
++    agentOfEntry(state, serverId, provider),
+   );
+   const svg = useStore(providerSnapshotIcons, (state) =>
+     serverId ? state.get(serverId)?.get(provider) : undefined,
+@@ -115,16 +115,14 @@ export function useProviderIcons(serverId?: string | null) {
+   const icons = useStore(providerSnapshotIcons, (state) =>
+     serverId ? state.get(serverId) : undefined,
+   );
+-  const agents = useStore(providerSnapshotAgents, (state) =>
+-    serverId ? state.get(serverId) : undefined,
+-  );
++  const agents = useStore(providerSnapshotAgents);
+   return useCallback(
+     (provider: string) => {
+-      const agent = agents?.get(provider);
++      const agent = agentOfEntry(agents, serverId, provider);
+       return agent
+         ? resolveProviderIcon(agent)
+         : resolveProviderIcon(provider, icons?.get(provider));
+     },
+-    [agents, icons],
++    [agents, icons, serverId],
+   );
  }
- 
- function toAgentProvider(agent: ModelAgent): ProviderSelectorProvider {
-diff --git a/packages/app/src/components/provider-icon-name.test.ts b/packages/app/src/components/provider-icon-name.test.ts
-index 0083926..471cf57 100644
---- a/packages/app/src/components/provider-icon-name.test.ts
-+++ b/packages/app/src/components/provider-icon-name.test.ts
-@@ -5,7 +5,7 @@ import {
-   TERMINAL_PROFILE_ICON_NAMES,
- } from "@getpaseo/protocol/provider-icon-names";
- import { ACP_PROVIDER_CATALOG } from "@/data/acp-provider-catalog";
--import { resolveProviderIconName } from "./provider-icon-name";
-+import { resolveProviderIconName, sandboxAgentName } from "./provider-icon-name";
- 
- describe("resolveProviderIconName", () => {
-   it("returns the built-in identifier for known provider ids", () => {
-@@ -28,6 +28,21 @@ describe("resolveProviderIconName", () => {
-     expect(resolveProviderIconName("custom-claude-profile")).toEqual({ kind: "bot" });
-   });
- 
-+  it("gives a sandbox's entry its agent's mark and name, by the id alone", () => {
-+    for (const [id, agent, name] of [
-+      ["kaw-claude-a000000000001", "claude", "Claude"],
-+      ["kaw-codex-a000000000002", "codex", "Codex"],
-+      ["kaw-opencode-deepseek", "opencode", "OpenCode"],
-+      ["kaw-omp-a000000000003-2", "omp", "Oh My Pi"],
-+    ] as const) {
-+      expect(resolveProviderIconName(id, "<svg />")).toEqual({ kind: "builtin", id: agent });
-+      expect(sandboxAgentName(id)).toBe(name);
-+    }
-+    for (const id of ["claude", "kaw-claude-", "kaw-other-a1", "my-kaw-claude-a1"]) {
-+      expect(sandboxAgentName(id)).toBeNull();
-+    }
-+  });
-+
-   it("resolves a snapshot SVG for a custom provider", () => {
-     const svg = '<svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z" /></svg>';
- 
-diff --git a/packages/app/src/components/provider-icon-name.ts b/packages/app/src/components/provider-icon-name.ts
-index 38d4344..68c8d47 100644
---- a/packages/app/src/components/provider-icon-name.ts
-+++ b/packages/app/src/components/provider-icon-name.ts
-@@ -11,9 +11,30 @@ export type ProviderIconName =
- 
- const BUILTIN_PROVIDER_IDS = new Set(BUILTIN_PROVIDER_ICON_NAMES);
- const KNOWN_PROVIDER_IDS = new Set(KNOWN_PROVIDER_ICON_NAMES);
-+
-+// The entries the sandboxes of kube-agent-workspaces add are kaw-<agent>-<account or model>. Their
-+// agent is read from the id alone, so that the chats of a removed account keep its look.
-+const SANDBOX_AGENTS: Record<string, string> = {
-+  claude: "Claude",
-+  codex: "Codex",
-+  opencode: "OpenCode",
-+  omp: "Oh My Pi",
-+};
-+
-+function sandboxAgent(provider: string): string | null {
-+  return /^kaw-(claude|codex|opencode|omp)-./.exec(provider)?.[1] ?? null;
-+}
-+
-+/** The agent's name for such an entry, where only its id is known; null for any other. */
-+export function sandboxAgentName(provider: string): string | null {
-+  const agent = sandboxAgent(provider);
-+  return agent ? SANDBOX_AGENTS[agent]! : null;
-+}
-+
- export function resolveProviderIconName(provider: string, iconSvg?: string): ProviderIconName {
--  if (BUILTIN_PROVIDER_IDS.has(provider)) {
--    return { kind: "builtin", id: provider };
-+  const builtin = sandboxAgent(provider) ?? provider;
-+  if (BUILTIN_PROVIDER_IDS.has(builtin)) {
-+    return { kind: "builtin", id: builtin };
-   }
-   if (iconSvg) {
-     return { kind: "svg", svg: iconSvg };
 diff --git a/packages/app/src/components/sidebar/phone/internal/plugins-group.tsx b/packages/app/src/components/sidebar/phone/internal/plugins-group.tsx
-index 8a2b904..2a5878a 100644
+index 382c587..9ca04a7 100644
 --- a/packages/app/src/components/sidebar/phone/internal/plugins-group.tsx
 +++ b/packages/app/src/components/sidebar/phone/internal/plugins-group.tsx
 @@ -7,7 +7,9 @@ import {
    SidebarSectionHeader,
  } from "@/components/sidebar/sidebar-section-header";
- import { SIDEBAR_ITEM_GAP } from "@/components/sidebar/sidebar-metrics";
+ import { sidebarMetrics } from "@/components/sidebar/sidebar-metrics";
 +import { BUNDLED_PLUGIN_ID } from "@/plugins/bundled";
  import { PluginSidebarItem } from "@/plugins/sidebar-items";
 +import { useHomePlugin } from "@/plugins/use-home-plugin";
@@ -270,7 +182,7 @@ index 9a09e0f..29fb9da 100644
    const iconTargets = useMemo<ProjectIconTarget[]>(() => {
      const targets: ProjectIconTarget[] = [];
 diff --git a/packages/app/src/components/sidebar/workspaces/internal/model-provider.tsx b/packages/app/src/components/sidebar/workspaces/internal/model-provider.tsx
-index b420f59..a4068c0 100644
+index 53c070a..fd553fa 100644
 --- a/packages/app/src/components/sidebar/workspaces/internal/model-provider.tsx
 +++ b/packages/app/src/components/sidebar/workspaces/internal/model-provider.tsx
 @@ -38,6 +38,7 @@ import {
@@ -281,7 +193,7 @@ index b420f59..a4068c0 100644
  import { useProjectIcons } from "@/projects/icons";
  import { useHostFeatureMap } from "@/runtime/host-features";
  import {
-@@ -670,7 +671,9 @@ function SidebarVisualProducerWithQuery({
+@@ -669,7 +670,9 @@ function SidebarVisualProducerWithQuery({
    projectIconTargets: ReturnType<typeof resolveSidebarProjectIconTargets>;
  }) {
    const rowItems = useSidebarRowItems();
@@ -292,39 +204,67 @@ index b420f59..a4068c0 100644
    const icons = useProjectIcons({ projects: projectIconTargets, queryClient });
    return <SidebarVisualProducerCore stores={stores} data={data} badges={badges} icons={icons} />;
  }
-diff --git a/packages/app/src/components/worktree-setup-callout-source.tsx b/packages/app/src/components/worktree-setup-callout-source.tsx
-index fd7ea03..aa45078 100644
---- a/packages/app/src/components/worktree-setup-callout-source.tsx
-+++ b/packages/app/src/components/worktree-setup-callout-source.tsx
-@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
- import { useEffect, useMemo } from "react";
- import { useSidebarCallouts } from "@/contexts/sidebar-callout-context";
- import { useStableEvent } from "@/hooks/use-stable-event";
-+import { useHomePlugin } from "@/plugins/use-home-plugin";
- import { useHostRuntimeClient, useHostRuntimeIsConnected } from "@/runtime/host-runtime";
- import { useActiveWorkspaceSelection } from "@/stores/navigation-active-workspace-store";
- import { useWorkspaceFields } from "@/stores/session-store-hooks";
-@@ -19,7 +20,9 @@ export function WorktreeSetupCalloutSource() {
-     selection?.workspaceId ?? null,
-     (workspace) => selectActiveGitWorkspaceProject(selection?.serverId ?? "", workspace),
-   );
--  const activeProject = selectedWorkspaceProject;
-+  // Never where our plugin runs: new workspaces use the project's own folder there, where the
-+  // scripts don't run. The project's settings keep them.
-+  const activeProject = useHomePlugin() ? null : selectedWorkspaceProject;
-   const client = useHostRuntimeClient(activeProject?.serverId ?? "");
-   const isConnected = useHostRuntimeIsConnected(activeProject?.serverId ?? "");
-   const callouts = useSidebarCallouts();
+diff --git a/packages/app/src/data/provider-icons.ts b/packages/app/src/data/provider-icons.ts
+index 43458e4..9240439 100644
+--- a/packages/app/src/data/provider-icons.ts
++++ b/packages/app/src/data/provider-icons.ts
+@@ -1,5 +1,6 @@
+ import type { ProviderSnapshotEntry } from "@getpaseo/protocol/agent-types";
+ import { createStore } from "zustand/vanilla";
++import { agentOfPlatformEntry } from "@/provider-selection/platform-entries";
+ 
+ export const providerSnapshotIcons = createStore<ReadonlyMap<string, ReadonlyMap<string, string>>>(
+   () => new Map(),
+@@ -10,6 +11,16 @@ export const providerSnapshotAgents = createStore<ReadonlyMap<string, ReadonlyMa
+   () => new Map(),
+ );
+ 
++/** The agent of an account's entry, also after the account and its entry are gone. */
++export function agentOfEntry(
++  agents: ReadonlyMap<string, ReadonlyMap<string, string>>,
++  serverId: string | null | undefined,
++  provider: string,
++): string | undefined {
++  const known = serverId ? agents.get(serverId)?.get(provider) : undefined;
++  return known ?? agentOfPlatformEntry(provider);
++}
++
+ // Hosts reached through another daemon are sandboxes. Their SVG would be drawn into the page,
+ // where it can cover the app, so their providers keep the built-in icons.
+ const sandboxes = new Set<string>();
+diff --git a/packages/app/src/data/providers-snapshot.ts b/packages/app/src/data/providers-snapshot.ts
+index b081831..74e9dda 100644
+--- a/packages/app/src/data/providers-snapshot.ts
++++ b/packages/app/src/data/providers-snapshot.ts
+@@ -4,6 +4,7 @@ import type { GetProvidersSnapshotResponseMessage } from "@getpaseo/protocol/mes
+ import { providerSnapshotCache, type ProviderSnapshotCache } from "./provider-snapshot-cache";
+ import { queryClient as singletonQueryClient } from "./query-client";
+ import { replaceProviderSnapshotIcons } from "@/data/provider-icons";
++import { sayWhatTheyExtend } from "@/provider-selection/platform-entries";
+ import { agentCommandsQueryRoot } from "@/agent-commands/cache";
+ import type { AgentProvider } from "@getpaseo/protocol/agent-types";
+ import { normalizeWorkspacePath } from "@/utils/workspace-identity";
+@@ -114,6 +115,8 @@ export async function fetchProvidersSnapshot(input: {
+     });
+   }
+   if (input.signal?.aborted) throw new CancelledError();
++  const entries = sayWhatTheyExtend(snapshot.entries);
++  if (entries !== snapshot.entries) snapshot = { ...snapshot, entries };
+   replaceProviderSnapshotIcons(input.serverId, snapshot.entries);
+   return snapshot;
+ }
 diff --git a/packages/app/src/hosts/sole-sandboxes.test.ts b/packages/app/src/hosts/sole-sandboxes.test.ts
 new file mode 100644
-index 0000000..81e3b08
+index 0000000..3f4e059
 --- /dev/null
 +++ b/packages/app/src/hosts/sole-sandboxes.test.ts
-@@ -0,0 +1,15 @@
+@@ -0,0 +1,17 @@
 +import { describe, expect, it } from "vitest";
 +import { soleSandboxes } from "./sole-sandboxes";
 +
-+const project = (...serverIds: string[]) => ({ hosts: serverIds.map((serverId) => ({ serverId })) });
++const project = (...serverIds: string[]) => ({
++  hosts: serverIds.map((serverId) => ({ serverId })),
++});
 +
 +describe("soleSandboxes", () => {
 +  it("names only the sandboxes that hold one project of their own", () => {
@@ -338,10 +278,10 @@ index 0000000..81e3b08
 +});
 diff --git a/packages/app/src/hosts/sole-sandboxes.ts b/packages/app/src/hosts/sole-sandboxes.ts
 new file mode 100644
-index 0000000..c4dcf8d
+index 0000000..03cb62f
 --- /dev/null
 +++ b/packages/app/src/hosts/sole-sandboxes.ts
-@@ -0,0 +1,17 @@
+@@ -0,0 +1,19 @@
 +/**
 + * The sandboxes a workspace need not name: each holds one project, and that project is in no other
 + * sandbox, so the project says where the workspace is.
@@ -357,7 +297,9 @@ index 0000000..c4dcf8d
 +      if (project.hosts.length > 1) spread.add(serverId);
 +    }
 +  }
-+  return new Set([...held].filter(([id, count]) => count === 1 && !spread.has(id)).map(([id]) => id));
++  return new Set(
++    [...held].filter(([id, count]) => count === 1 && !spread.has(id)).map(([id]) => id),
++  );
 +}
 diff --git a/packages/app/src/hosts/use-told-host-badges.ts b/packages/app/src/hosts/use-told-host-badges.ts
 new file mode 100644
@@ -387,31 +329,48 @@ index 0000000..5fcb3a9
 +  }, [badges, ofSandboxes, projects]);
 +}
 diff --git a/packages/app/src/panels/provider-subagent-panel.tsx b/packages/app/src/panels/provider-subagent-panel.tsx
-index 6a0cbee..ee5f6bc 100644
+index fb9ea7d..48be35e 100644
 --- a/packages/app/src/panels/provider-subagent-panel.tsx
 +++ b/packages/app/src/panels/provider-subagent-panel.tsx
-@@ -4,6 +4,7 @@ import { StyleSheet } from "react-native-unistyles";
- import invariant from "tiny-invariant";
+@@ -5,7 +5,7 @@ import invariant from "tiny-invariant";
+ import { useStore } from "zustand";
  import { useShallow } from "zustand/react/shallow";
+ import { formatProviderLabel } from "@/agent-presentation";
+-import { providerSnapshotAgents } from "@/data/provider-icons";
++import { agentOfEntry, providerSnapshotAgents } from "@/data/provider-icons";
  import { AgentStreamView } from "@/agent-stream/view";
-+import { sandboxAgentName } from "@/components/provider-icon-name";
  import { useProviderIcon } from "@/components/provider-icons";
  import {
-   resolveComposerTrackControlClearance,
-@@ -101,6 +102,8 @@ function ProviderSubagentChildTrack({
- }
- 
- function formatProviderLabel(provider: string): string {
-+  const sandboxed = sandboxAgentName(provider);
-+  if (sandboxed) return sandboxed;
-   return provider
-     .split(/[-_\s]+/)
-     .filter(Boolean)
+@@ -117,7 +117,7 @@ function useProviderSubagentDescriptor(
+   );
+   const provider = descriptor?.provider ?? parentProvider ?? "agent";
+   const accountOf = useStore(providerSnapshotAgents, (state) =>
+-    state.get(context.serverId)?.get(provider),
++    agentOfEntry(state, context.serverId, provider),
+   );
+   const subagentType = descriptor?.title?.trim();
+   const label = providerSubagentTabLabel(descriptor);
+diff --git a/packages/app/src/plugins/use-home-plugin.ts b/packages/app/src/plugins/use-home-plugin.ts
+new file mode 100644
+index 0000000..0a1e780
+--- /dev/null
++++ b/packages/app/src/plugins/use-home-plugin.ts
+@@ -0,0 +1,10 @@
++import { useHosts } from "@/runtime/host-runtime";
++import { splitHome } from "./bundled";
++import { useInstalledPlugins } from "./registry";
++
++/** Whether this page's home server runs our plugin, where the sidebar is about projects. */
++export function useHomePlugin(): boolean {
++  const hosts = useHosts();
++  const installed = useInstalledPlugins();
++  return splitHome(hosts, installed).plugin !== null;
++}
 diff --git a/packages/app/src/projects/sandboxes-going.test.ts b/packages/app/src/projects/sandboxes-going.test.ts
-index 12b8c76..9723087 100644
+index 7fe2da6..b9eb6ba 100644
 --- a/packages/app/src/projects/sandboxes-going.test.ts
 +++ b/packages/app/src/projects/sandboxes-going.test.ts
-@@ -8,17 +8,17 @@ const sandbox = (label: string, howLong = "") => ({ id: label, label, kept: howL
+@@ -8,18 +8,23 @@ const sandbox = (label: string, howLong = "") => ({ id: label, label, kept: howL
  it("says what happens to the files of the sandboxes that go", () => {
    expect(withSandboxesGoing(does, plain, [], false)).toBe(does);
    expect(withSandboxesGoing(does, plain, [sandbox("one", " for 1 day")], false)).toBe(
@@ -423,16 +382,23 @@ index 12b8c76..9723087 100644
 -    'This will remove the project from Paseo.\n\nThe sandbox and its files go too. You can restore it under "Kept disks".',
 +    'This will remove the project from Paseo.\n\nThe sandbox and its files go too. You can restore it under "Deleted sandboxes".',
    );
-   const both = "It is removed from both, and its files stay in both. Its chats don't come back.";
+   const chats = "Adding the project again doesn't bring its chats back.";
+   const both = "It is removed from both, and its files stay in both.";
    expect(
-     withSandboxesGoing(`${does}\n\n${both}`, plain, [sandbox("one"), sandbox("two")], true),
+-    withSandboxesGoing(`${does}\n\n${chats}\n\n${both}`, plain, [sandbox("one"), sandbox("two")], true),
++    withSandboxesGoing(
++      `${does}\n\n${chats}\n\n${both}`,
++      plain,
++      [sandbox("one"), sandbox("two")],
++      true,
++    ),
    ).toBe(
--    'This will remove the project from Paseo.\n\nIt is removed from both. Its chats don\'t come back.\n\nThe sandboxes one, two and their files go too. You can restore them under "Kept disks".',
-+    'This will remove the project from Paseo.\n\nIt is removed from both. Its chats don\'t come back.\n\nThe sandboxes one, two and their files go too. You can restore them under "Deleted sandboxes".',
+-    'This will remove the project from Paseo.\n\nAdding the project again doesn\'t bring its chats back.\n\nIt is removed from both.\n\nThe sandboxes one, two and their files go too. You can restore them under "Kept disks".',
++    'This will remove the project from Paseo.\n\nAdding the project again doesn\'t bring its chats back.\n\nIt is removed from both.\n\nThe sandboxes one, two and their files go too. You can restore them under "Deleted sandboxes".',
    );
  });
  
-@@ -28,10 +28,10 @@ it("takes back only what says that files stay", () => {
+@@ -29,10 +34,10 @@ it("takes back only what says that files stay", () => {
    const asked = `Remove "a"?\n\n${worktrees}`;
    const warned = `${worktrees}\n\nmain: unpushed commits.`;
    expect(withSandboxesGoing(warned, asked, [sandbox("one")], false)).toBe(
@@ -458,6 +424,77 @@ index 981b404..9c7410f 100644
    // The warnings can be all Paseo says, and then nothing of the files is to be taken back.
    const body = message.includes(does) ? message.replace(does, kept) : message;
    return `${body.replace(/, and its files stay in [^.]*/, "")}\n\n${subject} ${restore}`;
+diff --git a/packages/app/src/provider-selection/platform-entries.test.ts b/packages/app/src/provider-selection/platform-entries.test.ts
+new file mode 100644
+index 0000000..4b3b23f
+--- /dev/null
++++ b/packages/app/src/provider-selection/platform-entries.test.ts
+@@ -0,0 +1,26 @@
++import { expect, it } from "vitest";
++import { agentOfPlatformEntry, sayWhatTheyExtend } from "./platform-entries";
++
++it("reads the agent of a sandbox's entry from its id", () => {
++  expect(agentOfPlatformEntry("kaw-claude-a000000000001")).toBe("claude");
++  expect(agentOfPlatformEntry("kaw-codex-gpt-6")).toBe("codex");
++  for (const other of ["claude", "kaw-claude-", "kaw-gemini-x", "my-kaw-claude-x"]) {
++    expect(agentOfPlatformEntry(other)).toBeUndefined();
++  }
++});
++
++it("adds what a host leaves out, and changes nothing else", () => {
++  const entry = (provider: string, extended?: string) => ({
++    provider,
++    status: "ready" as const,
++    enabled: true,
++    ...(extended ? { extends: extended } : {}),
++  });
++  const sent = [entry("claude"), entry("kaw-claude-a000000000001"), entry("work", "claude")];
++  const said = sayWhatTheyExtend(sent);
++  expect(said.map((found) => found.extends)).toEqual([undefined, "claude", "claude"]);
++  // The same objects while the host's stay the same, which nothing is drawn anew for.
++  expect(sayWhatTheyExtend(sent)).toBe(said);
++  const plain = [entry("claude")];
++  expect(sayWhatTheyExtend(plain)).toBe(plain);
++});
+diff --git a/packages/app/src/provider-selection/platform-entries.ts b/packages/app/src/provider-selection/platform-entries.ts
+new file mode 100644
+index 0000000..9056004
+--- /dev/null
++++ b/packages/app/src/provider-selection/platform-entries.ts
+@@ -0,0 +1,33 @@
++import type { ProviderSnapshotEntry } from "@getpaseo/protocol/agent-types";
++
++/**
++ * The entries that kube-agent-workspaces adds to its sandboxes, kaw-<agent>-<account or model>, are
++ * accounts of that agent. Their id says so by itself: a sandbox's host may be from before
++ * `extends`, and the chats of a removed account have no entry any more.
++ */
++export function agentOfPlatformEntry(provider: string): string | undefined {
++  return /^kaw-(claude|codex)-./.exec(provider)?.[1];
++}
++
++export function isPlatformEntry(provider: string): boolean {
++  return agentOfPlatformEntry(provider) !== undefined;
++}
++
++// By the entries as the host sent them, which the app shares while they stay the same.
++const said = new WeakMap<ProviderSnapshotEntry[], ProviderSnapshotEntry[]>();
++
++/** The entries with the agent that each extends, also where the host leaves it out. */
++export function sayWhatTheyExtend(entries: ProviderSnapshotEntry[]): ProviderSnapshotEntry[] {
++  if (!entries.some(({ provider, extends: agent }) => !agent && isPlatformEntry(provider))) {
++    return entries;
++  }
++  let result = said.get(entries);
++  if (!result) {
++    result = entries.map((entry) => {
++      const agent = entry.extends ?? agentOfPlatformEntry(entry.provider);
++      return agent ? { ...entry, extends: agent } : entry;
++    });
++    said.set(entries, result);
++  }
++  return result;
++}
 diff --git a/packages/app/src/screens/new-workspace-screen.tsx b/packages/app/src/screens/new-workspace-screen.tsx
 index 795b752..9962ad9 100644
 --- a/packages/app/src/screens/new-workspace-screen.tsx
@@ -666,46 +703,53 @@ index 880f2de..8590ace 100644
    const handleSelectProjectOption = useCallback(
      (id: string) => {
 diff --git a/packages/app/src/screens/workspace/workspace-header-project-row.tsx b/packages/app/src/screens/workspace/workspace-header-project-row.tsx
-index ca7aa73..4579f02 100644
+index ceadda4..ac3847a 100644
 --- a/packages/app/src/screens/workspace/workspace-header-project-row.tsx
 +++ b/packages/app/src/screens/workspace/workspace-header-project-row.tsx
-@@ -3,6 +3,7 @@ import { StyleSheet } from "react-native-unistyles";
+@@ -3,7 +3,9 @@ import { StyleSheet } from "react-native-unistyles";
  import { useIsCompactFormFactor } from "@/constants/layout";
  import { HostBadge } from "@/hosts/host-badge";
  import { useHostBadges } from "@/hosts/use-host-badges";
 +import { useToldHostBadges } from "@/hosts/use-told-host-badges";
+ import { useSeveralHostsListed } from "@/hosts/use-several-hosts-listed";
++import { useHomePlugin } from "@/plugins/use-home-plugin";
  
  /**
   * Which project the workspace belongs to, and which machine it runs on. A workspace with no project
-@@ -24,7 +25,8 @@ export function WorkspaceHeaderProjectRow({
-   serverId: string;
+@@ -26,7 +28,10 @@ export function WorkspaceHeaderProjectRow({
  }) {
    const isCompact = useIsCompactFormFactor();
--  const hostBadge = useHostBadges({ enabled: isCompact }).get(serverId) ?? null;
-+  const hostBadge =
-+    useToldHostBadges(useHostBadges({ enabled: isCompact })).get(serverId) ?? null;
+   const severalHosts = useSeveralHostsListed();
+-  const hostBadge = useHostBadges({ enabled: isCompact && severalHosts }).get(serverId) ?? null;
++  // Where our plugin runs, useToldHostBadges knows better: one sandbox can hold several projects.
++  const ofSandboxes = useHomePlugin();
++  const hostBadges = useHostBadges({ enabled: isCompact && (severalHosts || ofSandboxes) });
++  const hostBadge = useToldHostBadges(hostBadges).get(serverId) ?? null;
    const showProject = subtitle !== null && (isSubtitleDistinct || isCompact);
    if (!showProject && !hostBadge) {
      return null;
 diff --git a/packages/app/src/workspace-switcher/internal/workspace-switcher-hud.tsx b/packages/app/src/workspace-switcher/internal/workspace-switcher-hud.tsx
-index 8a6723e..dc3f455 100644
+index 603a2c7..131ff3c 100644
 --- a/packages/app/src/workspace-switcher/internal/workspace-switcher-hud.tsx
 +++ b/packages/app/src/workspace-switcher/internal/workspace-switcher-hud.tsx
-@@ -27,6 +27,7 @@ import { useCompactTimeAgo } from "@/hooks/use-time-ago";
+@@ -27,7 +27,9 @@ import { useCompactTimeAgo } from "@/hooks/use-time-ago";
  import type { HostBadgeModel } from "@/hosts/appearance";
  import { HostBadge, HOST_BADGE_ICON_SIZE } from "@/hosts/host-badge";
  import { useHostBadges } from "@/hosts/use-host-badges";
 +import { useToldHostBadges } from "@/hosts/use-told-host-badges";
+ import { useSeveralHostsListed } from "@/hosts/use-several-hosts-listed";
++import { useHomePlugin } from "@/plugins/use-home-plugin";
  import {
    createChordMatcher,
    getDisplayPlatform,
-@@ -188,7 +189,9 @@ export function WorkspaceSwitcherHud() {
+@@ -188,7 +190,10 @@ export function WorkspaceSwitcherHud() {
    });
  
-   const hosts = useHosts();
--  const hostBadgeByServerId = useHostBadges({ enabled: visible && hosts.length > 1 });
+   const severalHosts = useSeveralHostsListed();
+-  const hostBadgeByServerId = useHostBadges({ enabled: visible && severalHosts });
++  const ofSandboxes = useHomePlugin();
 +  const hostBadgeByServerId = useToldHostBadges(
-+    useHostBadges({ enabled: visible && hosts.length > 1 }),
++    useHostBadges({ enabled: visible && (severalHosts || ofSandboxes) }),
 +  );
    const iconTargets = useMemo(() => {
      if (!visible) return [];

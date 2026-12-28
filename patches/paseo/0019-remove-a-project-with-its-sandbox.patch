@@ -1,8 +1,8 @@
 One dialog removes a project and, if wanted, its sandbox
 
-Base: Paseo v0.22.2, on top of 0018. Reason: removing the last project of a sandbox asked twice. The
-confirmation now has a ticked box per sandbox left without a project, stays while it works and shows
-what failed. The plugin says what can be deleted and does it (`provideSandboxes`).
+Base: lhns/paseo, v0.22.4, on top of 0018. Reason: removing the last project of a sandbox asked
+twice. The confirmation now has a ticked box per sandbox left without a project, stays while it
+works and shows what failed. The plugin says what can be deleted and does it (`provideSandboxes`).
 Apply with: git apply
 
 diff --git a/packages/app/src/plugins/new-project/host.tsx b/packages/app/src/plugins/new-project/host.tsx
@@ -61,10 +61,10 @@ index 0000000..8ab69d2
 +}));
 diff --git a/packages/app/src/projects/sandboxes-going.test.ts b/packages/app/src/projects/sandboxes-going.test.ts
 new file mode 100644
-index 0000000..12b8c76
+index 0000000..7fe2da6
 --- /dev/null
 +++ b/packages/app/src/projects/sandboxes-going.test.ts
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,38 @@
 +import { expect, it } from "vitest";
 +import { withSandboxesGoing } from "./sandboxes-going";
 +
@@ -81,11 +81,12 @@ index 0000000..12b8c76
 +  expect(withSandboxesGoing(does, plain, [sandbox("one")], false)).toBe(
 +    'This will remove the project from Paseo.\n\nThe sandbox and its files go too. You can restore it under "Kept disks".',
 +  );
-+  const both = "It is removed from both, and its files stay in both. Its chats don't come back.";
++  const chats = "Adding the project again doesn't bring its chats back.";
++  const both = "It is removed from both, and its files stay in both.";
 +  expect(
-+    withSandboxesGoing(`${does}\n\n${both}`, plain, [sandbox("one"), sandbox("two")], true),
++    withSandboxesGoing(`${does}\n\n${chats}\n\n${both}`, plain, [sandbox("one"), sandbox("two")], true),
 +  ).toBe(
-+    'This will remove the project from Paseo.\n\nIt is removed from both. Its chats don\'t come back.\n\nThe sandboxes one, two and their files go too. You can restore them under "Kept disks".',
++    'This will remove the project from Paseo.\n\nAdding the project again doesn\'t bring its chats back.\n\nIt is removed from both.\n\nThe sandboxes one, two and their files go too. You can restore them under "Kept disks".',
 +  );
 +});
 +
@@ -142,7 +143,7 @@ index 0000000..981b404
 +  return `${body.replace(/, and its files stay in [^.]*/, "")}\n\n${subject} ${restore}`;
 +}
 diff --git a/packages/app/src/projects/use-remove-project.ts b/packages/app/src/projects/use-remove-project.ts
-index 47b5bd0..9a587c6 100644
+index 25a5b8f..eeaee32 100644
 --- a/packages/app/src/projects/use-remove-project.ts
 +++ b/packages/app/src/projects/use-remove-project.ts
 @@ -1,14 +1,18 @@
@@ -164,7 +165,7 @@ index 47b5bd0..9a587c6 100644
  import { getHostRuntimeStore } from "@/runtime/host-runtime";
  import { useSessionStore } from "@/stores/session-store";
  import { confirmDialog } from "@/utils/confirm-dialog";
-@@ -273,7 +277,7 @@ function mergeTargetForcePolicies(
+@@ -283,7 +287,7 @@ function mergeTargetForcePolicies(
    return targets;
  }
  
@@ -173,7 +174,7 @@ index 47b5bd0..9a587c6 100644
    t: TFunction,
    input: {
      projectName: string;
-@@ -282,20 +286,73 @@ function confirmProjectRemoval(
+@@ -292,20 +296,73 @@ function confirmProjectRemoval(
      warnings: readonly WarnedWorkspace[];
      note?: string;
    },
@@ -252,7 +253,7 @@ index 47b5bd0..9a587c6 100644
  }
  
  async function runProjectRemovalFlow(input: {
-@@ -307,6 +364,7 @@ async function runProjectRemovalFlow(input: {
+@@ -317,6 +374,7 @@ async function runProjectRemovalFlow(input: {
    showError: (message: string) => void;
    onRemoved?: () => void;
    note?: string;
@@ -260,7 +261,7 @@ index 47b5bd0..9a587c6 100644
  }): Promise<RemoveProjectOutcome> {
    const { displayName, hosts, t, isActive, setRemoving, showError, onRemoved, note } = input;
    if (hosts.some((host) => supportsWorkspaceArchiveWarnings(host.serverId))) {
-@@ -314,71 +372,146 @@ async function runProjectRemovalFlow(input: {
+@@ -324,71 +382,146 @@ async function runProjectRemovalFlow(input: {
    }
  
    const inspected = await inspectProjectHostsForRemoval(hosts);
@@ -368,7 +369,7 @@ index 47b5bd0..9a587c6 100644
 +  ): AppConfirmInput => {
 +    const asked = { projectName: displayName, targets, supportsArchiveWarnings, warnings, note };
 +    const base = projectRemovalQuestion(t, asked);
-+    const plain = formatProjectRemoveConfirmationMessage(t, {
++    const plain = describeRemoval(t, {
        projectName: displayName,
 -      targets: retryTargets,
 -      supportsArchiveWarnings: true,
@@ -460,7 +461,7 @@ index 47b5bd0..9a587c6 100644
  }
  
  export function useRemoveProject(input: {
-@@ -427,6 +560,7 @@ export function useRemoveProject(input: {
+@@ -437,6 +570,7 @@ export function useRemoveProject(input: {
        try {
          return await runProjectRemovalFlow({
            note: removal?.note,
@@ -469,16 +470,16 @@ index 47b5bd0..9a587c6 100644
            hosts,
            t,
 diff --git a/packages/plugin/src/client/index.ts b/packages/plugin/src/client/index.ts
-index aa937b8..6ebecfa 100644
+index 0587f1c..2a16fbf 100644
 --- a/packages/plugin/src/client/index.ts
 +++ b/packages/plugin/src/client/index.ts
-@@ -221,3 +221,4 @@ export type {
+@@ -226,3 +226,4 @@ export type {
    PluginNewProjectProps,
    PluginNewProjectSource,
  } from "./new-project.js";
 +export type { PluginDeletableSandbox, PluginSandbox, PluginSandboxes } from "./sandboxes.js";
 diff --git a/packages/plugin/src/client/new-project.ts b/packages/plugin/src/client/new-project.ts
-index b225e1d..cfedc02 100644
+index d62c5c6..fcd5caa 100644
 --- a/packages/plugin/src/client/new-project.ts
 +++ b/packages/plugin/src/client/new-project.ts
 @@ -1,5 +1,6 @@
@@ -488,7 +489,7 @@ index b225e1d..cfedc02 100644
  
  /** What the New project sheet was asked for. */
  export interface PluginNewProjectInput {
-@@ -49,6 +50,8 @@ export interface PluginNewProjectProps extends PluginHostProps {
+@@ -99,6 +100,8 @@ export interface PluginNewProjectProps extends PluginHostProps {
    open(sandbox?: string): void;
    /** While a source is provided, Paseo's "Add project" sheet creates projects through it. */
    provide(source: PluginNewProjectSource | null): void;

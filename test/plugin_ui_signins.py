@@ -73,9 +73,9 @@ def sidebar(pg):
     pg.mouse.move(900, 500)
     plus = pg.locator('[data-testid^="sidebar-project-new-worktree-"]').first
     expect(plus).to_be_visible()
-    expect(plus).to_have_accessible_name("New workspace in notes")
+    expect(plus).to_have_accessible_name("Create a new workspace for notes")
     plus.hover()
-    expect(pg.get_by_text("New workspace in notes", exact=True).locator("visible=true").first).to_be_visible()
+    expect(pg.get_by_text("Create a new workspace for notes", exact=True).locator("visible=true").first).to_be_visible()
     shot(pg, "sidebar-projects")
     pg.mouse.move(900, 500)
     # Grouped otherwise there are no project rows: Paseo's '+' is there, and Paseo's word.
@@ -206,6 +206,8 @@ def accounts_in_picker(pg, api):
     pg.locator('[data-testid^="model-row-kaw-claude-a000000000002-claude-opus"]').click()
     expect(selector(pg)).to_contain_text("Work")
     open_agent(pg, "claude")
+    # Not our Paseo's own buttons beside ours.
+    expect(pg.get_by_test_id("model-accounts-manage")).to_have_count(1)
     order = pg.locator('[data-testid="model-accounts"] > *').all_inner_texts()
     assert order == ["Claude", "Work", "Provided: DeepSeek", "+ Add account"], order
     shot(pg, "two-accounts-picker")

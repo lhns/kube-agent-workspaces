@@ -1,10 +1,10 @@
 The settings pages of our plugin in Paseo's settings menu
 
-Base: Paseo v0.22.2, on top of 0013. Reason: accounts belong to the user, but the settings screens
-of a plugin show only on the plugin's page: under a host, then "Plugins", under the plugin's name
-and beside its off switch. Those of the home server's bundled plugin are now rows of their own after
-"General", with pages like Paseo's own, whichever host is chosen, and gone from the plugin's page.
-Their address and the plugin's openSettings stay.
+Base: lhns/paseo, v0.22.4, on top of 0015. Reason: accounts belong to the user, but the settings
+screens of a plugin show only on the plugin's page: under a host, then "Plugins", under the plugin's
+name and beside its off switch. Those of the home server's bundled plugin are now rows of their own
+after "General", with pages like Paseo's own, whichever host is chosen, and gone from the plugin's
+page. Their address and the plugin's openSettings stay.
 Apply with: git apply
 
 diff --git a/packages/app/src/navigation/settings-presentation/model.test.ts b/packages/app/src/navigation/settings-presentation/model.test.ts
@@ -129,7 +129,7 @@ index 0000000..00c39ba
 +  }, [hosts, plugins]);
 +}
 diff --git a/packages/app/src/screens/settings-screen.tsx b/packages/app/src/screens/settings-screen.tsx
-index 828a06f..09a4cdd 100644
+index 1fe2b93..8355839 100644
 --- a/packages/app/src/screens/settings-screen.tsx
 +++ b/packages/app/src/screens/settings-screen.tsx
 @@ -2,7 +2,7 @@ import { registerRouteLeaveGuard } from "@/navigation/route-leave-guard";
@@ -141,16 +141,16 @@ index 828a06f..09a4cdd 100644
  import type { ComponentType, ReactNode } from "react";
  import {
    Alert,
-@@ -140,6 +140,8 @@ import {
+@@ -141,6 +141,8 @@ import {
    PluginPage,
    type PluginPageSubject,
  } from "@/plugins/gallery";
 +import { PluginSettingsContent } from "@/plugins/settings";
 +import { useHomeSettingsPages, type HomeSettingsPage } from "@/plugins/settings/home-pages";
  import { HostVoicePage } from "@/screens/settings/voice/voice-page";
+ import { AccountsPage } from "@/provider-accounts";
  import ProjectsScreen from "@/screens/projects-screen";
- import ProjectSettingsScreen from "@/screens/project-settings-screen";
-@@ -922,21 +924,21 @@ function useSortedHosts(hosts: HostProfile[], localServerId: string | null): Hos
+@@ -927,21 +929,21 @@ function useSortedHosts(hosts: HostProfile[], localServerId: string | null): Hos
    return useMemo(() => orderHostsLocalFirst(hosts, localServerId), [hosts, localServerId]);
  }
  
@@ -177,7 +177,7 @@ index 828a06f..09a4cdd 100644
    const { theme, rt } = useUnistyles();
    const isCompact = useIsCompactFormFactor();
    const handlePress = useCallback(() => {
-@@ -1169,7 +1171,11 @@ function SidebarGroup({ label, children }: { label?: string; children: ReactNode
+@@ -1174,7 +1176,11 @@ function SidebarGroup({ label, children }: { label?: string; children: ReactNode
  
  interface SettingsSidebarProps {
    view: SettingsView;
@@ -189,7 +189,7 @@ index 828a06f..09a4cdd 100644
    onSelectHostSection: (section: HostSectionSlug) => void;
    onSelectHost: (serverId: string) => void;
    onAddHost: () => void;
-@@ -1180,7 +1186,10 @@ interface SettingsSidebarProps {
+@@ -1185,7 +1191,10 @@ interface SettingsSidebarProps {
  
  function SettingsSidebar({
    view,
@@ -200,7 +200,7 @@ index 828a06f..09a4cdd 100644
    onSelectHostSection,
    onSelectHost,
    onAddHost,
-@@ -1234,20 +1243,34 @@ function SettingsSidebar({
+@@ -1242,20 +1251,34 @@ function SettingsSidebar({
    if (view.kind === "host") selectedHostSection = view.section;
    if (view.kind === "project") selectedHostSection = "projects";
    if (view.kind === "provider") selectedHostSection = "providers";
@@ -244,7 +244,7 @@ index 828a06f..09a4cdd 100644
          ))}
        </SidebarGroup>
        {hasHosts ? (
-@@ -1501,13 +1524,20 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
+@@ -1509,13 +1532,20 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
    const sortedHosts = useSortedHosts(hosts, localServerId);
    const selectedSettingsHostServerId = useSettingsHostSelection();
  
@@ -266,7 +266,7 @@ index 828a06f..09a4cdd 100644
        view.kind === "pluginListing" ||
        view.kind === "provider"
      )
-@@ -1518,7 +1548,7 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
+@@ -1526,7 +1556,7 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
        hosts,
        orderedHosts: sortedHosts,
      });
@@ -275,7 +275,7 @@ index 828a06f..09a4cdd 100644
  
    const handleLanguageChange = useCallback(
      (language: AppLanguage) => {
-@@ -1593,6 +1623,14 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
+@@ -1601,6 +1631,14 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
      [guardNavigation, navigateRoute, view],
    );
  
@@ -290,7 +290,7 @@ index 828a06f..09a4cdd 100644
    // Picker: choose the host for host-section rows. If the user is already on a
    // host detail route, keep that detail section and swap only the host segment.
    const handleSelectHost = useCallback(
-@@ -1663,9 +1701,10 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
+@@ -1671,9 +1709,10 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
          router.replace(buildSettingsSectionRoute("hosts"));
          return;
        }
@@ -303,7 +303,7 @@ index 828a06f..09a4cdd 100644
  
    const handleBackToWorkspace = useCallback(() => {
      const canOpenSidebar = isCompactLayout && sortedHosts.length > 0;
-@@ -1674,6 +1713,7 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
+@@ -1682,6 +1721,7 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
  
    // A plugin's page draws its own header; the compact back header names the plugin.
    const pluginPage = useMemo((): { serverId: string; subject: PluginPageSubject } | null => {
@@ -311,7 +311,7 @@ index 828a06f..09a4cdd 100644
      if (view.kind === "plugin")
        return {
          serverId: view.serverId,
-@@ -1682,8 +1722,9 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
+@@ -1690,8 +1730,9 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
      if (view.kind === "pluginListing")
        return { serverId: view.serverId, subject: { kind: "listing", listingId: view.listingId } };
      return null;
@@ -322,7 +322,7 @@ index 828a06f..09a4cdd 100644
      // The plugin page heads itself with the plugin's name and icon.
      if (pluginPage) return undefined;
      if (view.kind === "host") {
-@@ -1725,6 +1766,7 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
+@@ -1733,6 +1774,7 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
      [handlePlaybackTest, isPlaybackTestRunning, playbackTestResult, voiceAudioEngine],
    );
  
@@ -330,7 +330,7 @@ index 828a06f..09a4cdd 100644
    const content: ReactNode = (() => {
      if (pluginPage)
        return (
-@@ -1838,7 +1880,10 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
+@@ -1846,7 +1888,10 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
          >
            <SettingsSidebar
              view={view}
@@ -341,7 +341,7 @@ index 828a06f..09a4cdd 100644
              onSelectHostSection={handleSelectHostSection}
              onSelectHost={handleSelectHost}
              onAddHost={handleAddHost}
-@@ -1861,7 +1906,10 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
+@@ -1869,7 +1914,10 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
            <WindowChromeRegion corners="top-left">
              <SettingsSidebar
                view={view}
@@ -352,7 +352,7 @@ index 828a06f..09a4cdd 100644
                onSelectHostSection={handleSelectHostSection}
                onSelectHost={handleSelectHost}
                onAddHost={handleAddHost}
-@@ -1879,7 +1927,7 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
+@@ -1887,7 +1935,7 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
            detailWidth={detailWidth}
            onBack={handleBackFromDetail}
            onRegisterBeforeLeave={registerBeforeLeave}

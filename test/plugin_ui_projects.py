@@ -55,8 +55,8 @@ def schedule_without_a_project(pg):
     grey "Create"."""
     pg.goto(ui.HOME + "/schedules")
     on(pg, "schedules-empty-new").or_(on(pg, "schedules-new")).first.click(timeout=60000)
-    offer = on(pg, "schedule-new-project")
-    expect(offer).to_be_visible()
+    offer = on(pg, "schedule-add-project")
+    expect(offer).to_have_text("New project")
     expect(on(pg, "schedule-form-submit")).to_have_count(0)
     look(pg, "schedule-without-a-project")
     offer.click()
@@ -632,10 +632,11 @@ def one_repository_in_two_sandboxes(pg):
 
 
 def remove(pg, key):
-    """Removes a project whose sandbox keeps another: nothing is asked about the sandbox."""
+    """Removes a project without workspaces, whose sandbox keeps another: nothing is asked about the
+    sandbox, and there are no chats to lose."""
     open_sidebar(pg)
     asked = ui.ask_to_remove(pg, key)
-    assert "Its chats don't come back if you add it again." in asked, asked
+    assert "Files on disk will not be changed." in asked, asked
     expect(pg.locator('[data-testid^="confirm-dialog-checkbox-"]')).to_have_count(0)
     look(pg, "remove-project")
     on_a_phone_too(pg, "remove-project")

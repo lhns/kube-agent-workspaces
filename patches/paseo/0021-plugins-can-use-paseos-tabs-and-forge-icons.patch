@@ -1,6 +1,6 @@
 Plugins can use Paseo's segmented control and forge icons
 
-Base: Paseo v0.22.2, on top of 0017. Reason: where our plugin asks for one of two things it is
+Base: lhns/paseo, v0.22.4, on top of 0020. Reason: where our plugin asks for one of two things it is
 to look like Paseo's tabs, and an account or repository on a Git server is to show that server's
 forge, with git's icon for any other. A plugin draws neither by itself.
 Apply with: git apply

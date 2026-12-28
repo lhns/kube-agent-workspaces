@@ -1,68 +1,34 @@
-Paseo's confirmations are drawn in the app, not by the browser
+A question can have checkboxes, and stay while it works
 
-Base: Paseo v0.22.2, on top of 0017. Reason: `confirmDialog` showed the browser's own confirm() box
-in the web app. Where our plugin runs, a dialog of Paseo's sheet and buttons is drawn instead, for
-every caller; it can also have checkboxes and stay while what it asked for runs. Without the plugin,
-and in the desktop and phone apps, the platform's own box stays.
+Base: lhns/paseo, v0.22.4, on top of 0017. Reason: the fork asks in dialogs of the app. 0019 needs
+more of them: a box per sandbox, and to stay while what was asked for runs and say what failed.
 Apply with: git apply
 
-diff --git a/packages/app/src/app/_layout.tsx b/packages/app/src/app/_layout.tsx
-index 64d8ef6..d541d5e 100644
---- a/packages/app/src/app/_layout.tsx
-+++ b/packages/app/src/app/_layout.tsx
-@@ -74,6 +74,7 @@ import { WorkspaceSwitchDeck } from "@/mobile-panels/switch-cover";
- import { ProviderSettingsHost } from "@/components/provider-settings-host";
- import { PluginModelAccountsHosts } from "@/plugins/model-accounts/host";
- import { PluginNewProjectHost } from "@/plugins/new-project/host";
-+import { ConfirmDialogHost } from "@/components/confirm-dialog/host";
- import { WorkspaceSetupDialog } from "@/components/workspace-setup-dialog";
- import { WorkspaceShortcutTargetsSubscriber } from "@/components/workspace-shortcut-targets-subscriber";
- import { FloatingPanelPortalHost } from "@/components/ui/floating-panel-portal";
-@@ -584,6 +585,7 @@ function AppContainer({ children, chromeEnabled: chromeEnabledOverride }: AppCon
-         <ProviderSettingsHost />
-         <PluginModelAccountsHosts />
-         <PluginNewProjectHost />
-+        <ConfirmDialogHost />
-         <WorkspaceSetupDialog />
-         <KeyboardShortcutsDialog />
-         <AppDiagnosticHost />
 diff --git a/packages/app/src/components/confirm-dialog/host.tsx b/packages/app/src/components/confirm-dialog/host.tsx
-new file mode 100644
-index 0000000..c4ec433
---- /dev/null
+index 1db3aaf..e03cb34 100644
+--- a/packages/app/src/components/confirm-dialog/host.tsx
 +++ b/packages/app/src/components/confirm-dialog/host.tsx
-@@ -0,0 +1,186 @@
+@@ -1,11 +1,12 @@
+-import { useCallback, useEffect, useMemo } from "react";
 +import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-+import { Text, View } from "react-native";
-+import { StyleSheet } from "react-native-unistyles";
-+import { AdaptiveModalSheet } from "@/components/adaptive-modal-sheet";
-+import { Button } from "@/components/ui/button";
+ import { useTranslation } from "react-i18next";
+ import { Text, View } from "react-native";
+ import { StyleSheet } from "react-native-unistyles";
+ import { AdaptiveModalSheet } from "@/components/adaptive-modal-sheet";
+ import { Button } from "@/components/ui/button";
 +import { CheckboxRow } from "@/components/ui/checkbox";
-+import { isWeb } from "@/constants/platform";
-+import { splitHome } from "@/plugins/bundled";
-+import { useInstalledPlugins } from "@/plugins/registry";
-+import { useHosts } from "@/runtime/host-runtime";
+ import { isWeb } from "@/constants/platform";
+-import { settleConfirm, useConfirmStore, type ConfirmRequest } from "./store";
 +import { settleConfirm, useConfirmStore, type ConfirmFailure, type ConfirmRequest } from "./store";
-+
-+/**
-+ * Draws what `confirmDialog` asks in the web app, where our plugin runs, in place of the browser's
-+ * own box. Mounted at the root, so that a dialog outlives the screen that asked.
-+ */
-+export function ConfirmDialogHost() {
-+  const installed = useInstalledPlugins();
-+  const hosts = useHosts();
-+  const active = useMemo(
-+    () => isWeb && splitHome(hosts, installed).plugin !== null,
-+    [hosts, installed],
-+  );
-+  useEffect(() => {
-+    useConfirmStore.setState({ active });
-+  }, [active]);
-+  const request = useConfirmStore((state) => state.queue[0]);
-+  return request ? <ConfirmDialog key={request.id} request={request} /> : null;
-+}
-+
-+export function ConfirmDialog({ request }: { request: ConfirmRequest }) {
+ 
+ /**
+  * Draws what `confirmDialog` asks in the web and desktop app, in place of the platform's box.
+@@ -23,13 +24,49 @@ export function ConfirmDialogHost() {
+ 
+ function ConfirmDialog({ request }: { request: ConfirmRequest }) {
+   const { t } = useTranslation();
+-  const cancel = useCallback(() => settleConfirm(request, false), [request]);
+-  const confirm = useCallback(() => settleConfirm(request, true), [request]);
 +  const [checked, setChecked] = useState<readonly string[]>(() =>
 +    (request.checkboxes ?? []).filter((box) => box.checked).map((box) => box.id),
 +  );
@@ -99,21 +65,23 @@ index 0000000..c4ec433
 +  const toggle = useCallback((id: string) => {
 +    setChecked((ids) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]));
 +  }, []);
+   const header = useMemo(
+     () => ({ title: request.title, titleTestID: "confirm-dialog-title" }),
+     [request.title],
+   );
+ 
++  const confirmLabel = failure?.confirmLabel ?? request.confirmLabel ?? t("common.actions.confirm");
 +
-+  const header = useMemo(() => ({ title: request.title }), [request.title]);
-+  const confirmLabel = failure?.confirmLabel ?? request.confirmLabel ?? "Confirm";
-+
-+  return (
-+    <AdaptiveModalSheet
-+      visible
-+      onClose={cancel}
-+      header={header}
-+      desktopMaxWidth={440}
-+      testID="confirm-dialog"
-+    >
-+      <Text style={styles.message} testID="confirm-dialog-message">
+   return (
+     <AdaptiveModalSheet
+       visible
+@@ -39,36 +76,103 @@ function ConfirmDialog({ request }: { request: ConfirmRequest }) {
+       testID="confirm-dialog"
+     >
+       <Text style={styles.message} testID="confirm-dialog-message">
+-        {request.message}
 +        {request.messageFor?.(checked) ?? request.message}
-+      </Text>
+       </Text>
 +      {request.checkboxes?.map((box) => (
 +        <Box
 +          key={box.id}
@@ -128,30 +96,32 @@ index 0000000..c4ec433
 +          {failure.error}
 +        </Text>
 +      ) : null}
-+      <View style={styles.actions}>
-+        <Button
-+          style={styles.action}
-+          variant="secondary"
-+          onPress={cancel}
+       <View style={styles.actions}>
+         <Button
+           style={styles.action}
+           variant="secondary"
+           onPress={cancel}
 +          disabled={busy}
-+          testID="confirm-dialog-cancel"
-+        >
-+          {failure?.cancelLabel ?? request.cancelLabel ?? "Cancel"}
-+        </Button>
-+        <Button
-+          style={styles.action}
-+          variant={request.destructive ? "destructive" : "default"}
-+          onPress={confirm}
+           testID="confirm-dialog-cancel"
+         >
+-          {request.cancelLabel ?? t("common.actions.cancel")}
++          {failure?.cancelLabel ?? request.cancelLabel ?? t("common.actions.cancel")}
+         </Button>
+         <Button
+           style={styles.action}
+           variant={request.destructive ? "destructive" : "default"}
+           onPress={confirm}
 +          loading={busy}
-+          testID="confirm-dialog-confirm"
-+        >
+           testID="confirm-dialog-confirm"
+         >
+-          {request.confirmLabel ?? t("common.actions.confirm")}
 +          {busy ? (request.busyLabel ?? confirmLabel) : confirmLabel}
-+        </Button>
-+      </View>
-+    </AdaptiveModalSheet>
-+  );
-+}
-+
+         </Button>
+       </View>
+     </AdaptiveModalSheet>
+   );
+ }
+ 
 +function Box({
 +  box,
 +  checked,
@@ -181,12 +151,12 @@ index 0000000..c4ec433
 +  );
 +}
 +
-+const styles = StyleSheet.create((theme) => ({
-+  message: {
-+    color: theme.colors.foreground,
-+    fontSize: theme.fontSize.base,
-+    lineHeight: 20,
-+  },
+ const styles = StyleSheet.create((theme) => ({
+   message: {
+     color: theme.colors.foreground,
+     fontSize: theme.fontSize.base,
+     lineHeight: 20,
+   },
 +  box: {
 +    flexDirection: "row",
 +    alignItems: "flex-start",
@@ -209,47 +179,18 @@ index 0000000..c4ec433
 +    color: theme.colors.destructive,
 +    fontSize: theme.fontSize.base,
 +  },
-+  actions: {
-+    flexDirection: "row",
-+    gap: theme.spacing[3],
-+    marginTop: theme.spacing[2],
-+  },
-+  action: {
-+    flex: 1,
-+  },
-+}));
-diff --git a/packages/app/src/components/confirm-dialog/store.test.ts b/packages/app/src/components/confirm-dialog/store.test.ts
-new file mode 100644
-index 0000000..4a1f517
---- /dev/null
-+++ b/packages/app/src/components/confirm-dialog/store.test.ts
-@@ -0,0 +1,17 @@
-+import { expect, it } from "vitest";
-+import { confirmInApp, settleConfirm, useConfirmStore } from "./store";
-+
-+it("asks in the app only where a host draws the dialog, one after the other", async () => {
-+  expect(confirmInApp({ title: "a", message: "b" })).toBeNull();
-+  useConfirmStore.setState({ active: true });
-+  const first = confirmInApp({ title: "1", message: "" });
-+  const second = confirmInApp({ title: "2", message: "" });
-+  const queue = () => useConfirmStore.getState().queue.map((request) => request.title);
-+  expect(queue()).toEqual(["1", "2"]);
-+  settleConfirm(useConfirmStore.getState().queue[0]!, true);
-+  expect(await first).toBe(true);
-+  expect(queue()).toEqual(["2"]);
-+  settleConfirm(useConfirmStore.getState().queue[0]!, false);
-+  expect(await second).toBe(false);
-+  useConfirmStore.setState({ active: false });
-+});
+   actions: {
+     flexDirection: "row",
+     gap: theme.spacing[3],
 diff --git a/packages/app/src/components/confirm-dialog/store.ts b/packages/app/src/components/confirm-dialog/store.ts
-new file mode 100644
-index 0000000..84f8873
---- /dev/null
+index ec86b53..f55c52c 100644
+--- a/packages/app/src/components/confirm-dialog/store.ts
 +++ b/packages/app/src/components/confirm-dialog/store.ts
-@@ -0,0 +1,51 @@
-+import { create } from "zustand";
-+import type { ConfirmDialogInput } from "@/utils/confirm-dialog";
-+
+@@ -1,7 +1,27 @@
+ import { create } from "zustand";
+ import type { ConfirmDialogInput } from "@/utils/confirm-dialog";
+ 
+-export interface ConfirmRequest extends ConfirmDialogInput {
 +export interface AppConfirmInput extends ConfirmDialogInput {
 +  checkboxes?: readonly { id: string; label: string; hint?: string; checked: boolean }[];
 +  /** In place of `message` where the ticked boxes change what happens. */
@@ -271,49 +212,15 @@ index 0000000..84f8873
 +}
 +
 +export interface ConfirmRequest extends AppConfirmInput {
-+  id: number;
-+  resolve: (confirmed: boolean) => void;
-+}
-+
-+interface ConfirmState {
-+  /** Whether a host is mounted to draw the dialogs. */
-+  active: boolean;
-+  queue: ConfirmRequest[];
-+}
-+
-+export const useConfirmStore = create<ConfirmState>(() => ({ active: false, queue: [] }));
-+
-+let nextId = 1;
-+
-+/** Null where no host draws the dialog: the platform's own box is then what there is. */
-+export function confirmInApp(input: AppConfirmInput): Promise<boolean> | null {
-+  if (!useConfirmStore.getState().active) return null;
-+  return new Promise<boolean>((resolve) => {
-+    const request = { ...input, id: nextId++, resolve };
-+    useConfirmStore.setState(({ queue }) => ({ queue: [...queue, request] }));
-+  });
-+}
-+
-+export function settleConfirm(request: ConfirmRequest, confirmed: boolean): void {
-+  useConfirmStore.setState(({ queue }) => ({ queue: queue.filter((r) => r.id !== request.id) }));
-+  request.resolve(confirmed);
-+}
-diff --git a/packages/app/src/utils/confirm-dialog.ts b/packages/app/src/utils/confirm-dialog.ts
-index eb6917a..cd411f7 100644
---- a/packages/app/src/utils/confirm-dialog.ts
-+++ b/packages/app/src/utils/confirm-dialog.ts
-@@ -1,4 +1,5 @@
- import { Alert } from "react-native";
-+import { confirmInApp } from "@/components/confirm-dialog/store";
- import { getDesktopHost, type DesktopDialogAskOptions } from "@/desktop/host";
- import { isNative } from "@/constants/platform";
- 
-@@ -113,7 +114,7 @@ export async function confirmDialog(input: ConfirmDialogInput): Promise<boolean>
-     return desktopResult;
-   }
- 
--  return showWebConfirmDialog(input);
-+  return confirmInApp(input) ?? showWebConfirmDialog(input);
+   id: number;
+   resolve: (confirmed: boolean) => void;
  }
+@@ -17,7 +37,7 @@ export const useConfirmStore = create<ConfirmState>(() => ({ active: false, queu
+ let nextId = 1;
  
- export const __private__ = {
+ /** Null where no host draws the dialog: the platform's own box is then what there is. */
+-export function confirmInApp(input: ConfirmDialogInput): Promise<boolean> | null {
++export function confirmInApp(input: AppConfirmInput): Promise<boolean> | null {
+   if (!useConfirmStore.getState().active) return null;
+   return new Promise<boolean>((resolve) => {
+     const request = { ...input, id: nextId++, resolve };
