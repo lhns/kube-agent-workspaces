@@ -1,0 +1,439 @@
+The chat says a sandbox's sign-ins as our plugin knows them
+
+Base: lhns/paseo, v0.22.4, on top of 0021. Reason: the fork has the notice in place of a failed
+turn's error, for accounts on the host. For a sandbox our plugin says what is wrong and what helps
+(docs/spec.md, A8), also above the message box before a message would fail, and "Choose another
+account" opens the picker. "Send again" uses the account chosen for the next message.
+Apply with: git apply
+
+diff --git a/packages/app/src/composer/index.tsx b/packages/app/src/composer/index.tsx
+index 40f5643..4672f97 100644
+--- a/packages/app/src/composer/index.tsx
++++ b/packages/app/src/composer/index.tsx
+@@ -202,6 +202,8 @@ import { useComposerForgeAutoAttach } from "./forge-auto-attach";
+ import { readClipboardImage } from "./clipboard-image";
+ import { normalizeNativePastedImages, type NativePastedFile } from "./native-pasted-image";
+ import { usePluginAttachmentPicker } from "@/plugins";
++import { SignInNotice } from "@/plugins/model-accounts/sign-in-notice";
++import { useModelAccounts } from "@/plugins/model-accounts/store";
+ import { resolveClientSlashCommand, type ClientSlashCommand } from "@/client-slash-commands";
+ import { appendWorkspaceFileAttachment } from "@/attachments/workspace-file";
+ import {
+@@ -1506,6 +1508,27 @@ function ComposerContentImpl({
+     supportsQueue,
+   );
+   const hasAgent = agentState.status !== null;
++  const modelAccounts = useModelAccounts(serverId);
++  // A sign-in that is known to be missing is said before a message fails for want of it.
++  const nextModel = useSessionStore(
++    (state) => state.sessions[serverId]?.agents.get(agentId)?.model,
++  );
++  const nextProvider = stagedSwitch?.provider ?? (hasAgent ? agentState.provider : null);
++  const draftProvider = agentControls?.selectedProvider ?? null;
++  const signInNotice = modelAccounts?.notice?.(
++    nextProvider ?? draftProvider ?? "",
++    nextProvider
++      ? (stagedSwitch?.model ?? nextModel ?? null)
++      : (agentControls?.selectedModel ?? null),
++  );
++  // Where the chat ends in a failed turn, its card says it already.
++  const saidInChat = useSessionStore((state) => {
++    const items = state.sessions[serverId]?.agentStreamTail.get(agentId) ?? [];
++    const last = items.findLast(
++      (item) => item.kind === "user_message" || item.kind === "assistant_message",
++    );
++    return last?.kind === "assistant_message" && last.text.startsWith("[System Error] ");
++  });
+ 
+   const enqueueMessage = useCallback(
+     async (text: string, queuedAttachments: ComposerAttachment[]) => {
+@@ -1604,6 +1627,11 @@ function ComposerContentImpl({
+     (payload: MessagePayload) => {
+       const outgoingAttachments = buildOutgoingAttachments(attachments);
+       if (runComposerClientCommand(payload.text, outgoingAttachments.length > 0)) return;
++      // Would fail: the text stays, and it is looked again in case that changed meanwhile.
++      if (signInNotice) {
++        modelAccounts?.refresh?.();
++        return;
++      }
+ 
+       if (blurOnSubmit) {
+         messageInputRef.current?.blur();
+@@ -1616,6 +1644,8 @@ function ComposerContentImpl({
+       buildOutgoingAttachments,
+       runComposerClientCommand,
+       sendMessageWithContent,
++      signInNotice,
++      modelAccounts,
+     ],
+   );
+ 
+@@ -2272,16 +2302,23 @@ function ComposerContentImpl({
+     ? t("composer.github.searching")
+     : t("composer.github.noResults");
+ 
++  // Where models are picked by account, the banner also says what a switch costs.
++  const switchNote = modelAccounts?.text.switching;
++  const signInNoticeNode =
++    signInNotice && !saidInChat ? (
++      <SignInNotice serverId={serverId} agentId={agentId} notice={signInNotice} />
++    ) : null;
+   const stagedSwitchBannerNode = useMemo(() => {
+     if (!stagedSwitch || !stagedProviderLabel || isStagedSwitchInFlight) return null;
+-    const message = isAgentRunning
++    const switching = isAgentRunning
+       ? t("composer.providerSwitch.switchingAfterTurn", { provider: stagedProviderLabel })
+       : t("composer.providerSwitch.switchingNextMessage", { provider: stagedProviderLabel });
++    const message = switchNote ? `${switching}. ${switchNote}` : switching;
+     return (
+       <View style={styles.stagedSwitchBanner} testID="staged-provider-switch-banner">
+         <View style={styles.stagedSwitchLabelRow}>
+           <ThemedArrowRightLeft size={ICON_SIZE.sm} uniProps={iconForegroundMutedMapping} />
+-          <Text style={styles.stagedSwitchText} numberOfLines={1}>
++          <Text style={styles.stagedSwitchText} numberOfLines={switchNote ? 3 : 1}>
+             {message}
+           </Text>
+         </View>
+@@ -2299,6 +2336,7 @@ function ComposerContentImpl({
+     handleCancelStagedSwitch,
+     isAgentRunning,
+     isStagedSwitchInFlight,
++    switchNote,
+     stagedProviderLabel,
+     stagedSwitch,
+     t,
+@@ -2405,6 +2443,7 @@ function ComposerContentImpl({
+               />
+             ) : null}
+             {isFullscreen ? null : stagedSwitchBannerNode}
++            {isFullscreen ? null : signInNoticeNode}
+             {!isFullscreen && sendErrorNode}
+ 
+             <ComposerInputCap fullscreen={isFullscreen}>
+diff --git a/packages/app/src/composer/resend.ts b/packages/app/src/composer/resend.ts
+index 85d12a5..ebeafed 100644
+--- a/packages/app/src/composer/resend.ts
++++ b/packages/app/src/composer/resend.ts
+@@ -1,12 +1,20 @@
+ import { dispatchComposerAgentMessage } from "@/composer/actions";
++import {
++  beginStagedProviderSwitch,
++  captureStagedProviderSwitch,
++  endStagedProviderSwitch,
++  settleCommittedProviderSwitch,
++  settleStagedProviderSwitch,
++} from "@/composer/provider-switch/store";
+ import { createMessageSubmissionWriter } from "@/composer/submission/writer";
+ import { getHostRuntimeStore } from "@/runtime/host-runtime";
+ import { useSessionStore } from "@/stores/session-store";
+ import type { UserMessageItem } from "@/types/stream";
++import { normalizeAgentSnapshot } from "@/utils/agent-snapshots";
+ 
+ /**
+  * Sends a message of the chat once more, with what was attached to it, after what it failed for
+- * was put right.
++ * was put right: with the provider and model chosen for the next message, where there are such.
+  */
+ export async function resendMessage(
+   serverId: string,
+@@ -16,27 +24,56 @@ export async function resendMessage(
+   const client = getHostRuntimeStore().getClient(serverId);
+   if (!client) throw new Error("not connected");
+   const agent = useSessionStore.getState().sessions[serverId]?.agents.get(agentId);
++  const staged = captureStagedProviderSwitch(serverId, agentId);
++  const sent = staged && staged.snapshot.provider !== agent?.provider ? staged : null;
+   const images = message.images ?? [];
+-  await dispatchComposerAgentMessage({
+-    client,
+-    agentId,
+-    text: message.text,
+-    attachments: [],
+-    wire: {
+-      images: images.filter((image) => image.storageType !== "daemon-upload"),
+-      attachments: [
+-        ...(message.attachments ?? []),
+-        ...images.flatMap((image) =>
+-          image.storageType === "daemon-upload"
+-            ? [{ ...image, type: "uploaded_file" as const, role: "image" as const }]
+-            : [],
+-        ),
+-      ],
+-    },
+-    submission: createMessageSubmissionWriter(serverId),
+-    currentProvider: agent?.provider ?? null,
+-    currentModel: agent?.model ?? null,
+-    waitForAgentArchiveSettled: () =>
+-      getHostRuntimeStore().whenAgentArchiveSettled(serverId, agentId),
+-  });
++  if (sent) beginStagedProviderSwitch(serverId, agentId);
++  try {
++    await dispatchComposerAgentMessage({
++      client,
++      agentId,
++      text: message.text,
++      attachments: [],
++      wire: {
++        images: images.filter((image) => image.storageType !== "daemon-upload"),
++        attachments: [
++          ...(message.attachments ?? []),
++          ...images.flatMap((image) =>
++            image.storageType === "daemon-upload"
++              ? [{ ...image, type: "uploaded_file" as const, role: "image" as const }]
++              : [],
++          ),
++        ],
++      },
++      submission: createMessageSubmissionWriter(serverId),
++      currentProvider: agent?.provider ?? null,
++      currentModel: agent?.model ?? null,
++      stagedProviderSwitch: sent?.snapshot,
++      waitForAgentArchiveSettled: () =>
++        getHostRuntimeStore().whenAgentArchiveSettled(serverId, agentId),
++      onProviderSwitchCommitted: async (switched) => {
++        if (switched) {
++          getHostRuntimeStore().tryAcceptAgentSnapshot(
++            serverId,
++            normalizeAgentSnapshot(switched, serverId),
++          );
++        }
++        if (!sent) return;
++        const settled = await settleCommittedProviderSwitch({
++          serverId,
++          agentId,
++          sentDraft: sent,
++          committedProvider: switched?.provider ?? null,
++          client,
++        });
++        if (!settled.applied) throw new Error(settled.errorMessage);
++      },
++      onProviderSwitchQueued: () => {
++        if (sent) settleStagedProviderSwitch(serverId, agentId, sent);
++      },
++      activeTurnBehavior: "interrupt",
++    });
++  } finally {
++    if (sent) endStagedProviderSwitch(serverId, agentId);
++  }
+ }
+diff --git a/packages/app/src/plugins/model-accounts/sign-in-notice.tsx b/packages/app/src/plugins/model-accounts/sign-in-notice.tsx
+new file mode 100644
+index 0000000..7c8049a
+--- /dev/null
++++ b/packages/app/src/plugins/model-accounts/sign-in-notice.tsx
+@@ -0,0 +1,188 @@
++import { useCallback, useMemo, useState } from "react";
++import { View } from "react-native";
++import { StyleSheet } from "react-native-unistyles";
++import type { PluginSignInNotice } from "@getpaseo/plugin/client";
++import { AppearanceText as Text } from "@/appearance/text";
++import { Button } from "@/components/ui/button";
++import { resendMessage } from "@/composer/resend";
++import { useStagedProviderSwitchStore } from "@/composer/provider-switch/store";
++import { useSessionStore } from "@/stores/session-store";
++import type { UserMessageItem } from "@/types/stream";
++import { toErrorMessage } from "@/utils/error-messages";
++import { openModelPicker } from "./request";
++import { useModelAccounts } from "./store";
++
++/**
++ * In the chat, in place of the error of a turn that failed for want of a sign-in; the error
++ * itself where our plugin has nothing to say about it.
++ */
++export function PluginChatNotice({
++  serverId,
++  agentId,
++  itemId,
++  text,
++  children,
++}: {
++  serverId: string;
++  agentId: string;
++  itemId: string;
++  text: string;
++  children: React.ReactNode;
++}) {
++  const accounts = useModelAccounts(serverId);
++  const agent = useSessionStore((state) => state.sessions[serverId]?.agents.get(agentId));
++  const tail = useSessionStore((state) => state.sessions[serverId]?.agentStreamTail.get(agentId));
++  const head = useSessionStore((state) => state.sessions[serverId]?.agentStreamHead.get(agentId));
++  // The message that failed, and whether nothing was sent since.
++  const { message, latest, at } = useMemo(() => {
++    const items = [...(tail ?? []), ...(head ?? [])];
++    const index = items.findIndex((item) => item.id === itemId);
++    const sent = items.slice(0, index).findLast((item) => item.kind === "user_message");
++    return {
++      message: sent as UserMessageItem | undefined,
++      at: items[index]?.timestamp.getTime() ?? 0,
++      latest: index >= 0 && !items.slice(index).some((item) => item.kind === "user_message"),
++    };
++  }, [head, itemId, tail]);
++  const staged = useStagedProviderSwitchStore((state) =>
++    state.stagedByKey.get(`${serverId}:${agentId}`),
++  );
++  const model = agent?.model ?? null;
++  const notice = agent && accounts?.notice?.(agent.provider, model, { error: text, at, latest });
++  if (!notice) return children;
++  // Another account was chosen for the next message, one that works.
++  const chosen =
++    staged &&
++    staged.provider !== agent.provider &&
++    !accounts?.notice?.(staged.provider, staged.model);
++  return (
++    <SignInNotice
++      serverId={serverId}
++      agentId={agentId}
++      notice={chosen ? { ...notice, actions: [], resend: { label: "Send again" } } : notice}
++      message={latest ? message : undefined}
++      older={!latest}
++    />
++  );
++}
++
++export function SignInNotice({
++  serverId,
++  agentId,
++  notice,
++  message,
++  older = false,
++}: {
++  serverId: string;
++  agentId: string;
++  notice: PluginSignInNotice;
++  /** What "Send again" sends. */
++  message?: UserMessageItem;
++  /** Of an earlier turn: it only says what happened. */
++  older?: boolean;
++}) {
++  const [sending, setSending] = useState(false);
++  const [problem, setProblem] = useState<string | null>(null);
++  const { resend } = notice;
++  const send = useCallback(async () => {
++    if (!message || !resend) return;
++    setSending(true);
++    setProblem(null);
++    try {
++      if (resend.switchTo) {
++        const agent = useSessionStore.getState().sessions[serverId]?.agents.get(agentId);
++        useStagedProviderSwitchStore.getState().stage(serverId, agentId, {
++          provider: resend.switchTo.provider,
++          model: resend.switchTo.model,
++          modeId: agent?.currentModeId ?? null,
++          thinkingOptionId: agent?.thinkingOptionId ?? null,
++          providerOptions: {},
++        });
++      }
++      // Stays disabled once it is sent: the message is in the chat then, and this is older.
++      await resendMessage(serverId, agentId, message);
++    } catch (error) {
++      setProblem(toErrorMessage(error));
++      setSending(false);
++    }
++  }, [agentId, message, resend, serverId]);
++  const choose = useCallback(() => openModelPicker(serverId), [serverId]);
++
++  if (older) {
++    return (
++      <View style={styles.older} testID="sign-in-notice">
++        <Text style={styles.hint}>{notice.past}</Text>
++      </View>
++    );
++  }
++  return (
++    <View style={styles.card} testID="sign-in-notice" accessibilityLiveRegion="polite">
++      <Text style={styles.title}>{notice.title}</Text>
++      {notice.hint ? <Text style={styles.hint}>{notice.hint}</Text> : null}
++      {problem ? <Text style={styles.problem}>{problem}</Text> : null}
++      <View style={styles.buttons}>
++        {notice.actions.map((action, index) => (
++          <Button
++            key={action.id}
++            size="sm"
++            variant={index === 0 ? "default" : "secondary"}
++            onPress={action.run}
++            testID={`sign-in-notice-${action.id}`}
++          >
++            {action.label}
++          </Button>
++        ))}
++        {resend && message ? (
++          <Button
++            size="sm"
++            variant={notice.actions.length ? "secondary" : "default"}
++            onPress={send}
++            disabled={sending}
++            testID="sign-in-notice-resend"
++          >
++            {resend.label}
++          </Button>
++        ) : null}
++        {notice.choose ? (
++          <Button size="sm" variant="secondary" onPress={choose} testID="sign-in-notice-choose">
++            {notice.choose}
++          </Button>
++        ) : null}
++      </View>
++    </View>
++  );
++}
++
++const styles = StyleSheet.create((theme) => ({
++  card: {
++    gap: theme.spacing[2],
++    marginVertical: theme.spacing[2],
++    padding: theme.spacing[4],
++    borderWidth: 1,
++    borderColor: theme.colors.border,
++    borderRadius: theme.borderRadius.lg,
++    backgroundColor: theme.colors.surface1,
++  },
++  older: {
++    paddingVertical: theme.spacing[2],
++  },
++  title: {
++    fontSize: theme.fontSize.base,
++    fontWeight: theme.fontWeight.medium,
++    color: theme.colors.foreground,
++  },
++  hint: {
++    fontSize: theme.fontSize.sm,
++    color: theme.colors.foregroundMuted,
++  },
++  problem: {
++    fontSize: theme.fontSize.sm,
++    color: theme.colors.statusDanger,
++  },
++  buttons: {
++    flexDirection: "row",
++    flexWrap: "wrap",
++    gap: theme.spacing[2],
++    marginTop: theme.spacing[1],
++  },
++}));
+diff --git a/packages/app/src/provider-accounts/chat-notice.tsx b/packages/app/src/provider-accounts/chat-notice.tsx
+index 6f890a9..6b2990a 100644
+--- a/packages/app/src/provider-accounts/chat-notice.tsx
++++ b/packages/app/src/provider-accounts/chat-notice.tsx
+@@ -6,6 +6,8 @@ import { StyleSheet } from "react-native-unistyles";
+ import { AppearanceText as Text } from "@/appearance/text";
+ import { Button } from "@/components/ui/button";
+ import { resendMessage } from "@/composer/resend";
++import { PluginChatNotice } from "@/plugins/model-accounts/sign-in-notice";
++import { useModelAccounts } from "@/plugins/model-accounts/store";
+ import { useSessionStore } from "@/stores/session-store";
+ import type { StreamItem, UserMessageItem } from "@/types/stream";
+ import { useAccountErrorText, useCanManageAccounts, useProviderAccounts } from "./data";
+@@ -32,7 +34,13 @@ export function ChatSignInNotice(props: ChatError) {
+   return props.text.startsWith(ERROR_PREFIX) ? <ErrorNotice {...props} /> : props.children;
+ }
+ 
+-function ErrorNotice({ serverId, agentId, itemId, text, children }: ChatError) {
++function ErrorNotice(props: ChatError) {
++  // Where our plugin has the accounts, it says what is wrong with them.
++  const byPlugin = useModelAccounts(props.serverId) !== null;
++  return byPlugin ? <PluginChatNotice {...props} /> : <OwnErrorNotice {...props} />;
++}
++
++function OwnErrorNotice({ serverId, agentId, itemId, text, children }: ChatError) {
+   const { accounts } = useProviderAccounts(serverId);
+   const provider = useSessionStore(
+     (state) => state.sessions[serverId]?.agents.get(agentId)?.provider,

@@ -1,54 +1,35 @@
-Each agent once in a sandbox's Providers settings
+No accounts among a sandbox's providers
 
-Base: Paseo v0.22.2, on top of 0032. Reason: the platform writes an entry per account (kaw-), since Paseo
-binds models and keys to a provider, and Settings listed each as a provider of its own. A sandbox lists
-its installed agents, has no "Add provider", and says where the accounts are. The switch of an agent
-with such entries is gone while it is on: off would leave the accounts on.
+Base: lhns/paseo, v0.22.4, on top of 0032. Reason: the fork lists each agent once with its accounts
+below it. In a sandbox the platform writes those entries, and an account is no provider
+(docs/spec.md, A4): it lists only its installed agents, has no "Add provider", and says where the
+accounts are. The switch of an agent with accounts is gone while it is on: off would leave the
+accounts on.
 Apply with: git apply
 
-diff --git a/packages/app/src/agent-controls/policy.ts b/packages/app/src/agent-controls/policy.ts
-index 773ec86..440a090 100644
---- a/packages/app/src/agent-controls/policy.ts
-+++ b/packages/app/src/agent-controls/policy.ts
-@@ -5,14 +5,22 @@ export const FAST_MODE_FEATURE_ID = "fast_mode";
- export const SPEED_FEATURE_ID = "service_tier";
- 
- /**
-- * The controls of a provider's agent that do something. A sandbox's entries for accounts and
-- * provided models (kaw-) go through LiteLLM, where Fast mode changes nothing.
-+ * A sandbox's entry for an account or a provided model (kaw-). Paseo binds models and keys to a
-+ * provider, so the platform writes these; to the user they are no providers of their own.
-+ */
-+export function isPlatformEntry(provider: string): boolean {
-+  return provider.startsWith("kaw-");
-+}
-+
-+/**
-+ * The controls of a provider's agent that do something. A platform entry goes through LiteLLM,
-+ * where Fast mode changes nothing.
-  */
- export function workingControls<Control extends { key: string }>(
-   provider: string | null | undefined,
-   controls: Control[],
- ): Control[] {
--  return provider?.startsWith("kaw-")
-+  return provider && isPlatformEntry(provider)
-     ? controls.filter((control) => control.key !== FAST_MODE_FEATURE_ID)
-     : controls;
- }
 diff --git a/packages/app/src/components/model-browser-panes.tsx b/packages/app/src/components/model-browser-panes.tsx
-index 250f91a..924e86c 100644
+index f7d5a1f..daa04fe 100644
 --- a/packages/app/src/components/model-browser-panes.tsx
 +++ b/packages/app/src/components/model-browser-panes.tsx
-@@ -77,6 +77,7 @@ import type { ModelFoldKind } from "@/provider-selection/model-curation";
- import type { ProviderSelectorProvider } from "@/provider-selection/provider-selection";
+@@ -73,11 +73,16 @@ import { KeyboardToggleClose } from "@/hooks/use-keyboard-toggle";
+ import { useCurrentOverlayLayer } from "@/lib/overlay-root";
+ import type { ModelFoldKind } from "@/provider-selection/model-curation";
+ import { PickerSignIn, usePickerAccounts } from "@/provider-accounts";
+-import { ManageAccounts, ModelAccountInstead, PluginAccountBar } from "@/plugins/model-accounts/bar";
++import {
++  ManageAccounts,
++  ModelAccountInstead,
++  PluginAccountBar,
++} from "@/plugins/model-accounts/bar";
+ import { switchAccount } from "@/plugins/model-accounts/grouping";
  import { useModelAccounts } from "@/plugins/model-accounts/store";
+ import { useGroupedModels, useRefreshOnOpen } from "@/plugins/model-accounts/use-accounts";
+ import { groupProviderAccounts, pickAccountModel } from "@/provider-selection/provider-accounts";
++import { isPlatformEntry } from "@/provider-selection/platform-entries";
+ import type { ProviderSelectorProvider } from "@/provider-selection/provider-selection";
  import { useProviderSettingsStore } from "@/stores/provider-settings-store";
-+import { isPlatformEntry } from "@/agent-controls/policy";
  import { ICON_SIZE, type Theme } from "@/styles/theme";
- 
- const TWO_PANE_WIDTH = 560;
-@@ -931,6 +932,7 @@ export function CustomizeProviderButton({
+@@ -956,6 +961,7 @@ export function CustomizeProviderButton({
        .getState()
        .open({ serverId, provider: providerId, overlayParentLayer });
    }, [overlayParentLayer, providerId, serverId]);
@@ -57,18 +38,18 @@ index 250f91a..924e86c 100644
      <Button
        variant="ghost"
 diff --git a/packages/app/src/components/model-browser.tsx b/packages/app/src/components/model-browser.tsx
-index 511379a..358e7f2 100644
+index 59837ee..d3c56a4 100644
 --- a/packages/app/src/components/model-browser.tsx
 +++ b/packages/app/src/components/model-browser.tsx
 @@ -78,6 +78,7 @@ import {
+   type ProviderSelectionModelRow,
    type ProviderSelectorProvider,
  } from "@/provider-selection/provider-selection";
++import { isPlatformEntry } from "@/provider-selection/platform-entries";
  import { useProviderSettingsStore } from "@/stores/provider-settings-store";
-+import { isPlatformEntry } from "@/agent-controls/policy";
  import { useCurrentOverlayLayer } from "@/lib/overlay-root";
  import { ICON_SIZE, type Theme } from "@/styles/theme";
- import {
-@@ -135,6 +136,7 @@ function ProviderSettingsAction({
+@@ -136,6 +137,7 @@ function ProviderSettingsAction({
      if (!serverId) return;
      useProviderSettingsStore.getState().open({ serverId, provider, overlayParentLayer });
    }, [overlayParentLayer, provider, serverId]);
@@ -158,12 +139,12 @@ index 0000000..611939d
 +});
 diff --git a/packages/app/src/provider-settings/internal/platform-entries.ts b/packages/app/src/provider-settings/internal/platform-entries.ts
 new file mode 100644
-index 0000000..b61e8e9
+index 0000000..ba7e822
 --- /dev/null
 +++ b/packages/app/src/provider-settings/internal/platform-entries.ts
-@@ -0,0 +1,23 @@
+@@ -0,0 +1,24 @@
 +import type { ProviderInstallationInspection } from "@getpaseo/protocol/messages";
-+import { isPlatformEntry } from "@/agent-controls/policy";
++import { agentOfPlatformEntry, isPlatformEntry } from "@/provider-selection/platform-entries";
 +import type { ProviderEntry } from "./provider-config";
 +
 +/** Whether a sandbox lists this provider: each agent once, and only those it has. */
@@ -182,7 +163,8 @@ index 0000000..b61e8e9
 + */
 +export function switchMisleads(entry: ProviderEntry, entries: readonly ProviderEntry[]): boolean {
 +  return (
-+    entry.enabled && entries.some(({ provider }) => provider.startsWith(`kaw-${entry.provider}-`))
++    entry.enabled &&
++    entries.some(({ provider }) => agentOfPlatformEntry(provider) === entry.provider)
 +  );
 +}
 diff --git a/packages/app/src/provider-settings/internal/provider-detail.tsx b/packages/app/src/provider-settings/internal/provider-detail.tsx
@@ -216,15 +198,14 @@ index d4b583d..2ccf704 100644
      <View style={settingsStyles.section}>
        <SettingsCard>
 diff --git a/packages/app/src/provider-settings/internal/provider-list.tsx b/packages/app/src/provider-settings/internal/provider-list.tsx
-index d53d7bb..7bf5e9a 100644
+index b112cf1..e6163d0 100644
 --- a/packages/app/src/provider-settings/internal/provider-list.tsx
 +++ b/packages/app/src/provider-settings/internal/provider-list.tsx
-@@ -3,15 +3,24 @@ import { useCallback, useMemo, useState } from "react";
+@@ -3,16 +3,25 @@ import { useCallback, useMemo, useState } from "react";
  import { useTranslation } from "react-i18next";
  import { View } from "react-native";
  import { StyleSheet } from "react-native-unistyles";
 -import { useProviderInstallation } from "@/components/provider-installation";
-+import { isPlatformEntry } from "@/agent-controls/policy";
 +import { AppearanceText as Text } from "@/appearance/text";
 +import {
 +  useProviderInspections,
@@ -237,15 +218,17 @@ index d53d7bb..7bf5e9a 100644
  import { useProvidersSnapshot } from "@/hooks/use-providers-snapshot";
 +import { useIsSandbox, useSandboxesEntry } from "@/hosts/work-hosts";
 +import { useModelAccounts } from "@/plugins/model-accounts/store";
++import { isPlatformEntry } from "@/provider-selection/platform-entries";
  import { useHostRuntimeIsConnected } from "@/runtime/host-runtime";
  import { createCardRowGeometry } from "@/components/ui/control-geometry";
  import { buildProviderDefinitions } from "@/utils/provider-definitions";
  import { AddProviderSheet } from "./add-provider-sheet";
+ import { arrangeProviderList } from "./list-arrangement";
 +import { listedInSandbox, switchMisleads } from "./platform-entries";
  import { useProviderConfigActions, type ProviderEntry } from "./provider-config";
  import { ProviderGlyph } from "./provider-glyph";
  import { ProviderNotice } from "./provider-notice";
-@@ -34,6 +43,13 @@ export function ProviderList({ serverId, onOpenProvider, sheetFrame }: ProviderL
+@@ -35,6 +44,13 @@ export function ProviderList({ serverId, onOpenProvider, sheetFrame }: ProviderL
    const { entries, isLoading } = useProvidersSnapshot(serverId);
    const { setEnabled, togglingProviderId } = useProviderConfigActions(serverId);
    const definitions = useMemo(() => buildProviderDefinitions(entries), [entries]);
@@ -259,7 +242,7 @@ index d53d7bb..7bf5e9a 100644
    const [adding, setAdding] = useState(false);
    const openAdd = useCallback(() => setAdding(true), []);
    const closeAdd = useCallback(() => setAdding(false), []);
-@@ -47,7 +63,7 @@ export function ProviderList({ serverId, onOpenProvider, sheetFrame }: ProviderL
+@@ -48,7 +64,7 @@ export function ProviderList({ serverId, onOpenProvider, sheetFrame }: ProviderL
  
    const addButton = useMemo(
      () =>
@@ -268,7 +251,7 @@ index d53d7bb..7bf5e9a 100644
          <Button
            variant="ghost"
            leftIcon={Plus}
-@@ -58,13 +74,13 @@ export function ProviderList({ serverId, onOpenProvider, sheetFrame }: ProviderL
+@@ -59,18 +75,24 @@ export function ProviderList({ serverId, onOpenProvider, sheetFrame }: ProviderL
            {t("settings.providers.list.add")}
          </Button>
        ) : null,
@@ -283,25 +266,28 @@ index d53d7bb..7bf5e9a 100644
 +  } else if (isLoading || pluginLoading || !inspections) {
      body = <ProviderRowsSkeleton />;
    } else {
++    const shown = inSandbox
++      ? definitions.filter(({ id }) => {
++          const entry = entries?.find((candidate) => candidate.provider === id);
++          return entry && listedInSandbox(entry, inspections.get(id));
++        })
++      : definitions;
      body = (
-@@ -72,6 +88,7 @@ export function ProviderList({ serverId, onOpenProvider, sheetFrame }: ProviderL
-         {definitions.map((definition) => {
-           const entry = entries?.find((candidate) => candidate.provider === definition.id);
-           if (!entry) return null;
-+          if (inSandbox && !listedInSandbox(entry, inspections.get(entry.provider))) return null;
-           return (
-             <ListedProvider
-               key={definition.id}
-@@ -79,16 +96,19 @@ export function ProviderList({ serverId, onOpenProvider, sheetFrame }: ProviderL
-               entry={entry}
-               label={definition.label}
-               toggling={togglingProviderId === definition.id}
-+              fixed={inSandbox && switchMisleads(entry, entries ?? [])}
-               onOpen={onOpenProvider}
-               onToggle={setEnabled}
-             />
-           );
-         })}
+       <SettingsCard testID="provider-list">
+-        {arrangeProviderList(definitions, entries ?? []).map((row) => (
++        {arrangeProviderList(shown, entries ?? []).map((row) => (
+           <ListedProvider
+             key={row.entry.provider}
+             serverId={serverId}
+@@ -79,15 +101,18 @@ export function ProviderList({ serverId, onOpenProvider, sheetFrame }: ProviderL
+             accessibleName={row.fullLabel}
+             nested={row.nested}
+             toggling={togglingProviderId === row.entry.provider}
++            fixed={inSandbox && switchMisleads(row.entry, entries ?? [])}
+             onOpen={onOpenProvider}
+             onToggle={setEnabled}
+           />
+         ))}
 -        <SettingsAddRow
 -          label={t("settings.providers.addProvider")}
 -          onPress={openAdd}
@@ -317,7 +303,7 @@ index d53d7bb..7bf5e9a 100644
        </SettingsCard>
      );
    }
-@@ -101,8 +121,9 @@ export function ProviderList({ serverId, onOpenProvider, sheetFrame }: ProviderL
+@@ -100,8 +125,9 @@ export function ProviderList({ serverId, onOpenProvider, sheetFrame }: ProviderL
          testID="host-page-providers-card"
        >
          {body}
@@ -328,7 +314,7 @@ index d53d7bb..7bf5e9a 100644
          <AddProviderSheet
            serverId={serverId}
            visible={adding}
-@@ -115,12 +136,32 @@ export function ProviderList({ serverId, onOpenProvider, sheetFrame }: ProviderL
+@@ -114,6 +140,25 @@ export function ProviderList({ serverId, onOpenProvider, sheetFrame }: ProviderL
    );
  }
  
@@ -354,22 +340,23 @@ index d53d7bb..7bf5e9a 100644
  /** A row reads its provider's installation itself; the detail shares the same requests. */
  function ListedProvider({
    serverId,
-   entry,
-   label,
+@@ -122,6 +167,7 @@ function ListedProvider({
+   accessibleName,
+   nested,
    toggling,
 +  fixed,
    onOpen,
    onToggle,
  }: {
-@@ -128,6 +169,7 @@ function ListedProvider({
-   entry: ProviderEntry;
-   label: string;
+@@ -131,6 +177,7 @@ function ListedProvider({
+   accessibleName: string;
+   nested: boolean;
    toggling: boolean;
 +  fixed: boolean;
    onOpen: (provider: string) => void;
    onToggle: (provider: string, enabled: boolean) => void;
  }) {
-@@ -148,6 +190,7 @@ function ListedProvider({
+@@ -153,6 +200,7 @@ function ListedProvider({
        summary={readRowSummary(entry, installation)}
        enabled={entry.enabled}
        toggling={toggling}
@@ -377,7 +364,7 @@ index d53d7bb..7bf5e9a 100644
        onOpen={onOpen}
        onToggle={onToggle}
      />
-@@ -177,6 +220,17 @@ function ProviderRowsSkeleton() {
+@@ -182,6 +230,17 @@ function ProviderRowsSkeleton() {
  }
  
  const styles = StyleSheet.create((theme) => ({
@@ -396,10 +383,10 @@ index d53d7bb..7bf5e9a 100644
    skeletonContent: {
      flex: 1,
 diff --git a/packages/app/src/provider-settings/internal/provider-row.tsx b/packages/app/src/provider-settings/internal/provider-row.tsx
-index d69a222..023bfbd 100644
+index 1ab1fdd..fc2a783 100644
 --- a/packages/app/src/provider-settings/internal/provider-row.tsx
 +++ b/packages/app/src/provider-settings/internal/provider-row.tsx
-@@ -13,6 +13,8 @@ export interface ProviderRowProps {
+@@ -19,6 +19,8 @@ export interface ProviderRowProps {
    enabled: boolean;
    /** The Enabled switch is being saved. */
    toggling: boolean;
@@ -408,7 +395,7 @@ index d69a222..023bfbd 100644
    onOpen: (provider: string) => void;
    onToggle: (provider: string, enabled: boolean) => void;
  }
-@@ -28,6 +30,7 @@ export function ProviderRow({
+@@ -36,6 +38,7 @@ export function ProviderRow({
    summary,
    enabled,
    toggling,
@@ -416,7 +403,7 @@ index d69a222..023bfbd 100644
    onOpen,
    onToggle,
  }: ProviderRowProps) {
-@@ -38,7 +41,7 @@ export function ProviderRow({
+@@ -46,7 +49,7 @@ export function ProviderRow({
      [onToggle, provider],
    );
    const hint = describeRowSummary(summary, t);

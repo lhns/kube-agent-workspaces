@@ -1,14 +1,18 @@
 No Fast switch where it does nothing
 
-Base: Paseo v0.22.2, on top of 0031. Reason: the entries for accounts and provided models (kaw-) go through
-LiteLLM, where Paseo's Fast mode changes nothing.
+Base: lhns/paseo, v0.22.4, on top of 0031. Reason: a sandbox's entries for accounts and provided
+models (kaw-) go through LiteLLM, where Paseo's Fast mode changes nothing.
 Apply with: git apply
 
 diff --git a/packages/app/src/agent-controls/policy.ts b/packages/app/src/agent-controls/policy.ts
-index 89a4a86..773ec86 100644
+index 89a4a86..af523b5 100644
 --- a/packages/app/src/agent-controls/policy.ts
 +++ b/packages/app/src/agent-controls/policy.ts
-@@ -4,6 +4,19 @@ export const PLAN_MODE_FEATURE_ID = "plan_mode";
+@@ -1,9 +1,23 @@
+ import type { AgentMode } from "@getpaseo/protocol/agent-types";
++import { isPlatformEntry } from "@/provider-selection/platform-entries";
+ 
+ export const PLAN_MODE_FEATURE_ID = "plan_mode";
  export const FAST_MODE_FEATURE_ID = "fast_mode";
  export const SPEED_FEATURE_ID = "service_tier";
  
@@ -20,7 +24,7 @@ index 89a4a86..773ec86 100644
 +  provider: string | null | undefined,
 +  controls: Control[],
 +): Control[] {
-+  return provider?.startsWith("kaw-")
++  return provider && isPlatformEntry(provider)
 +    ? controls.filter((control) => control.key !== FAST_MODE_FEATURE_ID)
 +    : controls;
 +}
@@ -76,7 +80,7 @@ index a22df11..a6b0826 100644
 +  });
 +});
 diff --git a/packages/app/src/utils/agent-snapshots.ts b/packages/app/src/utils/agent-snapshots.ts
-index c03b9bb..e5a6d93 100644
+index 1e6af20..8cabea9 100644
 --- a/packages/app/src/utils/agent-snapshots.ts
 +++ b/packages/app/src/utils/agent-snapshots.ts
 @@ -1,3 +1,4 @@
@@ -84,7 +88,7 @@ index c03b9bb..e5a6d93 100644
  import type { AgentSnapshotPayload } from "@getpaseo/protocol/messages";
  import type { AgentPermissionRequest } from "@getpaseo/protocol/agent-types";
  import { getParentAddressFromLabels } from "@getpaseo/protocol/agent-labels";
-@@ -154,7 +155,7 @@ export function normalizeAgentSnapshot(snapshot: AgentSnapshotPayload, serverId:
+@@ -155,7 +156,7 @@ export function normalizeAgentSnapshot(snapshot: AgentSnapshotPayload, serverId:
      workspaceId: snapshot.workspaceId,
      model: snapshot.model ?? null,
      options: snapshot.options,

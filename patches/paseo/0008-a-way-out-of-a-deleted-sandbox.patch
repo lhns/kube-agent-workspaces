@@ -1,8 +1,8 @@
 A way out of the page of a sandbox that no longer exists.
 
-Base: Paseo v0.22.2, on top of 0007. Reason: Back, or another tab, can lead to a deleted sandbox. Its
-page waited forever, without a sidebar. A message with a button, not a redirect: one that is only
-unreachable for a moment must not lose its page.
+Base: lhns/paseo, v0.22.4, on top of 0006. Reason: Back, or another tab, can lead to a deleted
+sandbox. Its page waited forever, without a sidebar. A message with a button, not a redirect: one
+that is only unreachable for a moment must not lose its page.
 Apply with: git apply
 
 diff --git a/packages/app/src/app/h/[serverId]/_layout.tsx b/packages/app/src/app/h/[serverId]/_layout.tsx

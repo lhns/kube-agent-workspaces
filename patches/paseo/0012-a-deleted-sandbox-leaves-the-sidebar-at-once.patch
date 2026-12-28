@@ -1,6 +1,6 @@
 A sandbox being deleted leaves the sidebar at once.
 
-Base: Paseo v0.22.2, on top of 0011. Reason: ADR 0030. The home server lists a deleted sandbox
+Base: lhns/paseo, v0.22.4, on top of 0011. Reason: ADR 0030. The home server lists a deleted sandbox
 for up to a minute, and its project stayed in the sidebar, looking as if Delete had not worked.
 Apply with: git apply
 

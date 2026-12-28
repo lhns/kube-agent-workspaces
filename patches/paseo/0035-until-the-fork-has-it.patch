@@ -1,0 +1,61 @@
+"Done" is the main button, and a project's "+" names its project
+
+Base: lhns/paseo, v0.22.4, on top of 0034. Reason: both are general and were so here before. Goes
+once the fork has them.
+Apply with: git apply
+
+diff --git a/packages/app/src/components/sidebar/sidebar-group-header.tsx b/packages/app/src/components/sidebar/sidebar-group-header.tsx
+index 45d23ea..797c61c 100644
+--- a/packages/app/src/components/sidebar/sidebar-group-header.tsx
++++ b/packages/app/src/components/sidebar/sidebar-group-header.tsx
+@@ -149,8 +149,11 @@ export function SidebarGroupNewWorkspaceButton({
+   onPress,
+   visible,
+   testID,
++  tooltip,
+ }: {
+   accessibilityLabel: string;
++  /** What the tooltip says, if not just "New workspace". */
++  tooltip?: string;
+   onPress: () => void;
+   visible: boolean;
+   testID: string;
+@@ -200,7 +203,7 @@ export function SidebarGroupNewWorkspaceButton({
+         <TooltipContent side="bottom" align="center" offset={8}>
+           <View style={newWorkspaceStyles.tooltipRow}>
+             <Text style={newWorkspaceStyles.tooltipText}>
+-              {t("sidebar.workspace.actions.newWorkspace")}
++              {tooltip ?? t("sidebar.workspace.actions.newWorkspace")}
+             </Text>
+           </View>
+         </TooltipContent>
+diff --git a/packages/app/src/components/sidebar/workspaces/internal/sidebar-header.tsx b/packages/app/src/components/sidebar/workspaces/internal/sidebar-header.tsx
+index 89241f4..85df35f 100644
+--- a/packages/app/src/components/sidebar/workspaces/internal/sidebar-header.tsx
++++ b/packages/app/src/components/sidebar/workspaces/internal/sidebar-header.tsx
+@@ -559,6 +559,7 @@ function GroupHeaderBody({
+               accessibilityLabel={createAccessibilityLabel}
+               onPress={handleCreate}
+               visible={inProject || isHovered || revealsWithoutHover}
++              tooltip={inProject ? createAccessibilityLabel : undefined}
+               testID={create.testID}
+             />
+           ) : null}
+diff --git a/packages/app/src/composer/agent-controls/agent-settings-drawer.tsx b/packages/app/src/composer/agent-controls/agent-settings-drawer.tsx
+index 84d062a..9eeec2c 100644
+--- a/packages/app/src/composer/agent-controls/agent-settings-drawer.tsx
++++ b/packages/app/src/composer/agent-controls/agent-settings-drawer.tsx
+@@ -272,7 +272,12 @@ export function AgentSettingsDrawer({
+       case "home":
+         // Changes apply as they are made: this only closes.
+         return (
+-          <Button style={styles.done} onPress={close} testID="agent-settings-done">
++          <Button
++            variant="default"
++            style={styles.done}
++            onPress={close}
++            testID="agent-settings-done"
++          >
+             {t("settings.shortcuts.actions.done")}
+           </Button>
+         );

@@ -1,8 +1,8 @@
 Plugins can use Paseo's own button
 
-Base: Paseo v0.22.2, on top of 0016. Reason: our plugin's buttons are to look and behave like
-Paseo's beside them, and a plugin's theme lacks the colours to draw them. It has one more variant, "remove": red text on
-a ghost button, as Paseo's settings ask before they remove.
+Base: lhns/paseo, v0.22.4, on top of 0016. Reason: our plugin's buttons are to look and behave like
+Paseo's beside them, and a plugin's theme lacks the colours to draw them. It has one more variant,
+"remove": red text on a ghost button, as Paseo's settings ask before they remove.
 Apply with: git apply
 
 diff --git a/packages/app/src/plugins/react-native/button.tsx b/packages/app/src/plugins/react-native/button.tsx

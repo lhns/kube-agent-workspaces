@@ -1,9 +1,7 @@
 Removing a project works out which sandboxes it leaves without one.
 
-Base: Paseo v0.22.2, on top of 0008. Reason: "Remove project" left a sandbox behind without saying
-so. Where the plugin runs, the confirmation says that the chats don't come back, and names the
-sandboxes when the project is in several. The sandboxes left without a project are what 0019 offers
-to delete in the same dialog.
+Base: lhns/paseo, v0.22.4, on top of 0008. Reason: the confirmation names the sandboxes when the
+project is in several, and 0019 offers to delete those left without a project in the same dialog.
 Apply with: git apply
 
 diff --git a/packages/app/src/hosts/work-hosts.ts b/packages/app/src/hosts/work-hosts.ts
@@ -49,7 +47,7 @@ index 82553cf..9b22007 100644
      openSandboxes: plugin ? open : null,
      loading: waiting && !waitedEnough,
 diff --git a/packages/app/src/plugins/bundled.test.ts b/packages/app/src/plugins/bundled.test.ts
-index c2bef7c..e61acf5 100644
+index c2bef7c..4c8bad1 100644
 --- a/packages/app/src/plugins/bundled.test.ts
 +++ b/packages/app/src/plugins/bundled.test.ts
 @@ -1,5 +1,5 @@
@@ -59,7 +57,7 @@ index c2bef7c..e61acf5 100644
  
  afterEach(() => vi.unstubAllGlobals());
  
-@@ -45,3 +45,40 @@ it("keeps a host that didn't serve the page, even with our plugin", () => {
+@@ -45,3 +45,39 @@ it("keeps a host that didn't serve the page, even with our plugin", () => {
    const split = splitHome([direct("home", "elsewhere:6767"), via], [plugin]);
    expect(ids(split.work)).toEqual(["home", "box"]);
  });
@@ -79,8 +77,7 @@ index c2bef7c..e61acf5 100644
 +      projectIds: () => ["a", "a"],
 +      ...over,
 +    });
-+  const chats = "Its chats don't come back if you add it again.";
-+  expect(removal()).toEqual({ emptied: ["one"], note: chats });
++  expect(removal()).toEqual({ emptied: ["one"], note: "" });
 +  // Another project stays, or nothing is known.
 +  expect(removal({ projectIds: () => ["a", "b"] }).emptied).toEqual([]);
 +  expect(removal({ projectIds: () => ["a", null] }).emptied).toEqual([]);
@@ -91,7 +88,7 @@ index c2bef7c..e61acf5 100644
 +  });
 +  expect(two.emptied).toEqual(["one"]);
 +  expect(two.note).toBe(
-+    `It is in 2 sandboxes: one, two. It is removed from both, and its files stay in both. ${chats}`,
++    "It is in 2 sandboxes: one, two. It is removed from both, and its files stay in both.",
 +  );
 +  expect(removal({ targets: ["one", "two", "three"].map(target) }).note).toContain(
 +    "It is removed from all of them",
@@ -101,10 +98,10 @@ index c2bef7c..e61acf5 100644
 +  expect(removal({ hosts: [own] })).toEqual({ emptied: [], note: "" });
 +});
 diff --git a/packages/app/src/plugins/bundled.ts b/packages/app/src/plugins/bundled.ts
-index 5a25c1d..5efc927 100644
+index 5a25c1d..3dc1920 100644
 --- a/packages/app/src/plugins/bundled.ts
 +++ b/packages/app/src/plugins/bundled.ts
-@@ -34,3 +34,42 @@ export function splitHome<
+@@ -34,3 +34,39 @@ export function splitHome<
    const plugin = plugins.find((p) => p.serverId === home && p.id === BUNDLED_PLUGIN_ID) ?? null;
    return { home, plugin, work: plugin ? hosts.filter((host) => host.serverId !== home) : hosts };
  }
@@ -136,19 +133,16 @@ index 5a25c1d..5efc927 100644
 +    const ids = input.projectIds(target.serverId);
 +    return ids.length > 0 && ids.every((id) => id === target.projectId);
 +  });
-+  const note: string[] = [];
++  let note = "";
 +  if (inSandboxes.length > 1) {
 +    const all = inSandboxes.length === 2 ? "both" : "all of them";
 +    const names = inSandboxes.map((target) => target.label).join(", ");
-+    note.push(
-+      `It is in ${inSandboxes.length} sandboxes: ${names}. It is removed from ${all}, and its files stay in ${all}.`,
-+    );
++    note = `It is in ${inSandboxes.length} sandboxes: ${names}. It is removed from ${all}, and its files stay in ${all}.`;
 +  }
-+  if (inSandboxes.length > 0) note.push("Its chats don't come back if you add it again.");
-+  return { emptied: emptied.map((target) => target.serverId), note: note.join(" ") };
++  return { emptied: emptied.map((target) => target.serverId), note };
 +}
 diff --git a/packages/app/src/projects/use-remove-project.ts b/packages/app/src/projects/use-remove-project.ts
-index b470324..47b5bd0 100644
+index 438eb0a..25a5b8f 100644
 --- a/packages/app/src/projects/use-remove-project.ts
 +++ b/packages/app/src/projects/use-remove-project.ts
 @@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
@@ -159,7 +153,7 @@ index b470324..47b5bd0 100644
  import {
    getCurrentProjectRemoveReadiness,
    removeProjectFromHosts,
-@@ -279,16 +280,18 @@ function confirmProjectRemoval(
+@@ -289,16 +290,18 @@ function confirmProjectRemoval(
      targets: readonly ProjectRemoveTarget[];
      supportsArchiveWarnings: boolean;
      warnings: readonly WarnedWorkspace[];
@@ -184,7 +178,7 @@ index b470324..47b5bd0 100644
      confirmLabel: t("sidebar.project.confirmations.removeConfirm"),
      cancelLabel: t("sidebar.project.confirmations.cancel"),
      destructive: true,
-@@ -303,8 +306,9 @@ async function runProjectRemovalFlow(input: {
+@@ -313,8 +316,9 @@ async function runProjectRemovalFlow(input: {
    setRemoving: (removing: boolean) => void;
    showError: (message: string) => void;
    onRemoved?: () => void;
@@ -195,7 +189,7 @@ index b470324..47b5bd0 100644
    if (hosts.some((host) => supportsWorkspaceArchiveWarnings(host.serverId))) {
      setRemoving(true);
    }
-@@ -322,6 +326,7 @@ async function runProjectRemovalFlow(input: {
+@@ -332,6 +336,7 @@ async function runProjectRemovalFlow(input: {
      targets: hosts,
      supportsArchiveWarnings: inspected.anySupportsArchiveWarnings,
      warnings: inspected.warnings,
@@ -203,7 +197,7 @@ index b470324..47b5bd0 100644
    });
    if (!confirmed || !isActive()) return "canceled";
  
-@@ -350,6 +355,7 @@ async function runProjectRemovalFlow(input: {
+@@ -360,6 +365,7 @@ async function runProjectRemovalFlow(input: {
        targets: retryTargets,
        supportsArchiveWarnings: true,
        warnings: mapBlockedHostsToWarnedWorkspaces(outcome.blockedHosts),
@@ -211,7 +205,7 @@ index b470324..47b5bd0 100644
      });
      if (!retryConfirmed || !isActive()) return "canceled";
  
-@@ -384,6 +390,7 @@ export function useRemoveProject(input: {
+@@ -394,6 +400,7 @@ export function useRemoveProject(input: {
    const { displayName, hosts, targetKey, onRemoved } = input;
    const { t } = useTranslation();
    const toast = useToast();
@@ -219,7 +213,7 @@ index b470324..47b5bd0 100644
    const [isRemoving, setIsRemoving] = useState(false);
    const isRemovingRef = useRef(false);
    const mountedRef = useRef(true);
-@@ -404,7 +411,8 @@ export function useRemoveProject(input: {
+@@ -414,7 +421,8 @@ export function useRemoveProject(input: {
      if (isRemovingRef.current) {
        return Promise.resolve("busy");
      }
@@ -229,7 +223,7 @@ index b470324..47b5bd0 100644
      const startedKey = activeTargetKeyRef.current;
      isRemovingRef.current = true;
      const isActive = () => mountedRef.current && activeTargetKeyRef.current === startedKey;
-@@ -418,6 +426,7 @@ export function useRemoveProject(input: {
+@@ -428,6 +436,7 @@ export function useRemoveProject(input: {
      return (async (): Promise<RemoveProjectOutcome> => {
        try {
          return await runProjectRemovalFlow({
@@ -237,7 +231,7 @@ index b470324..47b5bd0 100644
            displayName,
            hosts,
            t,
-@@ -436,7 +445,7 @@ export function useRemoveProject(input: {
+@@ -446,7 +455,7 @@ export function useRemoveProject(input: {
          setRemoving(false);
        }
      })();

@@ -1,13 +1,13 @@
 Show our plugin's composer items in a sandbox's composer.
 
-Base: Paseo v0.22.2, on top of 0004. Reason: ADR 0028. Signing in belongs at a sandbox's model
+Base: lhns/paseo, v0.22.4, on top of 0004. Reason: ADR 0028. Signing in belongs at a sandbox's model
 selector, but no plugin code from a sandbox runs. So the composer also shows the items of the home
-server's bundled plugin, with the sandbox as their host. Sign-in terminals get no tab.
-All plugin items take only the room Paseo's own controls leave; without room they are in the sheet.
+server's bundled plugin, with the sandbox as their host. Sign-in terminals get no tab. All plugin
+items take only the room Paseo's own controls leave; without room they are in the sheet.
 Apply with: git apply
 
 diff --git a/packages/app/src/composer/agent-controls/index.tsx b/packages/app/src/composer/agent-controls/index.tsx
-index dfb1904..c467d75 100644
+index dd8d5d2..798d9df 100644
 --- a/packages/app/src/composer/agent-controls/index.tsx
 +++ b/packages/app/src/composer/agent-controls/index.tsx
 @@ -513,6 +513,7 @@ function ControlledAgentControls({

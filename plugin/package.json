@@ -8,7 +8,7 @@
     "test": "node --test \"test/*.test.ts\" \"client/signin/*.test.ts\""
   },
   "devDependencies": {
-    "@getpaseo/plugin": "0.22.2",
+    "@getpaseo/plugin": "0.22.4",
     "@tanstack/react-query": "5.90.11",
     "@types/node": "24.10.1",
     "@types/react": "19.2.7",

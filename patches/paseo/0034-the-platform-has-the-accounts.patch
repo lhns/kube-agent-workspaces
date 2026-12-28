@@ -1,0 +1,105 @@
+A sandbox's accounts are the platform's
+
+Base: lhns/paseo, v0.22.4, on top of 0033. Reason: the fork keeps accounts on each host, with a page
+in Settings, "Add account" in the picker, sign-ins and a notice in the chat. A sandbox's and the
+home server's are the user's and in our plugin. So for them the fork's have one answer, "not kept
+here", and never stand beside ours.
+Apply with: git apply
+
+diff --git a/packages/app/src/plugins/model-accounts/platform-host.ts b/packages/app/src/plugins/model-accounts/platform-host.ts
+new file mode 100644
+index 0000000..b605cb6
+--- /dev/null
++++ b/packages/app/src/plugins/model-accounts/platform-host.ts
+@@ -0,0 +1,20 @@
++import { useMemo } from "react";
++import { useHosts } from "@/runtime/host-runtime";
++import { splitHome } from "../bundled";
++import { useInstalledPlugins, usePluginCatalogStatus } from "../registry";
++
++/**
++ * Whether the accounts of this host are the platform's: those of a sandbox, and of the home server,
++ * where nothing runs. Our plugin shows them, so the host's own never stand beside them, also while
++ * the plugin is still loading.
++ */
++export function usePlatformHasAccounts(serverId: string | null | undefined): boolean {
++  const hosts = useHosts();
++  const plugins = useInstalledPlugins();
++  const { home, plugin } = useMemo(() => splitHome(hosts, plugins), [hosts, plugins]);
++  const status = usePluginCatalogStatus(home);
++  if (!serverId || !home) return false;
++  if (serverId === home) return plugin !== null || status === "loading";
++  const host = hosts.find((candidate) => candidate.serverId === serverId);
++  return Boolean(host?.connections.some((c) => c.type === "routed" && c.originServerId === home));
++}
+diff --git a/packages/app/src/provider-accounts/data.ts b/packages/app/src/provider-accounts/data.ts
+index 7d9a850..27f3ad8 100644
+--- a/packages/app/src/provider-accounts/data.ts
++++ b/packages/app/src/provider-accounts/data.ts
+@@ -3,6 +3,7 @@ import { useCallback } from "react";
+ import { useTranslation } from "react-i18next";
+ import type { ProviderAccount, ProviderAccountError } from "@getpaseo/protocol/provider-accounts";
+ import { useFetchQuery } from "@/data/query";
++import { usePlatformHasAccounts } from "@/plugins/model-accounts/platform-host";
+ import { useHostFeature } from "@/runtime/host-features";
+ import { useHostRuntimeClient } from "@/runtime/host-runtime";
+ import { useSessionStore } from "@/stores/session-store";
+@@ -36,9 +37,15 @@ export function useAccountErrorText(): (error: unknown) => string {
+   );
+ }
+ 
++/** Whether the host keeps accounts that the app shows. */
++export function useKeepsAccounts(serverId: string | null): boolean {
++  const supported = useHostFeature(serverId, "providerAccounts");
++  return !usePlatformHasAccounts(serverId) && supported;
++}
++
+ /** Whether accounts can be managed here: an older host can't, and a client may not be allowed. */
+ export function useCanManageAccounts(serverId: string | null): boolean {
+-  const supported = useHostFeature(serverId, "providerAccounts");
++  const supported = useKeepsAccounts(serverId);
+   const allowed = useSessionStore((state) => {
+     const permissions = state.sessions[serverId ?? ""]?.serverInfo?.permissions;
+     return !permissions || permissions.includes("daemon.manage");
+@@ -60,7 +67,7 @@ const NONE: readonly string[] = [];
+ 
+ /** The host's accounts and whether each is signed in. */
+ export function useProviderAccounts(serverId: string | null): ProviderAccountsRead {
+-  const supported = useHostFeature(serverId, "providerAccounts");
++  const supported = useKeepsAccounts(serverId);
+   const client = useHostRuntimeClient(serverId ?? "");
+   const queryClient = useQueryClient();
+   const query = useFetchQuery({
+diff --git a/packages/app/src/provider-accounts/index.ts b/packages/app/src/provider-accounts/index.ts
+index 3d61b86..1828868 100644
+--- a/packages/app/src/provider-accounts/index.ts
++++ b/packages/app/src/provider-accounts/index.ts
+@@ -2,5 +2,5 @@ export { AccountDialogHost } from "./account-dialog";
+ export { AccountsPage } from "./accounts-page";
+ export { PickerSignIn, usePickerAccounts } from "./picker";
+ export { ChatSignInNotice } from "./chat-notice";
+-export { useCanManageAccounts, useProviderAccounts } from "./data";
++export { useCanManageAccounts, useKeepsAccounts, useProviderAccounts } from "./data";
+ export { openAccountDialog } from "./store";
+diff --git a/packages/app/src/screens/settings-screen.tsx b/packages/app/src/screens/settings-screen.tsx
+index 0082d50..d7139f7 100644
+--- a/packages/app/src/screens/settings-screen.tsx
++++ b/packages/app/src/screens/settings-screen.tsx
+@@ -145,7 +145,7 @@ import {
+ import { PluginSettingsContent } from "@/plugins/settings";
+ import { useHomeSettingsPages, type HomeSettingsPage } from "@/plugins/settings/home-pages";
+ import { HostVoicePage } from "@/screens/settings/voice/voice-page";
+-import { AccountsPage } from "@/provider-accounts";
++import { AccountsPage, useKeepsAccounts } from "@/provider-accounts";
+ import ProjectsScreen from "@/screens/projects-screen";
+ import ProjectSettingsScreen from "@/screens/project-settings-screen";
+ import { ProviderDetailPage } from "@/provider-settings";
+@@ -1214,7 +1214,7 @@ function SettingsSidebar({
+   const isDesktopApp = isElectronRuntime();
+   const hardwareKeyboardPresent = useHardwareKeyboardPresent();
+   const supportsMcpServer = useHostFeature(activeHostServerId, "mcpServer");
+-  const supportsAccounts = useHostFeature(activeHostServerId, "providerAccounts");
++  const supportsAccounts = useKeepsAccounts(activeHostServerId);
+   const hostItems = HOST_SECTION_ITEMS.filter(
+     (item) =>
+       (item.id !== "mcp-server" || supportsMcpServer) &&

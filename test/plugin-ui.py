@@ -526,6 +526,9 @@ def settings_menu(pg):
         tid("settings-host-picker").click()
         tid(f"settings-host-picker-item-{server_id}").click()
         host = tid("settings-host-picker").inner_text()
+        # The one entry of that name: our Paseo's own accounts, kept on a host, are not offered.
+        expect(pg.get_by_test_id("settings-host-section-providers")).not_to_have_count(0)
+        expect(pg.get_by_test_id("settings-host-section-accounts")).to_have_count(0)
         row.click()
         pg.wait_for_url(ACCOUNTS)
         own_page()
@@ -826,7 +829,7 @@ def remove_project(pg):
     key = "remote:github.com/someone/online-shop"
     native = []
     pg.on("dialog", lambda d: native.append(d.message))
-    assert "Its chats don't come back if you add it again." in ask_to_remove(pg, key)
+    assert "Adding the project again doesn't bring its chats back." in ask_to_remove(pg, key)
     for button in ("confirm-dialog-cancel", "confirm-dialog-confirm"):
         button_shape(pg, button)
     on(pg, "confirm-dialog-cancel").click()
@@ -879,7 +882,7 @@ LABELS = """() => {
 }"""
 
 
-def as_original(pg, choose):
+def as_original(pg, choose, accounts=False):
     """At every width the selector opens as in the original, the sandbox's own web app, and shows
     at least the labels that one shows. choose(page) picks the model chosen in pg."""
     original = pg.context.new_page()
@@ -900,6 +903,12 @@ def as_original(pg, choose):
         labels = page.evaluate(LABELS)
         on(page, "combined-model-selector").click()
         expect(page.locator(", ".join(f'[data-testid="{i}"]' for i in FORMS.values())).first).to_be_visible()
+        if accounts and page is pg and page.get_by_test_id(FORMS["models"]).count():
+            # Our names in the list by account that Paseo has there.
+            expect(page.get_by_test_id("model-accounts").get_by_text("Work", exact=True)).to_be_visible()
+            expect(page.get_by_test_id("model-accounts").get_by_text("Default", exact=True)).to_have_count(0)
+            expect(page.get_by_test_id("model-account-add")).to_have_count(0)
+            shot(page, "narrow-models")
         form = next(f for f, i in FORMS.items() if page.get_by_test_id(i).count())
         while page.get_by_test_id(FORMS[form]).count():
             page.keyboard.press("Escape")
@@ -1498,7 +1507,7 @@ def by_account(pg, api):
         page.locator('[data-testid="combined-model-selector"]:visible').click()
         page.get_by_test_id("model-provider-kaw-claude-a000000000001").click(timeout=60000)
         page.get_by_test_id("model-row-kaw-claude-a000000000001-claude-opus-5-6").click()
-    as_original(pg, work)
+    as_original(pg, work, accounts=True)
     # The keyboard reaches the accounts above the first model.
     selector.click()
     expect(tid("model-account-a000000000001")).to_be_visible()

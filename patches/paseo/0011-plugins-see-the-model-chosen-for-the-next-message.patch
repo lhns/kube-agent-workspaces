@@ -1,7 +1,7 @@
 Tell plugins the model chosen for the next message.
 
-Base: Paseo v0.22.2, on top of 0010. After choosing another vendor's model in a running chat, the
-composer shows it but plugins still got the running agent's provider, so our button at the model
+Base: lhns/paseo, v0.22.4, on top of 0009. After choosing another vendor's model in a running chat,
+the composer shows it but plugins still got the running agent's provider, so our button at the model
 selector offered the wrong account (ADR 0028).
 Apply with: git apply
 
@@ -46,7 +46,7 @@ index b16b583..a4d05ff 100644
      openSession(agent());
      const model = composer();
 diff --git a/packages/app/src/composer/agent-composer/index.ts b/packages/app/src/composer/agent-composer/index.ts
-index 9a0792b..a2eaecc 100644
+index 9a0792b..61fbf51 100644
 --- a/packages/app/src/composer/agent-composer/index.ts
 +++ b/packages/app/src/composer/agent-composer/index.ts
 @@ -15,6 +15,7 @@ import {
@@ -99,11 +99,13 @@ index 9a0792b..a2eaecc 100644
        options: agent?.options ?? NO_VALUES,
        metadata: agent?.metadata ?? NO_VALUES,
      };
-@@ -223,16 +230,18 @@ export function createAgentComposer(
+@@ -223,16 +230,20 @@ export function createAgentComposer(
    function getState(): ComposerState {
      const agent = readAgent();
      const draft = readDraft();
-+    const staged = useStagedProviderSwitchStore.getState().stagedByKey.get(`${serverId}:${agentId}`);
++    const staged = useStagedProviderSwitchStore
++      .getState()
++      .stagedByKey.get(`${serverId}:${agentId}`);
      const catalog = agent ? readCatalog(agent) : ({ status: "loading" } as const);
      if (
        last &&

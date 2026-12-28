@@ -1,7 +1,8 @@
 Run our own plugin from the server that served the page without asking.
 
-Base: Paseo v0.22.2, on top of 0001. Reason: the controller writes that server's config and sandboxes
-can't reach it, so the question adds nothing, and every new browser asked it. A stored decision wins.
+Base: lhns/paseo, v0.22.4, on top of 0001. Reason: the controller writes that server's config and
+sandboxes can't reach it, so the question adds nothing, and every new browser asked it. A stored
+decision wins.
 Apply with: git apply
 
 diff --git a/packages/app/src/plugins/bundled.ts b/packages/app/src/plugins/bundled.ts

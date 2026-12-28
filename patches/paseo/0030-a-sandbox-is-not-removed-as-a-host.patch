@@ -1,14 +1,15 @@
 A sandbox is not removed as a host
 
-Base: Paseo v0.22.2, on top of 0029. Reason: "Remove host" on a sandbox took its projects from the sidebar until the
-next load. A sandbox's host has no Remove, no route to add or remove, and there is no "Add host".
+Base: lhns/paseo, v0.22.4, on top of 0029. Reason: "Remove host" on a sandbox took its projects from
+the sidebar until the next load. A sandbox's host has no Remove, no route to add or remove, and
+there is no "Add host".
 Apply with: git apply
 
 diff --git a/packages/app/src/screens/settings-screen.tsx b/packages/app/src/screens/settings-screen.tsx
-index 09a4cdd..5bd6876 100644
+index 8355839..0082d50 100644
 --- a/packages/app/src/screens/settings-screen.tsx
 +++ b/packages/app/src/screens/settings-screen.tsx
-@@ -67,6 +67,7 @@ import {
+@@ -68,6 +68,7 @@ import {
    type Settings as EffectiveSettings,
  } from "@/hooks/use-settings";
  import { useHosts } from "@/runtime/host-runtime";
@@ -16,7 +17,7 @@ index 09a4cdd..5bd6876 100644
  import {
    orderHostsLocalFirst,
    resolveActiveHostServerId,
-@@ -1052,6 +1053,7 @@ function HostPicker({
+@@ -1057,6 +1058,7 @@ function HostPicker({
    enableBuiltInDaemonOption,
    layout,
  }: HostPickerProps) {
@@ -24,7 +25,7 @@ index 09a4cdd..5bd6876 100644
    const { t } = useTranslation();
    const isCompact = useIsCompactFormFactor();
    const [isOpen, setIsOpen] = useState(false);
-@@ -1111,7 +1113,7 @@ function HostPicker({
+@@ -1116,7 +1118,7 @@ function HostPicker({
        open={isOpen}
        onOpenChange={setIsOpen}
        anchorRef={triggerRef}
