@@ -33,7 +33,11 @@ flowchart TB
     frontend_honest_signins["✔ The interface says<br/>sign-ins truly"]
     frontend_one_look["✔ The same name and<br/>icon everywhere"]
     frontend_second_ui["▶ A second interface<br/>beside Paseo"]
-    frontend_true_states["▶ Only show what is so"]
+    frontend_true_states["✔ Only show what is so"]
+    frontend_projects_platform_job["✔ Projects are made<br/>without a browser"]
+    frontend_second_ui_pages["✔ The second interface<br/>manages sandboxes and<br/>accounts"]
+    frontend_paseo_fork["▶ A public Paseo fork<br/>without the platform"]
+    frontend_settings_each_agent_once["✔ Settings list each<br/>agent once"]
     frontend_t3_test[/"⏸ Test T3 Code in a<br/>pod"/]
     frontend_maka_test[/"⏸ Test Apache Maka in<br/>a pod"/]
     frontend_api_keys["⛔ API keys for IDEs"]
@@ -77,12 +81,17 @@ flowchart TB
     frontend_one_remove_dialog ~~~ frontend_second_ui
     frontend_honest_signins ~~~ frontend_second_ui
     frontend_one_look ~~~ frontend_true_states
-    frontend_second_ui ~~~ frontend_t3_test
-    frontend_second_ui ~~~ frontend_maka_test
-    frontend_true_states ~~~ frontend_api_keys
+    frontend_second_ui ~~~ frontend_projects_platform_job
+    frontend_true_states ~~~ frontend_second_ui_pages
+    frontend_projects_platform_job ~~~ frontend_paseo_fork
+    frontend_projects_platform_job ~~~ frontend_settings_each_agent_once
+    frontend_second_ui_pages ~~~ frontend_t3_test
+    frontend_paseo_fork ~~~ frontend_maka_test
+    frontend_settings_each_agent_once ~~~ frontend_api_keys
     frontend_t3_test ~~~ frontend_defect_deleted_page
     frontend_maka_test ~~~ frontend_defect_deleted_page
-    frontend_api_keys ~~~ frontend_leave_deleted_page
+    frontend_api_keys ~~~ frontend_defect_deleted_page
+    frontend_defect_deleted_page ~~~ frontend_leave_deleted_page
     frontend_defect_deleted_page ~~~ frontend_voice
     frontend_defect_deleted_page ~~~ frontend_web_preview
     frontend_leave_deleted_page ~~~ frontend_start_stopped
@@ -118,6 +127,10 @@ flowchart TB
     frontend_honest_signins --> frontend_one_look
     frontend_plugin --> frontend_second_ui
     frontend_one_look --> frontend_true_states
+    frontend_second_ui --> frontend_projects_platform_job
+    frontend_projects_platform_job --> frontend_second_ui_pages
+    frontend_one_look --> frontend_paseo_fork
+    frontend_one_look --> frontend_settings_each_agent_once
     frontend_plugin --> frontend_api_keys
     frontend_sandbox_first --> frontend_leave_deleted_page
     frontend_defect_deleted_page --> frontend_leave_deleted_page
@@ -132,7 +145,7 @@ flowchart TB
     frontend_home_server --> frontend_session_expired
     frontend_project_flow --> frontend_one_name
     frontend_plugin_patch --> frontend_upstream_patches
-    linkStyle 46,53,59 stroke:#e69500,stroke-width:3px,stroke-dasharray:2 3
+    linkStyle 51,58,64 stroke:#e69500,stroke-width:3px,stroke-dasharray:2 3
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -148,11 +161,11 @@ flowchart TB
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class frontend_openagents dead
-    class frontend_paseo_test,frontend_home_test,frontend_project_flow,frontend_second_ui,frontend_true_states inprog
+    class frontend_paseo_test,frontend_home_test,frontend_project_flow,frontend_second_ui,frontend_paseo_fork inprog
     class frontend_home_server,frontend_plugin_patch,frontend_defect_first_use,frontend_defect_browser_leaks,frontend_defect_tied_projects succ
     class frontend_one_platform,frontend_preview_domain decided
     class frontend_gateway,frontend_content_policy waiting
-    class frontend_plugin,frontend_sandbox_first,frontend_project_first,frontend_selector_original,frontend_projects_apart,frontend_first_use_fixes,frontend_one_remove_dialog,frontend_honest_signins,frontend_one_look unrated
+    class frontend_plugin,frontend_sandbox_first,frontend_project_first,frontend_selector_original,frontend_projects_apart,frontend_first_use_fixes,frontend_one_remove_dialog,frontend_honest_signins,frontend_one_look,frontend_true_states,frontend_projects_platform_job,frontend_second_ui_pages,frontend_settings_each_agent_once unrated
     class frontend_defect_second_use,frontend_defect_deleted_page finding
     class frontend_t3_test,frontend_maka_test,frontend_leave_deleted_page parked
     class frontend_api_keys,frontend_web_preview,frontend_start_stopped,frontend_one_name blocked
@@ -195,8 +208,12 @@ flowchart TB
 | `frontend-one-remove-dialog` | One dialog to remove a project | feature | local | done | unrated | 2026-12-26 | 2026-12-26 | frontend-projects-apart |  |  |  | PR 23; docs/spec.md |
 | `frontend-honest-signins` | The interface says sign-ins truly | feature | local | done | unrated | 2026-12-26 | 2026-12-27 | frontend-projects-apart |  |  |  | PR 25; docs/spec.md |
 | `frontend-one-look` | The same name and icon everywhere | feature | local | done | unrated | 2026-12-26 | 2026-12-27 | frontend-honest-signins |  |  |  | PR 27; docs/spec.md |
-| `frontend-true-states` | Only show what is so | feature | local | in-progress | unrated | 2026-12-27 |  | frontend-one-look |  |  |  | docs/spec.md |
+| `frontend-true-states` | Only show what is so | feature | local | done | unrated | 2026-12-27 | 2026-12-27 | frontend-one-look |  |  |  | PR 29; docs/spec.md |
 | `frontend-second-ui` | A second interface beside Paseo | feature | local | in-progress | unrated | 2026-12-26 |  | frontend-plugin |  |  |  | PR 28; docs/adr/0040-a-second-frontend-beside-paseo.md; docs/research/second-ui.md |
+| `frontend-projects-platform-job` | Projects are made without a browser | feature | local | done | unrated | 2026-12-27 | 2026-12-28 | frontend-second-ui |  |  |  | PR 30; PR 32; docs/adr/0041-projects-are-a-job-of-the-platform.md; docs/adr/0043-projects-are-in-both-servers-of-a-sandbox.md |
+| `frontend-second-ui-pages` | The second interface manages sandboxes and accounts | feature | local | done | unrated | 2026-12-27 | 2026-12-28 | frontend-projects-platform-job |  |  |  | PR 33; docs/spec.md |
+| `frontend-paseo-fork` | A public Paseo fork without the platform | feature | local | in-progress | unrated | 2026-12-27 |  | frontend-one-look |  |  |  | docs/adr/0042-general-changes-live-in-a-paseo-fork.md |
+| `frontend-settings-each-agent-once` | Settings list each agent once | feature | local | done | unrated | 2026-12-27 | 2026-12-27 | frontend-one-look |  |  |  | PR 31; docs/spec.md |
 | `frontend-voice` | Speak to the agents | feature | local | next | unrated |  |  | frontend-plugin |  |  |  |  |
 | `frontend-web-preview` | See web apps from a sandbox | feature | local | blocked | unrated |  |  | frontend-gateway, frontend-content-policy, frontend-preview-domain |  |  |  | session record 2026-12-24 |
 | `frontend-start-stopped` | Start a stopped sandbox in place | feature | local | blocked | unrated |  |  | frontend-project-flow |  |  |  |  |
@@ -243,8 +260,12 @@ flowchart TB
 | `frontend-one-remove-dialog` | One dialog to remove a project |  |  | Removing asks once and can delete the sandbox too, Paseo names its Hosts menu Sandboxes here, and a full cluster is explained in plain words. | Lines R6, P3, S2 and S4 of docs/spec.md, asked for by the owner, who saw the pictures and agreed. Not tried on the cluster yet. |  |  |  |  |
 | `frontend-honest-signins` | The interface says sign-ins truly |  |  | The model selector lists only sign-ins that exist, and a missing one is a sentence with a button instead of an error. | Lines A1, A7, A8 and P4 of docs/spec.md, from screenshots of the owner. Merged with PR 26, not tried on the cluster yet. |  |  |  |  |
 | `frontend-one-look` | The same name and icon everywhere |  |  | An agent looks the same in tabs, sidebar and settings, and a sandbox is not named where it repeats the project. | Line R7 of docs/spec.md, first step after an audit of the whole interface with 25 findings. Not tried on the cluster yet. |  |  |  |  |
-| `frontend-true-states` | Only show what is so |  |  | A stopped sandbox says so and can be started from the chat, and a new tab keeps the chosen account. | Second step after the audit. Done when: merged and tried on the cluster. |  |  |  |  |
+| `frontend-true-states` | Only show what is so |  |  | A stopped sandbox says so and can be started from the chat, and a new tab keeps the chosen account. | Second step after the audit. On the cluster since main.91; the owner has not commented on it yet. |  |  |  |  |
 | `frontend-second-ui` | A second interface beside Paseo |  |  | An interface built from the source of T3 Code works on the same sandboxes and accounts, and is off by default. | Lines F1 to F3 of docs/spec.md, asked for by the owner. The small version is merged; its image is not published. Measured on the cluster: two containers of one pod can not share locks on a volume under gVisor, so both servers run in one. Done when: the owner used it on the cluster and decided whether the rest is built. |  |  |  |  |
+| `frontend-projects-platform-job` | Projects are made without a browser |  |  | One request makes a sandbox with its project and goes on when the browser is closed, and both interfaces show the same projects. | Lines P1 and F1 of docs/spec.md. Tried in a pod under Kata on the cluster: a project of one interface was in the other after 3 to 8 s. Paseo still asks in its earlier way. |  |  |  |  |
+| `frontend-second-ui-pages` | The second interface manages sandboxes and accounts |  |  | Sandboxes, accounts and new projects can be managed in the interface built from T3 Code too. | Lines S1 to S5, P1 to P3, A1, A2 and A4 to A7 for the second interface. Published with main.97, tried only with stand-ins for accounts. |  |  |  |  |
+| `frontend-paseo-fork` | A public Paseo fork without the platform |  |  | Our general improvements work in a plain Paseo, in a fork of its own. | Asked for by the owner. The first version, 14 changes, is on branch fork of lhns/paseo. Done when: accounts can be added and signed in to there without a config file, and the platform is built on it. |  |  |  |  |
+| `frontend-settings-each-agent-once` | Settings list each agent once |  |  | An account no longer stands as a provider of its own in the settings of a sandbox. | Line A4 of docs/spec.md, from the owner. Published with main.97. |  |  |  |  |
 | `frontend-voice` | Speak to the agents |  |  | Dictation and voice mode work in every sandbox, through one speech service for all. | Lines V1 and V2 of docs/spec.md. Paseo takes any address that speaks the OpenAI interface. To check: a speech service that runs without AVX2 and knows the languages, and that the reverse proxy allows the microphone. Done when: a spoken message arrives as text on the cluster. |  |  |  |  |
 | `frontend-web-preview` | See web apps from a sandbox |  |  | A web app that an agent starts can be opened in the user's browser. Today Paseo shows a link that points to the user's own computer. | Designed: a plugin of its own on the home server uses the tunnel Paseo already has; each sandbox and port gets its own address under a domain that is a setting. On a shared domain the gateway removes the sign-in before the app, and an app could still send requests to neighbouring services. Done when: a dev server in a sandbox opens in the browser, for its owner only. |  |  |  |  |
 | `frontend-start-stopped` | Start a stopped sandbox in place |  |  | Opening a project whose sandbox is stopped leads nowhere today. It should offer a start button. | Done when: a stopped project can be started and opened from its own page. |  |  |  |  |

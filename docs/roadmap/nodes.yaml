@@ -1973,9 +1973,10 @@
   title: Only show what is so
   track: frontend
   kind: feature
-  state: in-progress
+  state: done
   outcome: unrated
   evidence:
+  - PR 29
   - docs/spec.md
   verdict_quote: ''
   headline: ''
@@ -1984,11 +1985,11 @@
   replaced_by: []
   lane: local
   start: 2026-12-27
-  end: ''
+  end: 2026-12-27
   folded: []
   overview: false
   plain: A stopped sandbox says so and can be started from the chat, and a new tab keeps the chosen account.
-  notes: 'Second step after the audit. Done when: merged and tried on the cluster.'
+  notes: 'Second step after the audit. On the cluster since main.91; the owner has not commented on it yet.'
 
 - id: frontend-second-ui
   title: A second interface beside Paseo
@@ -2012,6 +2013,95 @@
   overview: false
   plain: An interface built from the source of T3 Code works on the same sandboxes and accounts, and is off by default.
   notes: 'Lines F1 to F3 of docs/spec.md, asked for by the owner. The small version is merged; its image is not published. Measured on the cluster: two containers of one pod can not share locks on a volume under gVisor, so both servers run in one. Done when: the owner used it on the cluster and decided whether the rest is built.'
+
+- id: frontend-projects-platform-job
+  title: Projects are made without a browser
+  track: frontend
+  kind: feature
+  state: done
+  outcome: unrated
+  evidence:
+  - PR 30
+  - PR 32
+  - docs/adr/0041-projects-are-a-job-of-the-platform.md
+  - docs/adr/0043-projects-are-in-both-servers-of-a-sandbox.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-second-ui
+  replaced_by: []
+  lane: local
+  start: 2026-12-27
+  end: 2026-12-28
+  folded: []
+  overview: false
+  plain: One request makes a sandbox with its project and goes on when the browser is closed, and both interfaces show the same projects.
+  notes: 'Lines P1 and F1 of docs/spec.md. Tried in a pod under Kata on the cluster: a project of one interface was in the other after 3 to 8 s. Paseo still asks in its earlier way.'
+
+- id: frontend-second-ui-pages
+  title: The second interface manages sandboxes and accounts
+  track: frontend
+  kind: feature
+  state: done
+  outcome: unrated
+  evidence:
+  - PR 33
+  - docs/spec.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-projects-platform-job
+  replaced_by: []
+  lane: local
+  start: 2026-12-27
+  end: 2026-12-28
+  folded: []
+  overview: false
+  plain: Sandboxes, accounts and new projects can be managed in the interface built from T3 Code too.
+  notes: 'Lines S1 to S5, P1 to P3, A1, A2 and A4 to A7 for the second interface. Published with main.97, tried only with stand-ins for accounts.'
+
+- id: frontend-paseo-fork
+  title: A public Paseo fork without the platform
+  track: frontend
+  kind: feature
+  state: in-progress
+  outcome: unrated
+  evidence:
+  - docs/adr/0042-general-changes-live-in-a-paseo-fork.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-one-look
+  replaced_by: []
+  lane: local
+  start: 2026-12-27
+  end: ''
+  folded: []
+  overview: false
+  plain: Our general improvements work in a plain Paseo, in a fork of its own.
+  notes: 'Asked for by the owner. The first version, 14 changes, is on branch fork of lhns/paseo. Done when: accounts can be added and signed in to there without a config file, and the platform is built on it.'
+
+- id: frontend-settings-each-agent-once
+  title: Settings list each agent once
+  track: frontend
+  kind: feature
+  state: done
+  outcome: unrated
+  evidence:
+  - PR 31
+  - docs/spec.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-one-look
+  replaced_by: []
+  lane: local
+  start: 2026-12-27
+  end: 2026-12-27
+  folded: []
+  overview: false
+  plain: An account no longer stands as a provider of its own in the settings of a sandbox.
+  notes: 'Line A4 of docs/spec.md, from the owner. Published with main.97.'
 
 - id: frontend-voice
   title: Speak to the agents

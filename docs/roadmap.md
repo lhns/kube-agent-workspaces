@@ -242,8 +242,8 @@ flowchart TB
 | Leave a deleted sandbox's page | ⏸ parked | A first fix for the endless spinner. It also threw users out of sandboxes that still exist, so it was not merged. |
 | New project really opens a project | ▶ in progress | "New project" creates the sandbox, waits for it and opens the project, instead of stopping at a sandbox. |
 | Projects and sandboxes made independently | ✔ done · unrated | A project can be made in any sandbox or a new one, and a sandbox without a project. |
-| Only show what is so | ▶ in progress | A stopped sandbox says so and can be started from the chat, and a new tab keeps the chosen account. |
 | A second interface beside Paseo | ▶ in progress | An interface built from the source of T3 Code works on the same sandboxes and accounts, and is off by default. |
+| A public Paseo fork without the platform | ▶ in progress | Our general improvements work in a plain Paseo, in a fork of its own. |
 | Speak to the agents | ○ next | Dictation and voice mode work in every sandbox, through one speech service for all. |
 | See web apps from a sandbox | ⛔ blocked | A web app that an agent starts can be opened in the user's browser. Today Paseo shows a link that points to the user's own computer. |
 | Start a stopped sandbox in place | ⛔ blocked | Opening a project whose sandbox is stopped leads nowhere today. It should offer a start button. |
@@ -343,8 +343,8 @@ flowchart TB
 - `accounts-github-once`: Git accounts, GitHub and Forgejo
 - `accounts-own-keys`: Own API keys for models
 - `frontend-project-flow`: New project really opens a project
-- `frontend-true-states`: Only show what is so
 - `frontend-second-ui`: A second interface beside Paseo
+- `frontend-paseo-fork`: A public Paseo fork without the platform
 - `sandbox-basics`: Everyday work without surprises
 <!-- END GENERATED: running -->
 
@@ -380,13 +380,13 @@ flowchart TB
 <!-- BEGIN GENERATED: timeline -->
 [The timeline](roadmap/timeline.md) shows every dated node as a bar from its start to its end.
 
-Generated on 2026-12-27.
+Generated on 2026-12-28.
 <!-- END GENERATED: timeline -->
 
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 48 done, 1 abandoned</summary>
+<details><summary><b>Dec 2026</b>: 52 done, 1 abandoned</summary>
 
 - `accounts-per-sandbox`: One sign-in for each sandbox (✔ done · unrated). Each user signs in to Claude and ChatGPT inside every sandbox, and the login stays there. With one sandbox per project this means signing in again for each project.
 - `frontend-home-server`: A home server for each user (✔ done · successful). Each user gets their own Paseo server that lists only their workspaces, on a private network.
@@ -489,6 +489,10 @@ Generated on 2026-12-27.
 - `accounts-live`: Accounts without a restart (✔ done · unrated). A new, changed or removed account counts in running sandboxes within seconds, and running answers go on.
 - `frontend-honest-signins`: The interface says sign-ins truly (✔ done · unrated). The model selector lists only sign-ins that exist, and a missing one is a sentence with a button instead of an error.
 - `frontend-one-look`: The same name and icon everywhere (✔ done · unrated). An agent looks the same in tabs, sidebar and settings, and a sandbox is not named where it repeats the project.
+- `frontend-settings-each-agent-once`: Settings list each agent once (✔ done · unrated). An account no longer stands as a provider of its own in the settings of a sandbox.
+- `frontend-true-states`: Only show what is so (✔ done · unrated). A stopped sandbox says so and can be started from the chat, and a new tab keeps the chosen account.
+- `frontend-projects-platform-job`: Projects are made without a browser (✔ done · unrated). One request makes a sandbox with its project and goes on when the browser is closed, and both interfaces show the same projects.
+- `frontend-second-ui-pages`: The second interface manages sandboxes and accounts (✔ done · unrated). Sandboxes, accounts and new projects can be managed in the interface built from T3 Code too.
 
 </details>
 
@@ -505,7 +509,7 @@ Generated on 2026-12-27.
 Each track has its own page with its tree, node table and per-node details.
 
 - [sandbox - sandbox](roadmap/tracks/sandbox.md): 11 nodes (6 done, 2 in progress, 1 next, 2 parked)
-- [frontend - frontend](roadmap/tracks/frontend.md): 43 nodes (16 done, 8 in progress, 10 next, 5 blocked, 3 parked, 1 abandoned)
+- [frontend - frontend](roadmap/tracks/frontend.md): 47 nodes (20 done, 8 in progress, 10 next, 5 blocked, 3 parked, 1 abandoned)
 - [accounts - accounts](roadmap/tracks/accounts.md): 15 nodes (8 done, 5 in progress, 1 next, 1 blocked)
 - [harness - harnesses](roadmap/tracks/harness.md): 3 nodes (1 in progress, 1 blocked, 1 parked)
 - [guard - guard](roadmap/tracks/guard.md): 2 nodes (1 in progress, 1 blocked)
