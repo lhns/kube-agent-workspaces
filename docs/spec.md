@@ -42,9 +42,10 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 
 ## Own setup
 
-- **U1.** Enter your own setup once in Paseo's settings: git config and `CLAUDE.md` at first. Empty means nothing happens, and nothing is taken from your computer.
+- **U1.** "My setup" is a page in the settings of both interfaces, with one place for its content. You type two texts there: git config, and instructions that all agents get (Claude, Codex, OpenCode, Oh My Pi). Empty means nothing happens. Nothing is taken from your computer or from a repository.
 - **U2.** Each sandbox has a switch "Use my setup", also shown when it is created. It is on for new sandboxes; those from before stay off until you turn it on.
 - **U3.** What is set in a sandbox or a project wins over it, and your files there are never overwritten. The page says that agents can read it, so no secrets.
+- **U4.** A change counts from the next chat or git command on, without a restart. A git config that git can't read is refused when it is saved, with a sentence that says where; so are settings that hold a sign-in or change the way out of the sandbox.
 
 ## Model selector
 
