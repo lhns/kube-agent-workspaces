@@ -41,7 +41,7 @@ New: a PostgreSQL for it, object storage, its node service, and the translation 
 | Several projects in one sandbox (P2) | one repository per agent, prepared once at a fixed commit, without a fetch later |
 | Git accounts, chosen per sandbox (A6) | a credential per rule, set by an administrator in Kubernetes |
 | Users | sign-in through a proxy; sessions have an owner, but authorization is off by default and has to be supplied in code |
-| Costs with limits per user and sandbox (C1) | usage is measured; no budget was found |
+| Costs with limits per user and sandbox (C1) | tokens are reported for its own runtimes, not for Claude and Codex; no budget was found |
 
 It would supersede ADR 0001 to 0004, 0013, 0017, 0019, 0031 and 0040.
 
