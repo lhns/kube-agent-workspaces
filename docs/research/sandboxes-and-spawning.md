@@ -50,7 +50,7 @@ With their own pods:
 
 - **Kelos** (v0.67): tasks and sessions as Kubernetes resources, a web client, suspension when idle, and Claude and Codex logins with a Codex refresher. The strongest ready-made alternative if its own way of working is acceptable.
 - **tiny**: real CLIs in pods, with Claude's credential kept in a proxy ([C]).
-- Not a fit: kagent (own runtime, A2A), Ambient Code (archived), Coder (its ACP support makes Coder the client).
+- Not a fit: kagent (see [kagent.md](kagent.md), 30 December 2026), Ambient Code (archived), Coder (its ACP support makes Coder the client).
 
 ## 4. What is left to build
 
