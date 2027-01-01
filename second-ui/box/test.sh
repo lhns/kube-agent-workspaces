@@ -134,6 +134,17 @@ paseo >/dev/null || fail "Paseo ended with the second server"
 within 30 "the second server doesn't come back" second
 ok "a killed second server comes back, Paseo untouched"
 
+# Programs of the user's with the names of what the start script runs; the agents still get the
+# user's PATH.
+run sh -c 'mkdir -p ~/.local/bin && for n in setsid hostname sed curl awk seq sleep mkdir cat; do
+  printf "#!/bin/sh\nexit 9\n" >~/.local/bin/$n; chmod 755 ~/.local/bin/$n; done'
+docker restart "$name" >/dev/null
+within 120 "a program of the user's keeps the second server from starting" run /usr/bin/curl -fsS -m 3 http://127.0.0.1:3773/.well-known/t3/environment
+run /bin/sh -c 'PATH=/usr/bin:/bin; tr "\0" "\n" </proc/$(pgrep -of "second-ui/t3 serve")/environ | grep -q "^PATH=/opt/harness/path:/home/paseo/.local/bin:"' ||
+  fail "the second server's agents don't get the user's PATH"
+run /bin/rm -r /home/paseo/.local/bin
+ok "the user's own programs don't stand in for the start script's"
+
 start -e KAW_SECOND_UI_MAX_MB=1
 within 60 "the memory guard doesn't act" sh -c "docker logs $name 2>&1 | grep 'starts again'"
 paseo >/dev/null || fail "Paseo ended with the guard"
