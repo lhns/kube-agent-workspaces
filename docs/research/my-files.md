@@ -294,27 +294,26 @@ More than two kept files are one line, `5 files stay as they are in blog.`, with
 | Step | Files | Tests |
 |---|---|---|
 | 0. Repairs that are right without a setup too | see below | |
-| 1. Kind, field, size | `api/v1alpha1/setup_types.go`, `workspace_types.go`, new `internal/setup`, CRDs in chart and `config`, roles | envtest: 900 KB fit; the gateway can write `setups` and still no `users` |
+| 1. Kind, field, size | `api/v1alpha1/setup_types.go`, `workspace_types.go`, new `internal/setup`, CRDs in chart and `config`, roles | envtest: 900 KB fit both objects, also with the characters that take most room as JSON; the gateway can write `setups` and still no `users` |
 | 2. Controller | `internal/render/setup.go`, `sandbox.go`, `internal/controller/reconciler.go`, `disk.go` | a change reaches only the owner's sandboxes, and the pod stays; off gives none; a setup that can't be written keeps nothing from starting or stopping; nothing is written without a new version; the switch comes back with a disk; a restart for lack of memory is in the status |
 | 3. Gateway | `internal/gateway/setup.go`, `api.go`, `docs/user-api.md` | every refusal; two windows, same and different files; another user's setup; an old CRD; a sandbox that doesn't answer or says unknown things |
-| 4. Helper | `image/setup.js`, called by `projects.js`; `projects.sh`, `entrypoint.sh` | `image/setup-test.sh`: the tables of section 4; killed at every step; random rounds; a full disk; the script failing, hanging, asking, leaving something running, writing 50 MB. Start time as in section 3 |
+| 4. Helper | `image/setup.js`, called by `projects.js`; `projects.sh`, `entrypoint.sh` | `image/setup-test.sh`: the tables of section 4; killed at every step, random rounds and a full disk, from `test/setup/` (`cases.sh`, `random.js`, written against `prototype.js` there, which then goes); the script failing, hanging, asking, leaving something running, writing 50 MB. Start time as in section 3 |
 | 5. Agents | `test/harness-requests/my-setup.sh` | the example reaches all four agents in both interfaces, and a change the next chat. Runs before a new version of an agent is published |
-| 6. Paseo | `plugin/client/setup.tsx`, `sandboxes.tsx`, `dialogs.tsx`, `new-project.tsx` | `test/plugin-ui.py`, computer and phone |
-| 7. T3 | `second-ui/web/package/Setup.tsx`, its route, `Sandboxes.tsx`, `SandboxDialogs.tsx`, `newProject.tsx` | `test/second-ui-pages.py` |
+| 6. Paseo | `plugin/client/setup.tsx`, `sandboxes.tsx`, `dialogs.tsx`, `new-project.tsx` | `test/plugin-ui.py`, computer and phone; `test/plugin-ui.py` also with a hostile script output and a hostile kept path |
+| 7. T3 | `second-ui/web/package/Setup.tsx`, its route, `Sandboxes.tsx`, `SandboxDialogs.tsx`, `newProject.tsx` | `test/second-ui-pages.py`; the same two in `test/second-ui-safety.py` |
 
 Step 0, each alone:
 
 | | Files | Test |
 |---|---|---|
 | No second Codex home in T3 | `second-ui/box/setup.js` | `second-ui/box/test.sh`: T3, Paseo, restart, T3; a chat changes between two accounts |
-| Codex's trust in its system-wide file, which becomes a link to one the helper writes: the image's settings, and every folder in `/workspace`. `projects.js` adds a new project's before the servers know it | `image/Dockerfile`, `projects.js`, `entrypoint.sh` | `~/.codex/config.toml` stays as it was after chats in both, also in a worktree. The link's target is there before anything runs Codex: without it Codex has no `sandbox_mode` and would only read, and with a broken one it doesn't start. Then it is written anew |
 | The notes for Codex in `requirements.toml` | `image/Dockerfile` | the notes arrive with a `developer_instructions` of the user's |
 | Claude Code's account also as `--settings` | `image/litellm-setup.js`, `second-ui/box/setup.js` | the account works with another address in `settings.json` |
 | git's helpers as variables | `image/entrypoint.sh` | `image/test.sh`: with an emptied list of helpers |
 | `/usr/bin/setsid` | `second-ui/box/run` | another `setsid` in `~/.local/bin` |
 | An unreadable settings file of our servers is put aside | `image/entrypoint.sh`, `paseo-setup.js`, `second-ui/box/setup.js` | start with broken files |
 
-Step 0 can go at once; the notes go before or with Codex's trust, as its system-wide file can then be written by agents. 1 comes before 2 and 3; 4 needs only the form of `setup.json`; 6 and 7 need the API, and 7 can come later than 6. Running sandboxes get the volume at their next restart.
+Step 0 goes at once, each repair with its own test. 1 comes before 2 and 3; 4 needs only the form of `setup.json`; 6 and 7 need the API, and 7 can come later than 6. Running sandboxes get the volume at their next restart.
 
 ## 8. To check on the cluster
 
@@ -348,7 +347,6 @@ Step 0 can go at once; the notes go before or with Codex's trust, as its system-
 - The script doesn't follow files. Nobody can know which it uses.
 - Links as a kind of entry, not several paths per file, because a whole folder can be one.
 - 10 seconds for the files at the start, and for a request that waits for a file. The files take under half a second; longer means that something is wrong, and the sandbox matters more.
-- Codex's system-wide file is a link into `~/.kaw`, so agents can change it. It holds defaults that the user's own file outranks anyway; the notes move to a file of root's.
 - No time limit for the script; 46 MB for a helper that stays; texts only.
 - The names "My setup" and "Setup script".
 
@@ -368,7 +366,7 @@ It would take one more mount, `~/.nix-profile/bin` on the PATH, `releases.nixos.
 
 - **A small race:** a program that writes a file between the helper's look and its renaming loses what it wrote. The helper looks again right before, which makes the moment short, not zero.
 - **Linked folders:** if the sandbox's own `~/.config` is a link to elsewhere, files of the setup go there too.
-- **Codex's trust** covers the folders in `/workspace` and their worktrees. In a repository deeper down, or in a folder whose first chat comes before the helper has seen it, Codex still writes, and the file then stays behind.
+- **Codex's `config.toml`** stays behind in every sandbox where Codex had a chat in a repository, as Codex notes there that the folder is trusted. The page names it, with "Use mine". Listing the folders in Codex's system-wide file would avoid that, but agents could then write a file of root's, and a broken one would keep Codex from starting.
 - **A file taken out while the disk is full:** if the note can't be saved even then, the helper ends before there is room, and the same setup is turned on again, the file counts as deleted in the sandbox and isn't named. With the helper running it arrived.
 - **Large setups in many sandboxes:** 900 KB times the sandboxes lie in etcd. Nobody has measured where that hurts.
 - **More ways for a correct file to get past the platform**, such as hooks of Claude Code or omp's settings. Only the ones above were tried.
