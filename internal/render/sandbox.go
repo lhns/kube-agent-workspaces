@@ -370,9 +370,11 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 	if w.Accounts.StandIns {
 		session.VolumeMounts = append(session.VolumeMounts, corev1.VolumeMount{Name: "git", MountPath: gitConfigDir, ReadOnly: true})
 	}
+	// Asked every second, because the user waits for the first answer. Only after 30 s without one
+	// is it unready, as with Kubernetes' own values: a busy sandbox stays reachable.
 	session.ReadinessProbe = &corev1.Probe{ProbeHandler: corev1.ProbeHandler{
 		HTTPGet: &corev1.HTTPGetAction{Path: "/api/health", Port: intstr.FromString("http")},
-	}}
+	}, PeriodSeconds: 1, FailureThreshold: 30}
 
 	labels := w.labels(names.RoleSandbox)
 	labels[names.NetworkLabel(names.Proxy(w.Name))] = "egress"
