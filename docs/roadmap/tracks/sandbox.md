@@ -19,6 +19,7 @@ flowchart TB
     sandbox_basics["▶ Everyday work<br/>without surprises"]
     sandbox_openshell[/"⏸ OpenShell as the<br/>sandbox layer"/]
     sandbox_remote_codex[/"⏸ Codex outside, its<br/>commands inside"/]
+    sandbox_faster_starts["○ Sandboxes start<br/>faster"]
     sandbox_own_settings["○ Own settings in<br/>every sandbox"]
     sandbox_loopback_bug ~~~ sandbox_namespace
     sandbox_parallel_bug ~~~ sandbox_image
@@ -27,7 +28,7 @@ flowchart TB
     sandbox_image ~~~ sandbox_basics
     sandbox_patch_gvisor ~~~ sandbox_openshell
     sandbox_gvisor_build ~~~ sandbox_remote_codex
-    sandbox_basics ~~~ sandbox_own_settings
+    sandbox_basics ~~~ sandbox_faster_starts
     sandbox_openshell ~~~ sandbox_own_settings
     sandbox_harness_test --> sandbox_namespace
     sandbox_harness_test --> sandbox_image
@@ -35,6 +36,7 @@ flowchart TB
     sandbox_patch_gvisor --> sandbox_gvisor_build
     sandbox_image --> sandbox_basics
     sandbox_harness_test --> sandbox_remote_codex
+    sandbox_image --> sandbox_faster_starts
     sandbox_image --> sandbox_own_settings
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
@@ -56,7 +58,7 @@ flowchart TB
     class sandbox_patch_gvisor decided
     class sandbox_basics inprog
     class sandbox_openshell,sandbox_remote_codex parked
-    class sandbox_own_settings next
+    class sandbox_faster_starts,sandbox_own_settings next
 ```
 <!-- END GENERATED: track-sandbox -->
 
@@ -75,6 +77,7 @@ flowchart TB
 | `sandbox-patch-gvisor` | Patch gVisor on the workers | owner-decision | owner | done | n/a | 2026-12-22 | 2026-12-22 | sandbox-harness-test |  |  |  | docs/test-results.md |
 | `sandbox-gvisor-build` | Build and roll out patched gVisor | feature | local | done | successful | 2026-12-22 | 2026-12-22 | sandbox-patch-gvisor |  |  | 0 of 2256 parallel sandboxes failed | docs/test-results.md |
 | `sandbox-basics` | Everyday work without surprises | feature | local | in-progress | unrated | 2026-12-24 |  | sandbox-image |  |  |  | PR 12; commit c613488 |
+| `sandbox-faster-starts` | Sandboxes start faster | feature | local | next | unrated |  |  | sandbox-image |  |  |  | docs/research/kagent.md |
 | `sandbox-own-settings` | Own settings in every sandbox | feature | local | next | unrated |  |  | sandbox-image |  |  |  |  |
 
 ### Details per node
@@ -91,6 +94,7 @@ flowchart TB
 | `sandbox-patch-gvisor` | Patch gVisor on the workers |  |  | A pending upstream change fixes the failures of parallel Codex commands. The owner decided to run it before its release. |  |  |  |  |  |
 | `sandbox-gvisor-build` | Build and roll out patched gVisor | On three patched workers, 0 of 2256 parallel sandboxes failed. | 0 of 2256 parallel sandboxes failed | The cluster's own gVisor release plus this one fix, built as the same kind of archive that the workers already download. | Published as cluster-20261207.4-p1 in lhns/gvisor-windows, sha256 ee65b713ae05719bf14162f67b6a312b8c3b35667a57210e3dc649907d088c50. In its build test the official release failed 26 of 160 parallel sandboxes, the patched one 0. Done when: the parallel test in docs/test-plan.md passes on a patched worker. |  |  |  |  |
 | `sandbox-basics` | Everyday work without surprises |  |  | Codex gets internet access, agents continue after a restart, more languages can install packages, and a sandbox says when it ran out of memory. | Merged with PR 12. Done when: a Python project installs its packages, and an agent goes on after a stop and start. |  |  |  |  |
+| `sandbox-faster-starts` | Sandboxes start faster |  |  | A new or stopped sandbox takes about 45 to 50 seconds to be ready, which should become much less. | The owner suggested a pool of waiting sandboxes on 1 January 2027. First measure where the time goes, as a pool helps only new sandboxes and holds memory. Done when: the time of each part is known and a start takes under 20 seconds on the cluster. |  |  |  |  |
 | `sandbox-own-settings` | Own settings in every sandbox |  |  | Git config and CLAUDE.md are entered once in the settings, and each sandbox has a switch to use them. Skills and tool connections (MCP) may follow. | Lines U1 to U3 of docs/spec.md, agreed with the owner on 25 December 2026. To check: how git and each agent load a shared file beside the local one. Done when: a sandbox with the switch on uses both, a value set in the sandbox wins, and one with the switch off has neither. |  |  |  |  |
 
 ### Folded items per node

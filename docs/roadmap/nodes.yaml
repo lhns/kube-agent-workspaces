@@ -2355,6 +2355,27 @@
   plain: Codex gets internet access, agents continue after a restart, more languages can install packages, and a sandbox says when it ran out of memory.
   notes: 'Merged with PR 12. Done when: a Python project installs its packages, and an agent goes on after a stop and start.'
 
+- id: sandbox-faster-starts
+  title: Sandboxes start faster
+  track: sandbox
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence:
+  - docs/research/kagent.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - sandbox-image
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: A new or stopped sandbox takes about 45 to 50 seconds to be ready, which should become much less.
+  notes: 'The owner suggested a pool of waiting sandboxes on 1 January 2027. First measure where the time goes, as a pool helps only new sandboxes and holds memory. Done when: the time of each part is known and a start takes under 20 seconds on the cluster.'
+
 - id: sandbox-own-settings
   title: Own settings in every sandbox
   track: sandbox

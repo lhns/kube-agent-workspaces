@@ -65,10 +65,23 @@ It is seven months old and moves fast: 1.0 and 1.1 are out.
 ## Plan
 
 1. **Now:** change nothing. Finish what is planned.
-2. **Two cheap answers:** the cluster's Kubernetes and kernel versions, and whether starting in about 45 seconds and idle memory bother the owner. If neither does, stop here.
+2. **Answered on 1 January 2027:** the owner keeps today's approach. Faster starts are looked for without Substrate, see below. Steps 3 and 4 wait for a new reason.
 3. **A trial, if so:** Substrate on a test cluster, one sandbox image as an actor. Pass: Paseo stays connected; Codex runs commands in parallel; a start is under 5 seconds on nodes with and without AVX2; 20 GB of files are saved without waiting; a changed Git server counts at once; `test/e1-isolation.sh` holds.
 4. **Only if all pass:** `profiles.*.runtime: substrate` beside today's way, then move the sandboxes one by one.
 
 Look again when kagent supports subscriptions, or when Substrate's volumes are no longer a preview.
 
 Beside the platform, kagent can still be useful for something else: unattended agents that look after the cluster. That needs none of our code.
+
+## Faster starts without Substrate
+
+Measured on the cluster under Kata on 27 December 2026, once each, image already on the node: a new sandbox 45 s, a stopped one 50 s.
+
+agent-sandbox has a `SandboxWarmPool`: pods that run already and are handed out by a `SandboxClaim`.
+
+- **It can help only new sandboxes.** A stopped one needs its own disk, and a running pod can't be given one.
+- **It isn't a drop-in.** A claim that sets `env` or volumes starts cold. Our pod gets its server ID, proxy, certificate, disk and user network when it is made, so all of that would have to reach it later.
+- **Disks are no obstacle:** a waiting sandbox can have its own, which the claim takes over. Its name is then the pool's, and restoring and kept disks go by our names today.
+- **It costs all the time:** about 2.5 GB of requested memory and a disk for each waiting sandbox.
+
+Before that, find out where the seconds go. To look at, not yet measured: the readiness probe asks only every 10 s, the image runs several setup scripts before Paseo, and the second interface starts at the same time. That would help stopped sandboxes as well.
