@@ -96,7 +96,7 @@ func keptDisks(user string, pvcs []corev1.PersistentVolumeClaim, workspaces []v1
 		size := pvc.Spec.Resources.Requests[corev1.ResourceStorage]
 		disk := v1alpha1.Disk{
 			Name: pvc.Labels[names.LabelName], Storage: size.String(), CreatedAt: pvc.CreationTimestamp, UID: pvc.UID,
-			Repository: diskRepository(&pvc),
+			Repository: diskRepository(&pvc), UseSetup: pvc.Annotations[names.AnnotationUseSetup] == "true",
 		}
 		if m, ok := keptMarks(pvc.Annotations, pvc.UID); ok {
 			disk.DeletesAt = &metav1.Time{Time: m.until}

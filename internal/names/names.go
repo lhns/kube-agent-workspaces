@@ -48,6 +48,13 @@ const (
 	// AnnotationProjects lists the projects asked for in the same way (ADR 0041).
 	AnnotationProjects = prefix + "projects"
 
+	// AnnotationSetup is the version of the owner's setup (ADR 0046): on the sandbox's ConfigMap
+	// that holds it, and on its pod, so that a change arrives at once.
+	AnnotationSetup = prefix + "setup"
+	// AnnotationUseSetup is "true" on the volume of a sandbox that uses the setup, so that a
+	// restored one does too.
+	AnnotationUseSetup = prefix + "use-setup"
+
 	RoleSandbox = "sandbox"
 	RoleProxy   = "proxy"
 	RoleHome    = "home"
@@ -61,6 +68,7 @@ const (
 
 func Proxy(ws string) string    { return ws + "-proxy" }
 func Git(ws string) string      { return ws + "-git" }
+func Setup(ws string) string    { return ws + "-setup" }
 func Volume(ws string) string   { return ws + "-home" }
 func CASecret(ws string) string { return ws + "-proxy-ca" }
 
