@@ -72,6 +72,16 @@ Agreed on 1 January 2027: [my-files.md](research/my-files.md). Nix comes later.
 - **F2.** First a small version: the sandboxes with their state, a project, a chat through the user's account. Then, without waiting for a decision: the Sandboxes page with delete and restore (S1 to S5), one dialog to remove a project with the sandbox as a checkbox (P3), the accounts page with models and Git (A1, A2, A4 to A7), and New project (P1). The rest after some weeks of use.
 - **F3.** The rules here hold for it as well. A wish names the interface it is for.
 
+## The phone app
+
+Wished for on 2 January 2027; how is not agreed yet: [phone-app.md](research/phone-app.md).
+
+- **H1.** Paseo's own app from the store reaches all of the user's sandboxes: projects, chats, questions, changes and terminals.
+- **H2.** A new project can be made in it, and gets its own sandbox by itself. Choices about the sandbox, accounts and the setup stay in the browser.
+- **H3.** A phone is paired once with a QR code and can be taken off in the settings. Nobody gets in with the code alone later on.
+- **H4.** The way there is our own: part of the platform, without a service of others.
+- **H5.** A sandbox can't run anything in the app, as in the browser (X1).
+
 ## Safety
 
 - **X1.** Nothing from a sandbox runs in the user's browser or reads their clipboard.
