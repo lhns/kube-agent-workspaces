@@ -48,7 +48,7 @@ One text at `~/.claude/CLAUDE.md` with links at `~/.codex/AGENTS.md` and `~/.omp
 
 ### Files that programs write themselves
 
-- **Codex** adds `[projects."/workspace"] trust_level = "trusted"` to `~/.codex/config.toml` at the first chat in a repository. It doesn't when the trust is already in its system-wide file, and a running Codex reads that file again for each new chat: with a repository listed there only after the start, chats in it, in a folder below it and in its worktree wrote nothing. Trust of `/workspace` alone isn't enough for the repositories in it. After chats in Paseo and T3 with the trust listed, the user's file wasn't touched.
+- **Codex** adds `[projects."/workspace"] trust_level = "trusted"` to `~/.codex/config.toml` at the first chat in a repository. It doesn't when the trust is already in its system-wide file, and a running Codex reads that file again for each new chat: with a repository listed there only after the start, chats in it, in a folder below it and in its worktree wrote nothing. Trust of `/workspace` alone isn't enough for the repositories in it, whether passed at the start or listed, and T3 has one Codex for all its chats, so passing a folder's trust at the start doesn't reach projects made later. After chats in Paseo and T3 with the trust listed, the user's file wasn't touched.
 - **Claude Code** keeps its MCP servers for a user in `~/.claude/.claude.json`, which it writes at every start (188 KB after one). The same under `mcpServers` in `settings.json` is ignored. `claude mcp add` a second time fails; `claude mcp remove` before it makes a line that can be repeated.
 - **Merging both versions** with `git merge-file` conflicted in three of four cases with Codex's addition, also in the plain one of switching off. Once it reported no conflict and wrote a TOML file that no program can read.
 
@@ -60,6 +60,7 @@ Seconds from the answer of the cluster until a program in the pod read the new c
 |---|---|
 | ConfigMap in a projected volume, and an annotation of the pod changed right after, up to 900 KB | 0.1 to 0.4 |
 | without the annotation (gVisor) | 25 and 38 |
+| a ConfigMap that is only made after the pod started, in an optional volume | arrives the same way, and so do its changes |
 
 That an annotation makes the kubelet look at once is [documented](https://kubernetes.io/docs/tasks/configure-pod-container/configure-pod-configmap/). In a `configMap` volume, which isn't projected, the file is gone under Kata after the first change.
 
@@ -70,7 +71,7 @@ The files of a setup (72, 560 KB) laid out before the servers start. Seconds fro
 | | Without | With |
 |---|---|---|
 | gVisor | 11.7, 11.8, 12.2, 12.0 | 11.6, 10.7 |
-| Kata, one CPU | 9.5, 9.4, 9.2 | 9.9, 10.2 |
+| Kata, one CPU, without the very first start (16.3) | 9.5, 9.4, 9.2 | 9.9, 10.2 |
 | Kata, and the script keeps the CPU busy from the start, `nice -n 19` | 11.9, 9.1 | 10.6, 10.1 |
 
 So about half a second under Kata, and nothing to be seen under gVisor. The laying out itself took 0.2 and 0.3 s.
@@ -81,7 +82,7 @@ The prototype went through every line of the tables in section 4 and came out as
 
 ### Too much memory
 
-A script that takes all memory: under Kata only the script was killed, and the sandbox went on. Under gVisor the whole sandbox was killed and started again, and Kubernetes says `OOMKilled`; the helper then found its note of a run without an end.
+A script that takes all memory: under Kata only the script was killed, and the sandbox went on. Under gVisor the whole sandbox was killed and started again, and Kubernetes says `OOMKilled`; the note then still said that the script runs. That it was for lack of memory only the pod's last state says, which the controller reads already (`status.go`).
 
 ### What a setup can break
 
@@ -102,7 +103,7 @@ An agent in the sandbox can write such files today.
 
 ### T3's second Codex home
 
-`second-ui/box/setup.js` gives each account a `shadowHomePath`, a folder of links to `~/.codex`. Codex writes files of its own into it, and T3 refuses to start Codex when an entry that should be a link is a file. In a container a chat in T3, one in Paseo and a restart were enough. Without it the same steps work, and **a chat still changes between two Codex accounts**: the next request had the other account's key and all of the earlier text, as it does with the second home.
+`second-ui/box/setup.js` gives each account a `shadowHomePath`, a folder of links to `~/.codex`. Codex writes files of its own into it, and T3 refuses to start Codex when an entry that should be a link is a file. In a container a chat in T3, one in Paseo and a restart were enough. Without it the same steps work, and **a chat still changes between two Codex accounts**: the next request had the other account's key and all of the earlier text, as it does with the second home. What the second home carries is a sign-in folder for each account. Ours have their key in a variable and don't use it; accounts with a ChatGPT sign-in in the sandbox would need another way.
 
 ### How others do it
 
@@ -124,7 +125,7 @@ chezmoi leaves a file whose source is gone, stow and Home Manager make links. Al
 
 The cases follow from it: a file the sandbox had already, one that a program changed, and one that was deleted there all stay as they are. One taken out of the setup goes, as all do with the switch off. The note is on the disk, so a restored disk goes on where it was. Projects share one home and one helper.
 
-**The note** is one small JSON file, `~/.kaw/setup/record.json`, renamed into place. For each path it has a hash of what was put there (content, link or program). Before a change it has both, `{was, next}`, and the path is the helper's if it is either; once the change is made, `was` goes. So neither a crash nor a full disk leaves a path unknown or silently behind. Taking away comes before putting in place, so that a link can become a folder and back. A folder without any file in it counts as nothing.
+**The note** is one small JSON file, `~/.kaw/setup/record.json`, renamed into place. For each path it has a hash of what was put there (content, link or program). Before a change it has both, `{was, next}`, and the path is the helper's if it is either; once the change is made, `was` goes. So a crash or a full disk leaves no path unknown. Taking away comes before putting in place, so that a link can become a folder and back. A folder without any file in it counts as nothing.
 
 ### The script
 
@@ -210,7 +211,7 @@ The helper's answer:
  "script": {"state": "failed", "since": "…", "seconds": 4, "output": "…"}}
 ```
 
-`why` is `there`, `changed`, `deleted` or `blocked`: a folder is where the file should be, or a file where a folder is needed. The script's state is `running`, `done`, `failed`, `killed` or `interrupted`. Unknown words and paths with control characters are dropped.
+`why` is `there`, `changed`, `deleted` or `blocked`: a folder is where the file should be, or a file where a folder is needed. The script's state is `running`, `done`, `failed`, `killed` or `interrupted`. Unknown words and paths with control characters are dropped. Whether `interrupted` was for lack of memory the gateway takes from the sandbox's status, where the controller puts the pod's last state.
 
 ### Into the sandbox
 
@@ -294,7 +295,7 @@ More than two kept files are one line, `5 files stay as they are in blog.`, with
 |---|---|---|
 | 0. Repairs that are right without a setup too | see below | |
 | 1. Kind, field, size | `api/v1alpha1/setup_types.go`, `workspace_types.go`, new `internal/setup`, CRDs in chart and `config`, roles | envtest: 900 KB fit; the gateway can write `setups` and still no `users` |
-| 2. Controller | `internal/render/setup.go`, `sandbox.go`, `internal/controller/reconciler.go`, `disk.go` | a change reaches only the owner's sandboxes, and the pod stays; off gives none; a setup that can't be written keeps nothing from starting or stopping; nothing is written without a new version; the switch comes back with a disk |
+| 2. Controller | `internal/render/setup.go`, `sandbox.go`, `internal/controller/reconciler.go`, `disk.go` | a change reaches only the owner's sandboxes, and the pod stays; off gives none; a setup that can't be written keeps nothing from starting or stopping; nothing is written without a new version; the switch comes back with a disk; a restart for lack of memory is in the status |
 | 3. Gateway | `internal/gateway/setup.go`, `api.go`, `docs/user-api.md` | every refusal; two windows, same and different files; another user's setup; an old CRD; a sandbox that doesn't answer or says unknown things |
 | 4. Helper | `image/setup.js`, called by `projects.js`; `projects.sh`, `entrypoint.sh` | `image/setup-test.sh`: the tables of section 4; killed at every step; random rounds; a full disk; the script failing, hanging, asking, leaving something running, writing 50 MB. Start time as in section 3 |
 | 5. Agents | `test/harness-requests/my-setup.sh` | the example reaches all four agents in both interfaces, and a change the next chat. Runs before a new version of an agent is published |
@@ -306,7 +307,7 @@ Step 0, each alone:
 | | Files | Test |
 |---|---|---|
 | No second Codex home in T3 | `second-ui/box/setup.js` | `second-ui/box/test.sh`: T3, Paseo, restart, T3; a chat changes between two accounts |
-| Codex's trust in its system-wide file, which becomes a link to one the helper writes: the image's settings, and every folder in `/workspace`. `projects.js` adds a new project's before the servers know it | `image/Dockerfile`, `projects.js`, `entrypoint.sh` | `~/.codex/config.toml` stays as it was after chats in both, also in a worktree |
+| Codex's trust in its system-wide file, which becomes a link to one the helper writes: the image's settings, and every folder in `/workspace`. `projects.js` adds a new project's before the servers know it | `image/Dockerfile`, `projects.js`, `entrypoint.sh` | `~/.codex/config.toml` stays as it was after chats in both, also in a worktree. The link's target is there before anything runs Codex: without it Codex has no `sandbox_mode` and would only read, and with a broken one it doesn't start. Then it is written anew |
 | The notes for Codex in `requirements.toml` | `image/Dockerfile` | the notes arrive with a `developer_instructions` of the user's |
 | Claude Code's account also as `--settings` | `image/litellm-setup.js`, `second-ui/box/setup.js` | the account works with another address in `settings.json` |
 | git's helpers as variables | `image/entrypoint.sh` | `image/test.sh`: with an emptied list of helpers |
@@ -347,10 +348,15 @@ Step 0 can go at once; the notes go before or with Codex's trust, as its system-
 - The script doesn't follow files. Nobody can know which it uses.
 - Links as a kind of entry, not several paths per file, because a whole folder can be one.
 - 10 seconds for the files at the start, and for a request that waits for a file. The files take under half a second; longer means that something is wrong, and the sandbox matters more.
+- Codex's system-wide file is a link into `~/.kaw`, so agents can change it. It holds defaults that the user's own file outranks anyway; the notes move to a file of root's.
 - No time limit for the script; 46 MB for a helper that stays; texts only.
 - The names "My setup" and "Setup script".
 
-**Not needed:** a field or a check per tool, such as a parser for git configs, and an image per user, which would take a build service, a restart for each change, and still not fill the home, as the disk hides the image's.
+**Deleted against the first plan:** the fields for git config and instructions; the git parser with its plain form and its table of forbidden settings; the search for passwords; four forms of the instructions for four agents, with limits of 8, 32 and 128 KB; the user's text in `managed-settings.d`, `requirements.toml`, `opencode.json` and omp's extension; the include in `/etc/gitconfig`. **Also gone:** T3's second Codex home.
+
+**Lost against the first plan:** a broken git config isn't refused when saving, and the name of a Git account no longer wins on its server.
+
+**Not taken:** an image per user, which would take a build service, a restart for each change, and still not fill the home, as the disk hides the image's.
 
 ## 10. Later: Nix
 
@@ -362,7 +368,8 @@ It would take one more mount, `~/.nix-profile/bin` on the PATH, `releases.nixos.
 
 - **A small race:** a program that writes a file between the helper's look and its renaming loses what it wrote. The helper looks again right before, which makes the moment short, not zero.
 - **Linked folders:** if the sandbox's own `~/.config` is a link to elsewhere, files of the setup go there too.
-- **Codex's trust** covers the folders in `/workspace` and their worktrees. In a repository deeper down Codex still writes, and the file then stays behind.
+- **Codex's trust** covers the folders in `/workspace` and their worktrees. In a repository deeper down, or in a folder whose first chat comes before the helper has seen it, Codex still writes, and the file then stays behind.
+- **A file taken out while the disk is full:** if the note can't be saved even then, the helper ends before there is room, and the same setup is turned on again, the file counts as deleted in the sandbox and isn't named. With the helper running it arrived.
 - **Large setups in many sandboxes:** 900 KB times the sandboxes lie in etcd. Nobody has measured where that hurts.
 - **More ways for a correct file to get past the platform**, such as hooks of Claude Code or omp's settings. Only the ones above were tried.
 - **The clicks:** there are drawings only.
