@@ -24,6 +24,14 @@ $node /opt/second-ui/setup.js || echo "second-ui: the accounts were not set up" 
 follow() { while :; do $node /opt/second-ui/setup.js --follow; sleep 10; done; }
 follow 2>&1 | log &
 
+# Paseo first: side by side each took twice as long, and a sandbox counts as started with Paseo
+# (docs/research/kagent.md). Not for ever, as this one must also run if Paseo doesn't.
+paseo=${PASEO_LISTEN:-0.0.0.0:6767}
+for _ in $(seq 60); do
+  curl -q -fsS -m 2 --noproxy '*' -o /dev/null "http://127.0.0.1:${paseo##*:}/api/health" 2>/dev/null && break
+  sleep 1
+done
+
 cd /workspace 2>/dev/null || cd "$HOME"
 wait_=2
 while :; do

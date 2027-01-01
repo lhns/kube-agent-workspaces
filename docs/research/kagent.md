@@ -84,4 +84,21 @@ agent-sandbox has a `SandboxWarmPool`: pods that run already and are handed out 
 - **Disks are no obstacle:** a waiting sandbox can have its own, which the claim takes over. Its name is then the pool's, and restoring and kept disks go by our names today.
 - **It costs all the time:** about 2.5 GB of requested memory and a disk for each waiting sandbox.
 
-Before that, find out where the seconds go. To look at, not yet measured: the readiness probe asks only every 10 s, the image runs several setup scripts before Paseo, and the second interface starts at the same time. That would help stopped sandboxes as well.
+Where the seconds go, measured on 1 January 2027 under Kata, a new sandbox ready after 59 s: 14 s until the container runs, 4 s of setup scripts, 31 s for Paseo, up to 10 s until Kubernetes asks again, 2 s for the status.
+
+| Paseo ready after its container started | |
+|---|---|
+| beside the second interface's server, 1 core | 28 to 30 s |
+| the same with a CPU limit of 2 or 4 (3 or 5 cores) | 33 to 35 s |
+| Paseo alone, first and second start | 17 to 18 s, 10 to 11 s |
+| alone in gVisor on another node, first and second | 10 s, 9 s |
+| alone with Node's compile cache, filled | 17 s, so no gain |
+
+So cores don't help, and side by side does harm. Listing Paseo's 3,290 files takes 2.3 s in Kata. What follows: ask every second, which helps both.
+
+Starting the second server only after Paseo is a trade, measured twice each with a probe every second:
+
+| Ready after the container's start | Paseo | Second interface |
+|---|---|---|
+| side by side | 29 to 30 s | 30 to 31 s |
+| one after the other | 18 s | 40 to 41 s |
