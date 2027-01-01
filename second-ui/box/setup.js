@@ -106,8 +106,9 @@ function claude(a) {
   };
 }
 
-// The accounts share Codex's home, so that a chat can change between them; each has its own
-// sign-in folder.
+// The accounts share Codex's home, so that a chat can change between them. Their keys are in a
+// variable; accounts with a ChatGPT sign-in made inside a sandbox would need a home of their own
+// again.
 function codex(a) {
   const args = {
     model_provider: "kaw",
@@ -126,7 +127,6 @@ function codex(a) {
     config: {
       binaryPath: "/usr/local/bin/codex",
       homePath: "~/.codex",
-      shadowHomePath: `~/.kaw/second-ui/codex-${a.id}`,
       launchArgs: Object.entries(args).map(([k, v]) => `-c ${k}=${v}`).join(" "),
       customModels: custom("codex", a.models),
     },
@@ -211,6 +211,32 @@ function putAsideUnreadable() {
   console.log(`second-ui: settings.json can't be read: it is now ${aside}, and a new one is begun`);
 }
 
+// Older images gave each Codex account a folder of links to ~/.codex, into which Codex wrote files
+// of its own, and then refused to start. Such a folder goes if it holds nothing else.
+const codexWrites = /^(installation_id|\.sandbox_migration|session_index\.jsonl(\.lock)?)$/;
+// Codex's trust of a project, which it writes by itself.
+const trustOnly = (text) => text.split("\n").every((line) => /^(\[projects\..*\]|trust_level = "\w+")?$/.test(line));
+const nothingOfTheUsers = (dir) =>
+  fs.readdirSync(dir, { withFileTypes: true }).every((e) => {
+    const at = path.join(dir, e.name);
+    if (e.isSymbolicLink() || codexWrites.test(e.name) || e.name === "tmp" || e.name === ".tmp") return true;
+    if (e.isDirectory()) return nothingOfTheUsers(at);
+    return e.name === "config.toml" && trustOnly(fs.readFileSync(at, "utf8"));
+  });
+function removeOldCodexHomes() {
+  const homes = path.join(HOME, ".kaw/second-ui");
+  if (!fs.existsSync(homes)) return;
+  for (const name of fs.readdirSync(homes)) {
+    const dir = path.join(homes, name);
+    try {
+      // Removing takes the links, not what they lead to.
+      if (name.startsWith("codex-") && fs.lstatSync(dir).isDirectory() && nothingOfTheUsers(dir)) fs.rmSync(dir, { recursive: true });
+    } catch (error) {
+      console.error(`second-ui: ${dir} was left: ${error.message}`);
+    }
+  }
+}
+
 const notOurs = (map) => Object.fromEntries(Object.entries(map ?? {}).filter(([id]) => !id.startsWith("kaw-")));
 
 // Writes the settings for these accounts and returns the keys that are ours there.
@@ -287,6 +313,7 @@ if (process.argv.includes("--follow")) {
     }
   }, 1000);
 } else {
+  removeOldCodexHomes();
   putAsideUnreadable();
   step(true);
 }
