@@ -148,3 +148,5 @@ Paseo shows omp as `error` until a model is set up, because omp doesn't start wi
 - A call that wasn't streamed and thought for more than 30 seconds ended in 502, because the proxy waited no longer, and was charged all the same. The limit is being raised to 10 minutes.
 
 Not covered: sign-in through the gateway in a browser, and signed-in agents.
+
+**Files from ConfigMaps under Kata, 1 January 2027.** In one pod with the same ConfigMap mounted twice, the file of the `configMap` volume was gone after the first change, and stayed away after the second. The `projected` volume showed each change. So whatever a running sandbox is to follow is projected.
