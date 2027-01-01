@@ -409,8 +409,12 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 		},
 	}
 	if w.Accounts.StandIns {
-		spec.Volumes = append(spec.Volumes, corev1.Volume{Name: "git", VolumeSource: corev1.VolumeSource{ConfigMap: &corev1.ConfigMapVolumeSource{
-			LocalObjectReference: corev1.LocalObjectReference{Name: names.Git(w.Name)},
+		// Projected, because Kata loses the file of a plain ConfigMap volume at its first change
+		// (docs/test-results.md).
+		spec.Volumes = append(spec.Volumes, corev1.Volume{Name: "git", VolumeSource: corev1.VolumeSource{Projected: &corev1.ProjectedVolumeSource{
+			Sources: []corev1.VolumeProjection{{ConfigMap: &corev1.ConfigMapProjection{
+				LocalObjectReference: corev1.LocalObjectReference{Name: names.Git(w.Name)},
+			}}},
 		}}})
 	}
 	annotations := map[string]string{}
