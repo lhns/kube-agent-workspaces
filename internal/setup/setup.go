@@ -205,7 +205,8 @@ func Size(spec v1alpha1.SetupSpec) int {
 // FileVersion stands for the content of one file or link, so that two windows that change it
 // don't overwrite each other.
 func FileVersion(f v1alpha1.SetupFile) string {
-	return hash(encode([]any{f.Link, f.Executable, f.Content}))
+	// As text: an empty file is read back as none.
+	return hash(encode([]any{f.Link, f.Executable, string(f.Content)}))
 }
 
 // ScriptVersion is FileVersion for the script; "" without one.

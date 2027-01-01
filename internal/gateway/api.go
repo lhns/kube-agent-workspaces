@@ -27,6 +27,7 @@ import (
 	"github.com/lhns/kube-agent-workspaces/api/v1alpha1"
 	"github.com/lhns/kube-agent-workspaces/internal/config"
 	"github.com/lhns/kube-agent-workspaces/internal/names"
+	"github.com/lhns/kube-agent-workspaces/internal/setup"
 )
 
 const (
@@ -97,6 +98,10 @@ type Workspace struct {
 	Projects []AskedProject `json:"projects"`
 	// RepositoryMissing: the last start could not clone the repository.
 	RepositoryMissing bool `json:"repositoryMissing,omitempty"`
+	// UseSetup: the owner's setup is in the home (ADR 0046).
+	UseSetup bool `json:"useSetup"`
+	// Setup is "restart" or "image" where the running sandbox is to have it and can't.
+	Setup string `json:"setup,omitempty"`
 	// RestartNeeded: the running sandbox gets the owner's accounts at its next start.
 	RestartNeeded bool `json:"restartNeeded,omitempty"`
 	// SecondUI is "restart" where the running sandbox gets the second interface at its next start.
@@ -124,6 +129,8 @@ type createRequest struct {
 	GitAccounts []string    `json:"gitAccounts"`
 	// Project is made as soon as the sandbox runs.
 	Project *newProject `json:"project"`
+	// UseSetup left out is on, and what the disk last had with restore.
+	UseSetup *bool `json:"useSetup"`
 	// Restore takes over the user's kept disk of this name, with its repository and size.
 	Restore bool `json:"restore"`
 }
@@ -134,6 +141,7 @@ type patchRequest struct {
 	Grants      *[]string            `json:"grants"`
 	GitServers  *[]string            `json:"gitServers"`
 	GitAccounts *[]string            `json:"gitAccounts"`
+	UseSetup    *bool                `json:"useSetup"`
 }
 
 func waitsForRoomReason(conditions []metav1.Condition) bool {
@@ -150,6 +158,8 @@ func (h *Handler) view(ws *v1alpha1.Workspace) Workspace {
 		// The controller's reason: there is no room for it yet.
 		WaitsForRoom: waitsForRoomReason(ws.Status.Conditions),
 		Projects:     asked(ws.Spec.Projects),
+		UseSetup:     ws.Spec.UseSetup,
+		Setup:        setupProblem(ws),
 		// Not from the status, which is still empty in the answer to a creation.
 		ServerID: names.ServerID(string(ws.UID)), CreatedAt: ws.CreationTimestamp.UTC(), Cost: ws.Status.Cost,
 	}
@@ -192,7 +202,12 @@ func (h *Handler) api(w http.ResponseWriter, r *http.Request, u *v1alpha1.User, 
 	accountPath, isAccounts := strings.CutPrefix(path+"/", "accounts/")
 	accountPath = strings.TrimSuffix(accountPath, "/")
 	sandbox, projectPath, isProjects := projectsPath(path)
+	setupSandbox, setupRest, isSetup := setupPath(path)
 	switch {
+	case isSetup && sandboxSetupMethods(setupRest) != nil:
+		methods = sandboxSetupMethods(setupRest)
+	case setupMethods(path) != nil:
+		methods = setupMethods(path)
 	case isProjects && projectMethods(projectPath) != nil:
 		methods = projectMethods(projectPath)
 	// Without this "accounts/" would read as "accounts".
@@ -221,7 +236,11 @@ func (h *Handler) api(w http.ResponseWriter, r *http.Request, u *v1alpha1.User, 
 		writeError(w, http.StatusForbidden, codeForbidden, "the request could not be verified: reload the page")
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+	limit := int64(maxBody)
+	if r.Method == http.MethodPut && setupMethods(path) != nil {
+		limit = maxSetupBody
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 
 	var status int
 	var body any
@@ -238,6 +257,10 @@ func (h *Handler) api(w http.ResponseWriter, r *http.Request, u *v1alpha1.User, 
 		status, body, err = h.accounts(r, u, accountPath)
 	case path == "git/check":
 		status, body, err = h.checkGit(r, u)
+	case setupMethods(path) != nil:
+		status, body, err = h.setup(r, u, path)
+	case isSetup:
+		status, body, err = h.sandboxSetup(r, u, setupSandbox, setupRest)
 	case isProjects:
 		status, body, err = h.projects(r, u, sandbox, projectPath)
 	case path == "options":
@@ -255,6 +278,13 @@ func (h *Handler) api(w http.ResponseWriter, r *http.Request, u *v1alpha1.User, 
 	}
 	var ae apiError
 	var fe fieldError
+	var sp setup.Problem
+	// One about a setup, as every other about a field.
+	if errors.As(err, &sp) {
+		if err = invalid(sp.Message); sp.Field != "" {
+			err = fieldError{invalid(sp.Message), sp.Field}
+		}
+	}
 	switch {
 	case errors.As(err, &fe):
 		writeJSON(w, fe.status, map[string]any{"error": map[string]string{"code": fe.code, "message": fe.message, "field": fe.field}})
@@ -421,6 +451,7 @@ func (h *Handler) create(r *http.Request, u *v1alpha1.User) (int, any, error) {
 	}
 	object := names.Object(req.Name, user)
 	var restore types.UID
+	useSetup := true
 	if req.Restore {
 		if i < 0 {
 			return 0, nil, h.noDisk(r.Context(), user, req.Name)
@@ -434,6 +465,7 @@ func (h *Handler) create(r *http.Request, u *v1alpha1.User) (int, any, error) {
 			return 0, nil, err
 		}
 		restore = u.Status.Disks[i].UID
+		useSetup = u.Status.Disks[i].UseSetup
 	}
 	profile := cmp.Or(req.Profile, defaultProfile)
 	p, grants, err := h.o.Config.Resolve(profile, req.Grants)
@@ -454,6 +486,9 @@ func (h *Handler) create(r *http.Request, u *v1alpha1.User) (int, any, error) {
 			return 0, nil, err
 		}
 	}
+	if req.UseSetup != nil {
+		useSetup = *req.UseSetup
+	}
 	// Two objects of one name would hide each other.
 	if mine, err := h.find(r.Context(), user, req.Name); err != nil {
 		return 0, nil, err
@@ -464,6 +499,7 @@ func (h *Handler) create(r *http.Request, u *v1alpha1.User) (int, any, error) {
 		ObjectMeta: metav1.ObjectMeta{Name: object, Namespace: h.o.Namespace},
 		Spec: v1alpha1.WorkspaceSpec{
 			Owner: user, Profile: profile, Storage: req.Storage, Grants: req.Grants, RestoreVolumeUID: restore,
+			UseSetup: useSetup,
 		},
 	}
 	servers := req.GitServers
@@ -498,10 +534,18 @@ func (h *Handler) create(r *http.Request, u *v1alpha1.User) (int, any, error) {
 		return 0, nil, err
 	}
 	var strict []client.CreateOption
-	if req.Project != nil {
+	if req.Project != nil || req.UseSetup != nil {
 		strict = append(strict, strictFields)
 	}
 	err = h.o.Client.Create(r.Context(), ws, strict...)
+	// Nobody asked for the setup: an old CRD doesn't keep a sandbox from being made.
+	if fromOldSetupCRD(err) && req.UseSetup == nil {
+		ws.Spec.UseSetup = false
+		err = h.o.Client.Create(r.Context(), ws, strict...)
+	}
+	if fromOldSetupCRD(err) {
+		return 0, nil, errOldSetup
+	}
 	if apierrors.IsAlreadyExists(err) {
 		return 0, nil, apiError{http.StatusConflict, codeConflict, "this name is taken"}
 	}
@@ -599,6 +643,9 @@ func (h *Handler) patch(r *http.Request, u *v1alpha1.User, ws *v1alpha1.Workspac
 // changes are what a request makes of the spec.
 func (h *Handler) changes(r *http.Request, u *v1alpha1.User, ws *v1alpha1.Workspace, req patchRequest) (map[string]any, error) {
 	spec := map[string]any{}
+	if s := req.UseSetup; s != nil {
+		spec["useSetup"] = *s
+	}
 	if p := req.PowerState; p != nil {
 		if *p != v1alpha1.PowerOn && *p != v1alpha1.PowerOff {
 			return nil, invalid("powerState is On or Off")
@@ -690,12 +737,16 @@ func (h *Handler) write(ctx context.Context, ws *v1alpha1.Workspace, spec map[st
 	uid, key := ws.UID, client.ObjectKeyFromObject(ws)
 	var strict []client.PatchOption
 	_, projects := spec["projects"]
-	if projects {
+	_, useSetup := spec["useSetup"]
+	if projects || useSetup {
 		strict = append(strict, strictFields)
 	}
 	if err := h.o.Client.Patch(ctx, ws, client.RawPatch(types.MergePatchType, b), strict...); err != nil {
 		if fromOldCRD(err) {
 			return errOldDefinitions
+		}
+		if fromOldSetupCRD(err) {
+			return errOldSetup
 		}
 		// Another UID is refused as an invalid change of an immutable field.
 		cur := &v1alpha1.Workspace{}

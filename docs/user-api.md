@@ -85,6 +85,7 @@ instructions. The page adds it as `.claude/CLAUDE.md`, with links at `.codex/AGE
 | 400 `invalid` | Files can only be in the home folder. Start the path with ~/. | `path`, `link` |
 | 400 `invalid` | This isn't a file name. (empty, `.` or empty segment, a slash at the end, control or invisible characters) | `path`, `link` |
 | 400 `invalid` | This path is too long: use at most 200 bytes. | `path`, `link` |
+| 400 `invalid` | A link can't lead to itself. | `link` |
 | 400 `invalid` | ~/PATH is a link here, so nothing can be put below it. (or "a file here") | `path` |
 | 400 `invalid` | Your setup has files below ~/PATH, so it can't be a file or a link. | `path` |
 | 400 `invalid` | This file isn't text. Let the script download it instead. | `content` |

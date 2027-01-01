@@ -40,7 +40,7 @@ func TestDisksAreListedWithoutTheirUID(t *testing.T) {
 	e := newEnv(t, nil, userWith(disk("demo", "1")))
 	rec := e.do("GET", "/.kaw/api/v1/disks", "")
 	expect(t, rec, 200)
-	if got, want := rec.Body.String(), `{"disks":[{"name":"demo","storage":"2Gi","createdAt":"2026-01-02T03:04:05Z"}]}`+"\n"; got != want {
+	if got, want := rec.Body.String(), `{"disks":[{"name":"demo","storage":"2Gi","createdAt":"2026-01-02T03:04:05Z","useSetup":false}]}`+"\n"; got != want {
 		t.Errorf("body %q, want %q", got, want)
 	}
 	expect(t, newEnv(t, nil, userWith()).do("GET", "/.kaw/api/v1/disks", ""), 200, `{"disks":[]}`)

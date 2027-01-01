@@ -620,6 +620,36 @@ for verb in get list delete; do
   [ "$(k auth can-i "$verb" persistentvolumeclaims --as="$gateway_sa" || true)" = no ] || fail "the gateway may $verb volumes"
 done
 
+step "my setup: a file reaches a running and a new sandbox, and goes with the switch (ADR 0046)"
+setup_of() { k exec "$(obj alice "$1")" -c session-server -- cat /etc/kaw/setup/setup.json; }
+in_setup() { local s; s=$(setup_of "$1") && grep -q "$2" <<<"$s"; }
+not_in_setup() { local s; s=$(setup_of "$1") && ! grep -q "$2" <<<"$s"; }
+out=$(change alice POST workspaces '{"name":"e2e-set","storage":"1Gi"}')
+grep -qx 201 <<<"$out" || fail "create: $out"
+grep -q '"useSetup":true' <<<"$out" || fail "a new sandbox without the setup: $out"
+wait_for 300 "e2e-set Running" ws_is alice e2e-set Running
+out=$(change alice PUT setup/file '{"path":"~/e2e-note","content":"from <the> API & more"}')
+grep -qx 200 <<<"$out" || fail "save: $out"
+wait_for 60 "the file in the running sandbox" in_setup e2e-set 'from <the> API & more'
+out=$(change alice POST workspaces '{"name":"e2e-set2","storage":"1Gi"}')
+grep -qx 201 <<<"$out" || fail "create: $out"
+wait_for 300 "e2e-set2 Running" ws_is alice e2e-set2 Running
+in_setup e2e-set2 'e2e-note' || fail "the file is not in a new sandbox at its start"
+grep -qx 200 <<<"$(change alice PATCH workspaces/e2e-set '{"useSetup":false}')" || fail "switch off"
+wait_for 60 "the file gone with the switch off" not_in_setup e2e-set 'e2e-note'
+in_setup e2e-set2 'e2e-note' || fail "the other sandbox lost it"
+for ws in e2e-set e2e-set2; do
+  cm=$(obj alice "$ws")-setup
+  grep -qx 202 <<<"$(change alice DELETE "workspaces/$ws")" || fail "delete $ws"
+  wait_for 120 "the ConfigMap of $ws gone" gone cm "$cm"
+done
+# Without a sandbox of theirs nothing makes the User again.
+grep -qx 200 <<<"$(change carol PUT setup/script '{"content":"true"}')" || fail "save without a sandbox"
+carol=$(k get users -o "jsonpath={.items[?(@.spec.name=='carol')].metadata.name}")
+[ -n "$(k get setup "$carol" -o name)" ] || fail "no Setup"
+k delete user "$carol" >/dev/null
+wait_for 60 "the setup gone with its user" gone setup "$carol"
+
 step "gateway: no name inside the cluster can be opened"
 for server in kubernetes.default.svc "kubernetes.default.svc.cluster.local" 10.96.0.1 localhost "$PUBLIC"; do
   out=$(change alice POST workspaces '{"name":"e2e-inside","storage":"1Gi","gitServers":["'"$server"'"]}')

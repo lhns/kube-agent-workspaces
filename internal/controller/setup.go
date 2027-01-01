@@ -5,6 +5,7 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -57,10 +58,16 @@ func (r *Reconciler) wantedSetup(ctx context.Context, ws *v1alpha1.Workspace) (v
 		return none, client.IgnoreNotFound(err)
 	}
 	if ref := metav1.GetControllerOf(s); ref == nil || ref.Kind != "User" || ref.UID != user.UID {
-		return none, fmt.Errorf("the Setup %s is not its user's", s.Name)
+		return none, unusable{fmt.Errorf("the Setup %s is not its user's", s.Name)}
 	}
-	return s.Spec, setup.Check(s.Spec)
+	if err := setup.Check(s.Spec); err != nil {
+		return none, unusable{err}
+	}
+	return s.Spec, nil
 }
+
+// unusable is why a stored setup is refused, in our own words.
+type unusable struct{ error }
 
 // ensureSetup writes the sandbox's ConfigMap where its version isn't the wanted one. It returns
 // the version that is there and why that isn't the wanted one: a setup must never keep a sandbox
@@ -68,7 +75,11 @@ func (r *Reconciler) wantedSetup(ctx context.Context, ws *v1alpha1.Workspace) (v
 func (r *Reconciler) ensureSetup(ctx context.Context, ws *v1alpha1.Workspace) (version, warning string) {
 	fail := func(err error) (string, string) {
 		slog.Warn("setup not updated", "sandbox", ws.Name, "error", err)
-		return version, setupStays + ": " + err.Error()
+		// The user reads it: never the cluster's words, which the log has.
+		if why := (unusable{}); errors.As(err, &why) {
+			return version, setupStays + ": " + why.Error()
+		}
+		return version, setupStays
 	}
 	// The metadata only: the cache must not hold the contents.
 	have := &metav1.PartialObjectMetadata{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "ConfigMap"}}
@@ -83,7 +94,7 @@ func (r *Reconciler) ensureSetup(ctx context.Context, ws *v1alpha1.Workspace) (v
 		return fail(err)
 	}
 	if exists && !metav1.IsControlledBy(have, ws) {
-		return fail(fmt.Errorf("ConfigMap %s exists and does not belong to this sandbox", key.Name))
+		return fail(unusable{fmt.Errorf("ConfigMap %s exists and does not belong to this sandbox", key.Name)})
 	}
 	version = have.Annotations[names.AnnotationSetup]
 	spec, err := r.wantedSetup(ctx, ws)

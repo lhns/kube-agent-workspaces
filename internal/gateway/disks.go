@@ -27,6 +27,8 @@ type Disk struct {
 	DeletesAt *time.Time `json:"deletesAt,omitempty"`
 	// Repository is what was cloned onto it.
 	Repository *Repository `json:"repository,omitempty"`
+	// UseSetup is what a restore without useSetup gets.
+	UseSetup bool `json:"useSetup"`
 }
 
 var (
@@ -38,7 +40,7 @@ var (
 func disks(u *v1alpha1.User) any {
 	out := []Disk{}
 	for _, d := range u.Status.Disks {
-		disk := Disk{Name: names.Plain(d.Name, u.Spec.Name), Storage: d.Storage, CreatedAt: d.CreatedAt.UTC()}
+		disk := Disk{Name: names.Plain(d.Name, u.Spec.Name), Storage: d.Storage, CreatedAt: d.CreatedAt.UTC(), UseSetup: d.UseSetup}
 		if d.DeletesAt != nil {
 			at := d.DeletesAt.UTC()
 			disk.DeletesAt = &at
