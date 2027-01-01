@@ -36,6 +36,7 @@ import (
 // +kubebuilder:rbac:groups=workspaces.lhns.github.io,resources=users,verbs=get;list;watch;create
 // +kubebuilder:rbac:groups=workspaces.lhns.github.io,resources=workspaces,verbs=get;list;create;patch;delete
 // +kubebuilder:rbac:groups=workspaces.lhns.github.io,resources=diskdeletions,verbs=create
+// +kubebuilder:rbac:groups=workspaces.lhns.github.io,resources=setups,verbs=get;create;patch
 
 const (
 	// reserved is the path segment of the gateway's own URLs. No path that holds it in any

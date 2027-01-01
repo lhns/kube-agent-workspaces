@@ -193,6 +193,10 @@ spec:
                     uid:
                       description: 'UID is the volume''s: a DiskDeletion names it.'
                       type: string
+                    useSetup:
+                      description: UseSetup is what its workspace last had, for a
+                        restore.
+                      type: boolean
                   required:
                   - createdAt
                   - name
