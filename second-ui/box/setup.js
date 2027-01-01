@@ -188,6 +188,29 @@ function ours(accounts) {
   return { instances, models };
 }
 
+// As the server reads its file: with a byte order mark, comments and trailing commas.
+function lenient(text) {
+  const plain = text
+    .replace(/^\uFEFF/, "")
+    .replace(/("(?:[^"\\]|\\.)*")|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g, (all, string) => string ?? " ")
+    .replace(/("(?:[^"\\]|\\.)*")|([[{]\s*,)|,(\s*[}\]])/g, (all, string, empty, end) => string ?? empty ?? end);
+  return JSON.parse(plain);
+}
+
+// A settings file the server can't read is put aside at the start, and a new one begins: without
+// that the accounts would never get into it.
+function putAsideUnreadable() {
+  try {
+    const settings = lenient(fs.readFileSync(file, "utf8"));
+    if (settings && typeof settings === "object" && !Array.isArray(settings)) return;
+  } catch (error) {
+    if (error.code === "ENOENT") return;
+  }
+  const aside = `${file}.unreadable-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+  fs.renameSync(file, aside);
+  console.log(`second-ui: settings.json can't be read: it is now ${aside}, and a new one is begun`);
+}
+
 const notOurs = (map) => Object.fromEntries(Object.entries(map ?? {}).filter(([id]) => !id.startsWith("kaw-")));
 
 // Writes the settings for these accounts and returns the keys that are ours there.
@@ -264,5 +287,6 @@ if (process.argv.includes("--follow")) {
     }
   }, 1000);
 } else {
+  putAsideUnreadable();
   step(true);
 }

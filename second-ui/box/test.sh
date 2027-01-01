@@ -145,6 +145,19 @@ run /bin/sh -c 'PATH=/usr/bin:/bin; tr "\0" "\n" </proc/$(pgrep -of "second-ui/t
 run /bin/rm -r /home/paseo/.local/bin
 ok "the user's own programs don't stand in for the start script's"
 
+# A settings file the server can't read is put aside at the start, and the accounts get into a new
+# one. One it reads, as with a comment, stays.
+run sh -c 'echo "{\"providerInstances\":" >~/.t3/userdata/settings.json'
+docker restart "$name" >/dev/null
+within 120 "no accounts after a broken settings.json" run grep -q kaw-claude-a000000000001 /home/paseo/.t3/userdata/settings.json
+[ "$(run sh -c 'cat ~/.t3/userdata/settings.json.unreadable-*')" = '{"providerInstances":' ] || fail "the broken settings.json wasn't put aside"
+docker logs "$name" 2>&1 | grep -q "can't be read: it is now" || fail "no line in the log about it"
+run sh -c 'rm ~/.t3/userdata/settings.json.unreadable-* && { echo "// mine"; cat ~/.t3/userdata/settings.json; } >/tmp/s && cp /tmp/s ~/.t3/userdata/settings.json'
+docker restart "$name" >/dev/null
+within 120 "the second server doesn't answer" second
+run sh -c '! ls ~/.t3/userdata/settings.json.unreadable-* >/dev/null 2>&1' || fail "a readable settings.json was put aside"
+ok "an unreadable settings.json is put aside, a readable one isn't"
+
 start -e KAW_SECOND_UI_MAX_MB=1
 within 60 "the memory guard doesn't act" sh -c "docker logs $name 2>&1 | grep 'starts again'"
 paseo >/dev/null || fail "Paseo ended with the guard"

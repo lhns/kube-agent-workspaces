@@ -371,6 +371,23 @@ start
 [ "$(run cat "$config")" = "$before" ] || fail "the second start changed an existing config.json"
 ok "second start keeps the existing config.json"
 
+# A config.json Paseo can't read would end the container at every start: it is put aside.
+aside() { run sh -c 'cat ~/.paseo/config.json.unreadable-* 2>/dev/null'; }
+for broken in '{"agents":' '{"noSuchSetting":true}'; do
+  run sh -c "rm -f ~/.paseo/config.json.unreadable-* && printf %s '$broken' >$config"
+  start
+  [ "$(aside)" = "$broken" ] || fail "a config.json of $broken wasn't put aside: $(aside)"
+  run grep -q '"omp"' "$config" || fail "no new config.json after $broken"
+  [ "$(docker logs "$name" 2>&1 | grep -c "can't read config.json")" = 1 ] || fail "no line in the log about $broken"
+done
+# One with a byte order mark Paseo reads, so it stays.
+run sh -c "rm ~/.paseo/config.json.unreadable-* && printf '\\357\\273\\277%s' '$before' >$config"
+start
+[ -z "$(aside)" ] && run sh -c "head -c 3 $config | od -An -tx1 | grep -q 'ef bb bf'" || fail "a readable config.json was touched"
+run sh -c "printf '%s\\n' '$before' >$config"
+start
+ok "an unreadable config.json is put aside, a readable one stays"
+
 # A volume from before the terminal profiles were switched off, and one with the user's own.
 setting() { run node -p "JSON.stringify(require('$config').daemon.terminalProfiles)"; }
 edit() { run node -e "const fs=require('fs'),c=require('$config');$1;fs.writeFileSync('$config',JSON.stringify(c))"; }
