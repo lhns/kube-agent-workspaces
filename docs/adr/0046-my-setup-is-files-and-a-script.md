@@ -14,7 +14,7 @@ Users want their own instructions, skills, settings and programs in all their sa
 - The controller shows it to each sandbox that uses it as a ConfigMap in a projected volume, and changes an annotation of the pod so that it arrives at once. Switched off, the list is empty.
 - The sandbox's helper keeps a record of what it put where. It replaces or removes a path only if it is still exactly that. Everything else stays, and the page says so.
 - The script runs in the background, once per version of the setup.
-- The platform's own folders (`.paseo`, `.t3`, `.kaw`) can't be part of a setup. Nothing else is checked.
+- The platform's own folders (`.paseo`, `.t3`, `.kaw`) can't be part of a setup. Nothing else is checked. What the platform needs is instead set where the user's files don't outrank it: Codex's notes, Claude Code's account, git's sign-in.
 
 Alternatives:
 

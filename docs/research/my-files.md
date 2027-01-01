@@ -47,7 +47,7 @@ So a file of the setup has to be an ordinary file (R5). Links **between** two fi
 
 ### Who changes files without being asked
 
-After several chats with all four agents in both interfaces only one file of the setup was different: Codex adds `[projects."/workspace"] trust_level = "trusted"` to `~/.codex/config.toml` at its first chat in a folder. `~/.claude/settings.json`, `~/.claude/CLAUDE.md` and `~/.gitconfig` were as before.
+Four files were compared after several chats with all four agents in both interfaces. One was different: Codex adds `[projects."/workspace"] trust_level = "trusted"` to `~/.codex/config.toml` at its first chat in a folder. `~/.claude/settings.json`, `~/.claude/CLAUDE.md` and `~/.gitconfig` were as before. Other files weren't watched.
 
 **Merging was tried and is left out.** `git merge-file` joins Codex's addition with a change of the setup. But where both sides added the same key at different places it reported no conflict and wrote a TOML file that no program can read. To notice that, the helper would have to know each format, against O1. See question 1.
 
@@ -60,7 +60,7 @@ One text at `~/.claude/CLAUDE.md` and two links to it, `~/.codex/AGENTS.md` and 
 | Paseo: text and skill arrive, and a changed one in the next new chat | yes | yes | yes | yes |
 | T3: the same | yes | **only without its second Codex home** | yes | yes |
 
-**T3's second Codex home breaks today, without any setup.** `second-ui/box/setup.js` gives each account a `shadowHomePath`, a folder of links to `~/.codex`. Codex writes files of its own into it, and T3 refuses to start Codex when an entry that should be a link is a file: `Cannot create Codex shadow home entry '.sandbox_migration' … not a symlink`. A chat in T3, one in Paseo and a restart are enough; after that Codex never starts in T3 again. Without `shadowHomePath` the same steps work, and both the text and its changes arrive. The accounts have their key in a variable, so the folder holds no sign-in we use.
+**T3's second Codex home breaks without any setup.** `second-ui/box/setup.js` gives each account a `shadowHomePath`, a folder of links to `~/.codex`. Codex writes files of its own into it, and T3 refuses to start Codex when an entry that should be a link is a file: `Cannot create Codex shadow home entry '.sandbox_migration' … not a symlink`. A chat in T3, one in Paseo and a restart were enough, in a container; Codex then didn't start in T3 any more. Without `shadowHomePath` the same steps work, and both the text and its changes arrive. The accounts have their key in a variable, so the folder holds no sign-in we use.
 
 ### What a command of an agent sees
 
@@ -83,7 +83,7 @@ Seconds from the answer of the cluster until a program in the pod read the new c
 | without the annotation | 25 and 38 | not measured |
 | ConfigMap in a **`configMap`** volume | as projected | **the file is gone after the first change**, until the pod is made anew |
 
-That an annotation makes the kubelet look at once is [documented](https://kubernetes.io/docs/tasks/configure-pod-container/configure-pod-configmap/). Kata shows a `configMap` volume as a copy of its own, whose link then leads nowhere; three pods, each time. **The Git accounts' names for commits (`/etc/kaw/git`) are mounted that way today**, so they get lost under Kata when a Git account is changed.
+That an annotation makes the kubelet look at once is [documented](https://kubernetes.io/docs/tasks/configure-pod-container/configure-pod-configmap/). Kata shows a `configMap` volume as a copy of its own, whose link then leads nowhere; three pods, each time. The Git accounts' names for commits (`/etc/kaw/git`) are mounted that way today, so they would get lost under Kata when a Git account is changed in a running sandbox. That wasn't tried with a real account.
 
 A dozen skills of six files each were 588 KB. The prototype wrote them in 0.4 s under gVisor and 0.7 s under Kata, and took them out in 0.6 s and 0.5 s.
 
@@ -94,7 +94,7 @@ A dozen skills of six files each were 588 KB. The prototype wrote them in 0.4 s 
 | `mise install` with four tools, only the chart's hosts reachable | 6 s, 24 MB. Again with nothing to do: 0.2 s |
 | mise's list taken out again | its `rg` and `jq` give way to the image's |
 | Nix with `/nix` as a folder of the sandbox's disk, no root, no namespaces, its own build sandbox off | works under both |
-| First `home-manager switch` with three small packages | gVisor 6 min 20 s, 1.7 GB. Kata with one CPU 15 min 50 s, 2.0 GB |
+| Installing Nix and a first `home-manager switch` with three small packages | gVisor 7 min, 1.7 GB. Kata with one CPU 16 min 35 s, 2.0 GB. 46 s of each are a second attempt after a file in the way |
 | The same again, nothing changed | 7 s and 6 s |
 | after `nix-collect-garbage -d` | 0.6 GB |
 | Hosts Nix needs beside the chart's | `releases.nixos.org`, `cache.nixos.org` |
@@ -108,7 +108,19 @@ Broken `.gitconfig`, `settings.json`, `config.toml`, `opencode.json`, mise and o
 
 - Paseo starts. T3 doesn't, because of `setsid` alone, which `second-ui/box/run` looks up on the user's PATH. With a full path there it starts too.
 - A broken `~/.paseo/config.json` **ends the container at every start**. That is why the platform's three folders are refused.
+- Broken files in `~/.t3` and `~/.kaw` stop neither server, but the accounts in T3 no longer follow.
 - `[credential] helper =`, which `gh auth setup-git` writes into many people's `.gitconfig` for GitHub, switches the Git accounts off. The same helper passed as variables (`GIT_CONFIG_COUNT` and so on) comes after the user's file and works again; commands of all four agents have these variables.
+
+**Correct files can be worse than broken ones.** With these, both interfaces, before and after:
+
+| In the user's file | Today | With the platform's setting in a place that wins |
+|---|---|---|
+| `developer_instructions` in `~/.codex/config.toml` | the platform's notes are gone in Codex | both are there: the notes as `additional_developer_instructions` in `/etc/codex/requirements.toml` |
+| `model_provider` and `sandbox_mode` there | accounts work, as they are named at each start | |
+| `env.ANTHROPIC_BASE_URL` in `~/.claude/settings.json` | Claude Code goes there, and no account works | the account works: its variables also as `--settings FILE`, which outranks the user's file |
+| `instructions` in OpenCode's file | the notes stay | |
+
+An agent in the sandbox can write such a file today, so this is right also without a setup.
 
 ### How others do it
 
@@ -149,7 +161,7 @@ Everything asked for follows from this table, without a case of its own:
 
 What was given is kept in `~/.kaw/setup/given`, a copy of each file, and noted before the home is written, so that a crash in between leaves nothing unknown. Files are written beside and renamed. The helper begins after the platform has written its own files at the start, so those are in the home first and win.
 
-"Use mine" on the page replaces the sandbox's file. The old one goes to `~/.kaw/setup/replaced`. The request names the content the user was told about; if it has changed since, nothing happens and the page asks again.
+"Use mine" on the page replaces the sandbox's file. The old one goes to `~/.kaw/setup/replaced`. The request names the content the user was told about (`seen`, a hash, or `deleted` where nothing is there); if it has changed since, nothing happens and the page asks again.
 
 ### The script
 
@@ -277,6 +289,7 @@ More than two kept files are one line, `5 files stay as they are in blog.`, with
 | A file breaks a program | Correct it on the page; it is replaced within seconds. Or switch the setup off |
 | A program changed the broken file | "Use mine", or "Remove" when switched off |
 | A file breaks a server of the platform | Refused where we know it can: the three folders. Otherwise switch off and restart; page, switch and restart don't need the sandbox |
+| The script, or an agent, breaks `~/.paseo/config.json` | No check at saving can see that, and switching off doesn't repair it. So the start puts an unreadable one aside and begins with a new one (step 0) |
 | The script hangs or uses all memory | Switch off, or change it. It isn't repeated after a restart |
 | The disk is full | Files can't arrive, but still go. "Add disk space" |
 | The helper itself ends | It is started again, and the record is on the disk |
@@ -286,7 +299,7 @@ More than two kept files are one line, `5 files stay as they are in blog.`, with
 
 - **O3 and O6.** What a script did can't be undone. Only files come out again.
 - **O3 and O4.** A file that the sandbox changed is both the user's setup and the sandbox's own. It stays, and is named.
-- **O1 and R3.** Whatever can set up every tool can also break one. Sandbox, servers and accounts keep working; an agent or git may not until the file is corrected. The first draft prevented more by forbidding settings of git, and would have needed such a list for each tool.
+- **O1 and R3.** Whatever can set up every tool can also break one. Servers, accounts and the platform's notes withstood every setup tried, with the repairs of step 0; an agent or git may not until the file is corrected. What nobody thought of can still get through, and then the switch is the way out. The first draft prevented more by forbidding settings of git, and would have needed such a list for each tool.
 
 ## 6. Safety
 
@@ -301,7 +314,7 @@ More than two kept files are one line, `5 files stay as they are in blog.`, with
 
 | Step | Files | Tests |
 |---|---|---|
-| 0. Repairs that stand for themselves | `second-ui/box/setup.js` without `shadowHomePath`, `second-ui/box/run` with `/usr/bin/setsid`, `internal/render/sandbox.go`: the Git accounts' ConfigMap as a projected volume | `second-ui/box/test.sh`: Codex in T3, Paseo, restart, T3; a chat changes between two accounts; a wrong `setsid` in the home |
+| 0. Repairs that are right without a setup too | `second-ui/box/setup.js`: no `shadowHomePath`, and `--settings` for Claude Code; `image/litellm-setup.js`: the same `--settings`; `image/Dockerfile`: Codex's notes in `requirements.toml`; `second-ui/box/run`: `/usr/bin/setsid`; `image/paseo-setup.js`, `entrypoint.sh` and `setup.js`: an unreadable settings file is put aside; `internal/render/sandbox.go`: the Git accounts' ConfigMap as a projected volume | `second-ui/box/test.sh`: Codex in T3, Paseo, restart, T3; a chat changes between two accounts; a wrong `setsid` in the home. `image/test.sh`: start with broken files in the three folders; notes and account with the files of the second table above |
 | 1. Kind and fields | `api/v1alpha1/setup_types.go`, `workspace_types.go`, CRDs in chart and `config`, roles | envtest: 900 KB fit, the gateway can write `setups` and still no `users` |
 | 2. Controller | `internal/render/setup.go`, `sandbox.go`, `internal/controller/reconciler.go` | a change reaches only the owner's sandboxes, and the pod stays; off gives an empty list; ConfigMap before annotation |
 | 3. Gateway | `internal/gateway/setup.go`, `api.go`, `docs/user-api.md` | every refusal; two windows; another user's setup; unknown words from a sandbox |
@@ -318,6 +331,8 @@ More than two kept files are one line, `5 files stay as they are in blog.`, with
 - [ ] The whole way, from "Save" to a new chat, with the real controller and agent-sandbox, under gVisor and Kata: below 10 s with 900 KB. Measured so far: this volume with an annotation set by hand, and agent-sandbox's part in 0038.
 - [ ] A script that uses too much memory: the sandbox comes back, and the script isn't started again.
 - [ ] `mise install` and Nix through the sandbox's own proxy, which opens TLS. They went through one that doesn't. Nix needs `NIX_SSL_CERT_FILE`.
+- [ ] Under Kata, a real Git account changed while the sandbox runs: `/etc/kaw/git/config` is there before and after the repair.
+- [ ] Codex in T3, in Paseo, a restart, and in T3 again, before and after the repair.
 - [ ] Nix on a node without AVX2.
 - [ ] A real model follows the project's instructions where they differ from the user's.
 
@@ -335,20 +350,21 @@ More than two kept files are one line, `5 files stay as they are in blog.`, with
 | A projected volume | Kata |
 | A copy per sandbox | O3 |
 | An object of its own | R4 with the costs written into `User`; least rights |
-| The platform's three folders refused | R3, tried |
+| The platform's three folders refused | R3: `.paseo` ends the container; `.t3` stops the accounts following there; `.kaw` holds the record |
+| The notes in Codex's requirements, and Claude Code's account as `--settings` | R3, tried |
 | git's helpers also as variables | R3, tried |
 | The script isn't repeated after a restart that broke it off | R3 |
 
 **Chosen**, and could be otherwise: no merging (question 1); the script runs again when only a file changed; links as a kind of entry, and not several paths per file, because a whole folder can be one; no time limit; 46 MB for a helper that stays; `git clone` of the platform without the user's git config; "My setup" and "Setup script" as names; texts only.
 
-**Deleted against the first draft:** the two fields for git config and instructions; the git parser with its plain form and its table of forbidden settings; the search for passwords; the four forms of the instructions for four agents, with their limits of 8, 32 and 128 KB; the link in `managed-settings.d`, `requirements.toml`, the line in `opencode.json` and in omp's extension; the include in `/etc/gitconfig`. **Also gone:** T3's second Codex home.
+**Deleted against the first draft:** the two fields for git config and instructions; the git parser with its plain form and its table of forbidden settings; the search for passwords; the four forms of the instructions for four agents, with their limits of 8, 32 and 128 KB; the link in `managed-settings.d`, the user's text in `requirements.toml`, the line in `opencode.json` and in omp's extension; the include in `/etc/gitconfig`. **Also gone:** T3's second Codex home.
 
 **Lost against the first draft:** a broken git config isn't refused when saving. And a name typed in `~/.gitconfig` now wins over the name of a Git account (question 3).
 
 ## 10. Questions for the owner
 
 1. **May a file that a program changed by itself stay behind?** This will happen with `~/.codex/config.toml` in every sandbox where Codex has run: a later change of yours doesn't arrive there until you press "Use mine". Recommended: yes. Joining both versions works nearly always, but can write a file that Codex can't read, and nobody would know why.
-2. **Should Nix be possible?** It costs one line in the pod, two more allowed hosts, and for who uses it 6 to 16 minutes and about 2 GB in each new sandbox. Recommended: yes, as the last step; and mise is what the example shows, with 6 seconds for four tools.
+2. **Should Nix be possible?** It costs one line in the pod, two more allowed hosts, and for who uses it 7 to 17 minutes and about 2 GB in each new sandbox. Recommended: yes, as the last step; and mise is what the example shows, with 6 seconds for four tools.
 3. **Whose name is on commits if you type one in `~/.gitconfig` and the sandbox has a Git account?** Recommended: the typed one, since that is how git works everywhere, and a project can set its own. The danger is a private address on commits at work. git can choose by server itself (`includeIf "hasconfig:remote.*.url:…"`).
 
 ## 11. Unsure
@@ -359,4 +375,5 @@ More than two kept files are one line, `5 files stay as they are in blog.`, with
 - **Large setups in many sandboxes:** 900 KB times the sandboxes lie in etcd and in the controller's memory. Nobody has measured where that hurts.
 - **A file that Claude Code writes all the time**, such as its `.claude.json`, is a poor file for a setup: it stays behind after the first chat. The page doesn't warn of it.
 - **Running the script again after each saved file** may annoy someone who edits five files in a row: each save ends the run before and starts a new one.
+- **More ways for a correct file to get past the platform**, such as in omp's settings, hooks of Claude Code or a `.npmrc`. Only the four above were tried.
 - **The clicks:** there are drawings only.
