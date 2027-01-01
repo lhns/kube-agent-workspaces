@@ -42,7 +42,7 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 
 ## Own setup
 
-Proposed on 1 January 2027, not yet agreed: [my-files.md](research/my-files.md).
+Agreed on 1 January 2027: [my-files.md](research/my-files.md). Nix comes later.
 
 - **U1.** "My setup" is a page in the settings of both interfaces, with one place for its content: files for the home folder of your sandboxes, and a script that installs programs. It is general: a new tool, skill or setting is one more file, or a line in the script where a program keeps it in a file of its own. Nothing is taken from your computer, and no repository is fixed.
 - **U2.** Each sandbox has a switch "Use my setup", also shown when it is created. It is on for new sandboxes, off for those from before, and as it last was for a restored one. Turned off, your files are taken out again. What the script installed stays, and the page says so.

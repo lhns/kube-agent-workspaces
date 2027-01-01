@@ -10,8 +10,8 @@ Scope: Claude Code, Codex and the harness for open models.
 ```mermaid
 flowchart TB
     harness_open_model_test[/"▶ Compare OpenCode and<br/>omp"/]
-    harness_acp_layer["⏸ One interface to<br/>every harness"]
     harness_codex_second_home>"⚠ Codex stops starting<br/>in T3"]
+    harness_acp_layer["⏸ One interface to<br/>every harness"]
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -27,8 +27,8 @@ flowchart TB
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class harness_open_model_test inprog
-    class harness_acp_layer parked
     class harness_codex_second_home finding
+    class harness_acp_layer parked
 ```
 <!-- END GENERATED: track-harness -->
 
@@ -40,7 +40,7 @@ flowchart TB
 | `harness-open-model-test` | Compare OpenCode and omp | experiment | cluster | in-progress | unrated | 2026-12-22 |  | frontend-paseo-test |  |  |  | docs/test-results.md; test/compare |
 | `harness-open-model-choice` | Choose the open-model harness | owner-decision | owner | blocked | n/a |  |  | harness-open-model-test |  |  |  |  |
 | `harness-acp-layer` | One interface to every harness | research | upstream | parked | unrated |  |  | sandbox-image |  |  |  | docs/adr/0005-acp-as-the-exit-door.md |
-| `harness-codex-second-home` | Codex stops starting in T3 | defect | local | next | unrated |  |  | frontend-second-ui |  |  |  |  |
+| `harness-codex-second-home` | Codex stops starting in T3 | defect | local | in-progress | unrated | 2027-01-01 |  | frontend-second-ui |  |  |  |  |
 
 ### Details per node
 

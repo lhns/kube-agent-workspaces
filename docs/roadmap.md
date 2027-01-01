@@ -222,9 +222,8 @@ flowchart TB
 | Codex outside, its commands inside | ⏸ parked | Keep Codex and its login on a trusted machine and run only its commands in a pod. |
 | Build and roll out patched gVisor | ✔ done · successful | The cluster's own gVisor release plus this one fix, built as the same kind of archive that the workers already download. |
 | Everyday work without surprises | ▶ in progress | Codex gets internet access, agents continue after a restart, more languages can install packages, and a sandbox says when it ran out of memory. |
-| Sandboxes start faster | ○ next | A new or stopped sandbox takes about 45 to 50 seconds to be ready, which should become much less. |
-| Own settings in every sandbox | ○ next | Git config and CLAUDE.md are entered once in the settings, and each sandbox has a switch to use them. Skills and tool connections (MCP) may follow. |
-| Your own setup in every sandbox | ○ next | Your instructions, skills, settings and programs are typed once in the settings and appear in every sandbox that uses them. |
+| Sandboxes start faster | ▶ in progress | A new or stopped sandbox takes about 45 to 50 seconds to be ready, which should become much less. |
+| Your own setup in every sandbox | ▶ in progress | Your instructions, skills, settings and programs are typed once in the settings and appear in every sandbox that uses them. |
 | Test one Paseo sandbox | ▶ in progress | Paseo is an app that controls several coding agents. Check that it works in a pod and that sessions survive a restart. |
 | Test T3 Code in a pod | ⏸ parked | The alternative frontend. It would need a fork to show several sandboxes in one place. |
 | Test Apache Maka in a pod | ⏸ parked | A young competitor of Paseo with its own agent, a web page and a phone app. Today it turns off the permission prompts of Claude Code and Codex. |
@@ -313,13 +312,9 @@ flowchart TB
 - `frontend-hide-unusable`: Hide what does not apply
 - `frontend-repository-input`: Forgiving repository addresses
 - `frontend-session-expired`: Say when the sign-in expired
-- `sandbox-faster-starts`: Sandboxes start faster
-- `sandbox-own-settings`: Own settings in every sandbox
 - `spawn-disk-usage`: Show how full the disk is
 - `spawn-disk-cleanup`: Delete a sandbox with its files
 - `spawn-sandbox-types`: Show and change the type
-- `sandbox-my-setup`: Your own setup in every sandbox
-- `harness-codex-second-home`: Codex stops starting in T3
 
 **upstream**
 
@@ -352,6 +347,8 @@ flowchart TB
 - `frontend-second-ui`: A second interface beside Paseo
 - `frontend-paseo-fork`: A public Paseo fork without the platform
 - `sandbox-basics`: Everyday work without surprises
+- `sandbox-faster-starts`: Sandboxes start faster
+- `sandbox-my-setup`: Your own setup in every sandbox
 <!-- END GENERATED: running -->
 
 ## Built, waiting
@@ -514,10 +511,10 @@ Generated on 2027-01-01.
 <!-- BEGIN GENERATED: tracks -->
 Each track has its own page with its tree, node table and per-node details.
 
-- [sandbox - sandbox](roadmap/tracks/sandbox.md): 13 nodes (6 done, 2 in progress, 3 next, 2 parked)
+- [sandbox - sandbox](roadmap/tracks/sandbox.md): 12 nodes (6 done, 4 in progress, 2 parked)
 - [frontend - frontend](roadmap/tracks/frontend.md): 47 nodes (20 done, 8 in progress, 10 next, 5 blocked, 3 parked, 1 abandoned)
 - [accounts - accounts](roadmap/tracks/accounts.md): 15 nodes (8 done, 5 in progress, 1 next, 1 blocked)
-- [harness - harnesses](roadmap/tracks/harness.md): 4 nodes (1 in progress, 1 next, 1 blocked, 1 parked)
+- [harness - harnesses](roadmap/tracks/harness.md): 4 nodes (2 in progress, 1 blocked, 1 parked)
 - [guard - guard](roadmap/tracks/guard.md): 2 nodes (1 in progress, 1 blocked)
 - [secrets - secrets](roadmap/tracks/secrets.md): 8 nodes (3 done, 1 in progress, 3 next, 1 blocked)
 - [spawn - spawning](roadmap/tracks/spawn.md): 18 nodes (12 done, 1 in progress, 3 next, 1 blocked, 1 parked)

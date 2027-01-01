@@ -2359,7 +2359,7 @@
   title: Sandboxes start faster
   track: sandbox
   kind: feature
-  state: next
+  state: in-progress
   outcome: unrated
   evidence:
   - docs/research/kagent.md
@@ -2369,32 +2369,12 @@
   - sandbox-image
   replaced_by: []
   lane: local
-  start: ''
+  start: 2027-01-01
   end: ''
   folded: []
   overview: false
   plain: A new or stopped sandbox takes about 45 to 50 seconds to be ready, which should become much less.
   notes: 'The owner suggested a pool of waiting sandboxes on 1 January 2027. First measure where the time goes, as a pool helps only new sandboxes and holds memory. Done when: the time of each part is known and a start takes under 20 seconds on the cluster.'
-
-- id: sandbox-own-settings
-  title: Own settings in every sandbox
-  track: sandbox
-  kind: feature
-  state: next
-  outcome: unrated
-  evidence: []
-  verdict_quote: ''
-  headline: ''
-  depends_on:
-  - sandbox-image
-  replaced_by: []
-  lane: local
-  start: ''
-  end: ''
-  folded: []
-  overview: false
-  plain: Git config and CLAUDE.md are entered once in the settings, and each sandbox has a switch to use them. Skills and tool connections (MCP) may follow.
-  notes: 'Lines U1 to U3 of docs/spec.md, agreed with the owner on 25 December 2026. To check: how git and each agent load a shared file beside the local one. Done when: a sandbox with the switch on uses both, a value set in the sandbox wins, and one with the switch off has neither.'
 
 - id: spawn-disk-usage
   title: Show how full the disk is
@@ -2503,27 +2483,29 @@
   title: Your own setup in every sandbox
   track: sandbox
   kind: feature
-  state: next
+  state: in-progress
   outcome: unrated
-  evidence: []
+  evidence:
+  - docs/adr/0046-my-setup-is-files-and-a-script.md
+  - docs/research/my-files.md
   verdict_quote: ''
   headline: ''
   depends_on:
   - frontend-projects-platform-job
   replaced_by: []
   lane: local
-  start: ''
+  start: 2027-01-01
   end: ''
   folded: []
   overview: false
   plain: Your instructions, skills, settings and programs are typed once in the settings and appear in every sandbox that uses them.
-  notes: Lines U1 to U6 of docs/spec.md, not agreed yet. Designed and tried in docs/research/my-files.md, ADR 0046. Step 0 there are repairs that are right without it.
+  notes: 'Lines U1 to U6 of docs/spec.md, agreed with the owner on 1 January 2027, who wanted a general solution in place of a first plan with two fields. Reviewed by an adversary before. Nix is left for later. Done when: a file and a script typed in the settings work in a sandbox on the cluster, in both interfaces, and turning the setup off takes the files out.'
 
 - id: harness-codex-second-home
   title: Codex stops starting in T3
   track: harness
   kind: defect
-  state: next
+  state: in-progress
   outcome: unrated
   evidence: []
   verdict_quote: ''
@@ -2532,7 +2514,7 @@
   - frontend-second-ui
   replaced_by: []
   lane: local
-  start: ''
+  start: 2027-01-01
   end: ''
   folded: []
   overview: false

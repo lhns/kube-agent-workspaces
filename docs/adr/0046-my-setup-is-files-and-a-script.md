@@ -1,6 +1,6 @@
 # 0046 My setup is files for the home, and a script
 
-Status: Proposed (2027-01-01)
+Status: Accepted (2027-01-01)
 
 Uses the way of [0038](0038-running-sandboxes-follow-the-accounts.md) and the helper of [0041](0041-projects-are-a-job-of-the-platform.md). There is no 0045.
 

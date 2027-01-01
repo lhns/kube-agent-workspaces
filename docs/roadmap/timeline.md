@@ -20,6 +20,8 @@ gantt
     Patch gVisor on the workers :sandbox_patch_gvisor, 2026-12-22, 2026-12-22
     Build and roll out patched gVisor :sandbox_gvisor_build, 2026-12-22, 2026-12-22
     Everyday work without surprises :active, sandbox_basics, 2026-12-24, 2027-01-01
+    Sandboxes start faster :active, sandbox_faster_starts, 2027-01-01, 2027-01-01
+    Your own setup in every sandbox :active, sandbox_my_setup, 2027-01-01, 2027-01-01
     section frontend - frontend
     OpenAgents as the frontend :crit, frontend_openagents, 2026-12-22, 2026-12-22
     Test one Paseo sandbox :active, frontend_paseo_test, 2026-12-22, 2027-01-01
@@ -65,6 +67,7 @@ gantt
     Accounts without a restart :accounts_live, 2026-12-26, 2026-12-27
     section harness - harnesses
     Compare OpenCode and omp :active, harness_open_model_test, 2026-12-22, 2027-01-01
+    Codex stops starting in T3 :active, harness_codex_second_home, 2027-01-01, 2027-01-01
     section guard - guard
     callguard support for Codex :active, guard_codex_adapter, 2026-12-22, 2027-01-01
     section secrets - secrets
@@ -94,5 +97,5 @@ gantt
     Search for what else annoys :ops_usability_audit, 2026-12-24, 2026-12-24
 ```
 
-Not shown (no `start`): `sandbox-openshell`, `sandbox-remote-codex`, `sandbox-faster-starts`, `sandbox-own-settings`, `sandbox-my-setup`, `frontend-t3-test`, `frontend-maka-test`, `frontend-choice`, `frontend-browser-first`, `frontend-api-keys`, `frontend-defect-deleted-page`, `frontend-voice`, `frontend-web-preview`, `frontend-start-stopped`, `frontend-sandbox-status`, `frontend-notifications`, `frontend-hide-unusable`, `frontend-repository-input`, `frontend-session-expired`, `frontend-one-name`, `frontend-upstream-patches`, `frontend-api-key-door`, `accounts-per-user`, `accounts-switcher`, `accounts-chatgpt-shared`, `accounts-own-keys`, `harness-open-model-choice`, `harness-acp-layer`, `harness-codex-second-home`, `guard-locked-config`, `secrets-github`, `secrets-services`, `secrets-ssh-issuer`, `secrets-ssh`, `spawn-switchboard`, `spawn-disk-usage`, `spawn-disk-cleanup`, `spawn-sandbox-types`, `spawn-idle-stop`, `ops-accept-design`, `ops-ci-runner`
+Not shown (no `start`): `sandbox-openshell`, `sandbox-remote-codex`, `frontend-t3-test`, `frontend-maka-test`, `frontend-choice`, `frontend-browser-first`, `frontend-api-keys`, `frontend-defect-deleted-page`, `frontend-voice`, `frontend-web-preview`, `frontend-start-stopped`, `frontend-sandbox-status`, `frontend-notifications`, `frontend-hide-unusable`, `frontend-repository-input`, `frontend-session-expired`, `frontend-one-name`, `frontend-upstream-patches`, `frontend-api-key-door`, `accounts-per-user`, `accounts-switcher`, `accounts-chatgpt-shared`, `accounts-own-keys`, `harness-open-model-choice`, `harness-acp-layer`, `guard-locked-config`, `secrets-github`, `secrets-services`, `secrets-ssh-issuer`, `secrets-ssh`, `spawn-switchboard`, `spawn-disk-usage`, `spawn-disk-cleanup`, `spawn-sandbox-types`, `spawn-idle-stop`, `ops-accept-design`, `ops-ci-runner`
 <!-- END GENERATED: timeline -->
