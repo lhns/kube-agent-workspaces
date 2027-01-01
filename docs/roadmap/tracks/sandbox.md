@@ -22,7 +22,6 @@ flowchart TB
     sandbox_faster_starts["○ Sandboxes start<br/>faster"]
     sandbox_own_settings["○ Own settings in<br/>every sandbox"]
     sandbox_my_setup["○ Your own setup in<br/>every sandbox"]
-    sandbox_kata_configmap>"⚠ Kata loses names for<br/>commits"]
     sandbox_loopback_bug ~~~ sandbox_namespace
     sandbox_parallel_bug ~~~ sandbox_image
     sandbox_harness_test ~~~ sandbox_patch_gvisor
@@ -33,8 +32,8 @@ flowchart TB
     sandbox_basics ~~~ sandbox_faster_starts
     sandbox_openshell ~~~ sandbox_own_settings
     sandbox_remote_codex ~~~ sandbox_my_setup
-    sandbox_faster_starts ~~~ sandbox_kata_configmap
-    sandbox_own_settings ~~~ sandbox_kata_configmap
+    sandbox_faster_starts ~~~ sandbox_my_setup
+    sandbox_own_settings ~~~ sandbox_my_setup
     sandbox_harness_test --> sandbox_namespace
     sandbox_harness_test --> sandbox_image
     sandbox_harness_test --> sandbox_patch_gvisor
@@ -58,7 +57,7 @@ flowchart TB
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class sandbox_loopback_bug,sandbox_harness_test,sandbox_gvisor_build succ
-    class sandbox_parallel_bug,sandbox_kata_configmap finding
+    class sandbox_parallel_bug finding
     class sandbox_namespace,sandbox_image unrated
     class sandbox_patch_gvisor decided
     class sandbox_basics inprog
@@ -85,7 +84,6 @@ flowchart TB
 | `sandbox-faster-starts` | Sandboxes start faster | feature | local | next | unrated |  |  | sandbox-image |  |  |  | docs/research/kagent.md |
 | `sandbox-own-settings` | Own settings in every sandbox | feature | local | next | unrated |  |  | sandbox-image |  |  |  |  |
 | `sandbox-my-setup` | Your own setup in every sandbox | feature | local | next | unrated |  |  | frontend-projects-platform-job |  |  |  |  |
-| `sandbox-kata-configmap` | Kata loses names for commits | defect | local | next | unrated |  |  | frontend-projects-platform-job |  |  |  |  |
 
 ### Details per node
 
@@ -103,8 +101,7 @@ flowchart TB
 | `sandbox-basics` | Everyday work without surprises |  |  | Codex gets internet access, agents continue after a restart, more languages can install packages, and a sandbox says when it ran out of memory. | Merged with PR 12. Done when: a Python project installs its packages, and an agent goes on after a stop and start. |  |  |  |  |
 | `sandbox-faster-starts` | Sandboxes start faster |  |  | A new or stopped sandbox takes about 45 to 50 seconds to be ready, which should become much less. | The owner suggested a pool of waiting sandboxes on 1 January 2027. First measure where the time goes, as a pool helps only new sandboxes and holds memory. Done when: the time of each part is known and a start takes under 20 seconds on the cluster. |  |  |  |  |
 | `sandbox-own-settings` | Own settings in every sandbox |  |  | Git config and CLAUDE.md are entered once in the settings, and each sandbox has a switch to use them. Skills and tool connections (MCP) may follow. | Lines U1 to U3 of docs/spec.md, agreed with the owner on 25 December 2026. To check: how git and each agent load a shared file beside the local one. Done when: a sandbox with the switch on uses both, a value set in the sandbox wins, and one with the switch off has neither. |  |  |  |  |
-| `sandbox-my-setup` | Your own setup in every sandbox |  |  | Your instructions, skills, settings and programs are typed once in the settings and appear in every sandbox that uses them. | Lines U1 to U6 of docs/spec.md, not agreed yet. Designed and tried in docs/research/my-files.md, ADR 0046; three questions for the owner are there. |  |  |  |  |
-| `sandbox-kata-configmap` | Kata loses names for commits |  |  | When a Git account is changed while a Kata sandbox runs, the file with the names for its commits disappears until a restart. | Seen on a ConfigMap volume of our own on the cluster, not yet with a real Git account: after the first change the link leads nowhere. A projected volume works: docs/research/my-files.md. |  |  |  |  |
+| `sandbox-my-setup` | Your own setup in every sandbox |  |  | Your instructions, skills, settings and programs are typed once in the settings and appear in every sandbox that uses them. | Lines U1 to U6 of docs/spec.md, not agreed yet. Designed and tried in docs/research/my-files.md, ADR 0046. Step 0 there are repairs that are right without it. |  |  |  |  |
 
 ### Folded items per node
 

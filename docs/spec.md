@@ -44,12 +44,12 @@ Agreed with the owner on 25 December 2026. It follows the owner's words since th
 
 Proposed on 1 January 2027, not yet agreed: [my-files.md](research/my-files.md).
 
-- **U1.** "My setup" is a page in the settings of both interfaces, with one place for its content: files for the home folder of your sandboxes, and a script that installs programs. It is general: a new tool, skill or setting is one more file. Nothing is taken from your computer, and no repository is fixed.
-- **U2.** Each sandbox has a switch "Use my setup", also shown when it is created. It is on for new sandboxes; those from before stay off until you turn it on. Turned off, your files are taken out again. What the script installed stays, and the page says so.
+- **U1.** "My setup" is a page in the settings of both interfaces, with one place for its content: files for the home folder of your sandboxes, and a script that installs programs. It is general: a new tool, skill or setting is one more file, or a line in the script where a program keeps it in a file of its own. Nothing is taken from your computer, and no repository is fixed.
+- **U2.** Each sandbox has a switch "Use my setup", also shown when it is created. It is on for new sandboxes, off for those from before, and as it last was for a restored one. Turned off, your files are taken out again. What the script installed stays, and the page says so.
 - **U3.** What is set in a sandbox or a project wins over it, and your files there are never overwritten. Where a file of yours isn't used because of that, the page says so, with a button to use it. The page says that agents can read the setup, so no secrets.
-- **U4.** A change counts within seconds in new chats and commands, without a restart. An open chat keeps what it started with.
+- **U4.** A change of a file counts within seconds in new chats and commands, without a restart. An open chat keeps what it started with. The script runs when you change it, turn the setup on or ask for it, never because a file was saved.
 - **U5.** One text with instructions reaches Claude, Codex, OpenCode and Oh My Pi. The page offers it as a start.
-- **U6.** Whatever the setup holds, the sandbox, both interfaces and the accounts keep working, and the setup can be corrected or turned off from the interface. The script's result is shown for each sandbox.
+- **U6.** A setup can always be corrected or turned off from the interface. The script's result is shown for each sandbox.
 
 ## Model selector
 

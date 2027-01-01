@@ -225,7 +225,6 @@ flowchart TB
 | Sandboxes start faster | ○ next | A new or stopped sandbox takes about 45 to 50 seconds to be ready, which should become much less. |
 | Own settings in every sandbox | ○ next | Git config and CLAUDE.md are entered once in the settings, and each sandbox has a switch to use them. Skills and tool connections (MCP) may follow. |
 | Your own setup in every sandbox | ○ next | Your instructions, skills, settings and programs are typed once in the settings and appear in every sandbox that uses them. |
-| Kata loses names for commits | ⚠ open | When a Git account is changed while a Kata sandbox runs, the file with the names for its commits disappears until a restart. |
 | Test one Paseo sandbox | ▶ in progress | Paseo is an app that controls several coding agents. Check that it works in a pod and that sessions survive a restart. |
 | Test T3 Code in a pod | ⏸ parked | The alternative frontend. It would need a fork to show several sandboxes in one place. |
 | Test Apache Maka in a pod | ⏸ parked | A young competitor of Paseo with its own agent, a web page and a phone app. Today it turns off the permission prompts of Claude Code and Codex. |
@@ -321,7 +320,6 @@ flowchart TB
 - `spawn-sandbox-types`: Show and change the type
 - `sandbox-my-setup`: Your own setup in every sandbox
 - `harness-codex-second-home`: Codex stops starting in T3
-- `sandbox-kata-configmap`: Kata loses names for commits
 
 **upstream**
 
@@ -516,7 +514,7 @@ Generated on 2027-01-01.
 <!-- BEGIN GENERATED: tracks -->
 Each track has its own page with its tree, node table and per-node details.
 
-- [sandbox - sandbox](roadmap/tracks/sandbox.md): 14 nodes (6 done, 2 in progress, 4 next, 2 parked)
+- [sandbox - sandbox](roadmap/tracks/sandbox.md): 13 nodes (6 done, 2 in progress, 3 next, 2 parked)
 - [frontend - frontend](roadmap/tracks/frontend.md): 47 nodes (20 done, 8 in progress, 10 next, 5 blocked, 3 parked, 1 abandoned)
 - [accounts - accounts](roadmap/tracks/accounts.md): 15 nodes (8 done, 5 in progress, 1 next, 1 blocked)
 - [harness - harnesses](roadmap/tracks/harness.md): 4 nodes (1 in progress, 1 next, 1 blocked, 1 parked)

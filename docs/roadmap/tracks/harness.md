@@ -49,7 +49,7 @@ flowchart TB
 | `harness-open-model-test` | Compare OpenCode and omp |  |  | Give both harnesses the same task on the same open model, including the /goal command. | First task: a tie, all four runs passed all hidden tests (docs/test-results.md, B10). Still to compare: permission prompts, /goal and a harder task. |  |  |  |  |
 | `harness-open-model-choice` | Choose the open-model harness |  |  | OpenCode or omp. Pi was left out because it has no permissions or subagents. | Done when: ADR 0011 is accepted or replaced. |  |  |  |  |
 | `harness-acp-layer` | One interface to every harness |  |  | ACP is an open standard between a frontend and a coding agent. With it, any frontend could be put on top of any agent, instead of each frontend having its own way to drive each agent. | Look again when the conditions in ADR 0005 hold. Done when: Claude Code, Codex and the open-model harness work over ACP without losing prompts, questions or resuming. |  |  |  |  |
-| `harness-codex-second-home` | Codex stops starting in T3 |  |  | After a chat with Codex in both interfaces and a restart, Codex no longer starts in the second one. | Codex's second home of each account (second-ui/box/setup.js) holds files where T3 expects links. Without it the same steps work: docs/research/my-files.md. |  |  |  |  |
+| `harness-codex-second-home` | Codex stops starting in T3 |  |  | After a chat with Codex in both interfaces and a restart, Codex no longer starts in the second one. | Codex's second home of each account (second-ui/box/setup.js) holds files where T3 expects links. Without it the same steps work, and a chat still changes between two accounts: docs/research/my-files.md. |  |  |  |  |
 
 ### Folded items per node
 
