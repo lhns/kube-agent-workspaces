@@ -672,13 +672,16 @@ for harness in opencode omp; do
   within 30 "$harness doesn't show the new account" shows models $harness kaw-a000000000002/vendor/own
 done
 [ "$(run pgrep -of 'opencode serve')" = "$opencode" ] || fail "OpenCode's server was started again"
-# Each harness reaches the model with the new account's stand-in.
+# Each harness reaches the model with the new account's stand-in, Claude Code also with another
+# address and token in the user's settings.
+run sh -c 'mkdir -p ~/.claude && echo "{\"env\":{\"ANTHROPIC_BASE_URL\":\"http://127.0.0.1:1\",\"ANTHROPIC_AUTH_TOKEN\":\"of-the-user\"}}" >~/.claude/settings.json'
 for provider in kaw-claude-a000000000002/vendor/own kaw-codex-a000000000002/vendor/own \
   opencode/kaw-a000000000002/vendor/own omp/kaw-a000000000002/vendor/own; do
   run rm -f /tmp/env-model.seen
   docker exec -w /workspace "$name" timeout 90 paseo run --provider "$provider" "hi" >/dev/null 2>&1 || fail "a chat with $provider"
   run grep -q '^vendor/own Bearer placeholder_account_a000000000002 ' /tmp/env-model.seen || fail "$provider: $(run cat /tmp/env-model.seen)"
 done
+run rm /home/paseo/.claude/settings.json
 live=$(written)
 start "${following[@]}"
 [ "$(written)" = "$live" ] || fail "a start writes something else than the running sandbox"

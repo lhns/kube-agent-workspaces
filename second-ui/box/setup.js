@@ -86,6 +86,9 @@ function claude(a) {
       // Not beside the token.
       ANTHROPIC_API_KEY: "",
       CLAUDE_CODE_OAUTH_TOKEN: "",
+      // The account's address and key, not those in the user's settings files
+      // (image/litellm-setup.js).
+      CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: "1",
       // Side tasks and subagents would ask for models the key may not use.
       ANTHROPIC_SMALL_FAST_MODEL: role("haiku"),
       ANTHROPIC_DEFAULT_HAIKU_MODEL: role("haiku"),

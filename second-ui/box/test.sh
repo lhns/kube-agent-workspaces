@@ -188,6 +188,15 @@ process.exit(asked[i]?.includes("first-words")&&lines("/tmp/env-model.seen")[i].
   fail "the changed chat lacks the second account's key or the earlier text: $(run cut -c1-100 /tmp/env-model.seen)"
 ok "a chat changes between two Codex accounts, with its text"
 
+# Claude Code reaches the account's address with its key, whatever the user's settings say.
+run sh -c 'mkdir -p ~/.claude && echo "{\"env\":{\"ANTHROPIC_BASE_URL\":\"http://127.0.0.1:1\",\"ANTHROPIC_AUTH_TOKEN\":\"of-the-user\"}}" >~/.claude/settings.json'
+run rm -f /tmp/env-model.seen /tmp/env-model.requests
+t3 thread start /workspace to-claude --provider kaw-claude-a000000000002 --model deepseek-v4 >/dev/null
+within 60 "Claude Code in the second server doesn't use the account with another address in the user's settings" \
+  run grep -q '^deepseek-v4 Bearer placeholder_a000000000002 ' /tmp/env-model.seen
+run rm /home/paseo/.claude/settings.json
+ok "Claude Code keeps the account with another address in the user's settings"
+
 # The folders of links of older images: one with Codex's own files goes, one with more stays.
 run sh -c 'cd ~/.kaw && mkdir -p second-ui/codex-old second-ui/codex-kept/tmp && cd second-ui &&
   ln -s ~/.codex/sessions codex-old/sessions && mkdir -p codex-old/.tmp/plugins && echo x >codex-old/.tmp/plugins/x &&
