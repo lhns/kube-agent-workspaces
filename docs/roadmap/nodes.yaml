@@ -2498,3 +2498,63 @@
   overview: false
   plain: GitHub's paid test minutes ran out twice and held up releases. Machines of our own would run the long tests.
   notes: 'Done when: the long tests run there and a release needs no paid minutes.'
+
+- id: sandbox-my-setup
+  title: Your own setup in every sandbox
+  track: sandbox
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-projects-platform-job
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: Your instructions, skills, settings and programs are typed once in the settings and appear in every sandbox that uses them.
+  notes: Lines U1 to U6 of docs/spec.md, not agreed yet. Designed and tried in docs/research/my-files.md, ADR 0046; three questions for the owner are there.
+
+- id: harness-codex-second-home
+  title: Codex stops starting in T3
+  track: harness
+  kind: defect
+  state: next
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-second-ui
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: After a chat with Codex in both interfaces and a restart, Codex no longer starts in the second one.
+  notes: 'Codex''s second home of each account (second-ui/box/setup.js) holds files where T3 expects links. Without it the same steps work: docs/research/my-files.md.'
+
+- id: sandbox-kata-configmap
+  title: Kata loses names for commits
+  track: sandbox
+  kind: defect
+  state: next
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - frontend-projects-platform-job
+  replaced_by: []
+  lane: local
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: When a Git account is changed while a Kata sandbox runs, the file with the names for its commits disappears until a restart.
+  notes: 'Seen on a ConfigMap volume of our own on the cluster, not yet with a real Git account: after the first change the link leads nowhere. A projected volume works: docs/research/my-files.md.'

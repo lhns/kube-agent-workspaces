@@ -47,3 +47,4 @@ One file per decision that is hard to reverse or shapes the rest. An accepted de
 | [0042](0042-general-changes-live-in-a-paseo-fork.md) | General changes to Paseo live in a fork | Accepted |
 | [0043](0043-projects-are-in-both-servers-of-a-sandbox.md) | Projects are in both servers of a sandbox | Accepted |
 | [0044](0044-the-platform-runs-on-the-paseo-fork.md) | The platform runs on the Paseo fork | Proposed |
+| [0046](0046-my-setup-is-files-and-a-script.md) | My setup is files for the home, and a script | Proposed |

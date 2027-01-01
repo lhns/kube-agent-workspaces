@@ -224,6 +224,8 @@ flowchart TB
 | Everyday work without surprises | ▶ in progress | Codex gets internet access, agents continue after a restart, more languages can install packages, and a sandbox says when it ran out of memory. |
 | Sandboxes start faster | ○ next | A new or stopped sandbox takes about 45 to 50 seconds to be ready, which should become much less. |
 | Own settings in every sandbox | ○ next | Git config and CLAUDE.md are entered once in the settings, and each sandbox has a switch to use them. Skills and tool connections (MCP) may follow. |
+| Your own setup in every sandbox | ○ next | Your instructions, skills, settings and programs are typed once in the settings and appear in every sandbox that uses them. |
+| Kata loses names for commits | ⚠ open | When a Git account is changed while a Kata sandbox runs, the file with the names for its commits disappears until a restart. |
 | Test one Paseo sandbox | ▶ in progress | Paseo is an app that controls several coding agents. Check that it works in a pod and that sessions survive a restart. |
 | Test T3 Code in a pod | ⏸ parked | The alternative frontend. It would need a fork to show several sandboxes in one place. |
 | Test Apache Maka in a pod | ⏸ parked | A young competitor of Paseo with its own agent, a web page and a phone app. Today it turns off the permission prompts of Claude Code and Codex. |
@@ -269,6 +271,7 @@ flowchart TB
 | Compare OpenCode and omp | ▶ in progress | Give both harnesses the same task on the same open model, including the /goal command. |
 | Choose the open-model harness | ⛔ blocked | OpenCode or omp. Pi was left out because it has no permissions or subagents. |
 | One interface to every harness | ⏸ parked | ACP is an open standard between a frontend and a coding agent. With it, any frontend could be put on top of any agent, instead of each frontend having its own way to drive each agent. |
+| Codex stops starting in T3 | ⚠ open | After a chat with Codex in both interfaces and a restart, Codex no longer starts in the second one. |
 | callguard support for Codex | ⏳ waiting | callguard checks each command before an agent runs it. Codex is the one harness here it doesn't cover yet. |
 | Guard settings agents can't change | ⛔ blocked | Put callguard, its policy and the hook settings into the image, owned by root. |
 | iron-proxy handles the secrets | ✔ done · n/a | An existing proxy adds the real credentials outside the pod, instead of building one for switchboard now. |
@@ -316,6 +319,9 @@ flowchart TB
 - `spawn-disk-usage`: Show how full the disk is
 - `spawn-disk-cleanup`: Delete a sandbox with its files
 - `spawn-sandbox-types`: Show and change the type
+- `sandbox-my-setup`: Your own setup in every sandbox
+- `harness-codex-second-home`: Codex stops starting in T3
+- `sandbox-kata-configmap`: Kata loses names for commits
 
 **upstream**
 
@@ -510,10 +516,10 @@ Generated on 2027-01-01.
 <!-- BEGIN GENERATED: tracks -->
 Each track has its own page with its tree, node table and per-node details.
 
-- [sandbox - sandbox](roadmap/tracks/sandbox.md): 12 nodes (6 done, 2 in progress, 2 next, 2 parked)
+- [sandbox - sandbox](roadmap/tracks/sandbox.md): 14 nodes (6 done, 2 in progress, 4 next, 2 parked)
 - [frontend - frontend](roadmap/tracks/frontend.md): 47 nodes (20 done, 8 in progress, 10 next, 5 blocked, 3 parked, 1 abandoned)
 - [accounts - accounts](roadmap/tracks/accounts.md): 15 nodes (8 done, 5 in progress, 1 next, 1 blocked)
-- [harness - harnesses](roadmap/tracks/harness.md): 3 nodes (1 in progress, 1 blocked, 1 parked)
+- [harness - harnesses](roadmap/tracks/harness.md): 4 nodes (1 in progress, 1 next, 1 blocked, 1 parked)
 - [guard - guard](roadmap/tracks/guard.md): 2 nodes (1 in progress, 1 blocked)
 - [secrets - secrets](roadmap/tracks/secrets.md): 8 nodes (3 done, 1 in progress, 3 next, 1 blocked)
 - [spawn - spawning](roadmap/tracks/spawn.md): 18 nodes (12 done, 1 in progress, 3 next, 1 blocked, 1 parked)
