@@ -573,12 +573,14 @@ def dialogs(pg, api, device):
         else:
             pg.goto(ui.HOME + "/")
             ui.add_project(pg)
-        ui.sheet(pg).get_by_text("More options", exact=True).click()
+        ui.sheet(pg)
+        on(pg, "new-project-more").click()
         switch = on(pg, "kaw-use-setup")
         expect(switch).to_be_visible()
         ui.reveal(pg, switch)
         shot(pg, f"setup-{device}-new-project")
-        ui.close_sheet(pg)
+        if device == "computer":  # a phone has no Escape; the next step loads the page anew
+            ui.close_sheet(pg)
 
 
 def keyboard(pg, api):
