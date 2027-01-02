@@ -139,7 +139,7 @@ echo "start with 200 files: $took ms"
 within 20 "the script didn't run" run test -s /home/paseo/script-ran
 said=$(run cat /home/paseo/script-ran)
 case $said in /opt/harness/path:*"/.local/bin:"*"|http://127.0.0.1:6767|/etc/ssl/certs/ca-certificates.crt|/home/paseo") ;; *) fail "the script's environment: $said" ;; esac
-! docker logs "$name" 2>&1 | grep -q secret-out || fail "the script's output is in the log"
+! grep -q secret-out <<<"$(docker logs "$name" 2>&1)" || fail "the script's output is in the log"
 ok "200 files are there before Paseo, and the script has the agents' PATH and the proxy's variables"
 
 setup '{files: {later: {content: "l"}}}'
@@ -189,6 +189,6 @@ docker cp "$hang/setup.js" "$name:/etc/kaw/setup.js"
 rm -rf "$hang"
 setup '{files: {a: {content: "a"}}}'
 started
-docker logs "$name" 2>&1 | grep -q "not all laid out" || fail "the limit of the start isn't said"
+grep -q "not all laid out" <<<"$(docker logs "$name" 2>&1)" || fail "the limit of the start isn't said"
 [ "$took" -lt 60000 ] || fail "the start waits for the files: $took ms"
 ok "the start waits at most 10 s for the files ($took ms)"

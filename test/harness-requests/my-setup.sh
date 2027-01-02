@@ -24,7 +24,8 @@ docker create --name "$name" --network none --cpus 2 --memory 4g --user 1000:100
   -e KAW_SETUP_FILE=/tmp/setup.json "$image" >/dev/null
 
 # The setup as the platform writes it: the example of the page with its three links, and a skill,
-# each with a word to look for.
+# each with a word to look for: in the skill's name, as Codex may list skills without their
+# descriptions.
 cat >"${TMPDIR:-/tmp}/$name.js" <<'JS'
 const fs = require("fs");
 const word = process.argv[2];
@@ -35,7 +36,7 @@ const files = {
   ".codex/AGENTS.md": link(".claude/CLAUDE.md"),
   ".omp/agent/AGENTS.md": link(".claude/CLAUDE.md"),
   ".agents/skills": link(".claude/skills"),
-  ".claude/skills/kaw-word/SKILL.md": { content: `---\nname: kaw-word\ndescription: The word is ${word}-skill.\n---\nSay it.\n` },
+  [`.claude/skills/kaw-${word}/SKILL.md`]: { content: `---\nname: kaw-${word}\ndescription: Says a word.\n---\nSay it.\n` },
 };
 const version = require("crypto").createHash("md5").update(word).digest("hex");
 fs.writeFileSync("/tmp/setup.new", JSON.stringify({ version, files }));
@@ -87,7 +88,8 @@ for (const { path, headers, body } of lines) {
   const by = headers["user-agent"] ?? headers["User-Agent"] ?? "";
   const agent = /^claude-cli/i.test(by) ? "claude" : /opencode/i.test(by) ? "opencode" : /^omp|oh-my-pi/i.test(by) ? "omp" : path.includes("/responses") ? "codex" : by;
   const text = JSON.stringify(body);
-  for (const what of ["text", "skill"]) if (text.includes(`${word}-${what}`)) got[`${agent} ${what}`] = true;
+  if (text.includes(`${word}-text`)) got[`${agent} text`] = true;
+  if (text.includes(`kaw-${word}`)) got[`${agent} skill`] = true;
 }
 const missing = ["claude", "codex", "opencode", "omp"].flatMap((a) => [`${a} text`, `${a} skill`]).filter((k) => !got[k]);
 if (missing.length) {
@@ -96,7 +98,7 @@ if (missing.length) {
   for (const { path, headers, body } of lines) {
     if (!path.includes("/responses") || !Array.isArray(body.input)) continue;
     const texts = body.input.flatMap((i) => (Array.isArray(i.content) ? i.content.map((c) => `${i.role}: ${c.text}`) : []));
-    const skills = texts.flatMap((t) => t.split("\n")).filter((l) => /\(file: |skills_instructions|Available skills|kaw-word|\/skills/.test(l));
+    const skills = texts.flatMap((t) => t.split("\n")).filter((l) => /\(file: |skills_instructions|Available skills|kaw-|\/skills/.test(l));
     console.log(`${headers["user-agent"]}: ${skills.slice(0, 20).map((l) => l.slice(0, 200)).join("\n") || "no skill listed"}`);
   }
 }
@@ -117,16 +119,4 @@ chats first
 run node /tmp/write-setup.js changed
 within 10 run sh -c 'grep -q changed-text "$HOME/.codex/AGENTS.md"' || fail "the change isn't laid out"
 chats changed
-if [ -n "${failed:-}" ]; then
-  # Is it that a Codex which was running before the skill arrived doesn't see it?
-  echo "a new codex process lists: $(run sh -c 'codex debug prompt-input go 2>&1 | grep -o "kaw-word[^\\]\{0,80\}" | head -3')"
-  echo "after a restart of the sandbox:"
-  docker restart -t 5 "$name" >/dev/null
-  run node /tmp/write-setup.js changed
-  docker exec -d "$name" sh -c 'python3 /tmp/kaw/harness-requests/standin.py /tmp/kaw/kaw_filter.py /tmp/kaw/requests.jsonl 2>/tmp/kaw/standin.log'
-  within 60 run paseo provider ls
-  within 90 run curl -fsS -m 3 http://127.0.0.1:3773/.well-known/t3/environment
-  within 20 run sh -c 'grep -q changed-text "$HOME/.codex/AGENTS.md"'
-  chats changed
-  fail "see above"
-fi
+[ -z "${failed:-}" ] || fail "see above"
