@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // For test/second-ui-pages.sh: what stands behind the gateway's handler besides the cluster. A
-// little of the controller (sandboxes start and stop, a deleted one leaves a disk), its intake and
-// the sign-in service. The gateway is the real one, so every answer to the browser is its own.
+// little of the controller (sandboxes start and stop, a deleted one leaves a disk), its intake, the
+// sign-in service and the helper in the sandboxes (setup.go). The gateway is the real one, so every answer to the browser is its own.
 package main
 
 import (
@@ -41,6 +41,8 @@ type standin struct {
 	signIns map[string]*signIn
 	// What the sandbox of an object name says about its projects.
 	reports map[string]report
+	// And what its helper says of the setup (setup.go), by name.
+	helpers map[string]*helper
 }
 
 type report struct{ state, code, text string }
@@ -53,6 +55,7 @@ type signIn struct {
 
 func (s *standin) run() {
 	s.seen, s.signIns, s.reports = map[string]v1alpha1.Workspace{}, map[string]*signIn{}, map[string]report{}
+	s.helpers = map[string]*helper{}
 	go func() {
 		for {
 			time.Sleep(500 * time.Millisecond)
@@ -100,6 +103,7 @@ func (s *standin) reconcile(ctx context.Context) {
 			ws.Status.Phase = v1alpha1.PhaseOff
 			// Its pod is gone, and the next one has the second interface.
 			meta.RemoveStatusCondition(&ws.Status.Conditions, v1alpha1.ConditionSecondUI)
+			meta.RemoveStatusCondition(&ws.Status.Conditions, v1alpha1.ConditionSetupFollowed)
 		case ws.Status.Phase == "" || ws.Status.Phase == v1alpha1.PhaseOff:
 			ws.Status.Phase = v1alpha1.PhaseStarting
 		case ws.Status.Phase == v1alpha1.PhaseStarting && len(ws.Status.Conditions) == 0:
@@ -116,7 +120,7 @@ func (s *standin) reconcile(ctx context.Context) {
 			at := metav1.NewTime(time.Now().Add(keptDays * 24 * time.Hour))
 			s.counter++
 			u.Status.Disks = append(u.Status.Disks, v1alpha1.Disk{Name: name, Storage: "2Gi", CreatedAt: metav1.Now(),
-				UID: types.UID(fmt.Sprintf("disk-%d", s.counter)), DeletesAt: &at, Repository: ws.Spec.Repository})
+				UID: types.UID(fmt.Sprintf("disk-%d", s.counter)), DeletesAt: &at, Repository: ws.Spec.Repository, UseSetup: ws.Spec.UseSetup})
 		}
 	}
 	s.seen = now
@@ -158,7 +162,11 @@ func (s *standin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	// The helper in a sandbox, which the gateway asks about its projects.
 	if name, ok := strings.CutPrefix(r.URL.Path, "/report/"); ok {
-		s.sayProjects(ctx, w, name)
+		if object, below, more := strings.Cut(name, "/"); more {
+			s.serveSetup(w, r, object, below)
+		} else {
+			s.sayProjects(ctx, w, name)
+		}
 		return
 	}
 	reply := func(status int, v any) {

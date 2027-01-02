@@ -4,12 +4,14 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import type { Stored } from "../shared/projects";
 import { useAccounts } from "./account/data";
-import { ApiError, type Disk, type Options, type Workspace } from "./api";
+import { ApiError, type Disk, type Options, type Setup, type Workspace } from "./api";
 import { Button, message, Note, useAction, type Theme } from "./controls";
 import { api, useOptions, useOverview, useProjectsState, useRefresh } from "./data";
 import { AccessDialog, DeleteDialog, DeleteKeptDialog, DiskDialog, NewSandboxDialog, RestoreDialog, StopDialog } from "./dialogs";
 import { shownMessage, costText, deletionSoon, deletionText, diskKey, isDeleting, pruneDeleting, repositoryText, sizeText, stateText } from "./model";
 import { hasSheet, openAccounts, openNewProject, store } from "./open";
+import { SetupOnCard } from "./setup/card";
+import { useSetup } from "./setup/data";
 import { ProjectRows } from "./project-rows";
 import { missingText, useMissingRepository } from "./repository";
 
@@ -46,6 +48,8 @@ function Workspaces({ theme, navigation, show, at }: { theme: Theme; navigation:
   const overview = useOverview(deleting);
   const options = useOptions();
   const accounts = useAccounts();
+  // None with a gateway from before it: then there is no switch.
+  const setup = useSetup(true).data;
   const [asked, setAsked] = useState<Asked>(null);
   const close = () => setAsked(null);
   const projects = useProjectsState().data;
@@ -130,6 +134,7 @@ function Workspaces({ theme, navigation, show, at }: { theme: Theme; navigation:
               workspace={workspace}
               options={options.data}
               projects={projects}
+              setup={setup}
               navigation={navigation}
               ask={(what) => setAsked({ what, workspace })}
             />
@@ -183,6 +188,7 @@ function Card({
   workspace,
   options,
   projects,
+  setup,
   navigation,
   ask,
 }: {
@@ -190,6 +196,7 @@ function Card({
   workspace: Workspace;
   options: Options | undefined;
   projects: Pick<Stored, "pending" | "known"> | undefined;
+  setup: Setup | undefined;
   navigation: Navigation;
   ask(what: Action): void;
 }) {
@@ -215,9 +222,11 @@ function Card({
       await refresh();
     });
 
+  const switched = setup && workspace.useSetup !== undefined ? setup : undefined;
   return (
     <SettingsCard testID={id("workspace")}>
-      <View style={{ padding: 16, gap: 8 }}>
+      {/* Without the switch the buttons follow as they always did. */}
+      <View style={{ padding: 16, paddingBottom: switched ? 12 : 8, gap: 8 }}>
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.lg ?? 16, fontWeight: "600" }}>{name}</Text>
           <Text testID={id("state")} style={{ color: stateColor, fontSize: theme.fontSize?.base ?? 14, fontWeight: "500" }}>
@@ -250,6 +259,9 @@ function Card({
             {error}
           </Note>
         ) : null}
+      </View>
+      {switched ? <SetupOnCard theme={theme} workspace={workspace} setup={switched} onDisk={() => ask("disk")} /> : null}
+      <View style={{ paddingHorizontal: 16, paddingBottom: 16, gap: 8 }}>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
           {workspace.powerState !== "On" ? <Button testID={id("start")} kind="primary" label="Start" disabled={busy} onPress={start} /> : null}
           {hasSheet() && phase !== "Error" ? (

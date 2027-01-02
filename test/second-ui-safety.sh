@@ -93,13 +93,18 @@ thread() { # TITLE PROMPT
 thread "Hostile render" 'TOOL mcp__t3-code__html_render {"path":"/home/paseo/demo/render.html","title":"A chart","height":200}'
 thread "Hostile chat" 'FILE chat.md'
 
-# $1: control or guarded
+# $1: control, guarded or setup
 run() {
   docker exec "$name-ui" sh -c 'pkill -x front; sleep 1' >/dev/null 2>&1 || true
-  docker exec -d "$name-ui" sh -c "exec /tmp/front $([ "$1" = control ] && echo -naive) -boxes a=http://box:3773,rogue=http://rogue:3773,off >/tmp/front.log 2>&1"
+  local args="-boxes a=http://box:3773,rogue=http://rogue:3773,off"
+  [ "$1" != control ] || args="-naive $args"
+  # The front with -accounts stands in for the helper that says what the setup is in a sandbox.
+  [ "$1" != setup ] || args="-accounts -boxes notes=http://127.0.0.1:1"
+  docker exec -d "$name-ui" sh -c "exec /tmp/front $args >/tmp/front.log 2>&1"
   sleep 2
   docker exec "$name-ui" python3 /tmp/safety.py "$1"
 }
 run control
 run guarded
+run setup
 echo PASS

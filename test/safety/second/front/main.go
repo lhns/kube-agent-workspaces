@@ -144,6 +144,9 @@ func main() {
 		case "/_seed": // ?as=none, one or several
 			stand.seed(r.Context(), r.URL.Query().Get("as"))
 			return
+		case "/_setup": // ?name=SANDBOX, what its helper says of the setup as JSON in the body
+			stand.helperSays(w, r)
+			return
 		case "/_say": // ?name=SANDBOX&state=&code=&text=
 			q := r.URL.Query()
 			stand.say(q.Get("name"), q.Get("state"), q.Get("code"), q.Get("text"))

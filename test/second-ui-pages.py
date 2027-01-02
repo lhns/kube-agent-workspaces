@@ -1,5 +1,5 @@
 # The browser side of test/second-ui-pages.sh.
-# Usage: second-ui-pages.py computer|phone empty|nobody|one|several
+# Usage: second-ui-pages.py computer|phone empty|nobody|one|several|setup
 import json, sys, time
 
 from playwright.sync_api import expect, sync_playwright
@@ -559,7 +559,7 @@ with sync_playwright() as p:
     how = dict(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True) if phone else dict(viewport={"width": 1400, "height": 900})
     c = browser.new_context(ignore_https_errors=True, **how)
     assert c.request.get(APP + "/login").ok
-    seed = {"empty": "none", "nobody": "none", "outdated": "none", "projects": "one"}.get(scenario, scenario)
+    seed = {"empty": "none", "nobody": "none", "outdated": "none", "projects": "one", "setup": "none"}.get(scenario, scenario)
     assert c.request.get(f"{APP}/_seed?as={seed}").ok
     pg = c.new_page()
     # The browser's own boxes never appear (R6).
@@ -567,8 +567,10 @@ with sync_playwright() as p:
     pg.on("dialog", lambda d: (boxes.append(d.message), d.dismiss()))
     errors = []
     pg.on("pageerror", lambda e: errors.append(str(e)[:300]))
+    if scenario == "setup":
+        import second_ui_setup  # it uses the helpers above
     steps = {"empty": [empty], "nobody": [nobody], "one": [manage, sandboxes, accounts, removal], "several": [several],
-             "outdated": [outdated], "projects": [projects]}[scenario]
+             "outdated": [outdated], "projects": [projects], "setup": scenario == "setup" and second_ui_setup.STEPS}[scenario]
     try:
         for step in steps:
             step(pg)
