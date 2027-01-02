@@ -86,6 +86,9 @@ function claude(a) {
       // Not beside the token.
       ANTHROPIC_API_KEY: "",
       CLAUDE_CODE_OAUTH_TOKEN: "",
+      // The account's address and key, not those in the user's settings files
+      // (image/litellm-setup.js).
+      CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: "1",
       // Side tasks and subagents would ask for models the key may not use.
       ANTHROPIC_SMALL_FAST_MODEL: role("haiku"),
       ANTHROPIC_DEFAULT_HAIKU_MODEL: role("haiku"),
@@ -106,8 +109,9 @@ function claude(a) {
   };
 }
 
-// The accounts share Codex's home, so that a chat can change between them; each has its own
-// sign-in folder.
+// The accounts share Codex's home, so that a chat can change between them. Their keys are in a
+// variable; accounts with a ChatGPT sign-in made inside a sandbox would need a home of their own
+// again.
 function codex(a) {
   const args = {
     model_provider: "kaw",
@@ -126,7 +130,6 @@ function codex(a) {
     config: {
       binaryPath: "/usr/local/bin/codex",
       homePath: "~/.codex",
-      shadowHomePath: `~/.kaw/second-ui/codex-${a.id}`,
       launchArgs: Object.entries(args).map(([k, v]) => `-c ${k}=${v}`).join(" "),
       customModels: custom("codex", a.models),
     },
@@ -186,6 +189,55 @@ function ours(accounts) {
     models[id] = only(own, all, found(id).models, "default");
   }
   return { instances, models };
+}
+
+// As the server reads its file: with a byte order mark, comments and trailing commas.
+function lenient(text) {
+  const plain = text
+    .replace(/^\uFEFF/, "")
+    .replace(/("(?:[^"\\]|\\.)*")|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g, (all, string) => string ?? " ")
+    .replace(/("(?:[^"\\]|\\.)*")|([[{]\s*,)|,(\s*[}\]])/g, (all, string, empty, end) => string ?? empty ?? end);
+  return JSON.parse(plain);
+}
+
+// A settings file the server can't read is put aside at the start, and a new one begins: without
+// that the accounts would never get into it.
+function putAsideUnreadable() {
+  try {
+    const settings = lenient(fs.readFileSync(file, "utf8"));
+    if (settings && typeof settings === "object" && !Array.isArray(settings)) return;
+  } catch (error) {
+    if (error.code === "ENOENT") return;
+  }
+  const aside = `${file}.unreadable-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+  fs.renameSync(file, aside);
+  console.log(`second-ui: settings.json can't be read: it is now ${aside}, and a new one is begun`);
+}
+
+// Older images gave each Codex account a folder of links to ~/.codex, into which Codex wrote files
+// of its own, and then refused to start. Such a folder goes if it holds nothing else.
+const codexWrites = /^(installation_id|\.sandbox_migration|session_index\.jsonl(\.lock)?)$/;
+// Codex's trust of a project, which it writes by itself.
+const trustOnly = (text) => text.split("\n").every((line) => /^(\[projects\..*\]|trust_level = "\w+")?$/.test(line));
+const nothingOfTheUsers = (dir) =>
+  fs.readdirSync(dir, { withFileTypes: true }).every((e) => {
+    const at = path.join(dir, e.name);
+    if (e.isSymbolicLink() || codexWrites.test(e.name) || e.name === "tmp" || e.name === ".tmp") return true;
+    if (e.isDirectory()) return nothingOfTheUsers(at);
+    return e.name === "config.toml" && trustOnly(fs.readFileSync(at, "utf8"));
+  });
+function removeOldCodexHomes() {
+  const homes = path.join(HOME, ".kaw/second-ui");
+  if (!fs.existsSync(homes)) return;
+  for (const name of fs.readdirSync(homes)) {
+    const dir = path.join(homes, name);
+    try {
+      // Removing takes the links, not what they lead to.
+      if (name.startsWith("codex-") && fs.lstatSync(dir).isDirectory() && nothingOfTheUsers(dir)) fs.rmSync(dir, { recursive: true });
+    } catch (error) {
+      console.error(`second-ui: ${dir} was left: ${error.message}`);
+    }
+  }
 }
 
 const notOurs = (map) => Object.fromEntries(Object.entries(map ?? {}).filter(([id]) => !id.startsWith("kaw-")));
@@ -264,5 +316,7 @@ if (process.argv.includes("--follow")) {
     }
   }, 1000);
 } else {
+  removeOldCodexHomes();
+  putAsideUnreadable();
   step(true);
 }

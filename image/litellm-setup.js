@@ -138,6 +138,9 @@ function claudeEntry(label, token, m, roles, own, atAnthropic) {
       // Not beside the token: a grant's key, or the user's.
       ANTHROPIC_API_KEY: "",
       CLAUDE_CODE_OAUTH_TOKEN: "",
+      // The account's address and key, not those in the user's settings files (env there). Not
+      // as --settings: of two of those Claude Code takes the last, and Paseo passes its own.
+      CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: "1",
       // Side tasks and subagents would ask for Claude's models, which the key may not use.
       ANTHROPIC_MODEL: m.name,
       ANTHROPIC_SMALL_FAST_MODEL: roles.haiku,
