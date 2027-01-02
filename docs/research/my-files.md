@@ -1,6 +1,6 @@
 # My setup: files for the home, and a script
 
-Design for a user's own setup in their sandboxes (U1 to U6 of [spec.md](../spec.md)). Nothing here is built. Decision: [ADR 0046](../adr/0046-my-setup-is-files-and-a-script.md).
+Design for a user's own setup in their sandboxes (U1 to U6 of [spec.md](../spec.md)). Built on 2 January 2027; how it talks to the sandbox is in [setup-api.md](setup-api.md), and where the two differ that one holds. Left out of step 0: Codex's notes in `requirements.toml`, which then arrive too late, and git's helpers as variables, which Codex can drop in half. Decision: [ADR 0046](../adr/0046-my-setup-is-files-and-a-script.md).
 
 Tried on 1 Jan 2027 with `workspace-second-ui:044aa41` (Claude Code 2.1.354, Codex 0.179.0, OpenCode 2.6.6, omp 19.8.8, mise 2026.12.10) in a container without rights, with the stand-in of `test/harness-requests` recording what agents send, and in pods under gVisor and Kata. The helper was a throwaway prototype.
 
