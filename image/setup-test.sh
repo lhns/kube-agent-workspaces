@@ -2,7 +2,8 @@
 # The owner's setup in a sandbox (setup.js, ADR 0046) in a built image: its files and its script
 # (test/setup/), and the start of a sandbox that has one.
 # Usage: image/setup-test.sh IMAGE [files|script|start]...   (without a part: all, side by side)
-# KAW_TEST_NAME names the containers and volumes, KAW_TEST_MEMORY limits the sandbox of "start".
+# KAW_TEST_NAME names the containers and volumes, KAW_TEST_MEMORY limits the sandbox of "start",
+# KAW_TEST_OOM=0 leaves out the script that takes all memory.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
 here=$(cd "$(dirname "$0")" && { pwd -W 2>/dev/null || pwd; })
@@ -60,7 +61,7 @@ if [ "$part" = files ]; then
 fi
 if [ "$part" = script ]; then
   tools 384m
-  run node /tmp/setup/serve.js || fail "the helper and the script"
+  docker exec -e KAW_TEST_OOM="${KAW_TEST_OOM:-1}" "$name" node /tmp/setup/serve.js || fail "the helper and the script"
   ok "the helper and the script"
   exit 0
 fi

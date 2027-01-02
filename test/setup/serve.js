@@ -192,10 +192,13 @@ echo run >>runs`);
   expect("200 KB of script", (await state("done"))?.script.output, "long\n");
 
   // Out of memory: the script is lost, the helper isn't. Only under a small limit, so that a run
-  // elsewhere doesn't take the machine's memory; and never more than that.
+  // elsewhere doesn't take the machine's memory; and never more than that. KAW_TEST_OOM=0 leaves
+  // it out, for a Docker daemon that doesn't stand it.
   const limit = Number(fs.readFileSync("/sys/fs/cgroup/memory.max", "utf8")) / 2 ** 20;
-  expect("a limit small enough to try the lack of memory", limit <= 384, true);
-  if (limit <= 384) {
+  if (process.env.KAW_TEST_OOM !== "0") {
+    expect("a limit small enough to try the lack of memory", limit <= 384, true);
+  }
+  if (process.env.KAW_TEST_OOM !== "0" && limit <= 384) {
     script(`echo 1000 >/proc/self/oom_score_adj
 exec ${process.execPath} -e 'const a = []; for (let mb = 0; mb < ${Math.ceil(limit) + 32}; mb += 8) a.push(Buffer.alloc(8 << 20, 1))'`);
     await state("killed", 60);
