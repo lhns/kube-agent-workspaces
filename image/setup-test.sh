@@ -54,7 +54,7 @@ tools() {
 
 if [ "$part" = files ]; then
   tools 512m
-  run bash /tmp/setup/cases.sh || fail "the cases of the record"
+  for cases in table killed full; do run bash /tmp/setup/cases.sh "$cases" || fail "the cases of the record: $cases"; done
   for seed in 1 2 3; do run node /tmp/setup/random.js "$seed" 40 || fail "random setups, seed $seed"; done
   ok "the setup's files: every case, a kill at every step, a full disk, random setups"
   exit 0

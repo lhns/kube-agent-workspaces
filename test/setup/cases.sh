@@ -1,8 +1,10 @@
 #!/bin/bash
 # The tables of docs/research/my-files.md section 4 against setup.js: every case, then a kill at
 # every step of each change, then a full disk (needs a small file system at /small).
-# Run in the image, from this folder: bash cases.sh
+# Run in the image, from this folder: bash cases.sh [table|killed|full] (without: all)
 set -u
+part=${1:-all}
+is() { [ "$part" = all ] || [ "$part" = "$1" ]; }
 cd "$(dirname "$0")"
 here=$PWD
 export KAW_SETUP_FILE=/tmp/cases-setup.json
@@ -36,7 +38,10 @@ V3=${V2/echo hi/echo ho}
 OFF='{"files":{}}'
 IN1='./.claude/CLAUDE.md=one ;./.codex/AGENTS.md -> ../.claude/CLAUDE.md;./.local/bin/hi=#!/bin/sh echo hi ;'
 IN2=${IN1/one/two}
+L='{"files":{".claude/skills/a/S.md":{"content":"a"},".agents/skills":{"link":".claude/skills"}}}'
+F='{"files":{".claude/skills/a/S.md":{"content":"a"},".agents/skills/a/S.md":{"content":"b"}}}'
 
+if is table; then
 new
 expect "in" "$(go "$V1")" "kept=[]"
 expect "in, files" "$(tree)" "$IN1"
@@ -115,8 +120,6 @@ go "$OFF" >/dev/null
 expect "an equal file stays" "$(tree)" "./.claude/CLAUDE.md=one ;"
 
 new
-L='{"files":{".claude/skills/a/S.md":{"content":"a"},".agents/skills":{"link":".claude/skills"}}}'
-F='{"files":{".claude/skills/a/S.md":{"content":"a"},".agents/skills/a/S.md":{"content":"b"}}}'
 TL='./.agents/skills -> ../.claude/skills;./.claude/skills/a/S.md=a;'
 TF='./.agents/skills/a/S.md=b;./.claude/skills/a/S.md=a;'
 expect "link" "$(go "$L") $(tree)" "kept=[] $TL"
@@ -201,6 +204,9 @@ expect "odd names, files" "$(tree)" "./__proto__=p;./a b/'\$x=q;./constructor=c;
 go "$OFF" >/dev/null
 expect "odd names, off" "$(tree)" ""
 
+fi
+
+if is killed; then
 # Killed at every step of a change, then again: as if it had not been.
 crashes=0
 try() { # BEFORE AFTER TREE
@@ -247,8 +253,9 @@ for off in "" 1; do
   done
 done
 echo "killed $crashes times"
+fi
 
-if [ -d /small ]; then
+if is full && [ -d /small ]; then
   export HOME=/small
   rm -rf /small/* /small/.[a-z]*
   cd /small || exit 1
@@ -273,7 +280,7 @@ if [ -d /small ]; then
   expect "use mine on a full disk loses nothing" "$(cat .claude/CLAUDE.md)" mine
   rm -f fill1
   expect "and is not done later" "$(drive) $(cat .claude/CLAUDE.md)" "kept=[.claude/CLAUDE.md:changed] mine"
-else
+elif is full; then
   echo "no /small: a full disk is not tried"
   failed=1
 fi
