@@ -1,0 +1,54 @@
+# Layers: what is tied to what, and how interfaces become swappable
+
+2 January 2027. Our own code was counted; other projects were read, not tried.
+
+## In short
+
+- The harnesses are not what ties us. Paseo and T3 talk to Claude Code and Codex themselves; we only give them accounts and settings. What ties us is how deep our pages sit in Paseo.
+- The layer for interfaces exists: the [user API](../user-api.md). Rule from now on: everything about users, sandboxes, projects, accounts and setup is behind it, and an interface only shows it.
+- ACP could become the layer below the interfaces. It is worth a small trial, not a rebuild yet.
+
+## The layers
+
+| | Layer | Today | Tied to |
+|---|---|---|---|
+| 1 | Where a sandbox runs | agent-sandbox, a runtime class per profile | little: only the controller knows it |
+| 2 | Platform: users, sandboxes, projects, accounts, setup, costs | `Workspace`, `User`, controller, user API | Paseo in seven Go files: names of variables, home servers, page policy |
+| 3 | Inside the sandbox: helper for projects, accounts, setup | port 3775, same for both interfaces | little |
+| 4 | Agents with their accounts | written once for each interface: `image/litellm-setup.js` (256 lines) and `second-ui/box/setup.js` (268) | agent and interface, each with each |
+| 5 | Interfaces | Paseo: 31 patches (11,300 lines with context) and a plugin (7,400). T3: replacements and pages (3,400) | fully, and heavily in Paseo |
+
+How modular it is can be measured: adding T3 (pull requests 28, 32 and 33, without tests) took 4,900 lines in its own folder and about 1,200 outside. Projects as a job of the platform (30) took another 1,600, and would have been needed for any second interface.
+
+## ACP
+
+| [Condition of ADR 0005](../adr/0005-acp-as-the-exit-door.md) | On 2 January 2027 |
+|---|---|
+| v2 and network transport stable, nothing lost when a connection drops | No: v2 is in preview since 20 November, the network transport a proposal without replay. Only needed if an interface is to reach a sandbox by ACP itself; inside the sandbox an agent is started as a program |
+| Questions, subagents, resuming as natively | The adapters for Claude and Codex say so for most of it. Not tried |
+| Subscriptions | Nothing changes: the adapter for Claude uses the Agent SDK, as Paseo does. The owner has decided this for their installation ([accounts](accounts.md)) |
+| An interface we use speaks ACP to remote harnesses | No. Both speak it to programs beside them: Paseo to any ACP agent, T3 to certain ones, Claude and Codex not among them |
+
+**Extending ACP** is possible: names beginning with `_` are free for own use, and a proxy can stand between interface and agent. It can choose an account, an address or add instructions. It can't add a button to an interface that doesn't know the extension. ACP covers chats; sandboxes, projects, files, diffs, terminals and sign-in are not in it.
+
+**To gain:** layer 4 once instead of per interface, and new ACP interfaces with little work. **To lose:** whatever an adapter doesn't carry, and one more part between us and each release of an agent.
+
+**The trial:** Claude and Codex through `claude-agent-acp` and `codex-acp` in Paseo, against the native way, with `test/harness-requests`. To pass: questions, subagents, resuming after a restart, thinking levels, auto mode, web search, changing the account in a chat. For T3, whether an own ACP agent can be added without patching. If either fails, layer 4 becomes one description of agents and accounts with a small writer per interface, which is worth doing anyway.
+
+## Others
+
+| | What it is | For us |
+|---|---|---|
+| [kagent](kagent.md) | a product with its own interface | better at: idle agents that wake in under a second (with Substrate), agents as Kubernetes resources, agents calling each other. Missing: subscriptions, several projects in a sandbox, terminals, files, diffs, our interfaces |
+| [Sandbox Agent](https://github.com/rivet-dev/agents) | a server in the sandbox with one API for Claude Code, Codex, OpenCode and others, without an interface | the nearest to a layer over harnesses. It would replace the servers of Paseo and T3, so both would have to be rewritten for it |
+| [AstraBox](https://github.com/Colton-z/AstraBox) | a self-hosted product like Claude Managed Agents, three months old | own interface, API keys |
+| coder/agentapi | HTTP over the agents' terminals | archived |
+
+None is a layer that Paseo or T3 could sit on.
+
+## Steps
+
+1. One Paseo server with its own sign-in ([0047](../adr/0047-one-paseo-server-with-its-own-sign-in.md)): its backend only passes requests on to the user API, with the user's own sign-in.
+2. With Paseo 0.23: each patch that its plugins can replace goes.
+3. The ACP trial.
+4. Layer 4 in one place, by ACP or by one description.

@@ -78,9 +78,18 @@ Wished for on 2 January 2027; how is not agreed yet: [phone-app.md](research/pho
 
 - **H1.** Paseo's own app from the store reaches all of the user's sandboxes: projects, chats, questions, changes and terminals.
 - **H2.** A new project can be made in it, and gets its own sandbox by itself. Choices about the sandbox, accounts and the setup stay in the browser.
-- **H3.** A phone is paired once with a QR code and can be taken off in the settings. Nobody gets in with the code alone later on.
+- **H3.** Signing in works as in the browser, with the same user, and ends when the user is disabled. A phone can be signed out in the settings.
 - **H4.** The way there is our own: part of the platform, without a service of others.
 - **H5.** A sandbox can't run anything in the app, as in the browser (X1).
+
+## Sign-in and layers
+
+Wished for on 2 January 2027, planned in [0047](adr/0047-one-paseo-server-with-its-own-sign-in.md) and [layers.md](research/layers.md).
+
+- **L1.** Paseo signs users in itself by OIDC, with the unmodified app too.
+- **L2.** One Paseo server serves all users. Nobody sees or reaches anything of another user.
+- **L3.** An interface can be swapped: what the platform does is behind one API, and no interface holds it.
+- **L4.** An agent and its accounts are described once, not once for each interface.
 
 ## Safety
 
