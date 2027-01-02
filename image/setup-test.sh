@@ -174,7 +174,7 @@ echo "start until Paseo answers, ms, without a setup: ${without[*]}"
 echo "start until Paseo answers, ms, with 200 files:  ${with[*]}"
 within 20 "no helper with a setup" helper
 sleep 5
-echo "the helper's memory in the sandbox, KB: $(run sh -c 'grep VmRSS /proc/$(pgrep -f -n /etc/kaw/projects.js)/status')"
+echo "the helper's memory in the sandbox, KB: $(run sh -c 'grep VmRSS /proc/$(pgrep -f "^/usr/local/bin/node /etc/kaw/projects")/status')"
 run /usr/local/bin/node /etc/kaw/setup.js once
 echo "laying out 200 files that are there: $(run sh -c 's=$(date +%s%3N); /usr/local/bin/node /etc/kaw/setup.js once; echo $(($(date +%s%3N) - s))') ms"
 run sh -c 'rm -rf /home/paseo/.many /home/paseo/.kaw/setup'

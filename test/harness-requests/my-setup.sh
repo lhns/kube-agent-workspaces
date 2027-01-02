@@ -90,11 +90,24 @@ for (const { path, headers, body } of lines) {
   for (const what of ["text", "skill"]) if (text.includes(`${word}-${what}`)) got[`${agent} ${what}`] = true;
 }
 const missing = ["claude", "codex", "opencode", "omp"].flatMap((a) => [`${a} text`, `${a} skill`]).filter((k) => !got[k]);
-if (missing.length) console.log(`not sent: ${missing.join(", ")}; senders: ${[...new Set(lines.map((l) => `${l.headers["user-agent"]} ${l.path}`))].join(" | ")}`);
+if (missing.length) {
+  console.log(`not sent: ${missing.join(", ")}; senders: ${[...new Set(lines.map((l) => `${l.headers["user-agent"]} ${l.path}`))].join(" | ")}`);
+  // What the ones that miss a skill say about skills.
+  for (const { path, headers, body } of lines) {
+    const text = JSON.stringify(body);
+    const at = text.search(/SKILL\.md|## Skills|<skills/i);
+    if (missing.some((m) => m.endsWith(" skill")) && path.includes("/responses")) console.log(`${headers["user-agent"]}: ${at < 0 ? "nothing about skills" : text.slice(Math.max(0, at - 600), at + 900)}`);
+  }
+}
 process.exit(missing.length ? 1 : 0);'
 sent() {
-  within 60 run node -e "$arrived" "$1" || fail "$2, $1: $(run node -e "$arrived" "$1" 2>&1)"
-  echo "ok: $2: the instructions and the skill ($1) reached all four agents"
+  if within 60 run node -e "$arrived" "$1"; then
+    echo "ok: $2: the instructions and the skill ($1) reached all four agents"
+  else
+    echo "FAIL: $2, $1: $(run node -e "$arrived" "$1" 2>&1 | head -c 6000)"
+    run sh -c 'cd; ls -ld .agents .agents/skills .codex .codex/skills .claude/skills/*; ls .agents/skills/ .codex/skills/' || true
+    failed=1
+  fi
 }
 
 # OpenCode asks the user in the second server's default mode, which nobody answers here.
@@ -103,3 +116,4 @@ chats first
 run node /tmp/write-setup.js changed
 within 10 run sh -c 'grep -q changed-text "$HOME/.codex/AGENTS.md"' || fail "the change isn't laid out"
 chats changed
+[ -z "${failed:-}" ] || fail "see above"

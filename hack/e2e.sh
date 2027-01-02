@@ -879,7 +879,14 @@ EOF
     # A private repository in the running sandbox, with its account: through the new proxy.
     out=$(change alice POST workspaces/e2e-proj/projects "{\"kind\":\"clone\",\"url\":\"https://$forgejo:3443/ann/priv.git\",\"gitAccounts\":[\"$id\"]}")
     grep -qx 201 <<<"$out" || fail "a project from the private server: $out"
-    wait_for 240 "the private repository as a project" lists priv /workspace/priv
+    (wait_for 240 "the private repository as a project" lists priv /workspace/priv) || {
+      # What the sandbox says about it, and its helpers.
+      as_user alice "$api/workspaces/e2e-proj/projects"
+      echo
+      k logs "$proj" -c session-server | grep '^kaw' | tail -20
+      k exec "$proj" -c session-server -- sh -c 'ps -eo pid,etime,args | grep "[p]rojects\|[g]it "; cat /etc/kaw/projects/projects.json'
+      exit 1
+    }
     k exec "$proj" -c session-server -- test -f /workspace/priv/README.md || fail "the clone is empty"
     # The one that was done made room.
     wait_for 30 "the gateway says so" states '"state":"done"'
