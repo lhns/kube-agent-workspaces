@@ -562,26 +562,34 @@ function handle(request, response) {
   };
   const act = (body) => {
     try {
-      read();
+      const asked = method === "POST" ? JSON.parse(body) : undefined;
+      // A setup.json that is read here isn't new to tick any more: it is followed here too.
+      const fresh = read();
+      const refuse = (status) => {
+        if (fresh) {
+          apply();
+          script();
+        }
+        reply(status);
+      };
       if (method === "GET" && url === "/setup") {
         apply();
         script();
         return reply(200);
       }
-      const asked = JSON.parse(body);
       if (method === "POST" && url === "/setup/run") {
-        if (!setup || asked.version !== setup.version) return reply(409);
+        if (!setup || asked.version !== setup.version) return refuse(409);
         apply();
         if (setup.script) begin();
         else script();
         return reply(200);
       }
       if (method === "POST" && url === "/setup/replace") {
-        if (!replace(asked.path, asked.seen)) return reply(409);
+        const done = replace(asked.path, asked.seen);
         script();
-        return reply(200);
+        return reply(done ? 200 : 409);
       }
-      reply(400);
+      refuse(400);
     } catch (error) {
       log("a request failed", error);
       reply(500);

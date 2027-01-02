@@ -149,6 +149,13 @@ echo run >>runs`);
   script("echo changed >>runs");
   await until("a changed script runs", () => read("runs") === "run\nrun\nchanged\n");
 
+  // A request that is refused on a setup it was first to read doesn't lose it.
+  for (const n of [1, 2, 3]) {
+    set({ note: { content: `r${n}` } }, fs.readFileSync(`${home}/.kaw/setup/script.sh`, "utf8"));
+    expect("refused run", (await ask("POST", "/setup/run", { version: "0".repeat(32) })).status, 409);
+    await until("what a refused request read still arrives", () => read("note") === `r${n}`, 5);
+  }
+
   script("echo no; exit 3");
   expect("failing", (await state("failed"))?.script.output, "no\n");
   script("kill -9 $$");
