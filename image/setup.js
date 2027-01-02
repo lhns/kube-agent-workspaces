@@ -22,6 +22,8 @@ const platform = [".paseo", ".t3", ".kaw"];
 const MOST = 1e6; // bytes of setup.json and of the record; a larger file in the home is never ours
 const OUTPUT = 16 * 1024;
 const PROXY_WAIT = 120_000;
+// The page asks for a minute whether a change has arrived, also the one that took out the last file.
+const LINGER = Number(process.env.KAW_SETUP_LINGER ?? 90_000);
 const GONE = ""; // nothing is there
 const OTHER = "other"; // something that no setup can put there
 
@@ -519,6 +521,7 @@ function script() {
 // ---- Following the setup ---------------------------------------------------------------------
 
 let retryAt = 0;
+let neededAt = -Infinity;
 
 // tick looks for a new setup.json and does what it asks. It says whether anything is left to do.
 function tick() {
@@ -534,7 +537,8 @@ function tick() {
   // As projects.sh sees it, so that it doesn't start again what has just ended.
   // A setup.json that can't be used is waited on, for the same reason.
   const waits = seenAt !== undefined && !setup;
-  return !empty() || draining > 0 || waits || Boolean(setup && (setup.files.size || setup.script));
+  if (!empty() || draining > 0 || waits || Boolean(setup && (setup.files.size || setup.script))) neededAt = performance.now();
+  return performance.now() - neededAt < LINGER;
 }
 
 function answer() {

@@ -37,8 +37,8 @@ sandboxes say that the image is too old.
 ## Port 3775
 
 Beside the report of the projects, which stays at `GET /`. Bodies and answers are JSON. The
-helper listens while the switch is on, and while its record still has anything, so that a file
-that stayed can be removed.
+helper listens while the setup has files or a script, while its record still has anything, so that
+a file that stayed can be removed, and for 90 seconds after, to say that the last change arrived.
 
 | Request | Body | Meaning |
 | --- | --- | --- |

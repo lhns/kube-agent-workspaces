@@ -56,7 +56,7 @@ const script = (text) => set({}, `# ${SECRET}\n${text}\n`);
 
 // Started once what it is to see is there: without anything to do it ends at once.
 function start(extra = {}) {
-  env = { ...process.env, HOME: home, KAW_SETUP_FILE: setupFile, KAW_PROJECTS_FILE: "/nonexistent", KAW_PROJECTS_PORT: String(PORT), KAW_PATH: `${home}/bin:${process.env.PATH}`, ...extra };
+  env = { ...process.env, HOME: home, KAW_SETUP_FILE: setupFile, KAW_PROJECTS_FILE: "/nonexistent", KAW_PROJECTS_PORT: String(PORT), KAW_PATH: `${home}/bin:${process.env.PATH}`, KAW_SETUP_LINGER: "3000", ...extra };
   helper = cp.spawn(process.execPath, [helperFile], { env, stdio: ["ignore", "pipe", "pipe"] });
   exited = new Promise((resolve) => helper.on("exit", resolve));
   helper.stdout.on("data", (data) => (log += data));
@@ -172,8 +172,10 @@ echo run >>runs`);
   await until("a changed script stops the running one", () => !procGroupAlive(pid));
   await until("the next one is there", () => Number(read("pid")) !== pid);
   pid = Number(read("pid"));
-  off();
+  const last = off();
   await until("switching off stops it", () => !procGroupAlive(pid));
+  // Nothing is left, and the page still wants to hear that it arrived.
+  expect("it says that the last change arrived", (await ask("GET", "/setup")).version, last);
   await exited;
   expect("and with nothing left it ends", helper.exitCode, 0);
 
