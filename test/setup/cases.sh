@@ -139,6 +139,11 @@ expect "blocked, files" "$(tree)" "./.bar/x/own=o ;./.empty=1;./.foo=f ;./.ok=1;
 go "$OFF" >/dev/null
 expect "blocked, off" "$(tree)" "./.bar/x/own=o ;./.foo=f ;"
 
+new
+mkdir -m 000 closed
+expect "a folder that can't be entered holds up nothing else" "$(go '{"files":{"closed/f":{"content":"1"},"open":{"content":"1"}}}' 2>/dev/null) $(cat open)" "kept=[closed/f:blocked] 1"
+chmod 700 closed
+
 # Not known is not off.
 new
 go "$V1" >/dev/null

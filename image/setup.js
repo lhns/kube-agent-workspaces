@@ -177,6 +177,14 @@ const realOr = (file) => {
 // parentOf is where the folder of a path really is, links followed, or undefined where nothing may
 // be written: out of the home, into a folder of the platform's, or through a file or a dead link.
 function parentOf(file) {
+  try {
+    return walk(file);
+  } catch {
+    // A folder that can't be entered must not hold up the other files.
+    return undefined;
+  }
+}
+function walk(file) {
   const home = fs.realpathSync(HOME);
   let dir = home;
   for (const part of file.split("/").slice(0, -1)) {
