@@ -151,7 +151,7 @@ run sh -c 'echo "{\"providerInstances\":" >~/.t3/userdata/settings.json'
 docker restart "$name" >/dev/null
 within 120 "no accounts after a broken settings.json" run grep -q kaw-claude-a000000000001 /home/paseo/.t3/userdata/settings.json
 [ "$(run sh -c 'cat ~/.t3/userdata/settings.json.unreadable-*')" = '{"providerInstances":' ] || fail "the broken settings.json wasn't put aside"
-docker logs "$name" 2>&1 | grep -q "can't be read: it is now" || fail "no line in the log about it"
+grep -q "can't be read: it is now" <<<"$(docker logs "$name" 2>&1)" || fail "no line in the log about it"
 run sh -c 'rm ~/.t3/userdata/settings.json.unreadable-* && { echo "// mine"; cat ~/.t3/userdata/settings.json; } >/tmp/s && cp /tmp/s ~/.t3/userdata/settings.json'
 docker restart "$name" >/dev/null
 within 120 "the second server doesn't answer" second
