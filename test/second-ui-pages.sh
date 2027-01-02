@@ -41,6 +41,7 @@ docker exec "$name-ui" pip install -q --break-system-packages playwright==1.55.0
 docker exec "$name-ui" sh -c 'mkdir /tmp/shots && echo "127.0.0.1 app.site.test boxes.site.test" >>/etc/hosts'
 docker cp "$front" "$name-ui:/tmp/front"
 docker cp "$here/test/second-ui-pages.py" "$name-ui:/tmp/pages.py"
+docker cp "$here/test/second_ui_setup.py" "$name-ui:/tmp/second_ui_setup.py"
 docker exec "$name-ui" chmod 755 /tmp/front
 id() { docker exec "$name-ui" /tmp/front -id "$1"; }
 docker run -d --name "$name-web" --network "$name" --network-alias web --read-only --tmpfs /tmp "$web" >/dev/null
@@ -84,6 +85,8 @@ for device in ${KAW_DEVICES:-computer phone}; do
   sandbox b
   run "$device" empty ""
   run "$device" outdated "old=http://127.0.0.1:1,silent=http://127.0.0.1:1" old
+  # The sandboxes' helper is the front's stand-in: no server is needed in them.
+  run "$device" setup "notes=http://127.0.0.1:1,shop=http://127.0.0.1:1,vault=http://127.0.0.1:1"
   project a web-shop "Web shop"
   project a notes "Notes"
   run "$device" nobody "a=http://a:3773,off"

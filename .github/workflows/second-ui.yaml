@@ -5,7 +5,7 @@ name: second-ui
 
 on:
   pull_request:
-    paths: &paths [second-ui/**, image/**, internal/gateway/**, test/second-ui-safety.*, test/second-ui-pages.*, test/safety/second/**, test/no-avx2-emulated.sh,
+    paths: &paths [second-ui/**, image/**, internal/gateway/**, test/second-ui-safety.*, test/second-ui-pages.*, test/second_ui_setup.py, test/safety/second/**, test/no-avx2-emulated.sh,
       test/harness-requests/**, test/litellm/filter_alone.py, charts/kube-agent-workspaces/files/**,
       internal/accounts/accounts.go, plugin/client/**, plugin/shared/**, .github/workflows/image.yaml,
       go.mod, .github/workflows/second-ui.yaml]
