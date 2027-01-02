@@ -86,3 +86,31 @@ The owner of a host can be a key in the metadata it has already, so the protocol
 1. The fork's list and hosts with owners, with this trial's attacks as tests, first of all the tunnel, the link and a false server ID.
 2. Then the adversarial review 0047 asks for.
 3. To decide: is scanning or copying once per phone acceptable? A tap would need either a change in Paseo's app, which upstream would have to take, or a relay address in the link.
+
+## 4. The review, 2 January 2027
+
+A second reader went through the plan and Paseo's source, without running anything. Verdict: **build differently**. One address, one sign-in and one release, but behind them one Paseo for each user, made by the controller as today, and OIDC in our gateway instead of in Paseo. The owner decides.
+
+**Against one server for all** (checked again in the source where marked ✓):
+
+- Paseo calls shared hosts experimental ✓, and its `docs/permissions.md` says that limits to workspaces "cannot ship until every read and observation enforces the boundary" ✓. The code is from 21 December ✓, and the patch would sit in `session.ts`, which changed 183 times since October ✓.
+- The 300 lines above are for isolation only. Missing: messages that go out to everybody (`hosts.changed`, `daemon_config_changed`, `access.accounts.changed`), limits per user, the answer to "Add project", OIDC itself, the store of tokens. Two to three times as much before OIDC, by the reviewer's judgement.
+- Any unhandled error ends the process ✓ and with it everybody's view. 128 open routes are for all users together ✓. So one user, or one hostile sandbox, can stop the others.
+- A hole reaches everybody's sandboxes, and the server would hold everybody's refresh tokens.
+- T3 would need its own sign-in by OIDC again.
+
+**How one address can lead to each user's server:** links with a relay carry the server's ID in the address before any message ✓ (`/ws?serverId=…`). The gateway leads them to a small relay beside that user's server, as tried in [phone-app.md](phone-app.md). Only such links open the app by a tap. A wrong ID reaches a server that refuses.
+
+| | One server for all | One for each user, behind one address |
+|---|---|---|
+| Changes in the fork for it | many, in the busiest files | about 15 lines, needed in both |
+| A hole reaches | every user's sandboxes | one user's |
+| Memory | one server | about 0.5 GB each (one sample in the cluster with 0.22.4, the whole pod; requested are 288 MB) |
+| Existing users | hosts, settings and browser state move | nothing moves |
+| The wish as said | to the letter | nobody manages more than one, but several run, and OIDC is in the gateway, not in Paseo |
+
+In both, the home server needs a narrow right to ask the platform for its user: list, start and stop sandboxes, and make a project with the defaults. With a server for each user it covers that user only.
+
+**Identity:** the gateway knows users by name. Authelia's `sub` is another value; the name is `preferred_username`. With `sub` everybody would start anew.
+
+**Not tried in either:** the app on a real phone, the "Sign in" button over a relay, a real Authelia.
