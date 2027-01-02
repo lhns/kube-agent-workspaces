@@ -117,8 +117,10 @@ function load() {
     if (typeof kept.version === "string" && /^[0-9a-f]{0,32}$/.test(kept.version)) record.version = kept.version;
     if (isObject(kept.script)) record.script = kept.script;
   } catch (error) {
-    // Nothing is ours then, so nothing is overwritten.
+    // Nothing is ours then, so nothing is overwritten. One that is no record is removed, or
+    // projects.sh would start the helper for it again and again.
     log("the record can't be read", error);
+    if (error instanceof SyntaxError) fs.rmSync(recordFile, { force: true });
   }
 }
 
@@ -530,7 +532,9 @@ function tick() {
     log("something went wrong", error);
   }
   // As projects.sh sees it, so that it doesn't start again what has just ended.
-  return !empty() || draining > 0 || Boolean(setup && (setup.files.size || setup.script));
+  // A setup.json that can't be used is waited on, for the same reason.
+  const waits = seenAt !== undefined && !setup;
+  return !empty() || draining > 0 || waits || Boolean(setup && (setup.files.size || setup.script));
 }
 
 function answer() {

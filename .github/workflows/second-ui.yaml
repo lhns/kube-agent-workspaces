@@ -33,8 +33,6 @@ jobs:
       - run: bash second-ui/box/test.sh workspace-second-ui:test
       # What the harnesses send, as this server starts them, must pass LiteLLM's filter.
       - run: bash test/harness-requests/second-ui.sh workspace-second-ui:test
-      # The example of "My setup" reaches every agent in both interfaces.
-      - run: bash test/harness-requests/my-setup.sh workspace-second-ui:test
       - run: bash test/no-avx2-emulated.sh workspace-second-ui:test
       # Fails if a change no longer matches upstream's source, or its name or logo is left.
       - run: docker build --build-context rules=plugin -t second-ui-web:test second-ui/web
@@ -57,8 +55,20 @@ jobs:
           path: /tmp/second-ui-web.tar.gz
           retention-days: 1
 
+  # The example of "My setup" reaches every agent in both interfaces. Beside the job above.
+  my-setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -t workspace:test image
+      - run: docker build --build-arg WORKSPACE_IMAGE=workspace:test -t workspace-second-ui:test second-ui/box
+      - run: bash test/harness-requests/my-setup.sh workspace-second-ui:test
+
   publish:
-    needs: second-ui
+    needs: [second-ui, my-setup]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 75

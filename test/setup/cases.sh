@@ -5,7 +5,7 @@
 set -u
 part=${1:-all}
 is() { [ "$part" = all ] || [ "$part" = "$1" ]; }
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit 1
 here=$PWD
 export KAW_SETUP_FILE=/tmp/cases-setup.json
 failed=0 checks=0
@@ -225,10 +225,10 @@ try() { # BEFORE AFTER TREE
 }
 tree_of() { new; go "$1" >/dev/null; tree; }
 TF=$(tree_of "$F") TL=$(tree_of "$L")
-try "$OFF" "$V1" "$IN1"
-try "$V1" "$V2" "$IN2"
-try "$V1" "$OFF" ""
-try "$L" "$F" "$TF"
+try "$OFF" "$V1" "$IN1"; echo "killed $crashes times so far"
+try "$V1" "$V2" "$IN2"; echo "killed $crashes times so far"
+try "$V1" "$OFF" ""; echo "killed $crashes times so far"
+try "$L" "$F" "$TF"; echo "killed $crashes times so far"
 try "$F" "$L" "$TL"
 
 # Killed at every step of "use mine": nothing is lost, and it is not done later by itself.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The owner's setup in a sandbox (setup.js, ADR 0046) in a built image: its files and its script
 # (test/setup/), and the start of a sandbox that has one.
-# Usage: image/setup-test.sh IMAGE [files|script|start]...   (without a part: all, side by side)
+# Usage: image/setup-test.sh IMAGE [files|killed|script|start]...   (several run side by side)
 # KAW_TEST_NAME names the containers and volumes, KAW_TEST_MEMORY limits the sandbox of "start",
 # KAW_TEST_OOM=0 leaves out the script that takes all memory.
 set -euo pipefail
@@ -9,7 +9,7 @@ export MSYS_NO_PATHCONV=1
 here=$(cd "$(dirname "$0")" && { pwd -W 2>/dev/null || pwd; })
 image=${1:?image}
 shift
-[ $# -gt 0 ] || set -- files script start
+[ $# -gt 0 ] || set -- files killed script start
 base=${KAW_TEST_NAME:-kaw-image-test}-setup
 
 if [ $# -gt 1 ]; then
@@ -54,9 +54,15 @@ tools() {
 
 if [ "$part" = files ]; then
   tools 512m
-  for cases in table killed full; do run bash /tmp/setup/cases.sh "$cases" || fail "the cases of the record: $cases"; done
+  for cases in table full; do run bash /tmp/setup/cases.sh "$cases" || fail "the cases of the record: $cases"; done
   for seed in 1 2 3; do run node /tmp/setup/random.js "$seed" 40 || fail "random setups, seed $seed"; done
-  ok "the setup's files: every case, a kill at every step, a full disk, random setups"
+  ok "the setup's files: every case, a full disk, random setups"
+  exit 0
+fi
+if [ "$part" = killed ]; then
+  tools 512m
+  run bash /tmp/setup/cases.sh killed || fail "a kill at every step"
+  ok "the setup's files: a kill at every step of each change"
   exit 0
 fi
 if [ "$part" = script ]; then
@@ -146,6 +152,33 @@ docker stop -t 3 "$name" >/dev/null
 started
 [ "$(run cat /home/paseo/later)" = l ] || fail "a file went with a broken setup"
 ok "a broken setup and record don't keep it from starting, and remove nothing"
+
+# How long the start takes, without a setup and with 200 files that aren't there yet, in turns.
+clear() {
+  docker run --rm --network none --user 1000:1000 --entrypoint sh \
+    --mount "type=volume,src=$name-home,dst=/h,volume-nocopy" -v "$name-setup:/s" "$image" -c 'rm -rf /h/.many /h/later /h/.kaw/setup /s/setup.json'
+}
+without=() with=()
+for _ in 1 2 3 4 5; do
+  clear
+  create
+  started
+  without+=("$took")
+  clear
+  setup "{files: $many}"
+  create
+  started
+  with+=("$took")
+done
+echo "start until Paseo answers, ms, without a setup: ${without[*]}"
+echo "start until Paseo answers, ms, with 200 files:  ${with[*]}"
+within 20 "no helper with a setup" helper
+sleep 5
+echo "the helper's memory in the sandbox, KB: $(run sh -c 'grep VmRSS /proc/$(pgrep -f -n /etc/kaw/projects.js)/status')"
+run /usr/local/bin/node /etc/kaw/setup.js once
+echo "laying out 200 files that are there: $(run sh -c 's=$(date +%s%3N); /usr/local/bin/node /etc/kaw/setup.js once; echo $(($(date +%s%3N) - s))') ms"
+run sh -c 'rm -rf /home/paseo/.many /home/paseo/.kaw/setup'
+echo "laying out 200 new files: $(run sh -c 's=$(date +%s%3N); /usr/local/bin/node /etc/kaw/setup.js once; echo $(($(date +%s%3N) - s))') ms"
 
 # Files that take too long are left to the helper.
 setup '{files: {}}'
