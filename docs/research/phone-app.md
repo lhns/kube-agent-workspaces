@@ -146,3 +146,18 @@ So: **for managing sandboxes and for notifications the web app serves better, fo
 
 1. Is the official app still worth it without notifications, New project and sandboxes, and with outside pictures loading? Or should web push for the web app come first? Recommended: step 1 and 2 in any case, then web push if notifications matter more.
 2. May a paired device go on for **30 days** after the last sign-in on the web? Shorter is safer and means signing in more often.
+
+## 8. New project in the unmodified app
+
+Tried on 1 Jan 2027 with the web app of 0.23.3 at phone size against stand-ins; stopped before a real phone, as [0047](../adr/0047-one-paseo-server-with-its-own-sign-in.md) changes who asks the platform. The relay above is set aside with it.
+
+| Way | What happens |
+|---|---|
+| **A. A page of our plugin** | Works: "New project" in the sidebar, name or Git address, and the app opens the project when it is ready. A new sandbox appears in the list by itself. Needs "Allow plugin" once on the phone |
+| **B. The server answers Paseo's own Add project** (More, Add project, Clone or New folder) with a refusal | Works without a plugin: "“garden” is being set up in a sandbox of its own. Close this: it appears in the list by itself." It came by itself, but the sentence is red, as an error |
+| B, answered with a project instead | Dead end: the app stays on the home server, where there is no model to choose |
+| C. Add project with a *sandbox* chosen as host | Paseo's own way, works to the end. With a sandbox kept ready under the name "New sandbox" nobody would have to ask the platform for anything, at the price of one idle sandbox per user. Only its parts were tried |
+
+- The app goes on offering a host that reports `projectAdd` off, with "Update the host to add projects". So it can't be hidden.
+- The Clone tab shows "GitHub CLI is not authenticated" unless the server turns its GitHub search off.
+- The home server can refuse `plugin.*` to sandboxes with about 15 lines in `connected-hosts/session.ts`: a hostile plugin was then never offered, to an owner's device either, while ours worked.
