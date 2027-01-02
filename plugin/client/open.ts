@@ -34,6 +34,25 @@ export const openSandboxes = (show?: string) =>
   // `at`: the same card again is another visit.
   client?.openScreen({ screenId: "workspaces", ...(show ? { params: { show, at: String(Date.now()) } } : {}) });
 export const openAccounts = () => client?.openSettings("accounts");
+
+// What My setup is to show when it opens next: "script", from a sandbox's card.
+let wanted: string | undefined;
+// A page that Paseo kept has to hear of it.
+const asked = new Set<() => void>();
+export const openSetup = (view?: string) => {
+  wanted = view;
+  client?.openSettings("setup");
+  for (const heard of asked) heard();
+};
+export const onWanted = (heard: () => void) => {
+  asked.add(heard);
+  return () => void asked.delete(heard);
+};
+export const takeWanted = () => {
+  const view = wanted;
+  wanted = undefined;
+  return view;
+};
 export const openProjectPage = (id: string, name: string) => client?.openScreen({ screenId: "project", params: { id, name } });
 
 export const projectRef = (hostId: string, id: string) => ({ kind: "project" as const, key: `${hostId}/${id}`, hostId, id });

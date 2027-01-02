@@ -7,6 +7,7 @@ package gateway
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -20,6 +21,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
@@ -204,6 +206,35 @@ func TestAgainstAPIServer(t *testing.T) {
 		}
 	}
 
+	// The setup: made and changed with exactly this Role, also at the size that is allowed and
+	// with what the cluster writes longest.
+	const owner = "alice"
+	first := read[setupSaved](t, e.change("PUT", "setup/file", `{"path":"a&<b>","content":"one"}`), 200)
+	big := `{"path":"big","content":"` + strings.Repeat("<", 890_000) + `"}`
+	second := read[setupSaved](t, e.change("PUT", "setup/file", big), 200)
+	expect(t, e.change("PUT", "setup/file", `{"path":"more","content":"`+strings.Repeat("&", 20_000)+`"}`), 400, "900 KB fit")
+	expect(t, e.change("PUT", "setup/file", `{"path":"a&<b>","version":"`+first.File.Version+`","content":"two"}`), 200)
+	expect(t, e.change("PUT", "setup/file", `{"path":"a&<b>","version":"`+first.File.Version+`","content":"three"}`), 409, "another window")
+	expect(t, e.change("DELETE", "setup/file?path=big&version="+second.File.Version, ""), 200)
+	expect(t, e.change("PUT", "setup/script", `{"content":"mise install\n"}`), 200)
+	stored := &v1alpha1.Setup{}
+	must(t, admin.Get(ctx, client.ObjectKey{Namespace: testNS, Name: names.User(owner)}, stored))
+	if len(stored.Spec.Files) != 1 || string(stored.Spec.Files["a&<b>"].Content) != "two" || string(stored.Spec.Script.Content) != "mise install\n" ||
+		metav1.GetControllerOf(stored) == nil {
+		t.Errorf("%+v", stored)
+	}
+	for name, err := range map[string]error{
+		"list setups":   direct.List(ctx, &v1alpha1.SetupList{}, client.InNamespace(testNS)),
+		"delete setups": direct.Delete(ctx, stored),
+		"update setups": direct.Update(ctx, stored),
+		"patch users":   direct.Patch(ctx, u, client.RawPatch(types.MergePatchType, []byte(`{"spec":{"budget":"1000"}}`))),
+		"update users":  direct.Update(ctx, u),
+	} {
+		if !apierrors.IsForbidden(err) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+
 	// The CRD of a version before projects, which would drop them without a word.
 	old := &unstructured.Unstructured{}
 	old.SetAPIVersion("apiextensions.k8s.io/v1")
@@ -222,6 +253,60 @@ func TestAgainstAPIServer(t *testing.T) {
 	}
 	expect(t, e.change("POST", "workspaces", `{"name":"late","project":{"kind":"folder","name":"late"}}`), 503, "update the platform's CRDs")
 	expect(t, e.do("GET", "/.kaw/api/v1/workspaces/late", ""), 404)
+
+	// CRDs from before the setup: what can't be kept is refused, and nothing is dropped.
+	without := func(crd string, path ...string) {
+		old := &unstructured.Unstructured{}
+		old.SetAPIVersion("apiextensions.k8s.io/v1")
+		old.SetKind("CustomResourceDefinition")
+		must(t, admin.Get(ctx, client.ObjectKey{Name: crd}, old))
+		versions, _, _ := unstructured.NestedSlice(old.Object, "spec", "versions")
+		unstructured.RemoveNestedField(versions[0].(map[string]any), append([]string{"schema", "openAPIV3Schema", "properties", "spec", "properties"}, path...)...)
+		must(t, unstructured.SetNestedSlice(old.Object, versions, "spec", "versions"))
+		must(t, admin.Update(ctx, old))
+	}
+	until := func(what string, f func() bool) {
+		for deadline := time.Now().Add(20 * time.Second); !f(); time.Sleep(200 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatal(what)
+			}
+		}
+	}
+	const update = "Your setup can't be saved yet: the administrator has to update the platform"
+	without("workspaces.workspaces.lhns.github.io", "useSetup")
+	n := 0
+	until("a switch that isn't kept is accepted", func() bool {
+		n++
+		return e.change("PATCH", "workspaces/proj", fmt.Sprintf(`{"useSetup":%v}`, n%2 == 0)).Code == 503
+	})
+	expect(t, e.change("PATCH", "workspaces/proj", `{"useSetup":true}`), 503, update)
+	expect(t, e.change("POST", "workspaces", `{"name":"wanted","useSetup":true}`), 503, update)
+	expect(t, e.do("GET", "/.kaw/api/v1/workspaces/wanted", ""), 404)
+	// Nobody asked for the setup here.
+	expect(t, e.change("POST", "workspaces", `{"name":"unasked"}`), 201, `"useSetup":false`)
+
+	without("setups.workspaces.lhns.github.io", "files", "additionalProperties", "properties", "executable")
+	until("a field that isn't kept is accepted", func() bool {
+		n++
+		return e.change("PUT", "setup/file", fmt.Sprintf(`{"path":"x%d","content":"","executable":true}`, n)).Code == 503
+	})
+	expect(t, e.change("PUT", "setup/file", `{"path":"run","content":"","executable":true}`), 503, update)
+	expect(t, e.do("GET", "/.kaw/api/v1/setup", ""), 200)
+	if strings.Contains(e.do("GET", "/.kaw/api/v1/setup", "").Body.String(), `"path":"run"`) {
+		t.Error("something of it was stored")
+	}
+
+	// And none at all.
+	crd := &unstructured.Unstructured{}
+	crd.SetAPIVersion("apiextensions.k8s.io/v1")
+	crd.SetKind("CustomResourceDefinition")
+	crd.SetName("setups.workspaces.lhns.github.io")
+	must(t, admin.Delete(ctx, crd))
+	until("a setup is saved without its CRD", func() bool {
+		n++
+		rec := e.change("PUT", "setup/file", fmt.Sprintf(`{"path":"y%d","content":""}`, n))
+		return rec.Code == 503 && strings.Contains(rec.Body.String(), "update the platform")
+	})
 }
 
 // staleGet answers the first read with what was there before.

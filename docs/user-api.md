@@ -7,12 +7,19 @@ Served by the gateway under `/.kaw/api/v1/`, JSON only. The caller is the signed
 | `GET me` | `{"name", "csrf", "cost"?: {"spend", "budget"}}`; also sets the CSRF cookie |
 | `GET options` | `{"profiles": [{"name", "storage"}], "grants": [{"name", "hosts"}], "maxNameLength"}`, only what the caller may use; never secret names |
 | `GET workspaces` | `{"workspaces": [Workspace]}`, only the caller's; on the second interface's host also `"boxes"`, the address of its sandboxes' host ([ADR 0040](adr/0040-a-second-frontend-beside-paseo.md)) |
-| `POST workspaces` | creates one: `{"name", "repository"?: {"url", "ref"?}, "profile"?, "storage"?, "grants"?, "gitServers"?, "gitAccounts"?, "project"?, "restore"?}`, answers 201 with the Workspace |
+| `POST workspaces` | creates one: `{"name", "repository"?: {"url", "ref"?}, "profile"?, "storage"?, "grants"?, "gitServers"?, "gitAccounts"?, "useSetup"?, "project"?, "restore"?}`, answers 201 with the Workspace |
 | `GET workspaces/{name}` | one Workspace |
-| `PATCH workspaces/{name}` | `{"powerState"?, "storage"?, "grants"?, "gitServers"?, "gitAccounts"?}` |
+| `PATCH workspaces/{name}` | `{"powerState"?, "storage"?, "grants"?, "gitServers"?, "gitAccounts"?, "useSetup"?}` |
 | `DELETE workspaces/{name}` | 202 with `{"volume"}`, the volume that stays |
 | `…/workspaces/{name}/projects` | projects made in the sandbox with the browser closed: asking for one, their state, retrying; see [projects-api.md](research/projects-api.md) |
-| `GET disks` | `{"disks": [{"name", "storage", "createdAt", "deletesAt"?, "repository"?: {"url", "ref"?}}]}`, the caller's kept disks |
+| `GET setup` | the caller's own files and script; see [My setup](#my-setup) |
+| `PUT setup/file` | `{"path", "from"?, "version"?, "content" or "link", "executable"?}`, one file or link |
+| `DELETE setup/file?path=…&version=…` | |
+| `PUT setup/script` | `{"content", "version"?}` |
+| `GET workspaces/{name}/setup` | what the sandbox says about the setup in it |
+| `POST workspaces/{name}/setup/run` | `{"version"}`: runs the script there |
+| `POST workspaces/{name}/setup/replace` | `{"path", "seen"}`: puts the user's file in place of the sandbox's |
+| `GET disks` | `{"disks": [{"name", "storage", "createdAt", "deletesAt"?, "repository"?: {"url", "ref"?}, "useSetup"}]}`, the caller's kept disks |
 | `DELETE disks/{name}` | 202; the disk is deleted shortly after, for good |
 | `POST git/check` | `{"url"}`, answers `{"host", "state", "to"?}`; see [Git servers](#git-servers) |
 | `GET accounts` | `{"enabled", "providers", "accounts": [Account], "restartNeeded": [name], "signIn"?: [provider], "git"?: {"signIn", "accounts": [GitAccount]}}`, only the caller's; never a secret |
@@ -27,7 +34,109 @@ Served by the gateway under `/.kaw/api/v1/`, JSON only. The caller is the signed
 | `POST accounts/sign-in/code` | `{"id", "code"}`, answers a SignIn |
 | `POST accounts/sign-in/cancel` | `{"id"}`, answers a SignIn |
 
-`Workspace`: `{"name", "repository", "profile", "storage", "grants", "gitServers", "gitAccounts", "powerState", "phase", "message", "serverID", "createdAt", "projects", "repositoryMissing"?, "restartNeeded"?, "secondUI"?, "waitsForRoom"?, "cost"?: {"spend", "budget"}}`. `secondUI` is `"restart"` for a running sandbox from before the second interface was switched on for it: it gets the interface at its next stop and start. It is absent where that isn't so: the sandbox has it, is off, or its profile has no image for it, or the interface is off. It says nothing about whether the server in the sandbox answers yet. `waitsForRoom`: a quota or the cluster has no room for it yet; `message` says which, and it is tried again by itself.
+`Workspace`: `{"name", "repository", "profile", "storage", "grants", "gitServers", "gitAccounts", "powerState", "phase", "message", "serverID", "createdAt", "projects", "useSetup", "setup"?, "repositoryMissing"?, "restartNeeded"?, "secondUI"?, "waitsForRoom"?, "cost"?: {"spend", "budget"}}`. `secondUI` is `"restart"` for a running sandbox from before the second interface was switched on for it: it gets the interface at its next stop and start. It is absent where that isn't so: the sandbox has it, is off, or its profile has no image for it, or the interface is off. It says nothing about whether the server in the sandbox answers yet. `waitsForRoom`: a quota or the cluster has no room for it yet; `message` says which, and it is tried again by itself.
+
+## My setup
+
+Files for the home folder of the caller's sandboxes, and a script
+([ADR 0046](adr/0046-my-setup-is-files-and-a-script.md), [design](research/my-files.md); between
+platform and sandbox: [setup-api.md](research/setup-api.md)). Only for the signed-in user: a key,
+a token or a sandbox reaches none of it.
+
+### Which sandboxes
+
+`useSetup` of a Workspace says whether it gets the setup. `POST workspaces` without it means on;
+a restored one without it gets what it last had, which `GET disks` shows, and a disk from before
+has none. `PATCH` changes it. `"setup"` of a running Workspace with `useSetup` is `"restart"`
+(the pod is from before: stop and start it) or `"image"` (its image is too old), else absent.
+
+### Reading and saving
+
+`GET setup` answers:
+
+```json
+{"version": "9b1c0d…", "size": 1234, "limit": 900000,
+ "example": "# About me…",
+ "files": [{"path": ".claude/CLAUDE.md", "content": "…", "executable"?: true, "version": "…", "changedAt": "…"},
+           {"path": ".codex/AGENTS.md", "link": ".claude/CLAUDE.md", "version": "…", "changedAt": "…"}],
+ "script"?: {"content": "…", "version": "…", "changedAt": "…"}}
+```
+
+Files are sorted by path. Paths are below the home and have no `~/`; requests may write it.
+`size` and `limit` are in bytes, as written for the sandbox. `example` is a start for the
+instructions. The page adds it as `.claude/CLAUDE.md`, with links at `.codex/AGENTS.md` and
+`.omp/agent/AGENTS.md` to it, and at `.agents/skills` to `.claude/skills`.
+
+- `version` of a file or the script stands for its content (for a file also `link` and
+  `executable`). `version` of the setup stands for all of it, and changes with every change.
+- `PUT setup/file` without `version` adds: there must be nothing at `path`. With `version` it
+  changes the file at `path`, or, with `from`, the one at `from`, which moves to `path`. Give
+  `content` (may be `""`) or `link`, and `executable` with `content`.
+- `PUT setup/script` works the same, for the one script. `"content": ""` removes it.
+- `DELETE setup/file` needs the file's `version`; one that is gone already is no error.
+- They answer `{"version", "size", "file"?: {"path", "version", "changedAt"}, "script"?:
+  {"version", "changedAt"}}`: `version` and `size` of the setup, and what was saved.
+- Each entry is saved by itself. Only a change of the same one in another window is a 409.
+- The two `PUT`s may be 2 MB long, other requests 16 KB.
+
+| Status, `code` | `message` | `field` |
+| --- | --- | --- |
+| 400 `invalid` | ~/.paseo belongs to the platform, so it can't be part of your setup. (`.paseo`, `.t3`, `.kaw` and below, in any case or form) | `path`, `link` |
+| 400 `invalid` | Files can only be in the home folder. Start the path with ~/. | `path`, `link` |
+| 400 `invalid` | This isn't a file name. (empty, `.` or empty segment, a slash at the end, control or invisible characters) | `path`, `link` |
+| 400 `invalid` | This path is too long: use at most 200 bytes. | `path`, `link` |
+| 400 `invalid` | A link can't lead to itself. | `link` |
+| 400 `invalid` | ~/PATH is a link here, so nothing can be put below it. (or "a file here") | `path` |
+| 400 `invalid` | Your setup has files below ~/PATH, so it can't be a file or a link. | `path` |
+| 400 `invalid` | This file isn't text. Let the script download it instead. | `content` |
+| 400 `invalid` | Your setup is too large: 1.1 MB, and 900 KB fit. Let the script download what is large. | |
+| 413 `invalid` | Your setup is too large: 900 KB fit. Let the script download what is large. (the request itself is too long) | |
+| 400 `invalid` | Your setup has too many files: 200 fit, with paths of 16 KB together. | |
+| 400 `invalid` | `content` and `link` both or neither, `executable` with a link, `from` without `version` | |
+| 409 `conflict` | This file was changed in another window. Copy your text, then reload the page. | |
+| 409 `conflict` | The script was changed in another window. Copy your text, then reload the page. | |
+| 409 `conflict` | Your setup already has ~/PATH. | `path` |
+| 503 `unavailable` | Your setup can't be saved yet: the administrator has to update the platform's CRDs. (also `PATCH` and `POST workspaces` with `useSetup`) | |
+| 503 `unavailable` | Your setup can't be saved right now. Try again in a moment. | |
+
+A saved change reaches the sandboxes that run within seconds, without a restart.
+
+### In a sandbox
+
+`GET workspaces/{name}/setup` asks the sandbox, for at most 5 s, and stores nothing:
+
+```json
+{"answered": true, "version": "9b1c0d…", "full": false,
+ "kept": [{"path": ".claude/settings.json", "why": "changed", "seen": "3f9a…"}],
+ "script"?: {"state": "failed", "since": "2027-01-01T12:00:00Z", "seconds": 4, "output": "…"},
+ "problem"?: "restart"}
+```
+
+- `answered` is false when there is nothing to tell: the sandbox is off, starting or doesn't
+  answer, or it has the switch off and nothing left in it. The other fields are then empty.
+- `problem` is as `setup` of the Workspace, and `answered` is false with it.
+- `version` is the setup the sandbox has applied. `why` and `state` are as in
+  [setup-api.md](research/setup-api.md#the-answer). `killed` includes a run that a restart for
+  lack of memory ended.
+- `kept`, `output` and the other words come **from the sandbox and are untrusted**: show them as
+  text only, never as markup or a link.
+
+`POST …/setup/run` takes `{"version"}` of the setup (`GET setup`, or the answer to a save). The
+sandbox may not have it yet; the gateway tries for up to 10 s. `POST …/setup/replace` takes
+`path` and `seen` of an entry of `kept`. Both are done once, stored nowhere, and answer as the
+`GET` above.
+
+| Status, `code` | `message` |
+| --- | --- |
+| 404 `not_found` | there is no such file in your setup (`replace`: neither in the setup nor kept there) |
+| 409 `conflict` | Your setup was changed in another window. Reload the page. (`run` of an older version) |
+| 409 `conflict` | Use my setup is off in SANDBOX. (`run`) |
+| 409 `conflict` | SANDBOX is stopped. It gets your setup when it starts. |
+| 409 `conflict` | SANDBOX gets your setup after a restart. |
+| 409 `conflict` | The image of SANDBOX is too old for this. Ask your administrator to update it. |
+| 409 `conflict` | SANDBOX doesn't have your latest change yet, so the script wasn't run. Try again in a moment. |
+| 409 `conflict` | It changed again in SANDBOX, so nothing was done. Look again. |
+| 503 `unavailable` | SANDBOX doesn't answer right now, so nothing was changed. Try again in a moment. |
 
 ## Git servers
 

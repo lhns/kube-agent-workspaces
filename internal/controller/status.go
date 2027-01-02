@@ -108,15 +108,63 @@ func waiting(p corev1.Pod) string {
 	return ""
 }
 
-// outOfMemory says that the sandbox was restarted for lack of memory a short while ago.
-func outOfMemory(p corev1.Pod, now time.Time) string {
+// memoryKill is when a container of the pod last ended for lack of memory, or nil.
+func memoryKill(p corev1.Pod) *metav1.Time {
 	for _, s := range p.Status.ContainerStatuses {
-		t := s.LastTerminationState.Terminated
-		if t != nil && t.Reason == "OOMKilled" && now.Sub(t.FinishedAt.Time) < oomShown {
-			return "The sandbox ran out of memory and restarted on " + t.FinishedAt.UTC().Format("2 Jan at 15:04 UTC") + "."
+		if t := s.LastTerminationState.Terminated; t != nil && t.Reason == "OOMKilled" {
+			return &t.FinishedAt
 		}
 	}
+	return nil
+}
+
+// outOfMemory says that the sandbox was restarted for lack of memory a short while ago.
+func outOfMemory(p corev1.Pod, now time.Time) string {
+	if at := memoryKill(p); at != nil && now.Sub(at.Time) < oomShown {
+		return "The sandbox ran out of memory and restarted on " + at.UTC().Format("2 Jan at 15:04 UTC") + "."
+	}
 	return ""
+}
+
+// memoryRestart keeps that for as long as the pod says it: the message above goes sooner, and a
+// script that it ended is still shown then.
+func memoryRestart(ws *v1alpha1.Workspace, pod *corev1.Pod) {
+	var at *metav1.Time
+	if pod != nil {
+		at = memoryKill(*pod)
+	}
+	c := meta.FindStatusCondition(ws.Status.Conditions, v1alpha1.ConditionMemoryRestart)
+	// A condition keeps its time while its status stays.
+	if c != nil && (at == nil || !c.LastTransitionTime.Equal(at)) {
+		meta.RemoveStatusCondition(&ws.Status.Conditions, v1alpha1.ConditionMemoryRestart)
+	}
+	if at != nil {
+		meta.SetStatusCondition(&ws.Status.Conditions, metav1.Condition{
+			Type: v1alpha1.ConditionMemoryRestart, Status: metav1.ConditionTrue, Reason: "OOMKilled",
+			Message: "the sandbox ran out of memory and restarted", LastTransitionTime: *at, ObservedGeneration: ws.Generation,
+		})
+	}
+}
+
+// setupFollowed says where a sandbox that is to have the setup can't get it.
+func setupFollowed(ws *v1alpha1.Workspace, pod *corev1.Pod) {
+	reason, message := "", ""
+	if pod != nil && ws.Spec.UseSetup {
+		switch shown, able := render.TakesSetup(pod); {
+		case !shown:
+			reason, message = v1alpha1.ReasonRestartNeeded, "stop and start the sandbox to get your setup"
+		case !able:
+			reason, message = v1alpha1.ReasonImageUnable, "the sandbox's image can't use your setup"
+		}
+	}
+	if reason == "" {
+		meta.RemoveStatusCondition(&ws.Status.Conditions, v1alpha1.ConditionSetupFollowed)
+		return
+	}
+	meta.SetStatusCondition(&ws.Status.Conditions, metav1.Condition{
+		Type: v1alpha1.ConditionSetupFollowed, Status: metav1.ConditionFalse, Reason: reason,
+		Message: message, ObservedGeneration: ws.Generation,
+	})
 }
 
 // withOutOfMemory puts the restart before the message, as it says why the agents' work was
@@ -291,6 +339,8 @@ func (r *Reconciler) updateStatus(ctx context.Context, ws *v1alpha1.Workspace, o
 		accountsApplied(ws, obs.sandbox, in.sandbox)
 	}
 	projectsFollowed(ws, in.sandbox)
+	setupFollowed(ws, in.sandbox)
+	memoryRestart(ws, in.sandbox)
 	hasSecondUI(ws, in.sandbox, r.Config.SecondUI != nil && r.Config.Profiles[ws.Spec.Profile].SecondUIImage != "")
 	st.ServerID = names.ServerID(string(ws.UID))
 	st.URL = fmt.Sprintf("http://%s.%s.svc:%d", ws.Name, ws.Namespace, render.SessionPort)

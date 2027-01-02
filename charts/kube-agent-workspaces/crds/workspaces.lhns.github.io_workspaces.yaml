@@ -226,6 +226,11 @@ spec:
                 maxLength: 32
                 pattern: ^[0-9]+(\.[0-9]+)?(Ki|Mi|Gi|Ti|Pi|Ei|k|M|G|T|P|E)?$
                 type: string
+              useSetup:
+                description: |-
+                  UseSetup puts the owner's setup into the home (ADR 0046). Absent means off, so that
+                  sandboxes from before stay as they are: there is no default, which would reach them.
+                type: boolean
             required:
             - owner
             type: object

@@ -26,6 +26,7 @@ COPY package /kaw/package
 COPY --from=rules client/api.ts client/model.ts /kaw/rules/client/
 COPY --from=rules client/account/model.ts client/account/vendors.ts /kaw/rules/client/account/
 COPY --from=rules client/signin/signin.ts /kaw/rules/client/signin/
+COPY --from=rules client/setup/model.ts /kaw/rules/client/setup/
 COPY --from=rules shared/project-rules.ts /kaw/rules/shared/
 # Upstream's pictures and wordmark as they are, so that the check knows them, before ours take
 # their place.

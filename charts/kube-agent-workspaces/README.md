@@ -293,6 +293,23 @@ the cluster has no room for it.
   once (open connections break). The new image and variables reach a sandbox at its next start.
 - The image grows by about 540 MB.
 
+## My setup
+
+Users keep files for the home folder of their sandboxes, and a script, in the settings
+([ADR 0046](../../docs/adr/0046-my-setup-is-files-and-a-script.md),
+[user API](../../docs/user-api.md#my-setup)). It needs the gateway and no values.
+
+- **Upgrading**: apply the CRDs first (`kubectl apply -f crds/`), which Helm doesn't do. `Setup`
+  is new, and the controller doesn't start without it; `Workspace` and `User` have new fields, and
+  with old ones of these nothing of a setup is saved. No sandbox from before uses it: its user
+  switches it on. A running one gets it at its next stop and start, and needs a workspace image
+  that follows it; the sandbox says so where either is missing.
+- The controller shows a sandbox its owner's setup as the ConfigMap `<sandbox>-setup`, also with
+  the switch off, when it is empty. A setup is at most 900 KB, once per user and once per sandbox
+  that uses it in the cluster's store. A quota on ConfigMaps counts one more per sandbox.
+- A `Setup` has its user's name and goes with the `User`. Back them up like the users' disks: it
+  is what they typed.
+
 ## Model costs
 
 Optional: LiteLLM counts what each workspace and user spend on paid models and stops at a limit

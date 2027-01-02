@@ -33,6 +33,9 @@ import {
   RestoreDialog,
   StopDialog,
 } from "./SandboxDialogs";
+import type { Setup } from "./rules/client/api";
+import { showScript } from "./Setup";
+import { SetupOnCard, useCardSetup } from "./setupOn";
 import { problem, Text, useAction, useLoad } from "./ui";
 
 type What = "access" | "disk" | "stop" | "delete";
@@ -58,6 +61,8 @@ export function SandboxesPage() {
   );
   const options = useLoad(api.options);
   const projects = useSandboxProjects();
+  // None with a gateway from before it: then there is no switch.
+  const setup = useCardSetup();
   const [asked, setAsked] = useState<Asked>(null);
   const listed = page.data?.workspaces;
   useEffect(() => {
@@ -114,6 +119,7 @@ export function SandboxesPage() {
                   key={workspace.name}
                   workspace={workspace}
                   projects={projects(workspace.serverID)}
+                  setup={setup}
                   canAccess={options.data !== undefined}
                   onDone={page.reload}
                   ask={(what) => setAsked({ what, workspace })}
@@ -169,14 +175,16 @@ export function SandboxesPage() {
   );
 }
 
-function Card({ workspace, projects, canAccess, onDone, ask }: {
+function Card({ workspace, projects, setup, canAccess, onDone, ask }: {
   workspace: Workspace;
   projects: string[] | undefined;
+  setup: Setup | undefined;
   canAccess: boolean;
   onDone(): void;
   ask(what: What): void;
 }) {
   const { busy, error, run } = useAction();
+  const navigate = useNavigate();
   const { name, phase, cost, serverID, powerState } = workspace;
   const restarting = useRestarting(name);
   const answers = useAnswering(serverID);
@@ -220,6 +228,18 @@ function Card({ workspace, projects, canAccess, onDone, ask }: {
           .filter((p) => !projects?.includes(p.name))
           .map((p) => p.name)
           .join(", ")}`}</Text>
+      ) : null}
+      {setup && workspace.useSetup !== undefined ? (
+        <SetupOnCard
+          workspace={workspace}
+          setup={setup}
+          onDone={onDone}
+          onDisk={() => ask("disk")}
+          onScript={() => {
+            showScript();
+            void navigate({ to: "/settings/setup" });
+          }}
+        />
       ) : null}
       <div className="flex flex-wrap gap-2 pt-1">
         {outdated ? <RestartButton name={name} /> : null}

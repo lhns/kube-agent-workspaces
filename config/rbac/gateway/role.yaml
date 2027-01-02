@@ -22,6 +22,14 @@ rules:
 - apiGroups:
   - workspaces.lhns.github.io
   resources:
+  - setups
+  verbs:
+  - create
+  - get
+  - patch
+- apiGroups:
+  - workspaces.lhns.github.io
+  resources:
   - users
   verbs:
   - create
