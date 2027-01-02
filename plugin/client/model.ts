@@ -113,6 +113,8 @@ export interface SandboxOptions {
   profile: string;
   storage: string;
   grants: string[];
+  // Left out is on.
+  useSetup?: boolean;
 }
 
 export const defaultOptions: SandboxOptions = { profile: "", storage: "", grants: [] };
@@ -369,7 +371,7 @@ export function usedByText(workspaces: readonly Pick<Workspace, "name" | "gitAcc
 }
 
 // Empty fields are left out, so that the server's defaults apply.
-export function newWorkspace(name: string, { profile, storage, grants }: SandboxOptions, gitServers: string[] = [], gitAccounts: string[] = []): NewWorkspace {
+export function newWorkspace(name: string, { profile, storage, grants, useSetup }: SandboxOptions, gitServers: string[] = [], gitAccounts: string[] = []): NewWorkspace {
   return {
     name,
     ...(gitServers.length ? { gitServers } : {}),
@@ -377,6 +379,8 @@ export function newWorkspace(name: string, { profile, storage, grants }: Sandbox
     ...(profile ? { profile } : {}),
     ...(storage.trim() ? { storage: sizeValue(storage) } : {}),
     ...(grants.length ? { grants } : {}),
+    // Only when switched off: on is the server's default, and one from before knows neither.
+    ...(useSetup === false ? { useSetup } : {}),
   };
 }
 

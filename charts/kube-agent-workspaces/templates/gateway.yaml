@@ -20,6 +20,7 @@ rules:
   - {apiGroups: [workspaces.lhns.github.io], resources: [accounts], verbs: [delete, get, list, patch]}
   {{- end }}
   - {apiGroups: [workspaces.lhns.github.io], resources: [diskdeletions], verbs: [create]}
+  - {apiGroups: [workspaces.lhns.github.io], resources: [setups], verbs: [create, get, patch]}
   - {apiGroups: [workspaces.lhns.github.io], resources: [users], verbs: [create, get, list, watch]}
   - {apiGroups: [workspaces.lhns.github.io], resources: [workspaces], verbs: [create, delete, get, list, patch]}
 ---

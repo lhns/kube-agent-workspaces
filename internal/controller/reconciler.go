@@ -25,6 +25,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/log"
@@ -45,6 +46,7 @@ import (
 // +kubebuilder:rbac:groups=workspaces.lhns.github.io,resources=workspaces,verbs=get;list;watch;patch
 // +kubebuilder:rbac:groups=workspaces.lhns.github.io,resources=workspaces/status,verbs=get;patch
 // +kubebuilder:rbac:groups=agents.x-k8s.io,resources=sandboxes,verbs=get;list;watch;create;patch
+// +kubebuilder:rbac:groups=workspaces.lhns.github.io,resources=setups,verbs=get;list;watch
 // +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;list;watch;create;patch
 // +kubebuilder:rbac:groups="",resources=services;configmaps;serviceaccounts,verbs=get;list;watch;create;patch
 // +kubebuilder:rbac:groups="",resources=secrets,verbs=get;create
@@ -117,7 +119,9 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Owns(sandbox).
 		Owns(&appsv1.Deployment{}).
 		Owns(&corev1.Service{}).
-		Owns(&corev1.ConfigMap{}).
+		// By their metadata: the setups in them are large.
+		Owns(&corev1.ConfigMap{}, builder.OnlyMetadata).
+		Watches(&v1alpha1.Setup{}, setupWorkspaces(r.Client)).
 		Owns(&corev1.ServiceAccount{}).
 		Watches(&corev1.Pod{}, byLabel).
 		Complete(r)
@@ -190,6 +194,7 @@ func (r *Reconciler) workspace(ws *v1alpha1.Workspace) (render.Workspace, error)
 		PullSecrets: r.Config.ImagePullSecrets,
 		SecondUI:    r.Config.SecondUI != nil,
 		Projects:    ws.Spec.Projects,
+		UseSetup:    ws.Spec.UseSetup,
 	}
 	if err := errors.Join(names.Check(ws.Namespace, ws.Name), names.CheckHome(ws.Namespace, names.User(ws.Spec.Owner))); err != nil {
 		return w, blocked{err.Error()}
@@ -231,8 +236,7 @@ func gitServers(c *config.Config, p config.Profile, grants []config.Grant, opene
 	return out
 }
 
-func (r *Reconciler) sync(ctx context.Context, ws *v1alpha1.Workspace) (observed, error) {
-	var obs observed
+func (r *Reconciler) sync(ctx context.Context, ws *v1alpha1.Workspace) (obs observed, err error) {
 	running := ws.Spec.PowerState != v1alpha1.PowerOff
 
 	// First: a workspace that can't run may be deleted, and its disk must be its owner's then.
@@ -240,7 +244,17 @@ func (r *Reconciler) sync(ctx context.Context, ws *v1alpha1.Workspace) (observed
 		return obs, err
 	}
 
+	// Also for a workspace that can't run: the switch must still take the files out. It is no
+	// reason to stop here, whatever happens.
+	version, setupWarning := r.ensureSetup(ctx, ws)
+	defer func() {
+		if obs.warning == "" {
+			obs.warning = setupWarning
+		}
+	}()
+
 	w, err := r.workspace(ws)
+	w.Setup = version
 	if err != nil {
 		// A removed grant must not stay in use, and Off must still stop.
 		if herr := r.halt(ctx, ws, running, &obs); herr != nil {
@@ -493,6 +507,14 @@ func (r *Reconciler) markVolume(ctx context.Context, ws *v1alpha1.Workspace) err
 			pvc.Annotations = map[string]string{}
 		}
 		maps.Copy(pvc.Annotations, names.RepositoryAnnotations(repo.URL, repo.Ref))
+	}
+	if ws.Spec.UseSetup {
+		if pvc.Annotations == nil {
+			pvc.Annotations = map[string]string{}
+		}
+		pvc.Annotations[names.AnnotationUseSetup] = "true"
+	} else {
+		delete(pvc.Annotations, names.AnnotationUseSetup)
 	}
 	if equality.Semantic.DeepEqual(orig, pvc) {
 		return nil

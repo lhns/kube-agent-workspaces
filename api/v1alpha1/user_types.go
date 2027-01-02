@@ -61,6 +61,9 @@ type Disk struct {
 	// Repository is what its workspace had cloned, for a restore.
 	// +optional
 	Repository *Repository `json:"repository,omitempty"`
+	// UseSetup is what its workspace last had, for a restore.
+	// +optional
+	UseSetup bool `json:"useSetup,omitempty"`
 }
 
 // User has a home server with its own network.

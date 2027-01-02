@@ -29,8 +29,14 @@ $as sh -c '
   /usr/local/bin/node /etc/kaw/litellm-setup.js || echo "kaw: the LiteLLM provider was not set up" >&2
 '
 
+# The files of the owner's setup (ADR 0046), after the platform's own and before the servers.
+# What isn't done within 10 seconds the helper does later; nothing there may stop the start.
+setup=${KAW_SETUP_FILE:-/etc/kaw/setup/setup.json}
+if [ -e "$setup" ] && $as sh /etc/kaw/setup-wanted.sh "$setup"; then
+  $as timeout -s KILL 10 /usr/local/bin/node /etc/kaw/setup.js once || echo "kaw: the setup's files were not all laid out" >&2
+fi
+
 $as sh /etc/kaw/accounts-live.sh "$accounts" &
-$as sh /etc/kaw/projects.sh &
 
 # A login from before Git accounts is removed; it must not hold the start up (github-logout.sh).
 if [ "${GH_TOKEN:-}" = placeholder_git ]; then
@@ -53,6 +59,9 @@ if [ -n "${HTTPS_PROXY:-}" ] && [ -n "${SSL_CERT_FILE:-}" ]; then
     echo "kaw: Java was not set up for the proxy" >&2
   fi
 fi
+
+# Here, so that the setup's script gets the proxy's variables.
+$as sh /etc/kaw/projects.sh &
 
 # The second interface's server, only in the image that has it (second-ui/box, ADR 0040). Here,
 # so that it gets the proxy's variables, and beside Paseo, which stays the container's process.

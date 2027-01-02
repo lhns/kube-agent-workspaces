@@ -198,18 +198,35 @@ for (const file of [
   "newProject.tsx",
   "NoSandbox.tsx",
   "About.tsx",
+  "Setup.tsx",
+  "setupOn.tsx",
 ]) add(file);
 
 // Our pages, among the settings. Their routes are files, which the build finds.
-for (const page of ["sandboxes", "accounts", "connections"]) add(`routes/_chat.settings.${page}.tsx`, `${web}/routes/_chat.settings.${page}.tsx`);
-sub(search, `  | "/settings/secrets"\n`, `  | "/settings/secrets"\n  | "/settings/sandboxes"\n  | "/settings/accounts"\n`);
-sub(search, `  "/settings/secrets": msg("Secrets"),\n`, `  "/settings/secrets": msg("Secrets"),\n  "/settings/sandboxes": msg("Sandboxes"),\n  "/settings/accounts": msg("Accounts"),\n`);
-sub(search, `  {\n    heading: msg("Code"),`, `  {\n    heading: msg("Platform"),\n    paths: ["/settings/sandboxes", "/settings/accounts"],\n  },\n  {\n    heading: msg("Code"),`);
-sub(search, `  "/settings/secrets": null,\n`, `  "/settings/secrets": null,\n  "/settings/sandboxes": null,\n  "/settings/accounts": null,\n`);
+for (const page of ["sandboxes", "accounts", "setup", "connections"]) add(`routes/_chat.settings.${page}.tsx`, `${web}/routes/_chat.settings.${page}.tsx`);
+sub(search, `  | "/settings/secrets"\n`, `  | "/settings/secrets"\n  | "/settings/sandboxes"\n  | "/settings/accounts"\n  | "/settings/setup"\n`);
+sub(search, `  "/settings/secrets": msg("Secrets"),\n`, `  "/settings/secrets": msg("Secrets"),\n  "/settings/sandboxes": msg("Sandboxes"),\n  "/settings/accounts": msg("Accounts"),\n  "/settings/setup": msg("My setup"),\n`);
+sub(search, `  {\n    heading: msg("Code"),`, `  {\n    heading: msg("Platform"),\n    paths: ["/settings/sandboxes", "/settings/accounts", "/settings/setup"],\n  },\n  {\n    heading: msg("Code"),`);
+sub(search, `  "/settings/secrets": null,\n`, `  "/settings/secrets": null,\n  "/settings/sandboxes": null,\n  "/settings/accounts": null,\n  "/settings/setup": null,\n`);
 const nav = `${web}/components/settings/SettingsSidebarNav.tsx`;
-sub(nav, `  "/settings/secrets": KeyRoundIcon,\n`, `  "/settings/secrets": KeyRoundIcon,\n  "/settings/sandboxes": ServerIcon,\n  "/settings/accounts": KeyRoundIcon,\n`);
+sub(nav, `  "/settings/secrets": KeyRoundIcon,\n`, `  "/settings/secrets": KeyRoundIcon,\n  "/settings/sandboxes": ServerIcon,\n  "/settings/accounts": KeyRoundIcon,\n  "/settings/setup": SlidersHorizontalIcon,\n`);
+sub(nav, `  KeyRoundIcon,\n  MicIcon,\n`, `  KeyRoundIcon,\n  SlidersHorizontalIcon,\n  MicIcon,\n`);
+// No menu entry for a page that the server doesn't have (a gateway from before "My setup").
+sub(
+  nav,
+  `  const navGroups = settingsNavGroups(useHasSecretProvidersEnvironment());\n`,
+  `  const setupOffered = useSetupOffered();
+  const navGroups = settingsNavGroups(useHasSecretProvidersEnvironment()).map((group) => ({
+    ...group,
+    paths: group.paths.filter((path) => path !== "/settings/setup" || setupOffered),
+  }));\n`,
+);
+writeFileSync(
+  join(root, nav),
+  `import { useSetupOffered } from "../../kaw/setupOn";\n${readFileSync(join(root, nav), "utf8")}`,
+);
 // They are about no one environment.
-sub(`${web}/components/settings/SettingsScopeSentence.tsx`, `  "/settings/about",\n`, `  "/settings/about",\n  "/settings/sandboxes",\n  "/settings/accounts",\n`);
+sub(`${web}/components/settings/SettingsScopeSentence.tsx`, `  "/settings/about",\n`, `  "/settings/about",\n  "/settings/sandboxes",\n  "/settings/accounts",\n  "/settings/setup",\n`);
 
 // One dialog removes a project and, ticked, the sandbox left without one (P3).
 const removal = `${web}/hooks/useRemoveProjectMembers.ts`;
@@ -366,6 +383,7 @@ for (const file of [
   "client/account/model.ts",
   "client/account/vendors.ts",
   "client/signin/signin.ts",
+  "client/setup/model.ts",
   "shared/project-rules.ts",
 ]) add(file, `${web}/kaw/rules/${file}`, new URL("./rules/", import.meta.url));
 console.log("applied");

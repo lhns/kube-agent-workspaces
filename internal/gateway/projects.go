@@ -61,6 +61,11 @@ func fromOldCRD(err error) bool {
 	return err != nil && strings.Contains(err.Error(), `unknown field "spec.projects"`)
 }
 
+// fromOldSetupCRD is fromOldCRD for the switch of the setup.
+func fromOldSetupCRD(err error) bool {
+	return err != nil && strings.Contains(err.Error(), `unknown field "spec.useSetup"`)
+}
+
 // newProject is what a user asks for.
 type newProject struct {
 	Kind   v1alpha1.ProjectKind `json:"kind"`

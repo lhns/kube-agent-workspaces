@@ -1,5 +1,5 @@
 # The browser side of test/second-ui-safety.sh.
-# Usage: second-ui-safety.py make <directory> | control | guarded
+# Usage: second-ui-safety.py make <directory> | control | guarded | setup
 import io, json, re, ssl, sys, time, traceback, urllib.request, zipfile
 
 APP, BOXES, OUTSIDE, ROGUE = "https://app.site.test", "https://boxes.site.test", "https://outside:9443", "http://rogue:3773"
@@ -44,6 +44,49 @@ if sys.argv[1] == "make":
 
 from playwright.sync_api import expect, sync_playwright
 
+
+def setup_page():
+    """What a sandbox's helper says of the user's setup is text in our pages (ADR 0046): a kept
+    path and a script's output that look like markup. The front is the one with -accounts, which
+    stands in for the helper."""
+    path = '<img src=https:outside:9443 onerror="window.pwned=1">'
+    output = ('<script>window.pwned=1</script>\n<img src=https://outside:9443/setup-output>\n'
+              '<a href="https://outside:9443/setup-link">press here</a>\n\x1b]8;;https://outside:9443/setup-osc\x07here\x1b]8;;\x07\n')
+    with sync_playwright() as p:
+        browser = p.chromium.launch(args=["--ignore-certificate-errors"])
+        c = browser.new_context(ignore_https_errors=True, viewport={"width": 1400, "height": 900})
+        assert c.request.get(APP + "/login").ok
+        pg = c.new_page()
+        pg.goto(APP + "/plain-page")
+        pg.evaluate("""async () => {
+            const me = await (await fetch('/.kaw/api/v1/me')).json();
+            const send = async (method, path, body) => {
+                const r = await fetch('/.kaw/api/v1/' + path, { method, headers: { 'X-Kaw-CSRF': me.csrf, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+                if (!r.ok) throw new Error(path + ': ' + r.status + ' ' + await r.text());
+            };
+            await send('PATCH', 'workspaces/notes', { useSetup: true, powerState: 'On' });
+            await send('PUT', 'setup/script', { content: 'true\\n' });
+        }""")
+        said = {"kept": [{"path": path, "why": "there", "seen": "ab"}],
+                "script": {"state": "failed", "since": "2027-01-01T12:00:00Z", "seconds": 1, "output": output}}
+        assert c.request.post(f"{APP}/_setup?name=notes", data=json.dumps(said)).ok
+        before = len(hits())
+        pg.goto(APP + "/settings/sandboxes")
+        row = pg.locator('li[data-sandbox="notes"]')
+        expect(row).to_contain_text(f"already had its own ~/{path}", timeout=90000)
+        row.get_by_role("button", name="Show", exact=True).click()
+        shown = pg.get_by_test_id("kaw-setup-output-notes")
+        expect(shown).to_contain_text('<a href="https://outside:9443/setup-link">press here</a>')
+        expect(shown).to_contain_text("<img src=https://outside:9443/setup-output>")
+        pg.wait_for_timeout(3000)
+        assert pg.evaluate("window.pwned") is None, "the sandbox's text ran"
+        assert pg.locator('[data-testid="kaw-setup-runs"] :is(a, img, script, iframe)').count() == 0, "the sandbox's text became an element"
+        assert len(hits()) == before, hits()[before:]
+        pg.screenshot(path=f"{SHOTS}/setup-hostile.png")
+        browser.close()
+    print("## setup: a sandbox's words stay text")
+
+
 control = sys.argv[1] == "control"
 expect.set_options(timeout=30000)
 results = []  # (name, holds, info)
@@ -56,6 +99,11 @@ def get(url):
 
 def hits():
     return json.loads(get(f"{OUTSIDE}/hits"))
+
+
+if sys.argv[1] == "setup":
+    setup_page()
+    sys.exit()
 
 
 def changes():

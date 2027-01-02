@@ -23,6 +23,7 @@ import {
   withAccount,
   type SandboxOptions,
 } from "./rules/client/model";
+import { UseSetup } from "./setupOn";
 import { Ask, Check, Choice, Field, Said, Text, useLoad } from "./ui";
 import { Button } from "../components/ui/button";
 
@@ -94,7 +95,7 @@ function Type({ profiles, value, onChange }: { profiles: Options["profiles"]; va
   return <Choice label="Type" value={value} options={profiles.map((p) => ({ value: p.name, label: p.name }))} onChange={onChange} />;
 }
 
-// Access, type and disk of a sandbox to be made.
+// Access, type, setup and disk of a sandbox to be made.
 export function SandboxFields({ options, value, onChange }: { options: Options; value: SandboxOptions; onChange(value: SandboxOptions): void }) {
   const set = (change: Partial<SandboxOptions>) => onChange({ ...value, ...change });
   const { profiles, profile } = profileOf(options, value.profile);
@@ -102,6 +103,7 @@ export function SandboxFields({ options, value, onChange }: { options: Options; 
     <>
       <Grants options={options} chosen={value.grants} onChange={(grants) => set({ grants })} />
       {profiles.length > 1 && profile ? <Type profiles={profiles} value={profile.name} onChange={(p) => set({ profile: p })} /> : null}
+      <UseSetup value={value.useSetup !== false} onChange={(useSetup) => set({ useSetup })} />
       <Field
         label="Disk space in GB"
         inputMode="numeric"
@@ -150,6 +152,8 @@ export function RestoreDialog({ disk, options, ...closing }: Closing & { disk: D
   const [grants, setGrants] = useState<string[]>([]);
   const gitAccounts = useGitAccounts();
   const [accounts, setAccounts] = useState<string[]>([]);
+  // As it last was on that disk, until switched here.
+  const [setup, setSetup] = useState<boolean>();
   const { profiles, profile } = profileOf(options, chosen);
   return (
     <Ask
@@ -162,6 +166,7 @@ export function RestoreDialog({ disk, options, ...closing }: Closing & { disk: D
           ...(profile ? { profile: profile.name } : {}),
           ...(grants.length ? { grants } : {}),
           ...(accounts.length ? { gitAccounts: accounts } : {}),
+          ...(setup === undefined || setup === disk.useSetup ? {} : { useSetup: setup }),
         })
       }
       {...closing}
@@ -172,6 +177,7 @@ export function RestoreDialog({ disk, options, ...closing }: Closing & { disk: D
       {profiles.length > 1 && profile ? <Type profiles={profiles} value={profile.name} onChange={setChosen} /> : null}
       <GitAccountChoices accounts={gitAccounts} chosen={accounts} onChange={setAccounts} />
       {options ? <Grants options={options} chosen={grants} onChange={setGrants} /> : null}
+      {disk.useSetup !== undefined ? <UseSetup value={setup ?? disk.useSetup} onChange={setSetup} /> : null}
     </Ask>
   );
 }

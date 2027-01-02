@@ -105,7 +105,7 @@ func TestChartGateway(t *testing.T) {
 
 // The chart ships a copy of the generated CRDs.
 func TestChartCRD(t *testing.T) {
-	for _, name := range []string{"workspaces.lhns.github.io_workspaces.yaml", "workspaces.lhns.github.io_users.yaml", "workspaces.lhns.github.io_diskdeletions.yaml", "workspaces.lhns.github.io_accounts.yaml"} {
+	for _, name := range []string{"workspaces.lhns.github.io_workspaces.yaml", "workspaces.lhns.github.io_users.yaml", "workspaces.lhns.github.io_diskdeletions.yaml", "workspaces.lhns.github.io_accounts.yaml", "workspaces.lhns.github.io_setups.yaml"} {
 		a, err := os.ReadFile("../../config/crd/" + name)
 		if err != nil {
 			t.Fatal(err)

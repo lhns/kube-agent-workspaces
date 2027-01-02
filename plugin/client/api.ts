@@ -38,6 +38,11 @@ export interface Workspace {
   secondUI?: "restart";
   // Those asked for and not taken off the list yet (ADR 0041). A gateway from before doesn't say.
   projects?: AskedProject[];
+  // It gets the user's own setup (ADR 0046). A gateway from before doesn't say, and then there is
+  // no switch.
+  useSetup?: boolean;
+  // The running sandbox is to have the setup and can't.
+  setup?: "restart" | "image";
 }
 
 // A project asked of the platform (docs/research/projects-api.md).
@@ -90,6 +95,8 @@ export interface Disk {
   // When it is deleted for good; absent if it stays.
   deletesAt?: string;
   repository?: { url: string; ref?: string };
+  // What the sandbox last had, which a restore keeps.
+  useSetup?: boolean;
 }
 
 export interface Options {
@@ -205,6 +212,8 @@ export interface NewWorkspace {
   restore?: boolean;
   // Made as soon as the sandbox runs, in the same request.
   project?: NewProject;
+  // Left out is on, and what the disk last had with "restore".
+  useSetup?: boolean;
 }
 
 export interface Change {
@@ -213,6 +222,79 @@ export interface Change {
   grants?: string[];
   gitServers?: string[];
   gitAccounts?: string[];
+  useSetup?: boolean;
+}
+
+// The user's own setup (docs/user-api.md, "My setup"). Paths are below the home, without "~/".
+export interface SetupFile {
+  path: string;
+  // Either this or a link to another place of the home.
+  content?: string;
+  link?: string;
+  executable?: boolean;
+  // Stands for what it holds: a change names the one it was made of.
+  version: string;
+  changedAt?: string;
+}
+
+export interface SetupScript {
+  content: string;
+  version: string;
+  changedAt?: string;
+}
+
+export interface Setup {
+  // Of all of it: what a sandbox has applied, and what "run" names.
+  version: string;
+  size: number;
+  limit: number;
+  // A start for the instructions.
+  example: string;
+  files: SetupFile[];
+  script?: SetupScript;
+}
+
+export interface PutSetupFile {
+  path: string;
+  // Where it was before.
+  from?: string;
+  // Of the file that is changed; left out to add one.
+  version?: string;
+  content?: string;
+  link?: string;
+  executable?: boolean;
+}
+
+export interface SetupSaved {
+  version: string;
+  size: number;
+  file?: { path: string; version: string; changedAt?: string };
+  script?: { version: string; changedAt?: string };
+}
+
+export interface KeptFile {
+  path: string;
+  why: "there" | "changed" | "deleted" | "blocked";
+  // Names what is there now.
+  seen: string;
+}
+
+export interface ScriptRun {
+  state: "running" | "done" | "failed" | "killed" | "interrupted";
+  since?: string;
+  seconds: number;
+  // From the sandbox: text only.
+  output: string;
+}
+
+// What a sandbox says about the setup in it. All but "answered" and "problem" are its own words.
+export interface SandboxSetup {
+  answered: boolean;
+  version: string;
+  full: boolean;
+  kept: KeptFile[];
+  script?: ScriptRun;
+  problem?: "restart" | "image";
 }
 
 // What a typed repository address leads to, as far as the gateway says.
@@ -331,6 +413,15 @@ export function createApi(fetch: Fetch) {
     signInState: (id: string) => change<SignInState>("POST", "accounts/sign-in/state", { id }),
     signInCode: (id: string, code: string) => change<SignInState>("POST", "accounts/sign-in/code", { id, code }),
     cancelSignIn: (id: string) => change<SignInState>("POST", "accounts/sign-in/cancel", { id }),
+    setup: () => request<Setup>("GET", "setup"),
+    putSetupFile: (f: PutSetupFile) => change<SetupSaved>("PUT", "setup/file", f),
+    deleteSetupFile: (path: string, version: string) =>
+      change<SetupSaved>("DELETE", `setup/file?path=${encodeURIComponent(path)}&version=${encodeURIComponent(version)}`),
+    // "" removes it.
+    putSetupScript: (content: string, version?: string) => change<SetupSaved>("PUT", "setup/script", { content, ...(version ? { version } : {}) }),
+    sandboxSetup: (name: string) => request<SandboxSetup>("GET", `${one(name)}/setup`),
+    runSetup: (name: string, version: string) => change<SandboxSetup>("POST", `${one(name)}/setup/run`, { version }),
+    replaceInSandbox: (name: string, path: string, seen: string) => change<SandboxSetup>("POST", `${one(name)}/setup/replace`, { path, seen }),
   };
 }
 

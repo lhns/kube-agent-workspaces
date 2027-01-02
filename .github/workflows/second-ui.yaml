@@ -5,7 +5,7 @@ name: second-ui
 
 on:
   pull_request:
-    paths: &paths [second-ui/**, image/**, internal/gateway/**, test/second-ui-safety.*, test/second-ui-pages.*, test/safety/second/**, test/no-avx2-emulated.sh,
+    paths: &paths [second-ui/**, image/**, internal/gateway/**, test/second-ui-safety.*, test/second-ui-pages.*, test/second_ui_setup.py, test/safety/second/**, test/no-avx2-emulated.sh,
       test/harness-requests/**, test/litellm/filter_alone.py, charts/kube-agent-workspaces/files/**,
       internal/accounts/accounts.go, plugin/client/**, plugin/shared/**, .github/workflows/image.yaml,
       go.mod, .github/workflows/second-ui.yaml]
@@ -55,8 +55,20 @@ jobs:
           path: /tmp/second-ui-web.tar.gz
           retention-days: 1
 
+  # The example of "My setup" reaches every agent in both interfaces. Beside the job above.
+  my-setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -t workspace:test image
+      - run: docker build --build-arg WORKSPACE_IMAGE=workspace:test -t workspace-second-ui:test second-ui/box
+      - run: bash test/harness-requests/my-setup.sh workspace-second-ui:test
+
   publish:
-    needs: second-ui
+    needs: [second-ui, my-setup]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 75
@@ -81,7 +93,7 @@ jobs:
       # still be building that one.
       - run: |
           # image.yaml ran on the last push that changed what it is built from.
-          of="image internal/accounts/accounts.go plugin/client/signin/signin.ts test/no-avx2-emulated.sh test/harness-requests test/litellm/filter_alone.py charts/kube-agent-workspaces/files .github/workflows/image.yaml"
+          of="image internal/accounts/accounts.go plugin/client/signin/signin.ts test/no-avx2-emulated.sh test/setup test/harness-requests test/litellm/filter_alone.py charts/kube-agent-workspaces/files .github/workflows/image.yaml"
           workspace=$(git log -200 --first-parent --format=%H | while read -r c; do git diff --quiet "$c^" "$c" -- $of || { echo "$c"; break; }; done)
           test -n "$workspace"
           echo "on workspace $workspace" >>"$GITHUB_STEP_SUMMARY"

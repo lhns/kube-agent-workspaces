@@ -9,6 +9,8 @@ import { Button, inputStyle, message, Note, useAction, type Theme } from "./cont
 import { api, useOptions, useRefresh, useServer } from "./data";
 import { accountHost, accountsOn, addDeleting, defaultOptions, deletionText, heldAccount, keptFor, keptNameText, newWorkspace, repositoryText, sandboxName, sizeText, sizeValue, toggle, typedServer, unlisted, withAccount, type SandboxOptions } from "./model";
 import { hideSandbox, store } from "./open";
+import { useSetup } from "./setup/data";
+import { switchHint, switchLabel } from "./setup/model";
 
 // What Enter in one of a dialog's fields does.
 const Enter = createContext<() => void>(() => {});
@@ -196,7 +198,17 @@ function Type({ profiles, value, onChange }: { profiles: Options["profiles"]; va
   );
 }
 
-// What a new sandbox is made with: access, type and disk.
+// "Use my setup" of a sandbox to be made. Not shown with a gateway from before it.
+function UseSetup({ value, onChange }: { value: boolean; onChange(on: boolean): void }) {
+  if (!useSetup().data) return null;
+  return (
+    <SettingsCard>
+      <SettingsSwitch testID="kaw-use-setup" label={switchLabel} hint={switchHint} value={value} onValueChange={onChange} />
+    </SettingsCard>
+  );
+}
+
+// What a new sandbox is made with: access, type, setup and disk.
 export function SandboxFields({
   theme,
   options,
@@ -218,6 +230,7 @@ export function SandboxFields({
           <Type profiles={profiles} value={profile.name} onChange={(name) => set({ profile: name })} />
         </SettingsCard>
       ) : null}
+      <UseSetup value={value.useSetup !== false} onChange={(useSetup) => set({ useSetup })} />
       <Field
         theme={theme}
         testID="kaw-storage"
@@ -242,6 +255,7 @@ export function NewSandboxDialog({ theme, workspaces, disks, onClose, onCreated 
   const gitAccounts = useGitAccounts();
   const [chosen, setChosen] = useState<string[]>([]);
   const forget = () => void (typed = { options: defaultOptions });
+  const withSetup = Boolean(useSetup().data);
   const [offered] = useState(() => sandboxName("", [...workspaces, ...disks]));
   const name = (form.name ?? offered).trim();
   const kept = disks.find((disk) => disk.name === name);
@@ -251,8 +265,8 @@ export function NewSandboxDialog({ theme, workspaces, disks, onClose, onCreated 
       theme={theme}
       title="New sandbox"
       action="Create"
-      // With accounts to choose, a phone's sheet doesn't hold it all.
-      long={gitAccounts.length > 0}
+      // With accounts to choose or the setup's switch, a phone's sheet doesn't hold it all.
+      long={gitAccounts.length > 0 || withSetup}
       ready={name !== "" && !kept && !taken}
       onSubmit={async () => {
         const workspace = await api.create(newWorkspace(name, form.options, [], chosen));
@@ -296,13 +310,15 @@ export function RestoreDialog({ theme, disk, onClose }: { theme: Theme; disk: Di
   const [grants, setGrants] = useState<string[]>([]);
   const gitAccounts = useGitAccounts();
   const [accounts, setAccounts] = useState<string[]>([]);
+  // As it last was on that disk, until switched here.
+  const [setup, setSetup] = useState<boolean>();
   const { profiles, profile } = useProfile(options.data, chosen);
   return (
     <Dialog
       theme={theme}
       title={`Restore ${disk.name}?`}
       action="Restore"
-      long={gitAccounts.length > 0}
+      long={gitAccounts.length > 0 || disk.useSetup !== undefined}
       onSubmit={async () => {
         const workspace = await api.create({
           name: disk.name,
@@ -310,6 +326,7 @@ export function RestoreDialog({ theme, disk, onClose }: { theme: Theme; disk: Di
           ...(profile ? { profile: profile.name } : {}),
           ...(grants.length ? { grants } : {}),
           ...(accounts.length ? { gitAccounts: accounts } : {}),
+          ...(setup === undefined || setup === disk.useSetup ? {} : { useSetup: setup }),
         });
         hideSandbox(workspace.serverID, false);
       }}
@@ -332,6 +349,7 @@ export function RestoreDialog({ theme, disk, onClose }: { theme: Theme; disk: Di
       ) : null}
       <GitAccountChoices accounts={gitAccounts} chosen={accounts} onChange={setAccounts} />
       {options.data ? <Grants theme={theme} options={options.data} chosen={grants} onChange={setGrants} /> : null}
+      {disk.useSetup !== undefined ? <UseSetup value={setup ?? disk.useSetup} onChange={setSetup} /> : null}
     </Dialog>
   );
 }

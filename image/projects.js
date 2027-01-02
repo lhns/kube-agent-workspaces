@@ -4,13 +4,15 @@
 // is removed later doesn't come back.
 // Tells how far it is on a port that only the gateway reaches, by the network. Nothing it says is
 // secret or believed, as an agent could say it too.
-// Ends when the list is empty; projects.sh starts it again. The list is read anew instead of
+// Also follows the owner's setup (setup.js), on the same port. Ends when the list is empty and
+// there is nothing of a setup; projects.sh starts it again. The list is read anew instead of
 // watched: in gVisor no event tells of a change from outside.
 "use strict";
 const fs = require("fs");
 const http = require("http");
 const path = require("path");
 const { spawn } = require("child_process");
+const setup = require("./setup");
 
 const { HOME, KAW_PROJECTS_FILE, KAW_PROJECTS_PORT } = process.env;
 const listFile = KAW_PROJECTS_FILE || "/etc/kaw/projects/projects.json";
@@ -237,15 +239,25 @@ function forget(id) {
 }
 
 // What the list says no more is stopped and forgotten; the first one not tried yet is begun.
+// Says whether there is anything to stay for.
 function step() {
-  const text = fs.readFileSync(listFile, "utf8");
+  let text = "";
+  try {
+    text = fs.readFileSync(listFile, "utf8");
+  } catch (error) {
+    // A sandbox with only a setup has none.
+    if (error.code !== "ENOENT") throw error;
+  }
   // No list is not an empty one, which would forget what was done.
-  if (!text.trim()) return;
+  if (!text.trim()) return list.length > 0 || Boolean(job);
   const listed = JSON.parse(text);
   if (!listed.length && !job) {
-    Object.keys(records).forEach(forget);
-    save();
-    process.exit(0);
+    list = listed;
+    if (Object.keys(records).length) {
+      Object.keys(records).forEach(forget);
+      save();
+    }
+    return false;
   }
   list = listed;
   const now = new Map(list.map((entry) => [entry.id, entry]));
@@ -264,12 +276,14 @@ function step() {
   }
   if (changed) save();
   if (job && records[job.id] !== job.record) job.stop.abort();
-  if (job) return;
+  if (job) return true;
   const entry = list.find(({ id }) => ["waiting", "working"].includes(records[id].state));
-  if (!entry) return;
-  const stop = new AbortController();
-  job = { id: entry.id, record: records[entry.id], stop };
-  work(entry, job.record, stop.signal).finally(() => (job = undefined));
+  if (entry) {
+    const stop = new AbortController();
+    job = { id: entry.id, record: records[entry.id], stop };
+    work(entry, job.record, stop.signal).finally(() => (job = undefined));
+  }
+  return true;
 }
 
 const report = () =>
@@ -281,6 +295,7 @@ const report = () =>
   });
 
 const server = http.createServer((request, response) => {
+  if (setup.handle(request, response)) return;
   if (request.method !== "GET") return response.writeHead(405).end();
   response.writeHead(200, { "Content-Type": "application/json" }).end(report());
 });
@@ -291,12 +306,15 @@ server.on("error", (error) => {
 const listen = () => server.listen(Number(KAW_PROJECTS_PORT) || 3775);
 
 function round() {
+  let projects = true;
   try {
-    step();
+    projects = step();
   } catch (error) {
     log(error.message);
   }
+  if (!setup.tick() && !projects) process.exit(0);
 }
+setup.serve();
 round();
 listen();
 setInterval(round, SECOND);

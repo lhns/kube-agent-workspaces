@@ -56,7 +56,7 @@ func (r *UserReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		For(&v1alpha1.User{}).
 		Owns(&appsv1.Deployment{}).
 		Owns(&corev1.Service{}).
-		Owns(&corev1.ConfigMap{}).
+		Owns(&corev1.ConfigMap{}, builder.OnlyMetadata).
 		// The list in the ConfigMap changes when a workspace comes or goes, not with its status.
 		Watches(&v1alpha1.Workspace{}, byOwner, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
 		// A disk is gone when the request to delete it is.

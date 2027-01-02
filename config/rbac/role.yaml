@@ -121,6 +121,14 @@ rules:
 - apiGroups:
   - workspaces.lhns.github.io
   resources:
+  - setups
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - workspaces.lhns.github.io
+  resources:
   - users
   verbs:
   - create

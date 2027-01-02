@@ -68,6 +68,10 @@ type Workspace struct {
 	SecondUI bool
 	// Projects are those asked for in it.
 	Projects []v1alpha1.Project
+	// UseSetup is the switch "Use my setup", and Setup the version of what the sandbox's
+	// ConfigMap holds of it, "" before there is one.
+	UseSetup bool
+	Setup    string
 
 	// RepoURL, RepoRef and RepoDir are empty without a repository.
 	RepoURL, RepoRef, RepoDir string
@@ -101,6 +105,12 @@ func (w Workspace) PVC(size resource.Quantity) *corev1.PersistentVolumeClaim {
 	meta.Labels[names.LabelUID] = w.UID
 	meta.Labels[names.LabelOwner] = w.Owner
 	meta.Annotations = w.RepositoryAnnotations()
+	if w.UseSetup {
+		if meta.Annotations == nil {
+			meta.Annotations = map[string]string{}
+		}
+		meta.Annotations[names.AnnotationUseSetup] = "true"
+	}
 	pvc := &corev1.PersistentVolumeClaim{
 		TypeMeta:   metav1.TypeMeta{APIVersion: "v1", Kind: "PersistentVolumeClaim"},
 		ObjectMeta: meta,
@@ -173,11 +183,12 @@ exit 0
 // notCloned becomes the sandbox's status message.
 const notCloned = "the repository was not cloned at the last start"
 
-// bundleScript also says what the image follows while it runs, changed accounts and projects:
-// only the image itself knows (TakesAccounts, TakesProjects).
+// bundleScript also says what the image follows while it runs, changed accounts, projects and
+// the setup: only the image itself knows (TakesAccounts, TakesProjects, TakesSetup).
 const bundleScript = "cat /etc/ssl/certs/ca-certificates.crt " + caFile + " > " + bundleFile +
 	" && { [ ! -e /etc/kaw/accounts-live.sh ] || echo " + takesAccounts +
-	"; [ ! -e /etc/kaw/projects.js ] || echo " + takesProjects + "; } > /dev/termination-log"
+	"; [ ! -e /etc/kaw/projects.js ] || echo " + takesProjects +
+	"; [ ! -e /etc/kaw/setup.js ] || echo " + takesSetup + "; } > /dev/termination-log"
 
 const (
 	bundleContainer = "ca-bundle"
@@ -434,6 +445,7 @@ func (w Workspace) PodTemplate(proxyIP string) corev1.PodTemplateSpec {
 		show("accounts", accountsDir, accountsFile, names.AnnotationAccounts, w.LLM.accounts())
 	}
 	show("projects", projectsDir, projectsFile, names.AnnotationProjects, w.projects())
+	w.addSetup(&spec, annotations)
 	// Shown by shells and the session server. Only where it differs, so that other pods stay.
 	if w.Plain != "" && w.Plain != w.Name && w.Plain != "localhost" {
 		spec.Hostname = w.Plain

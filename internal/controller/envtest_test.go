@@ -9,8 +9,11 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"net/http"
 	"os"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -70,6 +73,8 @@ accounts:
 var suite struct {
 	c   client.Client // admin, uncached
 	llm *fakeLLM
+	// configMapReads are the Accept headers of the manager's lists and watches of ConfigMaps.
+	configMapReads func() []string
 }
 
 // TestMain runs the manager as a user that holds exactly the generated Role, so a missing
@@ -104,6 +109,23 @@ func TestMain(m *testing.M) {
 	check(err)
 	as := rest.CopyConfig(admin)
 	as.Impersonate = rest.ImpersonationConfig{UserName: "controller"}
+	var mu sync.Mutex
+	var reads []string
+	as.Wrap(func(next http.RoundTripper) http.RoundTripper {
+		return roundTrip(func(r *http.Request) (*http.Response, error) {
+			if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/configmaps") {
+				mu.Lock()
+				reads = append(reads, r.Header.Get("Accept"))
+				mu.Unlock()
+			}
+			return next.RoundTrip(r)
+		})
+	})
+	suite.configMapReads = func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(reads)
+	}
 	suite.llm = newFakeLLM()
 	costInterval, keyRetry, sweepInterval = 200*time.Millisecond, 100*time.Millisecond, 200*time.Millisecond
 	resync = time.Second
@@ -124,6 +146,10 @@ func TestMain(m *testing.M) {
 	}
 	os.Exit(code)
 }
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func check(err error) {
 	if err != nil {

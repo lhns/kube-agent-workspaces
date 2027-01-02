@@ -782,7 +782,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   console.log(s.state + " " + s.link + " " + /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(s.userCode));
   console.log("end " + (await call("/cancel", { user: "u", id: s.id })).state);
 })();') || fail "the sign-in to GitHub: $out"
-[ "$out" = $'waiting https://github.com/login/device true\nend failed' ] || fail "the sign-in to GitHub: $out"
+[ "$out" = $'waiting https://github.com/login/device true\nend failed' ] || {
+  # The service never logs what gh says, as it may hold a code. Here it is asked again, without one.
+  echo "gh itself says:"
+  run sh -c 'HOME=/tmp timeout 15 gh auth login --hostname github.com --git-protocol https --web </dev/null 2>&1' |
+    sed -E 's/[A-Z0-9]{4}-[A-Z0-9]{4}/XXXX-XXXX/g' | head -20 || true
+  fail "the sign-in to GitHub: $out"
+}
 sleep 1
 left=$(run sh -c 'ls /tmp; pgrep -af "[g]h auth" || true')
 [ -z "$left" ] || fail "the sign-in left: $left"

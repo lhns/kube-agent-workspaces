@@ -48,6 +48,14 @@ const ConditionProjectsFollowed = "ProjectsFollowed"
 // second interface was on for it. Otherwise it is absent.
 const ConditionSecondUI = "SecondUI"
 
+// ConditionSetupFollowed is False while the sandbox is to have the setup and the running one
+// can't: it is from before (reason RestartNeeded), or its image can't (ImageUnable).
+const ConditionSetupFollowed = "SetupFollowed"
+
+// ConditionMemoryRestart is True while the sandbox's pod says that its last end was for lack of
+// memory. It changed last when that happened.
+const ConditionMemoryRestart = "MemoryRestart"
+
 const (
 	ReasonRestartNeeded = "RestartNeeded"
 	ReasonImageUnable   = "ImageUnable"
@@ -182,6 +190,10 @@ type WorkspaceSpec struct {
 	// +kubebuilder:validation:XValidation:rule="self.matches('[1-9]')",message="budget must be positive"
 	// +optional
 	Budget string `json:"budget,omitempty"`
+	// UseSetup puts the owner's setup into the home (ADR 0046). Absent means off, so that
+	// sandboxes from before stay as they are: there is no default, which would reach them.
+	// +optional
+	UseSetup bool `json:"useSetup,omitempty"`
 	// +kubebuilder:default=On
 	PowerState PowerState `json:"powerState,omitempty"`
 }
