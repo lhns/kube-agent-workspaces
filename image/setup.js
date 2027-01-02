@@ -213,13 +213,13 @@ function look(file) {
   try {
     const parent = parentOf(file);
     if (parent === undefined) return OTHER;
-    const full = path.join(parent, path.basename(file));
-    const is = stat(full);
+    const at = path.join(parent, path.basename(file));
+    const is = stat(at);
     if (!is) return GONE;
-    if (is.isDirectory()) return hollow(full) ? GONE : OTHER;
-    if (is.isSymbolicLink()) return sha("l", fs.readlinkSync(full));
+    if (is.isDirectory()) return hollow(at) ? GONE : OTHER;
+    if (is.isSymbolicLink()) return sha("l", fs.readlinkSync(at));
     if (!is.isFile()) return OTHER;
-    const data = is.size <= MOST ? readSmall(full) : undefined;
+    const data = is.size <= MOST ? readSmall(at) : undefined;
     return data ? sha(is.mode & 0o100 ? "x" : "f", data) : sha("big", `${is.size} ${is.mtimeMs} ${is.ino}`);
   } catch (error) {
     log("something in the home can't be read", error);
@@ -333,13 +333,10 @@ function apply() {
 // The old file stays under ~/.kaw/setup/replaced, and no earlier one there is written over.
 function aside(file, from) {
   const fold = path.join(own, "replaced");
-  let to = path.join(fold, file);
-  try {
-    fs.mkdirSync(path.dirname(to), { recursive: true });
-  } catch (error) {
-    if (noRoom(error)) throw error;
-    to = path.join(fold, encodeURIComponent(file)); // an older one is where the folder should be
-  }
+  // An older one may be where a folder should be, also a link that leads elsewhere: not through it.
+  const inTheWay = ancestors(file).some((above) => stat(path.join(fold, above))?.isDirectory() === false);
+  let to = path.join(fold, inTheWay ? `${sha(file)}-${path.basename(file)}`.slice(0, 80) : file);
+  fs.mkdirSync(path.dirname(to), { recursive: true });
   for (let n = 2, first = to; stat(to); n++) to = `${first}.~${n}~`;
   try {
     // A second name for it, which needs no room. Until the new one is renamed over it, it stays.

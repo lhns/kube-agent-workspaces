@@ -1,5 +1,5 @@
 // The helper as it runs in a sandbox (projects.js): its port, the script and when it ends.
-// Run in the image, in a container with at most 768 MB and no swap (one script takes all it
+// Run in the image, in a container with at most 384 MB and no swap (one script takes all it
 // gets) and a small file system at /small.
 "use strict";
 const cp = require("child_process");
@@ -191,9 +191,15 @@ echo run >>runs`);
   script(`${"# a long line of a long script\n".repeat(7000)}echo long`);
   expect("200 KB of script", (await state("done"))?.script.output, "long\n");
 
-  // Out of memory: the script is lost, the helper isn't.
-  script(`${process.execPath} -e 'const a = []; for (;;) a.push(Buffer.alloc(1 << 24, 1))'`);
-  await state("killed", 60);
+  // Out of memory: the script is lost, the helper isn't. Only under a small limit, so that a run
+  // elsewhere doesn't take the machine's memory; and never more than that.
+  const limit = Number(fs.readFileSync("/sys/fs/cgroup/memory.max", "utf8")) / 2 ** 20;
+  expect("a limit small enough to try the lack of memory", limit <= 384, true);
+  if (limit <= 384) {
+    script(`echo 1000 >/proc/self/oom_score_adj
+exec ${process.execPath} -e 'const a = []; for (let mb = 0; mb < ${Math.ceil(limit) + 32}; mb += 8) a.push(Buffer.alloc(8 << 20, 1))'`);
+    await state("killed", 60);
+  }
 
   // A setup of 200 files while idle.
   await fresh();

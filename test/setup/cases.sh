@@ -96,6 +96,17 @@ expect "deleted again on purpose" "$(go "$V2")" "kept=[.claude/CLAUDE.md:deleted
 expect "use mine for a deleted one" "$(drive replace .claude/CLAUDE.md "")" "kept=[]"
 expect "there again" "$(cat .claude/CLAUDE.md)" two
 
+# Also the place for the old ones doesn't lead into the platform's folders.
+new
+mkdir .paseo
+go '{"files":{"d":{"link":"x"}}}' >/dev/null
+rm d && ln -s "$PWD/.paseo" d
+drive replace d "$(seen d)" >/dev/null
+go '{"files":{"d/f":{"content":"1"}}}' >/dev/null
+echo mine >d/f
+expect "use mine below a replaced link" "$(drive replace d/f "$(seen d/f)")" "kept=[]"
+expect "not through the old link" "$(ls -A .paseo)$(cat .kaw/setup/replaced/*-f)" mine
+
 # The same as the setup's isn't taken over: switching off leaves it.
 new
 mkdir .claude && echo one >.claude/CLAUDE.md

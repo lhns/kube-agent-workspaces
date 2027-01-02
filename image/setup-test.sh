@@ -52,14 +52,14 @@ tools() {
 }
 
 if [ "$part" = files ]; then
-  tools 1g
+  tools 512m
   run bash /tmp/setup/cases.sh || fail "the cases of the record"
   for seed in 1 2 3; do run node /tmp/setup/random.js "$seed" 40 || fail "random setups, seed $seed"; done
   ok "the setup's files: every case, a kill at every step, a full disk, random setups"
   exit 0
 fi
 if [ "$part" = script ]; then
-  tools 768m
+  tools 384m
   run node /tmp/setup/serve.js || fail "the helper and the script"
   ok "the helper and the script"
   exit 0
