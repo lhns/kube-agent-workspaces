@@ -3,7 +3,7 @@ name: image
 
 on:
   pull_request:
-    paths: &paths [image/**, internal/accounts/accounts.go, plugin/client/signin/signin.ts, test/no-avx2-emulated.sh, test/harness-requests/**, test/litellm/filter_alone.py,
+    paths: &paths [image/**, internal/accounts/accounts.go, plugin/client/signin/signin.ts, test/no-avx2-emulated.sh, test/setup/**, test/harness-requests/**, test/litellm/filter_alone.py,
       charts/kube-agent-workspaces/files/**, .github/workflows/image.yaml]
   push:
     branches: [main]
@@ -28,6 +28,7 @@ jobs:
           persist-credentials: false
       - run: docker build -t "$IMAGE:$GITHUB_SHA" image
       - run: bash image/test.sh "$IMAGE:$GITHUB_SHA"
+      - run: bash image/setup-test.sh "$IMAGE:$GITHUB_SHA"
       # What the harnesses send must pass LiteLLM's filter.
       - run: bash test/harness-requests/check.sh "$IMAGE:$GITHUB_SHA"
       # The runner's CPU has AVX2, which the image must not need.

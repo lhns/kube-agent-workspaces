@@ -33,6 +33,8 @@ jobs:
       - run: bash second-ui/box/test.sh workspace-second-ui:test
       # What the harnesses send, as this server starts them, must pass LiteLLM's filter.
       - run: bash test/harness-requests/second-ui.sh workspace-second-ui:test
+      # The example of "My setup" reaches every agent in both interfaces.
+      - run: bash test/harness-requests/my-setup.sh workspace-second-ui:test
       - run: bash test/no-avx2-emulated.sh workspace-second-ui:test
       # Fails if a change no longer matches upstream's source, or its name or logo is left.
       - run: docker build --build-context rules=plugin -t second-ui-web:test second-ui/web
@@ -81,7 +83,7 @@ jobs:
       # still be building that one.
       - run: |
           # image.yaml ran on the last push that changed what it is built from.
-          of="image internal/accounts/accounts.go plugin/client/signin/signin.ts test/no-avx2-emulated.sh test/harness-requests test/litellm/filter_alone.py charts/kube-agent-workspaces/files .github/workflows/image.yaml"
+          of="image internal/accounts/accounts.go plugin/client/signin/signin.ts test/no-avx2-emulated.sh test/setup test/harness-requests test/litellm/filter_alone.py charts/kube-agent-workspaces/files .github/workflows/image.yaml"
           workspace=$(git log -200 --first-parent --format=%H | while read -r c; do git diff --quiet "$c^" "$c" -- $of || { echo "$c"; break; }; done)
           test -n "$workspace"
           echo "on workspace $workspace" >>"$GITHUB_STEP_SUMMARY"
