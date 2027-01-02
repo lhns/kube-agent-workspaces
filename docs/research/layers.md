@@ -41,10 +41,28 @@ How modular it is can be measured: adding T3 (pull requests 28, 32 and 33, witho
 |---|---|---|
 | [kagent](kagent.md) | a product with its own interface | better at: idle agents that wake in under a second (with Substrate), agents as Kubernetes resources, agents calling each other. Missing: subscriptions, several projects in a sandbox, terminals, files, diffs, our interfaces |
 | [Sandbox Agent](https://github.com/rivet-dev/agents) | a server in the sandbox with one API for Claude Code, Codex, OpenCode and others, without an interface | the nearest to a layer over harnesses. It would replace the servers of Paseo and T3, so both would have to be rewritten for it |
-| [AstraBox](https://github.com/Colton-z/AstraBox) | a self-hosted product like Claude Managed Agents, three months old | own interface, API keys |
+| [AstraBox](https://github.com/Colton-z/AstraBox) | a self-hosted product like Claude Managed Agents, version 0.1, three months old, one developer | see below |
 | coder/agentapi | HTTP over the agents' terminals | archived |
 
 None is a layer that Paseo or T3 could sit on.
+
+### AstraBox
+
+Documents of 0.1.23 read on 2 January 2027, not installed. The nearest to our platform as a whole, made for teams that give tasks to prepared agents.
+
+| | AstraBox | Ours |
+|---|---|---|
+| Parts that can be swapped | agents, sandboxes, models, sign-in, storage: each an interface with its own test suite | one API, the rest grown |
+| Chats | kept in a database, go on in a new sandbox | kept on the sandbox's disk |
+| Starts | prepared sandboxes, in seconds by its account | about a minute for a new one under Kata |
+| ChatGPT subscription | several accounts per user | not yet |
+| Claude subscription | signed in again inside each conversation's sandbox, never stored | stored once for all sandboxes ([accounts](accounts.md)) |
+| Git | one GitHub repository per agent, with a key that an administrator sets up | any server, the user's own accounts, several projects in a sandbox |
+| Files without a storage volume | gone with the sandbox; idle ones are ended on Kubernetes | always kept |
+| Interface | its own, in the browser; a second one would have to be written for its API | Paseo and T3, later Paseo's app |
+| Kubernetes | sandboxes in the cluster, the service itself by Compose; agent-sandbox possible, but not the tested way | everything, by chart and Flux |
+
+Worth taking: one interface per agent with a test suite that every agent has to pass, and accounts of ChatGPT.
 
 ## Steps
 
