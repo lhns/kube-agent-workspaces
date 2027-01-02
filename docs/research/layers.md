@@ -77,7 +77,17 @@ Documents of 0.1.23 read on 2 January 2027, not installed. The nearest to our pl
 | Interface | its own, in the browser; a second one would have to be written for its API | Paseo and T3, later Paseo's app |
 | Kubernetes | sandboxes in the cluster, the service itself by Compose; agent-sandbox possible, but not the tested way | everything, by chart and Flux |
 
-Worth taking: one interface per agent with a test suite that every agent has to pass, and accounts of ChatGPT.
+**On Kubernetes** it uses [OpenSandbox](https://github.com/opensandbox-group/OpenSandbox) 1.2.1 (Apache-2.0): its own resources `BatchSandbox` and `Pool`, or agent-sandbox untested. OpenSandbox also has Fast Sandbox, Firecracker machines that are saved with their memory and wake on access; volumes there are experimental.
+
+**Secrets** are encrypted in its database. An outbound proxy beside the agent, in the same pod, puts them into matching requests; the agent sees placeholders. This doesn't work with gVisor, nor with OpenSandbox's pools unless the pool has the proxy already. Ours does the same from a pod of its own. Under Kata all containers of a pod share one virtual machine, so a proxy in the agent's pod would be behind a weaker wall than ours.
+
+**Worth taking** (both Apache-2.0):
+
+1. ChatGPT accounts by OpenAI's own way, [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source), which is for open-source apps that users host themselves. It is a preview. The sign-in returns to `127.0.0.1`, so it ends on the user's computer, not on our page. Codex gets a plain API address and a key, which our proxy or LiteLLM can fill in and renew. AstraBox: `astrabox/providers/model_chatgpt_plan.py`. This replaces the plan with Codex's own sign-in in [accounts-and-models.md](accounts-and-models.md#7-chatgpt), if a trial works; web search and a hosted platform's status under OpenAI's terms are to be checked.
+2. Opening TLS only for addresses that have a secret, and passing everything else through untouched. iron-proxy opens all or nothing ([0010](../adr/0010-iron-proxy-for-other-secrets.md)).
+3. One interface per agent with a test suite that every agent has to pass.
+
+Not worth taking: OpenSandbox in place of agent-sandbox. It would replace what works, and its quick starts don't go with our disks yet.
 
 ## Steps
 
