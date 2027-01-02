@@ -31,6 +31,21 @@ How modular it is can be measured: adding T3 (pull requests 28, 32 and 33, witho
 
 **Extending ACP** is possible: names beginning with `_` are free for own use, and a proxy can stand between interface and agent. It can choose an account, an address or add instructions. It can't add a button to an interface that doesn't know the extension. ACP covers chats; sandboxes, projects, files, diffs, terminals and sign-in are not in it.
 
+**What would be lost today**, from the documents, source and open issues of the adapters (claude-agent-acp 0.120, codex-acp 2.18), not tried:
+
+| | ACP 2 | Adapters | Paseo 0.23 as a client |
+|---|---|---|---|
+| Chat, tools, permissions, questions, models, effort, resuming | final or in the v2 preview | there | there |
+| Subagents | final | both | nothing found for it |
+| A message into a running turn | no method of its own | Codex by an extension; Claude not in v2 ([#1498](https://github.com/agentclientprotocol/claude-agent-acp/issues/1498)) | has it in its plugin adapter |
+| Editing an earlier message | draft | both, in v2 | off for ACP agents |
+| Setting files back too | not in it | Codex: files stay; Claude: only the chat is described | Claude natively only |
+| Limits of the subscription | draft | both | nothing found for it |
+| Instructions of the client | final | both by the protocol | off for ACP agents |
+| Codex without its own sandbox | | its modes outrank `config.toml` ([#310](https://github.com/agentclientprotocol/codex-acp/issues/310)) | |
+
+Paseo's ACP library is 0.17.1, which speaks version 1; the adapters use 2.16. So the larger part of the work would be an ACP 2 client in the Paseo fork, and the same again in T3.
+
 **To gain:** layer 4 once instead of per interface, and new ACP interfaces with little work. **To lose:** whatever an adapter doesn't carry, and one more part between us and each release of an agent.
 
 **The trial:** Claude and Codex through `claude-agent-acp` and `codex-acp` in Paseo, against the native way, with `test/harness-requests`. To pass: questions, subagents, resuming after a restart, thinking levels, auto mode, web search, changing the account in a chat. For T3, whether an own ACP agent can be added without patching. If either fails, layer 4 becomes one description of agents and accounts with a small writer per interface, which is worth doing anyway.
