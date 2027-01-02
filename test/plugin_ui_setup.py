@@ -563,12 +563,15 @@ def dialogs(pg, api, device):
     del api.workspaces["old"]
 
     # New project: under "More options", only for a new sandbox.
-    pg.goto(ui.HOME + "/")
     if ui.PATCHED:
         if device == "phone":
-            on(pg, "menu-button").first.click(timeout=60000)
-            ui.sidebar(pg, "new-project").click()
+            # No sandbox server runs here, so a start leads to this page, which has no menu button.
+            kept, api.workspaces = api.workspaces, {}
+            sandboxes(pg)
+            on(pg, "kaw-new-project").click()
+            api.workspaces = kept
         else:
+            pg.goto(ui.HOME + "/")
             ui.add_project(pg)
         ui.sheet(pg).get_by_text("More options", exact=True).click()
         switch = on(pg, "kaw-use-setup")
