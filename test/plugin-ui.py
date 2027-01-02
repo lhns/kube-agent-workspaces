@@ -1,6 +1,6 @@
 # Drives the Sandboxes plugin in a real Paseo web app. The user API is faked here, on the
 # home server's origin; test/plugin-ui.sh sets up the rest.
-# Usage: plugin-ui.py first|accounts|disabled|upgrade|projects|phone|signins|states <server IDs of the sandboxes "notes", "shop" and "vault" and of the home server>
+# Usage: plugin-ui.py first|accounts|disabled|upgrade|projects|phone|signins|states|setup <server IDs of the sandboxes "notes", "shop" and "vault" and of the home server>
 import json, os, re, sys, time, traceback
 from urllib.parse import unquote
 from datetime import datetime, timedelta, timezone
@@ -53,6 +53,7 @@ class Api:
         self.closes = None  # a Git server somebody else closes again the next time it is opened
         self.git = None  # the accounts on Git servers; None: a gateway without them
         self.approved = False  # the code was typed on GitHub's page
+        self.setup = None  # plugin_ui_setup.Setup; None: a gateway from before "My setup"
 
     def server_id(self, name):
         """The stand-in sandbox a new one runs on: its own by name, else the next free one."""
@@ -77,6 +78,11 @@ class Api:
         v["gitAccounts"] = w.get("gitAccounts", [])
         if w.get("repositoryMissing"):
             v["repositoryMissing"] = True
+        if "useSetup" in w:
+            v["useSetup"] = w["useSetup"]
+        problem = w.get("setup") or (self.setup and self.setup.helpers.get(w["name"], {}).get("problem"))
+        if problem and w.get("useSetup") and w["phase"] == "Running":
+            v["setup"] = problem
         return v
 
     def change(self, w, power):
@@ -232,6 +238,9 @@ class Api:
         return 200, {"host": host, "state": state, **({"to": "codeberg.org"} if state == "moved" else {})}
 
     def reply(self, method, path, body):
+        if path.split("?")[0].split("/")[0] == "setup" or re.fullmatch(r"workspaces/[^/]+/setup(/.*)?", path):
+            reply = self.setup and self.setup.reply(self, method, path, body)
+            return reply or (404, {"error": {"code": "not_found", "message": "there is nothing here"}})
         if path == "accounts" or path.startswith("accounts/"):
             return self.account_reply(method, path, body)
         if path == "me":
@@ -250,7 +259,8 @@ class Api:
         if path == "disks":
             # A disk goes a few seconds after it was asked to.
             self.disks = {n: d for n, d in self.disks.items() if not d["until"] or time.time() < d["until"]}
-            return 200, {"disks": [{k: d[k] for k in ("name", "storage", "createdAt", "repository", "deletesAt") if d.get(k)} for d in self.disks.values()]}
+            return 200, {"disks": [{**{k: d[k] for k in ("name", "storage", "createdAt", "repository", "deletesAt") if d.get(k)},
+                                    **({"useSetup": d["useSetup"]} if "useSetup" in d else {})} for d in self.disks.values()]}
         if path.startswith("disks/"):
             if self.refusal:
                 message, self.refusal = self.refusal, None
@@ -273,9 +283,15 @@ class Api:
                  "repositoryMissing": body["name"] == self.missing}
             self.open_servers(w, body.get("gitServers", []))
             self.use_accounts(w, body.get("gitAccounts", []))
+            if self.setup:
+                w["useSetup"] = True
             if body.get("restore"):
                 disk = self.disks.pop(w["name"])
                 w.update(storage=disk["storage"], createdAt=disk["createdAt"], repository=disk.get("repository"))
+                if self.setup:
+                    w["useSetup"] = disk.get("useSetup", False)
+            if "useSetup" in body:
+                w["useSetup"] = body["useSetup"]
             self.change(w, "On")
             self.workspaces[w["name"]] = w
             return 201, {**self.view(w), **({"serverID": ""} if self.no_server_id else {})}
@@ -298,7 +314,7 @@ class Api:
                 # until that is through; waiting for it here would hold up the answer.
                 touch("notes", "restart", wait=False)
                 w["restarting"] = True
-        w.update({k: body[k] for k in ("storage", "grants") if k in body})
+        w.update({k: body[k] for k in ("storage", "grants", "useSetup") if k in body})
         if "gitServers" in body:
             self.open_servers(w, body["gitServers"])
         if "gitAccounts" in body:
@@ -1827,6 +1843,11 @@ def states(pg, api):
     plugin_ui_states.run(pg, api)
 
 
+def my_setup(pg, api):
+    import plugin_ui_setup  # it uses the helpers above
+    plugin_ui_setup.run(pg, api)
+
+
 def upgrade(pg, api):
     # A new image: the new code runs, and nothing is asked again.
     asked = start(pg)
@@ -1849,7 +1870,7 @@ with sync_playwright() as playwright:
     pg.on("console", lambda m: log.append(f"{m.type}: {m.text}"))
     pg.on("pageerror", lambda e: log.append(f"pageerror: {e}"))
     try:
-        {"first": first, "accounts": by_account, "disabled": disabled, "upgrade": upgrade, "projects": projects, "phone": projects, "signins": signins, "states": states}[phase](pg, api)
+        {"first": first, "accounts": by_account, "disabled": disabled, "upgrade": upgrade, "projects": projects, "phone": projects, "signins": signins, "states": states, "setup": my_setup}[phase](pg, api)
     except Exception:
         traceback.print_exc()
         pg.screenshot(path=f"{SHOTS}/{phase}-failure.png")

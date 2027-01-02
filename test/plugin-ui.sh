@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # The Sandboxes plugin in a browser: a home server from <image> with a volume that already has
 # settings, two more Paseos as sandboxes, and a fake of the user API (test/plugin-ui.py).
-# Usage: test/plugin-ui.sh <image with the plugin> [directory for screenshots] [screens|projects|phone|signins|states]
+# Usage: test/plugin-ui.sh <image with the plugin> [directory for screenshots] [screens|projects|phone|signins|states|setup]
 # "screens": what the plugin shows, for sandboxes with projects already. "projects": creating and
 # removing projects (test/plugin_ui_projects.py), for empty ones, and "phone" some of that at a
 # phone's size. "signins": what the model selector and the chat say about signing in
 # (test/plugin_ui_signins.py). "states": whether what is shown is so, of a stopped sandbox, a chat's
-# account and the chats to import (test/plugin_ui_states.py). Without any, all five; to run them at
+# account and the chats to import (test/plugin_ui_states.py). "setup": "My setup"
+# (test/plugin_ui_setup.py), which needs the home server only. Without any, all six; to run them at
 # the same time, give each its own
 # KAW_UI_PREFIX.
 # KAW_UI_CPUS, KAW_UI_MEMORY (per Paseo) and KAW_UI_BROWSER_MEMORY limit the containers.
@@ -20,6 +21,7 @@ if [ -z "$part" ]; then
   bash "$0" "$image" "$shots" projects
   bash "$0" "$image" "$shots" signins
   bash "$0" "$image" "$shots" states
+  bash "$0" "$image" "$shots" setup
   exec bash "$0" "$image" "$shots" phone
 fi
 stock=ghcr.io/getpaseo/paseo:0.22.2
@@ -85,7 +87,8 @@ ui() { docker exec -e "PATCHED=$patched" $prefix-browser python3 /tmp/plugin-ui.
 docker run -d --name $prefix-browser --network $net --cpus "${KAW_UI_CPUS:-2}" --memory "${KAW_UI_BROWSER_MEMORY:-3g}" $browser sleep 3600 >/dev/null
 docker exec $prefix-browser pip install -q --break-system-packages playwright==1.55.0 2>&1 | grep -v -i warn || true
 docker exec $prefix-browser mkdir /tmp/shots
-for script in plugin-ui.py plugin_ui_projects.py plugin_ui_signins.py plugin_ui_states.py; do docker cp "$here/test/$script" $prefix-browser:/tmp/$script; done
+for script in plugin-ui.py plugin_ui_projects.py plugin_ui_signins.py plugin_ui_states.py plugin_ui_setup.py; do docker cp "$here/test/$script" $prefix-browser:/tmp/$script; done
+docker cp "$here/internal/gateway/setup-example.md" $prefix-browser:/tmp/setup-example.md
 
 # Stand-ins for the harnesses, which this image doesn't have: each prints what the real command
 # does (plugin/client/signin/fixtures) and waits, Claude for a code with a "#" in it, "good#..."
@@ -245,8 +248,8 @@ serverid() { docker exec -u paseo "$prefix-$1" cat /home/paseo/.paseo/server-id;
 
 # Started together: each takes a while.
 pids=()
-for name in notes shop vault; do sandbox $name & pids+=($!); done
-for pid in "${pids[@]}"; do wait "$pid"; done
+[ "$part" = setup ] || for name in notes shop vault; do sandbox $name & pids+=($!); done
+for pid in ${pids[@]+"${pids[@]}"}; do wait "$pid"; done
 # The sandboxes of "screens" have a project already; those of "projects" none.
 if [ "$part" = screens ] || [ "$part" = signins ] || [ "$part" = states ]; then
   add_project() { docker exec -u paseo "$prefix-$1" paseo workspace create --isolation local --path "/workspace/$2" >/dev/null; }
@@ -260,9 +263,13 @@ if [ "$part" = screens ] || [ "$part" = signins ] || [ "$part" = states ]; then
   # With one that couldn't be cloned at the start: its folder, empty.
   docker exec -u paseo $prefix-vault mkdir /workspace/private-app
 fi
-notes=$(serverid notes)
-shop=$(serverid shop)
-vault=$(serverid vault)
+if [ "$part" = setup ]; then
+  notes=srv_notes shop=srv_shop vault=srv_vault
+else
+  notes=$(serverid notes)
+  shop=$(serverid shop)
+  vault=$(serverid vault)
+fi
 
 # A volume from before the plugin, with a setting of the user's.
 server home $stock -v $prefix-home:/home/paseo
@@ -326,6 +333,10 @@ done &
 follow=$!
 
 docker exec $prefix-home sh -c 'test -z "$(find /opt/kaw ! -user root -o -perm /022)"' || { echo "FAIL: the plugin can be changed"; exit 1; }
+if [ "$part" = setup ]; then
+  ui setup
+  exit 0
+fi
 if [ "$part" = signins ] || [ "$part" = states ]; then
   if [ "$patched" != true ]; then echo "SKIP: stock Paseo says nothing of sign-ins"; exit 0; fi
   ui "$part"

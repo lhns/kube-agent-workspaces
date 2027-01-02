@@ -1,0 +1,88 @@
+The pages of the home server's plugin ask before unsaved text is left, and have no tabs
+
+Base: lhns/paseo, v0.22.4, on top of 0035. Reason: "My setup" is a second settings screen of the
+plugin, and an editor. Paseo shows tabs between a plugin's screens, which pages with a row of their
+own in the settings menu don't need; and its guard for unsaved work, which Agent profiles uses, is
+not handed to a plugin.
+Apply with: git apply
+
+diff --git a/packages/app/src/plugins/settings/index.tsx b/packages/app/src/plugins/settings/index.tsx
+index c7ac388..b4b4041 100644
+--- a/packages/app/src/plugins/settings/index.tsx
++++ b/packages/app/src/plugins/settings/index.tsx
+@@ -78,12 +78,28 @@ function SettingsTabs({ plugin, screenId }: { plugin: InstalledPlugin; screenId:
+   );
+ }
+ 
++/** What a settings screen gets where it is a page of Paseo's settings of its own. */
++interface OwnPage {
++  /** No tabs to the plugin's other screens: each has its row in the settings menu. */
++  alone?: boolean;
++  /** Lets the screen ask before it is left with unsaved work, as Paseo's own editors do. */
++  onRegisterBeforeLeave?: (
++    guard: {
++      isDirty: () => boolean;
++      confirmDiscard: () => Promise<boolean>;
++      subscribeDirty?: (listener: () => void) => () => void;
++    } | null,
++  ) => void;
++}
++
+ function SettingsContent({
+   serverId,
+   pluginId,
+   screenId,
+   theme,
+-}: SettingsIdentity & { theme: PluginHostProps["theme"] }) {
++  alone,
++  onRegisterBeforeLeave,
++}: SettingsIdentity & OwnPage & { theme: PluginHostProps["theme"] }) {
+   const { t } = useTranslation();
+   const plugin = useInstalledPlugin(serverId, pluginId);
+   const connected = useHostRuntimeIsConnected(serverId);
+@@ -129,14 +145,19 @@ function SettingsContent({
+   return (
+     <PluginInstallationProvider plugin={plugin}>
+       <View>
+-        <SettingsTabs plugin={plugin} screenId={screen.id} />
++        {alone ? null : <SettingsTabs plugin={plugin} screenId={screen.id} />}
+         <SurfaceErrorBoundary
+           installation={plugin}
+           Surface={Component}
+           resetKey={attempt}
+           renderError={renderError}
+         >
+-          <Component theme={theme} layout={layout} host={host} />
++          <Component
++            theme={theme}
++            layout={layout}
++            host={host}
++            {...(onRegisterBeforeLeave ? { onRegisterBeforeLeave } : {})}
++          />
+         </SurfaceErrorBoundary>
+       </View>
+     </PluginInstallationProvider>
+@@ -147,7 +168,7 @@ const ThemedSettingsContent = withUnistyles(SettingsContent);
+ const themeMapping = (theme: Theme) => ({ theme: toPluginTheme(theme) });
+ 
+ /** One of the plugin's settings screens, with tabs to the others. Renders inside its plugin page. */
+-export function PluginSettingsContent(identity: SettingsIdentity) {
++export function PluginSettingsContent(identity: SettingsIdentity & OwnPage) {
+   return <ThemedSettingsContent {...identity} uniProps={themeMapping} />;
+ }
+ const styles = StyleSheet.create((theme) => ({
+diff --git a/packages/app/src/screens/settings-screen.tsx b/packages/app/src/screens/settings-screen.tsx
+index d7139f7..644b197 100644
+--- a/packages/app/src/screens/settings-screen.tsx
++++ b/packages/app/src/screens/settings-screen.tsx
+@@ -1776,7 +1776,9 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
+     [handlePlaybackTest, isPlaybackTestRunning, playbackTestResult, voiceAudioEngine],
+   );
+ 
+-  const homeContent = homePage ? <PluginSettingsContent {...homePage} /> : null;
++  const homeContent = homePage ? (
++    <PluginSettingsContent {...homePage} alone onRegisterBeforeLeave={registerBeforeLeave} />
++  ) : null;
+   const content: ReactNode = (() => {
+     if (pluginPage)
+       return (
