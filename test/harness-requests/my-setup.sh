@@ -92,11 +92,12 @@ for (const { path, headers, body } of lines) {
 const missing = ["claude", "codex", "opencode", "omp"].flatMap((a) => [`${a} text`, `${a} skill`]).filter((k) => !got[k]);
 if (missing.length) {
   console.log(`not sent: ${missing.join(", ")}; senders: ${[...new Set(lines.map((l) => `${l.headers["user-agent"]} ${l.path}`))].join(" | ")}`);
-  // What the ones that miss a skill say about skills.
+  // Which skills Codex lists.
   for (const { path, headers, body } of lines) {
-    const text = JSON.stringify(body);
-    const at = text.search(/SKILL\.md|## Skills|<skills/i);
-    if (missing.some((m) => m.endsWith(" skill")) && path.includes("/responses")) console.log(`${headers["user-agent"]}: ${at < 0 ? "nothing about skills" : text.slice(Math.max(0, at - 600), at + 900)}`);
+    if (!path.includes("/responses") || !Array.isArray(body.input)) continue;
+    const texts = body.input.flatMap((i) => (Array.isArray(i.content) ? i.content.map((c) => `${i.role}: ${c.text}`) : []));
+    const skills = texts.flatMap((t) => t.split("\n")).filter((l) => /\(file: |skills_instructions|Available skills|kaw-word|\/skills/.test(l));
+    console.log(`${headers["user-agent"]}: ${skills.slice(0, 20).map((l) => l.slice(0, 200)).join("\n") || "no skill listed"}`);
   }
 }
 process.exit(missing.length ? 1 : 0);'
@@ -116,4 +117,16 @@ chats first
 run node /tmp/write-setup.js changed
 within 10 run sh -c 'grep -q changed-text "$HOME/.codex/AGENTS.md"' || fail "the change isn't laid out"
 chats changed
-[ -z "${failed:-}" ] || fail "see above"
+if [ -n "${failed:-}" ]; then
+  # Is it that a Codex which was running before the skill arrived doesn't see it?
+  echo "a new codex process lists: $(run sh -c 'codex debug prompt-input go 2>&1 | grep -o "kaw-word[^\\]\{0,80\}" | head -3')"
+  echo "after a restart of the sandbox:"
+  docker restart -t 5 "$name" >/dev/null
+  run node /tmp/write-setup.js changed
+  docker exec -d "$name" sh -c 'python3 /tmp/kaw/harness-requests/standin.py /tmp/kaw/kaw_filter.py /tmp/kaw/requests.jsonl 2>/tmp/kaw/standin.log'
+  within 60 run paseo provider ls
+  within 90 run curl -fsS -m 3 http://127.0.0.1:3773/.well-known/t3/environment
+  within 20 run sh -c 'grep -q changed-text "$HOME/.codex/AGENTS.md"'
+  chats changed
+  fail "see above"
+fi
